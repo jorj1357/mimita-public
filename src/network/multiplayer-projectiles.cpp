@@ -1,4 +1,6 @@
 #include "combat/weapon-runtime-types.h"
+#include "combat/player-weapon-runtime.h"
+#include "entities/player-geometry.h"
 #include "combat/weapon-definition.h"
 #include "network/schema/packet-ids.h"
 #include "physics/config.h"
@@ -67,6 +69,7 @@
 #include "replay/replay.h"
 #include "terminal/terminal-state.h"
 #include "world/world.h"
+#include "world/world-collision.h"
 #include "physics/movement/physics-collision.h"
 #include "ragdoll/ragdoll-mode.h"
 
@@ -114,7 +117,7 @@ static bool grenadeLineOfSight(const glm::vec3& from, const glm::vec3& to)
     const float length = glm::length(delta);
     if (length <= 0.001f) return true;
     const glm::vec3 direction = delta / length;
-    for (const CollisionTriangle& triangle : mimita::game::worldPtr()->collisionMesh.triangles) {
+    for (const CollisionTriangle& triangle : mimita::game::worldPtr()->collision().collisionMesh.triangles) {
         float hitDistance = 0.0f;
         if (rayTriangle(from, direction, triangle, hitDistance) &&
             hitDistance < length - 0.15f)
@@ -405,7 +408,7 @@ bool clientSplashHasLineOfSight(const World& world,
     appendChunkTrianglesForAABB(world, rayBounds, 0.05f, candidates, "splashLineOfSight");
 
     return !splashRayBlockedByWall(explosionPos, dir, maxDist,
-                                   candidates, world.collisionMesh.triangles);
+                                   candidates, world.collision().collisionMesh.triangles);
 }
 
 // Nearest world-space body-part point (head/arms/legs/torso) on a rendered
@@ -415,10 +418,10 @@ bool playerSplashBodyPoint(const Player& p, const glm::vec3& blast, glm::vec3& o
 {
     SplashBodyPartBox boxes[16];
     int count = 0;
-    if (!p.physicalBody.parts.empty())
+    if (!p.geometry().physicalBody.parts.empty())
     {
         const_cast<Player&>(p).updateModelWorldTransforms();
-        for (const PhysicalBodyPart& part : p.physicalBody.parts)
+        for (const PhysicalBodyPart& part : p.geometry().physicalBody.parts)
         {
             if (count >= 16)
                 break;
@@ -2059,19 +2062,19 @@ void mpProcessMeleeHitEventPacket(MultiplayerContext& ctx, const MeleeHitEventPa
         return;
 
     Player& attacker = playerIt->second;
-    auto rtIt = attacker.weaponRuntimes.find("swordsword");
-    if (rtIt == attacker.weaponRuntimes.end())
+    auto rtIt = attacker.weaponRuntimeState().runtimes.find("swordsword");
+    if (rtIt == attacker.weaponRuntimeState().runtimes.end())
     {
         // Ensure runtime exists
         const WeaponDefinition* def = WeaponRegistry::instance().get("swordsword");
         if (!def) return;
-        WeaponRuntime& rt = attacker.weaponRuntimes["swordsword"];
+        WeaponRuntime& rt = attacker.weaponRuntimeState().runtimes["swordsword"];
         rt = WeaponRuntime{};
         WeaponRuntimeHelper::initRuntime(rt, *def);
     }
 
     // Set pose state for immediate visual feedback
-    WeaponRuntime& rt = attacker.weaponRuntimes["swordsword"];
+    WeaponRuntime& rt = attacker.weaponRuntimeState().runtimes["swordsword"];
     rt.shootEffectTimer = 0.18f;
     if (event->attackType == 1)
         rt.customFloats["weaponPoseState"] = 1.0f;
@@ -2136,8 +2139,8 @@ void mpUpdateRemoteSwordStates(MultiplayerContext& ctx, float dt)
             if (ss.stateTimer >= slashRecover) {
                 ss.state = SwordswordState::AttackState::Idle;
                 if (attacker) {
-                    auto rtIt = attacker->weaponRuntimes.find("swordsword");
-                    if (rtIt != attacker->weaponRuntimes.end())
+                    auto rtIt = attacker->weaponRuntimeState().runtimes.find("swordsword");
+                    if (rtIt != attacker->weaponRuntimeState().runtimes.end())
                         rtIt->second.customFloats["weaponPoseState"] = 0.0f;
                 }
                 it = ctx.remoteSwordStates.erase(it);
@@ -2163,8 +2166,8 @@ void mpUpdateRemoteSwordStates(MultiplayerContext& ctx, float dt)
             if (ss.stateTimer >= lungeRecover) {
                 ss.state = SwordswordState::AttackState::Idle;
                 if (attacker) {
-                    auto rtIt = attacker->weaponRuntimes.find("swordsword");
-                    if (rtIt != attacker->weaponRuntimes.end())
+                    auto rtIt = attacker->weaponRuntimeState().runtimes.find("swordsword");
+                    if (rtIt != attacker->weaponRuntimeState().runtimes.end())
                         rtIt->second.customFloats["weaponPoseState"] = 0.0f;
                 }
                 it = ctx.remoteSwordStates.erase(it);
@@ -2175,8 +2178,8 @@ void mpUpdateRemoteSwordStates(MultiplayerContext& ctx, float dt)
         // Update weaponPoseState on remote player's runtime
         if (attacker)
         {
-            auto rtIt = attacker->weaponRuntimes.find("swordsword");
-            if (rtIt != attacker->weaponRuntimes.end())
+            auto rtIt = attacker->weaponRuntimeState().runtimes.find("swordsword");
+            if (rtIt != attacker->weaponRuntimeState().runtimes.end())
             {
                 rtIt->second.shootEffectTimer = 0.18f;
                 if (ss.state == SwordswordState::AttackState::SlashWindup ||
@@ -2317,10 +2320,10 @@ void mpUpdateNetworkProjectiles(MultiplayerContext& ctx, float dt, const World& 
             const float simulationDt = kProjectileFixedDt;
             projectile.previousPosition = projectile.position;
             ClientCollisionWorldView physicsWorld(
-                world.collisionMesh,
-                world.collisionChunkSize,
-                &world.collisionChunks,
-                &world.collisionLargeTriangles,
+                world.collision().collisionMesh,
+                world.collision().collisionChunkSize,
+                &world.collision().collisionChunks,
+                &world.collision().collisionLargeTriangles,
                 projectile.ownerPlayerId,
                 replicas);
             ProjectilePhysicsState state = makePhysicsState(projectile);

@@ -30,6 +30,8 @@ def _change_report() -> dict:
 class SourceOnlyCacheMarkerTests(unittest.TestCase):
     def setUp(self) -> None:
         # These fixtures model an isolated object set, independent of live edits.
+        self._original_newest_project_mtime_ns = (
+            game_build_worker.newest_project_mtime_ns)
         freshness = patch.object(game_build_worker, "newest_project_mtime_ns",
                                  return_value=0)
         freshness.start()
@@ -87,6 +89,10 @@ class SourceOnlyCacheMarkerTests(unittest.TestCase):
             for path in (prior_changed, unchanged):
                 path.touch()
                 os.utime(path, ns=(now_ns, now_ns))
+            # The edited source is naturally newer than the unchanged objects;
+            # that must not invalidate the published marker for the unchanged set.
+            os.utime(current_changed, ns=(now_ns + 5_000_000,
+                                          now_ns + 5_000_000))
 
             marker_objects = game_build_worker.marker_objects(object_dir)
             marker = {
@@ -121,6 +127,31 @@ class SourceOnlyCacheMarkerTests(unittest.TestCase):
                 {"src/a.cpp"}, object_paths, object_dir, marker, published,
                 "build\\game\\objects\\cache-key", "flags", "link",
                 "compiler", False))
+
+    def test_project_mtime_walk_ignores_only_explicit_changed_sources(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            (root / "src").mkdir()
+            (root / "include").mkdir()
+            changed = root / "src" / "a.cpp"
+            unchanged = root / "src" / "b.cpp"
+            header = root / "src" / "shared.h"
+            changed.write_text("a", encoding="utf-8")
+            unchanged.write_text("b", encoding="utf-8")
+            header.write_text("h", encoding="utf-8")
+            base = time.time_ns() - 100_000_000
+            os.utime(unchanged, ns=(base, base))
+            os.utime(header, ns=(base, base))
+            changed_ns = base + 50_000_000
+            os.utime(changed, ns=(changed_ns, changed_ns))
+            with patch.object(game_build_worker, "ROOT", root), patch.object(
+                    game_build_worker, "newest_project_mtime_ns",
+                    self._original_newest_project_mtime_ns):
+                self.assertEqual(
+                    game_build_worker.newest_project_mtime_ns({"src/a.cpp"}),
+                    base)
+                self.assertEqual(
+                    game_build_worker.newest_project_mtime_ns(), changed_ns)
 
     def test_falls_back_when_changed_object_is_not_fresh(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:

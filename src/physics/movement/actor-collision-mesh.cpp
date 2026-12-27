@@ -8,6 +8,8 @@
 * Does NOT change the active collision path.
 */
 
+#include "combat/player-weapon-collision-state.h"
+#include "entities/player-geometry.h"
 #include "combat/weapon-collision-debug.h"
 #include "combat/weapon-definition.h"
 #include "physics/movement/actor-collision-mesh.h"
@@ -209,16 +211,16 @@ std::vector<ActorCollisionMesh> collectActorCollisionMeshes(Player& player)
     // tests or weapons without an initialized collider config, but they are
     // too sharp and too expensive for the normal movement path.
     if ((!player.weaponCollisionDebug->valid || player.weaponCollisionDebug->usesJsonMesh) &&
-        !player.weaponColliderMesh.empty())
+        !player.weaponCollisionState().weaponColliderMesh.empty())
     {
-        const glm::vec3 weaponOrigin(player.weaponModelTransform[3]);
+        const glm::vec3 weaponOrigin(player.weaponCollisionState().weaponModelTransform[3]);
         if (glm::distance(weaponOrigin, glm::vec3(player.pos)) <= 5.0f)
         {
             ActorCollisionMesh mesh;
             mesh.label = "weapon";
-            mesh.localTriangles = &player.weaponColliderMesh;
-            mesh.previousTransform = player.previousWeaponModelTransform;
-            mesh.desiredTransform = player.weaponModelTransform;
+            mesh.localTriangles = &player.weaponCollisionState().weaponColliderMesh;
+            mesh.previousTransform = player.weaponCollisionState().previousWeaponModelTransform;
+            mesh.desiredTransform = player.weaponCollisionState().weaponModelTransform;
             mesh.affectsMovement = true;
             meshes.push_back(mesh);
         }
@@ -232,7 +234,7 @@ std::vector<ActorCollisionMesh> collectActorCollisionMeshes(Player& player)
 std::vector<ActorCollisionMesh> collectActorBodyCollisionMeshes(Player& player)
 {
     std::vector<ActorCollisionMesh> meshes;
-    meshes.reserve(player.physicalBody.parts.size());
+    meshes.reserve(player.geometry().physicalBody.parts.size());
 
     auto append = [&](const PhysicalBodyPart& part) {
         if (part.collider.triangles.empty())
@@ -245,11 +247,11 @@ std::vector<ActorCollisionMesh> collectActorBodyCollisionMeshes(Player& player)
         mesh.affectsMovement = true;
         meshes.push_back(mesh);
     };
-    for (const PhysicalBodyPart& part : player.physicalBody.parts)
+    for (const PhysicalBodyPart& part : player.geometry().physicalBody.parts)
         append(part);
     // Render-only rig parts (e.g. the griever's spikes) carry real triangles so
     // a spike-ball avatar collides triangle-vs-triangle, not as a capsule.
-    for (const PhysicalBodyPart& part : player.physicalBody.extraParts)
+    for (const PhysicalBodyPart& part : player.geometry().physicalBody.extraParts)
         append(part);
 
     return meshes;
@@ -257,7 +259,7 @@ std::vector<ActorCollisionMesh> collectActorBodyCollisionMeshes(Player& player)
 
 void commitActorCollisionMeshes(Player& player)
 {
-    player.previousWeaponModelTransform = player.weaponModelTransform;
+    player.weaponCollisionState().previousWeaponModelTransform = player.weaponCollisionState().weaponModelTransform;
 }
 
 bool loadActorBodyMeshParts(const char* glbPath,
@@ -349,20 +351,20 @@ bool ensureActorWeaponColliderMesh(Player& player, const char* glbPath)
 {
     if (!glbPath || !*glbPath)
     {
-        player.weaponColliderMesh.clear();
-        player.weaponColliderMeshPath.clear();
+        player.weaponCollisionState().weaponColliderMesh.clear();
+        player.weaponCollisionState().weaponColliderMeshPath.clear();
         return false;
     }
-    if (player.weaponColliderMeshPath == glbPath && !player.weaponColliderMesh.empty())
+    if (player.weaponCollisionState().weaponColliderMeshPath == glbPath && !player.weaponCollisionState().weaponColliderMesh.empty())
         return true;
 
     std::vector<CollisionTriangle> triangles;
     if (!loadActorWeaponTriangles(glbPath, triangles) || triangles.empty())
         return false;
 
-    player.weaponColliderMesh = std::move(triangles);
-    player.weaponColliderMeshPath = glbPath;
-    player.previousWeaponModelTransform = player.weaponModelTransform;
+    player.weaponCollisionState().weaponColliderMesh = std::move(triangles);
+    player.weaponCollisionState().weaponColliderMeshPath = glbPath;
+    player.weaponCollisionState().previousWeaponModelTransform = player.weaponCollisionState().weaponModelTransform;
     return true;
 }
 
@@ -370,17 +372,17 @@ bool ensureActorWeaponColliderMeshFromEquipped(Player& player)
 {
     if (player.equippedWeaponId.empty())
     {
-        player.weaponColliderMesh.clear();
-        player.weaponColliderMeshPath.clear();
+        player.weaponCollisionState().weaponColliderMesh.clear();
+        player.weaponCollisionState().weaponColliderMeshPath.clear();
         return false;
     }
     if (player.weaponCollisionDebug->usesJsonMesh)
-        return !player.weaponColliderMesh.empty();
+        return !player.weaponCollisionState().weaponColliderMesh.empty();
 
     // The viewmodel sets weaponModelTransform when a weapon model is active.
     // The identity placeholder (translation ~0) means "no world attachment", so
     // do not place unset weapon triangles at the world origin.
-    if (glm::length(glm::vec3(player.weaponModelTransform[3])) < 0.001f)
+    if (glm::length(glm::vec3(player.weaponCollisionState().weaponModelTransform[3])) < 0.001f)
         return false;
 
     const WeaponDefinition* def = WeaponRegistry::instance().get(player.equippedWeaponId);
@@ -399,11 +401,11 @@ bool ensureActorWeaponColliderMeshFromEquipped(Player& player)
 
 bool ensureActorBodyCollisionMesh(Player& player, const char* glbPath)
 {
-    if (!player.physicalBody.parts.empty())
+    if (!player.geometry().physicalBody.parts.empty())
         return true;
     if (!glbPath || !*glbPath)
         return false;
-    return player.loadModelColliders(glbPath) && !player.physicalBody.parts.empty();
+    return player.loadModelColliders(glbPath) && !player.geometry().physicalBody.parts.empty();
 }
 
 bool actorCollisionMeshSelfTest(std::string* outSummary)
@@ -427,12 +429,12 @@ bool actorCollisionMeshSelfTest(std::string* outSummary)
 
     const bool bodyOk = ensureActorBodyCollisionMesh(actor, kBodyPath);
     check(bodyOk, "headless actor loads body-part collision triangles");
-    check(actor.physicalBody.parts.size() == 6, "actor has 6 body parts");
+    check(actor.geometry().physicalBody.parts.size() == 6, "actor has 6 body parts");
 
     const bool weaponOk = ensureActorWeaponColliderMesh(actor, kWeaponPath);
     check(weaponOk, "actor loads weapon render-mesh triangles");
 
-    actor.weaponModelTransform = glm::translate(glm::mat4(1.0f), glm::vec3(0.5f, 0.0f, 1.0f));
+    actor.weaponCollisionState().weaponModelTransform = glm::translate(glm::mat4(1.0f), glm::vec3(0.5f, 0.0f, 1.0f));
     commitActorCollisionMeshes(actor);
 
     {
@@ -454,7 +456,7 @@ bool actorCollisionMeshSelfTest(std::string* outSummary)
     // must differ from their previous (sweep-start) transforms.
     actor.pos += glm::vec3(1.0f, 0.0f, 0.0f);
     actor.updateModelWorldTransforms();
-    actor.weaponModelTransform = glm::translate(glm::mat4(1.0f), glm::vec3(2.0f, 0.0f, 1.0f));
+    actor.weaponCollisionState().weaponModelTransform = glm::translate(glm::mat4(1.0f), glm::vec3(2.0f, 0.0f, 1.0f));
 
     {
         std::vector<ActorCollisionMesh> meshes = collectActorCollisionMeshes(actor);

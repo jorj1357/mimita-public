@@ -1,5 +1,6 @@
 // 2026-10-27
 
+#include "physics/collision-primitives.h"
 #include "physics/config.h"
 #include "vehicles/vehicle-system.h"
 #include "vehicles/rocketsim-backend.h"
@@ -65,6 +66,7 @@
 #include "void-death/void-death.h"
 #include "world/world.h"
 
+#include "world/world-collision.h"
 static bool vehiclePhysicsTraceEnabled() {
     return StructuredLogger::instance().shouldLog(
         StructuredCategory::Physics, StructuredLevel::Trace);
@@ -1349,10 +1351,10 @@ bool raycastWorldCached(const World& world, const glm::vec3& origin,
     for (int index : candidates)
     {
         if (index < 0 ||
-            index >= static_cast<int>(world.collisionMesh.triangles.size()))
+            index >= static_cast<int>(world.collision().collisionMesh.triangles.size()))
             continue;
         const CollisionTriangle& triangle =
-            world.collisionMesh.triangles[index];
+            world.collision().collisionMesh.triangles[index];
         float distance = 0.0f;
         if (!rayTriangle(origin, direction, triangle, distance))
             continue;
@@ -1380,10 +1382,10 @@ bool raycastCandidates(const World& world, const glm::vec3& origin,
     for (int index : candidates)
     {
         if (index < 0 ||
-            index >= static_cast<int>(world.collisionMesh.triangles.size()))
+            index >= static_cast<int>(world.collision().collisionMesh.triangles.size()))
             continue;
         const CollisionTriangle& triangle =
-            world.collisionMesh.triangles[index];
+            world.collision().collisionMesh.triangles[index];
         float distance = 0.0f;
         if (!rayTriangle(origin, direction, triangle, distance))
             continue;
@@ -3953,9 +3955,9 @@ void rlParityWheels(VehicleState& state, const VehicleSpec& spec,
     // the best ray and per sample so the overlay's endpoint can be attributed.
     const auto solidIdFor = [&world](int triangle) -> unsigned int {
         if (triangle < 0 ||
-            static_cast<size_t>(triangle) >= world.collisionMesh.solidIds.size())
+            static_cast<size_t>(triangle) >= world.collision().collisionMesh.solidIds.size())
             return 0u;
-        return world.collisionMesh.solidIds[static_cast<size_t>(triangle)];
+        return world.collision().collisionMesh.solidIds[static_cast<size_t>(triangle)];
     };
     for (int i = 0; i < count; ++i)
     {
@@ -4144,7 +4146,7 @@ void rlParityWheels(VehicleState& state, const VehicleSpec& spec,
             }
             const glm::vec3 rayPoint = rayOrigin + dir * rayDistance;
             glm::vec3 seamNormal;
-            if (physicalEntityInternalEdgeNormal(world.collisionMesh,
+            if (physicalEntityInternalEdgeNormal(world.collision().collisionMesh,
                                                  rayTriangle, rayPoint,
                                                  seamNormal))
                 rayNormal = seamNormal;
@@ -9161,7 +9163,7 @@ void VehicleSystem::update(float dt, const World& world)
                 // Large floor/ground triangles live in the world tree rather
                 // than a chunk. Wheel rays must see both owners or a vehicle
                 // can rest on its chassis while all four wheels report air.
-                world.collisionTree.query(wheelBox, sWheelCandidates);
+                world.collision().collisionTree.query(wheelBox, sWheelCandidates);
                 // Exact bounds scan. The chunk index and either tree can miss a
                 // long curved-wall triangle; when they do, every wheel ray
                 // reports air while adhesion holds the car near the wall (run

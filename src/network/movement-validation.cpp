@@ -8,6 +8,8 @@
 * Does NOT validate or trust damage, health, ammo, projectile hits, or weapon outcomes.
 */
 
+#include "physics/collision-primitives.h"
+#include "physics/movement/movement-config-types.h"
 #include "network/movement-validation.h"
 
 #include "network/server.h"

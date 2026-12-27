@@ -1,4 +1,5 @@
 #include "combat/weapon-runtime-types.h"
+#include "combat/player-weapon-runtime.h"
 #include "combat/weapon-definition.h"
 #include "physics/collision-primitives.h"
 #include "physics/config.h"
@@ -25,6 +26,7 @@
 #include "effects/effect-part.h"
 #include "physics/movement/physics-collision.h"
 #include "world/world.h"
+#include "world/world-collision.h"
 #include "npc/npc-internal.h"
 #include "npc/npc-difficulty-config.h"
 #include "hot-reload/module-host.h"
@@ -48,8 +50,8 @@ bool lineOfSight(glm::vec3 from, glm::vec3 to, const World& world)
 
     for (int ti : candidates)
     {
-        if (ti < 0 || ti >= (int)world.collisionMesh.triangles.size()) continue;
-        const CollisionTriangle& tri = world.collisionMesh.triangles[ti];
+        if (ti < 0 || ti >= (int)world.collision().collisionMesh.triangles.size()) continue;
+        const CollisionTriangle& tri = world.collision().collisionMesh.triangles[ti];
         glm::vec3 e1 = tri.b - tri.a;
         glm::vec3 e2 = tri.c - tri.a;
         glm::vec3 pVec = glm::cross(dir, e2);
@@ -416,7 +418,7 @@ bool NpcCombat::tryFire(Npc& npc, const World& world, Player& player, float dt)
         npc.id, npc.body.equippedWeaponId.c_str(), def->id.c_str(),
         (int)def->behaviorType, def->pelletCount, def->damage);
 
-    auto& rt = npc.body.weaponRuntimes[def->id];
+    auto& rt = npc.body.weaponRuntimeState().runtimes[def->id];
 
     mimita_npc_behavior::FireGateV1 gate{};
     gate.version = mimita_npc_behavior::ABI_VERSION;
@@ -892,8 +894,8 @@ bool NpcCombat::trySelfLaunch(Npc& npc, const World& world, float dt)
     if (def->behaviorType != WeaponBehaviorType::RocketLauncher &&
         def->behaviorType != WeaponBehaviorType::Projectile)
         return false;
-    auto rtIt = npc.body.weaponRuntimes.find(def->id);
-    if (rtIt == npc.body.weaponRuntimes.end()) return false;
+    auto rtIt = npc.body.weaponRuntimeState().runtimes.find(def->id);
+    if (rtIt == npc.body.weaponRuntimeState().runtimes.end()) return false;
     WeaponRuntime& rt = rtIt->second;
     if (rt.isReloading) return false;
     if (rt.currentAmmo <= 0 && rt.reserveAmmo <= 0) return false;

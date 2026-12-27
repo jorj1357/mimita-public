@@ -3,6 +3,9 @@
 * Implements the local client Melee action driver. See melee-client.h.
 */
 
+#include "combat/player-weapon-runtime.h"
+#include "combat/player-weapon-collision-state.h"
+#include "entities/player-geometry.h"
 #include "combat/weapon-definition.h"
 #include "network/schema/packet-ids.h"
 #include "network/schema/packet-common.h"
@@ -171,7 +174,7 @@ std::vector<ClientDamageBox> clientCollisionDamageBoxes(const Player& player,
             continue;
         const glm::mat4 rot = buildRot(box.rotationDegrees);
         const glm::mat4 scaleMat = glm::scale(glm::mat4(1.0f), box.scale);
-        const glm::mat4 world = player.weaponCollisionWorld * rot * scaleMat;
+        const glm::mat4 world = player.weaponCollisionState().weaponCollisionWorld * rot * scaleMat;
         ClientDamageBox outBox;
         outBox.center = glm::vec3(world * glm::vec4(box.center, 1.0f));
         for (int axis = 0; axis < 3; ++axis)
@@ -253,7 +256,7 @@ WeaponExecution::PlayerTarget makeClientTarget(const Player& player,
     target.radius = 0.65f;
     target.height = 1.8f;
     target.dead = player.dead;
-    for (const PhysicalBodyPart& part : player.physicalBody.parts)
+    for (const PhysicalBodyPart& part : player.geometry().physicalBody.parts)
     {
         glm::vec3 low(std::numeric_limits<float>::max());
         glm::vec3 high = -low;
@@ -290,7 +293,7 @@ bool clientMeleeShape(const Player& player,
         actionRotation = action->weaponPoseRotation;
         actionOffset = action->weaponPoseOffset;
     }
-    for (const PhysicalBodyPart& part : player.physicalBody.parts)
+    for (const PhysicalBodyPart& part : player.geometry().physicalBody.parts)
     {
         if (part.name != "rightArm")
             continue;
@@ -431,7 +434,7 @@ void tickClientMeleeContactClaims(Player& player,
                 "melee.client.shape_missing", def->id,
                 "client melee contact shape could not be built", simTick,
                 nlohmann::json{{"weapon", def->id},
-                               {"body_parts", player.physicalBody.parts.size()},
+                               {"body_parts", player.geometry().physicalBody.parts.size()},
                                {"has_valid_weapon", player.hasValidWeapon},
                                {"equipped_slot", player.equippedSlot}},
                 __FILE__, __LINE__, __FUNCTION__);
@@ -508,7 +511,7 @@ void tickClientMeleeContactClaims(Player& player,
         if (g_predictedMeleeTargetTicks.count(claimKey))
             return;
         Player& mutableRemote = const_cast<Player&>(remote);
-        if (!mutableRemote.physicalBody.parts.empty())
+        if (!mutableRemote.geometry().physicalBody.parts.empty())
             mutableRemote.updateModelWorldTransforms();
         WeaponExecution::PlayerTarget target = makeClientTarget(remote, id, npc, generation);
         glm::vec3 sampledTargetPos = remote.pos;
@@ -858,7 +861,7 @@ void logMeleeLimbPose(Player& player, const MeleeAction& action, const char* eve
 {
     nlohmann::json parts = nlohmann::json::array();
     for (const WeaponData::MeleeHitbox& hb : action.hitboxes) {
-        for (const PhysicalBodyPart& p : player.physicalBody.parts) {
+        for (const PhysicalBodyPart& p : player.geometry().physicalBody.parts) {
             if (p.name != hb.attachedPart)
                 continue;
             const glm::vec3 wp(p.worldTransform[3][0], p.worldTransform[3][1], p.worldTransform[3][2]);
@@ -1069,7 +1072,7 @@ void drawActiveHitbox(const Player& player, const Camera& camera)
             WeaponData::resolveMeleeHitboxForTick(authoredHitbox, g_state.currentPhaseTick);
         if (hitbox.shape != "sphere") continue;
 
-        for (const PhysicalBodyPart& part : player.physicalBody.parts) {
+        for (const PhysicalBodyPart& part : player.geometry().physicalBody.parts) {
             if (part.name != hitbox.attachedPart)
                 continue;
             const glm::vec3 center = glm::vec3(
@@ -1168,8 +1171,8 @@ void clientTick(Player& player,
                     (float)(simTick - g_lastChainsawRevTick) / decayTicks, 0.0f, 1.0f);
                 rev = 1.0f + (maxRev - 1.0f) * (1.0f - t);
             }
-            auto rtIt = player.weaponRuntimes.find(equipped->id);
-            if (rtIt != player.weaponRuntimes.end())
+            auto rtIt = player.weaponRuntimeState().runtimes.find(equipped->id);
+            if (rtIt != player.weaponRuntimeState().runtimes.end())
                 rtIt->second.customFloats["chainsawRevMultiplier"] = rev;
         }
     }

@@ -7,8 +7,6 @@
 #include "physics/config.h"
 #include "effect-part.h"
 #include "combat/actor-preset-weapons.h"
-#include "entities/player.h"
-#include "world/world.h"
 #include "effects/hit-effects.h"
 #include "config/impact-decals-config.h"
 #include "debug/debug-log.h"

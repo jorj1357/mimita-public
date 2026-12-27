@@ -11,6 +11,8 @@
 * Does NOT delete or replace the legacy owners.
 */
 
+#include "combat/player-weapon-collision-state.h"
+#include "entities/player-geometry.h"
 #include "combat/weapon-collision-debug.h"
 #include "physics/movement/actor-triangle-solver.h"
 
@@ -36,6 +38,7 @@
 #include "physics/physical-entity.h"
 #include "map/map-loader-collision.h"
 #include "world/world.h"
+#include "world/world-collision.h"
 #include "entities/player.h"
 #include "entities/aimbody-config.h"
 #include "effects/effect-part.h"
@@ -409,7 +412,7 @@ int collapseCloseFeatureContacts(
             wall.point.z > lowestActorZ + policy.flushWallTopHeight ||
             wall.triangleIndex < 0 ||
             wall.triangleIndex >=
-                static_cast<int>(world.collisionMesh.triangles.size()))
+                static_cast<int>(world.collision().collisionMesh.triangles.size()))
             continue;
         if (glm::dot(intendedMove, manifoldResponseNormal(wall)) >= 0.0f)
             continue;
@@ -433,7 +436,7 @@ int collapseCloseFeatureContacts(
             supportZ = std::max(supportZ, support.point.z);
         }
         const CollisionTriangle& triangle =
-            world.collisionMesh.triangles[(size_t)wall.triangleIndex];
+            world.collision().collisionMesh.triangles[(size_t)wall.triangleIndex];
         const float triangleTop =
             std::max({triangle.a.z, triangle.b.z, triangle.c.z});
         if (triangleTop <= std::max(lowestActorZ,
@@ -557,10 +560,10 @@ bool tryStepUpBlockedActor(Player& player, const World& world,
     for (int triIndex : candidates)
     {
         if (triIndex < 0 ||
-            triIndex >= static_cast<int>(world.collisionMesh.triangles.size()))
+            triIndex >= static_cast<int>(world.collision().collisionMesh.triangles.size()))
             continue;
         const CollisionTriangle& tri =
-            world.collisionMesh.triangles[(size_t)triIndex];
+            world.collision().collisionMesh.triangles[(size_t)triIndex];
         if (tri.normal.z < MAX_WALKABLE_SLOPE_DOT)
             continue;
         const AABB triBox = makeTriangleAABB(tri);
@@ -652,7 +655,7 @@ bool solveActorTriangleCollision(
     gActorNarrowphase = ActorNarrowphaseStats{};
 
     const bool hasEntities = entities && !entities->empty();
-    if (world.collisionMesh.triangles.empty() && !hasEntities)
+    if (world.collision().collisionMesh.triangles.empty() && !hasEntities)
         return false;
 
     // Capture the safe pose ONCE. The safe previous transforms must not be
@@ -704,16 +707,16 @@ bool solveActorTriangleCollision(
     // BVH, reject the ones whose oriented triangle prism cannot reach the
     // actor's swept box. The final contact test still reads the original GLB
     // triangle, so this changes only index work, never collision geometry.
-    if (world.collisionMesh.triangleOBBs.size() ==
-        world.collisionMesh.triangles.size())
+    if (world.collision().collisionMesh.triangleOBBs.size() ==
+        world.collision().collisionMesh.triangles.size())
     {
         size_t kept = 0;
         for (int triangleIndex : candidates)
         {
             if (triangleIndex >= 0 &&
-                triangleIndex < static_cast<int>(world.collisionMesh.triangleOBBs.size()) &&
+                triangleIndex < static_cast<int>(world.collision().collisionMesh.triangleOBBs.size()) &&
                 !aabbOverlapsTriangleOBB(
-                    world.collisionMesh.triangleOBBs[triangleIndex], box, queryMargin))
+                    world.collision().collisionMesh.triangleOBBs[triangleIndex], box, queryMargin))
             {
                 ++gActorNarrowphase.worldObbRejected;
                 continue;
@@ -728,25 +731,25 @@ bool solveActorTriangleCollision(
     // Bounded diagnostic: how many returned candidates are the "large" class
     // (their own AABB would exceed kMaxChunksPerTriangle chunks). Replaces the
     // removed always-large list as the before/after comparison metric.
-    if (world.collisionMesh.triangleAABBs.size() ==
-            world.collisionMesh.triangles.size() &&
-        world.collisionChunkSize > 0.001f)
+    if (world.collision().collisionMesh.triangleAABBs.size() ==
+            world.collision().collisionMesh.triangles.size() &&
+        world.collision().collisionChunkSize > 0.001f)
     {
         int large = 0;
         for (int ci : candidates)
         {
-            if (ci < 0 || ci >= (int)world.collisionMesh.triangleAABBs.size())
+            if (ci < 0 || ci >= (int)world.collision().collisionMesh.triangleAABBs.size())
                 continue;
-            const AABB& b = world.collisionMesh.triangleAABBs[ci];
+            const AABB& b = world.collision().collisionMesh.triangleAABBs[ci];
             const glm::vec3 span = b.max - b.min;
             const float maxSpan = std::max({span.x, span.y, span.z});
             result.candidateMaxSpan = std::max(result.candidateMaxSpan, maxSpan);
-            glm::ivec3 c0((int)std::floor(b.min.x / world.collisionChunkSize),
-                          (int)std::floor(b.min.y / world.collisionChunkSize),
-                          (int)std::floor(b.min.z / world.collisionChunkSize));
-            glm::ivec3 c1((int)std::floor(b.max.x / world.collisionChunkSize),
-                          (int)std::floor(b.max.y / world.collisionChunkSize),
-                          (int)std::floor(b.max.z / world.collisionChunkSize));
+            glm::ivec3 c0((int)std::floor(b.min.x / world.collision().collisionChunkSize),
+                          (int)std::floor(b.min.y / world.collision().collisionChunkSize),
+                          (int)std::floor(b.min.z / world.collision().collisionChunkSize));
+            glm::ivec3 c1((int)std::floor(b.max.x / world.collision().collisionChunkSize),
+                          (int)std::floor(b.max.y / world.collision().collisionChunkSize),
+                          (int)std::floor(b.max.z / world.collision().collisionChunkSize));
             int64_t cells = (int64_t)(c1.x - c0.x + 1) *
                             (c1.y - c0.y + 1) * (c1.z - c0.z + 1);
             if (cells > kMaxChunksPerTriangle)
@@ -767,10 +770,10 @@ bool solveActorTriangleCollision(
     const AabbTree* worldTree = nullptr;
     const auto worldTreeStart = std::chrono::steady_clock::now();
     if (accelerated && !candidates.empty() &&
-        world.collisionMesh.triangleAABBs.size() ==
-            world.collisionMesh.triangles.size())
+        world.collision().collisionMesh.triangleAABBs.size() ==
+            world.collision().collisionMesh.triangles.size())
     {
-        s_worldTree.build(candidates, world.collisionMesh.triangleAABBs);
+        s_worldTree.build(candidates, world.collision().collisionMesh.triangleAABBs);
         worldTree = &s_worldTree;
     }
     result.worldTreeMs = std::chrono::duration<float, std::milli>(
@@ -807,10 +810,10 @@ bool solveActorTriangleCollision(
                 for (int worldTriangle : candidates)
                 {
                     if (worldTriangle < 0 ||
-                        worldTriangle >= static_cast<int>(world.collisionMesh.triangleOBBs.size()))
+                        worldTriangle >= static_cast<int>(world.collision().collisionMesh.triangleOBBs.size()))
                         continue;
                     appendLocalTreeTriangleCandidates(
-                        localTree, world.collisionMesh.triangleOBBs[worldTriangle],
+                        localTree, world.collision().collisionMesh.triangleOBBs[worldTriangle],
                         mesh, actorBoundsMargin, s_localTriangleCandidates);
                     for (int localTriangle : s_localTriangleCandidates)
                         s_actorWorldPairs.emplace_back(
@@ -1332,12 +1335,12 @@ bool runActorTriangleCollisionStep(
     // An empty base mesh is valid when moving/static entities or a streamed
     // collision surface provide the contacts. Only refuse when there is no
     // collision source at all.
-    if (world.collisionMesh.triangles.empty() && !hasEntities)
+    if (world.collision().collisionMesh.triangles.empty() && !hasEntities)
         return false;
     // Without body triangles the solver has no geometry; let the legacy path
     // handle this actor instead of freezing it. A rig-only avatar (e.g. the
     // griever's spike ball) has its geometry in extraParts.
-    if (player.physicalBody.parts.empty() && player.physicalBody.extraParts.empty())
+    if (player.geometry().physicalBody.parts.empty() && player.geometry().physicalBody.extraParts.empty())
         return false;
 
     const auto stepStart = std::chrono::steady_clock::now();
@@ -1787,7 +1790,7 @@ void addQuad(World& world, glm::vec3 a, glm::vec3 b, glm::vec3 c, glm::vec3 d)
             return;
         CollisionTriangle t;
         t.a = p0; t.b = p1; t.c = p2; t.normal = n / len;
-        world.collisionMesh.triangles.push_back(t);
+        world.collision().collisionMesh.triangles.push_back(t);
     };
     add(a, b, c);
     add(a, c, d);
@@ -1834,7 +1837,7 @@ World makeCrateWorld()
     World w = makeFloorWorld();
     std::vector<CollisionTriangle> box;
     buildBoxTriangles(box, glm::vec3(1.0f, 0.0f, 0.5f), glm::vec3(0.5f, 0.5f, 0.5f));
-    w.collisionMesh.triangles.insert(w.collisionMesh.triangles.end(),
+    w.collision().collisionMesh.triangles.insert(w.collision().collisionMesh.triangles.end(),
                                      box.begin(), box.end());
     buildCollisionChunks(w, nullptr);
     return w;
@@ -1889,22 +1892,22 @@ void setupBoxActor(Player& p, glm::vec3 pos, float halfXY, float halfZ)
     buildBoxTriangles(col.triangles, glm::vec3(0.0f, 0.0f, halfZ),
                       glm::vec3(halfXY, halfXY, halfZ));
 
-    p.physicalBody.parts.clear();
-    p.physicalBody.parts.push_back(part);
-    p.nodes.resize(1);
-    p.restLocalTransforms.assign(1, glm::mat4(1.0f));
-    p.perfectPoseSkeleton.nodes.resize(1);
-    p.perfectPoseSkeleton.nodes[0].name = "root";
-    p.perfectPoseSkeleton.nodes[0].parent = -1;
-    p.perfectPoseSkeleton.nodes[0].localTransform = glm::mat4(1.0f);
-    p.perfectPoseSkeleton.restLocalTransforms.assign(1, glm::mat4(1.0f));
+    p.geometry().physicalBody.parts.clear();
+    p.geometry().physicalBody.parts.push_back(part);
+    p.geometry().nodes.resize(1);
+    p.geometry().restLocalTransforms.assign(1, glm::mat4(1.0f));
+    p.geometry().perfectPoseSkeleton.nodes.resize(1);
+    p.geometry().perfectPoseSkeleton.nodes[0].name = "root";
+    p.geometry().perfectPoseSkeleton.nodes[0].parent = -1;
+    p.geometry().perfectPoseSkeleton.nodes[0].localTransform = glm::mat4(1.0f);
+    p.geometry().perfectPoseSkeleton.restLocalTransforms.assign(1, glm::mat4(1.0f));
     p.updateModelWorldTransforms();
 }
 
 void setupCenteredBoxActor(Player& p, glm::vec3 center, float halfXY, float halfZ)
 {
     setupBoxActor(p, center, halfXY, halfZ);
-    PhysicalBodyPart& part = p.physicalBody.parts[0];
+    PhysicalBodyPart& part = p.geometry().physicalBody.parts[0];
     part.collider.localMin.z -= halfZ;
     part.collider.localMax.z -= halfZ;
     for (CollisionTriangle& tri : part.collider.triangles)
@@ -1913,8 +1916,8 @@ void setupCenteredBoxActor(Player& p, glm::vec3 center, float halfXY, float half
         tri.b.z -= halfZ;
         tri.c.z -= halfZ;
     }
-    p.movementCapsule.radius = halfXY;
-    p.movementCapsule.height = halfZ * 2.0f;
+    p.geometry().movementCapsule.radius = halfXY;
+    p.geometry().movementCapsule.height = halfZ * 2.0f;
     p.updateModelWorldTransforms();
 }
 
@@ -2098,16 +2101,16 @@ bool actorTriangleSolverSelfTest(std::string* outSummary)
         World world = makeWallWorld();
         Player p(false);
         setupBoxActor(p, glm::vec3(-3.0f, 0.0f, 2.0f), 0.2f, 0.2f);  // body clear of wall
-        p.weaponColliderMesh.clear();
-        buildBoxTriangles(p.weaponColliderMesh, glm::vec3(0.0f), glm::vec3(0.1f));
-        p.weaponColliderMeshPath = "test-weapon";
+        p.weaponCollisionState().weaponColliderMesh.clear();
+        buildBoxTriangles(p.weaponCollisionState().weaponColliderMesh, glm::vec3(0.0f), glm::vec3(0.1f));
+        p.weaponCollisionState().weaponColliderMeshPath = "test-weapon";
         const glm::mat4 wSafe = glm::translate(glm::mat4(1.0f), glm::vec3(0.2f, 0.0f, 0.5f));
-        p.weaponModelTransform = wSafe;
-        p.previousWeaponModelTransform = wSafe;
+        p.weaponCollisionState().weaponModelTransform = wSafe;
+        p.weaponCollisionState().previousWeaponModelTransform = wSafe;
 
         p.pos += glm::vec3(1.0f, 0.0f, 0.0f);
         p.updateModelWorldTransforms();
-        p.weaponModelTransform = glm::translate(glm::mat4(1.0f), glm::vec3(1.2f, 0.0f, 0.5f));
+        p.weaponCollisionState().weaponModelTransform = glm::translate(glm::mat4(1.0f), glm::vec3(1.2f, 0.0f, 0.5f));
 
         ActorTriangleCollisionResult r;
         solveActorTriangleCollision(p, world, glm::vec3(1.0f, 0.0f, 0.0f), r);
@@ -2173,7 +2176,7 @@ bool actorTriangleSolverSelfTest(std::string* outSummary)
         std::vector<CollisionTriangle> step;
         buildBoxTriangles(step, glm::vec3(0.8f, 0.0f, 0.1f),
                           glm::vec3(0.2f, 2.0f, 0.1f));
-        world.collisionMesh.triangles.insert(world.collisionMesh.triangles.end(),
+        world.collision().collisionMesh.triangles.insert(world.collision().collisionMesh.triangles.end(),
                                              step.begin(), step.end());
         buildCollisionChunks(world, nullptr);
 

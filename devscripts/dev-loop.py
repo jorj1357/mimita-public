@@ -3950,6 +3950,15 @@ class DevLoop:
         return True
 
     def _record_game_build_output(self, line: str) -> None:
+        """Consume one worker output line without blocking on durable state IO.
+
+        The game-build worker emits stage lines and raw test stdout while it is
+        on the build critical path. Rebuilding full dev-loop state (journal tail
+        reads plus fsynced state.json) for every line stalls that path by
+        0.2-0.4 s per line. Keep the live text in memory and the bounded stage
+        event in the journal; the main loop persists state at its normal
+        cadence and drain_game_build_completions flushes the terminal state.
+        """
         self.build_stop.output(line)
         detail = line.rstrip()[-240:]
         event_payload = None
@@ -3983,9 +3992,9 @@ class DevLoop:
         with self.lock:
             self.game_build_detail = detail
             self.last_message = detail
-        if event_name not in ("dev-loop.game-build.file",
-                              "dev-loop.game-build.scan"):
-            self.save_state("game_building")
+            if event_name not in ("dev-loop.game-build.file",
+                                  "dev-loop.game-build.scan"):
+                self.last_status_value = "game_building"
 
     def start_game_build_worker(self) -> None:
         queued = False
@@ -4147,9 +4156,11 @@ class DevLoop:
                  "source_generation": self.game_build_source_generation,
                  "revision": self.game_build_active_revision},
                 "root dev-loop admitted game DLL build attempt")
-        self.save_state("game_building")
         if worker is not None:
             worker.start()
+        # Start the worker before the one unavoidable admission state write so
+        # its snapshot/validation setup does not wait behind state IO.
+        self.save_state("game_building")
 
     def _run_game_build_worker(self, request_ids: list[str],
                                source_generation: int) -> None:

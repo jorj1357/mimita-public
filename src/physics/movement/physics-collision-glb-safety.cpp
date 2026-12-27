@@ -7,12 +7,14 @@
 * Does NOT replace sweep-slide, body, or block collision phases.
 */
 
+#include "physics/collision-primitives.h"
 #include "physics/movement/physics-collision-glb-safety.h"
 #include "physics/movement/physics-collision-shared.h"
 #include "physics/movement/physics-collision-glb-sweep.h"
 #include "physics/config.h"
 #include "config/collision-config.h"
 #include "world/world.h"
+#include "world/world-collision.h"
 #include "entities/player.h"
 #include "debug/debug-log.h"
 
@@ -45,7 +47,7 @@ void doFloorRecovery(Player& p, const World& world, bool& groundedThisFrame,
         int bestFloorTri = -1;
         for (int triIndex : fCandidates)
         {
-            const CollisionTriangle& tri = world.collisionMesh.triangles[triIndex];
+            const CollisionTriangle& tri = world.collision().collisionMesh.triangles[triIndex];
             if (tri.normal.z < MAX_WALKABLE_SLOPE_DOT) continue;
             glm::vec3 footPoint(fCap.a.x, fCap.a.y, feetZ);
             glm::vec3 closest = closestPointOnTriangle(footPoint, tri.a, tri.b, tri.c);
@@ -70,7 +72,7 @@ void doFloorRecovery(Player& p, const World& world, bool& groundedThisFrame,
                 p.vel.z = std::min(p.vel.z, 0.0f);
                 groundedThisFrame = true;
                 liftAmount = lift;
-                const CollisionTriangle& tri = world.collisionMesh.triangles[bestFloorTri];
+                const CollisionTriangle& tri = world.collision().collisionMesh.triangles[bestFloorTri];
                 appendPlayerMovementContact(
                     p,
                     MovementContactKind::Ground,

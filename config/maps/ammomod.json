@@ -1,0 +1,828 @@
+{
+  "attachments": [],
+  "authored_actors": [],
+  "blocks": [
+    {
+      "anchored": true,
+      "collision": true,
+      "color": [
+        1.0,
+        1.0,
+        1.0,
+        1.0
+      ],
+      "density": 1000.0,
+      "enabled": true,
+      "face_uv_scale": [
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "faces": [
+        "",
+        "",
+        "",
+        "",
+        "",
+        ""
+      ],
+      "friction": 0.6000000238418579,
+      "id": "block_a495d2abe529ba074114f4381dfa83ca",
+      "mass": -1.0,
+      "material": "assets/textureshq/giygas2.png",
+      "material_preset": "",
+      "name": "",
+      "opacity": 1.0,
+      "position": [
+        -120.24390411376953,
+        25.176427841186523,
+        846.1971435546875
+      ],
+      "restitution": 0.0,
+      "rotationEuler": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "shape": "box",
+      "size": [
+        33.37038803100586,
+        32.79366683959961,
+        2.0
+      ],
+      "tags": [],
+      "uv_scale": [
+        0.009999999776482582,
+        0.009999999776482582
+      ],
+      "visible": true
+    },
+    {
+      "anchored": true,
+      "collision": true,
+      "color": [
+        1.0,
+        1.0,
+        1.0,
+        1.0
+      ],
+      "density": 1000.0,
+      "enabled": true,
+      "face_uv_scale": [
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "faces": [
+        "",
+        "",
+        "",
+        "",
+        "",
+        ""
+      ],
+      "friction": 0.6000000238418579,
+      "id": "block_79dc407242ed164906b365a8e2d081e9",
+      "mass": -1.0,
+      "material": "assets/textureshq/giygas2.png",
+      "material_preset": "",
+      "name": "",
+      "opacity": 1.0,
+      "position": [
+        -121.61246490478516,
+        7.236545562744141,
+        858.130126953125
+      ],
+      "restitution": 0.0,
+      "rotationEuler": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "shape": "box",
+      "size": [
+        36.864742279052734,
+        3.7926971912384033,
+        29.5
+      ],
+      "tags": [],
+      "uv_scale": [
+        0.009999999776482582,
+        0.009999999776482582
+      ],
+      "visible": true
+    },
+    {
+      "anchored": true,
+      "collision": true,
+      "color": [
+        1.0,
+        1.0,
+        1.0,
+        1.0
+      ],
+      "density": 1000.0,
+      "enabled": true,
+      "face_uv_scale": [
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "faces": [
+        "",
+        "",
+        "",
+        "",
+        "",
+        ""
+      ],
+      "friction": 0.6000000238418579,
+      "id": "block_2ec21612ddc7a9d52a34700143fe1c49",
+      "mass": -1.0,
+      "material": "assets/textureshq/giygas2.png",
+      "material_preset": "",
+      "name": "",
+      "opacity": 1.0,
+      "position": [
+        -120.50775909423828,
+        42.17331314086914,
+        858.130126953125
+      ],
+      "restitution": 0.0,
+      "rotationEuler": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "shape": "box",
+      "size": [
+        36.864742279052734,
+        3.7926971912384033,
+        29.5
+      ],
+      "tags": [],
+      "uv_scale": [
+        0.009999999776482582,
+        0.009999999776482582
+      ],
+      "visible": true
+    },
+    {
+      "anchored": true,
+      "collision": true,
+      "color": [
+        1.0,
+        1.0,
+        1.0,
+        1.0
+      ],
+      "density": 1000.0,
+      "enabled": true,
+      "face_uv_scale": [
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "faces": [
+        "",
+        "",
+        "",
+        "",
+        "",
+        ""
+      ],
+      "friction": 0.6000000238418579,
+      "id": "block_62c38634ecabe0f1b488ac6a76d4bef4",
+      "mass": -1.0,
+      "material": "assets/textureshq/giygas2.png",
+      "material_preset": "",
+      "name": "",
+      "opacity": 1.0,
+      "position": [
+        -137.4237823486328,
+        25.257287979125977,
+        858.130126953125
+      ],
+      "restitution": 0.0,
+      "rotationEuler": [
+        0.0,
+        0.0,
+        -90.0
+      ],
+      "shape": "box",
+      "size": [
+        36.864742279052734,
+        3.7926971912384033,
+        29.5
+      ],
+      "tags": [],
+      "uv_scale": [
+        0.009999999776482582,
+        0.009999999776482582
+      ],
+      "visible": true
+    },
+    {
+      "anchored": true,
+      "collision": true,
+      "color": [
+        1.0,
+        1.0,
+        1.0,
+        1.0
+      ],
+      "density": 1000.0,
+      "enabled": true,
+      "face_uv_scale": [
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "faces": [
+        "",
+        "",
+        "",
+        "",
+        "",
+        ""
+      ],
+      "friction": 0.6000000238418579,
+      "id": "block_ffe99d45a93ef058bc5cfe673e7fc7b0",
+      "mass": -1.0,
+      "material": "assets/textureshq/giygas2.png",
+      "material_preset": "",
+      "name": "",
+      "opacity": 1.0,
+      "position": [
+        -102.48702239990234,
+        24.152570724487305,
+        858.130126953125
+      ],
+      "restitution": 0.0,
+      "rotationEuler": [
+        0.0,
+        0.0,
+        -90.0
+      ],
+      "shape": "box",
+      "size": [
+        36.864742279052734,
+        3.7926971912384033,
+        29.5
+      ],
+      "tags": [],
+      "uv_scale": [
+        0.009999999776482582,
+        0.009999999776482582
+      ],
+      "visible": true
+    },
+    {
+      "anchored": true,
+      "collision": true,
+      "color": [
+        1.0,
+        1.0,
+        1.0,
+        1.0
+      ],
+      "density": 1000.0,
+      "enabled": true,
+      "face_uv_scale": [
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "faces": [
+        "",
+        "",
+        "",
+        "",
+        "",
+        ""
+      ],
+      "friction": 0.6000000238418579,
+      "id": "block_4dbb98cdfa2f1f3b889e2c5522a851f9",
+      "mass": -1.0,
+      "material": "assets/textureshq/giygas2.png",
+      "material_preset": "",
+      "name": "",
+      "opacity": 1.0,
+      "position": [
+        -133.18017578125,
+        13.232126235961914,
+        858.130126953125
+      ],
+      "restitution": 0.0,
+      "rotationEuler": [
+        0.0,
+        0.0,
+        -45.000003814697266
+      ],
+      "shape": "box",
+      "size": [
+        36.552330017089844,
+        3.7605557441711426,
+        29.25
+      ],
+      "tags": [],
+      "uv_scale": [
+        0.009999999776482582,
+        0.009999999776482582
+      ],
+      "visible": true
+    },
+    {
+      "anchored": true,
+      "collision": true,
+      "color": [
+        1.0,
+        1.0,
+        1.0,
+        1.0
+      ],
+      "density": 1000.0,
+      "enabled": true,
+      "face_uv_scale": [
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "faces": [
+        "",
+        "",
+        "",
+        "",
+        "",
+        ""
+      ],
+      "friction": 0.6000000238418579,
+      "id": "block_df6d8b92a884bf1d7f93d5a6872e2310",
+      "mass": -1.0,
+      "material": "assets/textureshq/giygas2.png",
+      "material_preset": "",
+      "name": "",
+      "opacity": 1.0,
+      "position": [
+        -107.91098022460938,
+        36.952266693115234,
+        858.130126953125
+      ],
+      "restitution": 0.0,
+      "rotationEuler": [
+        0.0,
+        0.0,
+        -45.000003814697266
+      ],
+      "shape": "box",
+      "size": [
+        36.552330017089844,
+        3.7605557441711426,
+        29.25
+      ],
+      "tags": [],
+      "uv_scale": [
+        0.009999999776482582,
+        0.009999999776482582
+      ],
+      "visible": true
+    },
+    {
+      "anchored": true,
+      "collision": true,
+      "color": [
+        1.0,
+        1.0,
+        1.0,
+        1.0
+      ],
+      "density": 1000.0,
+      "enabled": true,
+      "face_uv_scale": [
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "faces": [
+        "",
+        "",
+        "",
+        "",
+        "",
+        ""
+      ],
+      "friction": 0.6000000238418579,
+      "id": "block_395e13ca5d6375583e20b0aed399e9e9",
+      "mass": -1.0,
+      "material": "assets/textureshq/giygas2.png",
+      "material_preset": "",
+      "name": "",
+      "opacity": 1.0,
+      "position": [
+        -131.84176635742188,
+        37.16291427612305,
+        858.130126953125
+      ],
+      "restitution": 0.0,
+      "rotationEuler": [
+        0.0,
+        0.0,
+        -135.0
+      ],
+      "shape": "box",
+      "size": [
+        36.552330017089844,
+        3.1647591590881348,
+        29.25
+      ],
+      "tags": [],
+      "uv_scale": [
+        0.009999999776482582,
+        0.009999999776482582
+      ],
+      "visible": true
+    },
+    {
+      "anchored": true,
+      "collision": true,
+      "color": [
+        1.0,
+        1.0,
+        1.0,
+        1.0
+      ],
+      "density": 1000.0,
+      "enabled": true,
+      "face_uv_scale": [
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "faces": [
+        "",
+        "",
+        "",
+        "",
+        "",
+        ""
+      ],
+      "friction": 0.6000000238418579,
+      "id": "block_abfbfb2af763ee1c29d16a7646814a28",
+      "mass": -1.0,
+      "material": "assets/textureshq/giygas2.png",
+      "material_preset": "",
+      "name": "",
+      "opacity": 1.0,
+      "position": [
+        -107.91098022460938,
+        11.68307113647461,
+        858.130126953125
+      ],
+      "restitution": 0.0,
+      "rotationEuler": [
+        0.0,
+        0.0,
+        -135.0
+      ],
+      "shape": "box",
+      "size": [
+        36.552330017089844,
+        3.7605557441711426,
+        29.25
+      ],
+      "tags": [],
+      "uv_scale": [
+        0.009999999776482582,
+        0.009999999776482582
+      ],
+      "visible": true
+    },
+    {
+      "anchored": true,
+      "collision": true,
+      "color": [
+        1.0,
+        1.0,
+        1.0,
+        1.0
+      ],
+      "density": 1000.0,
+      "enabled": true,
+      "face_uv_scale": [
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "faces": [
+        "",
+        "",
+        "",
+        "",
+        "",
+        ""
+      ],
+      "friction": 0.6000000238418579,
+      "id": "block_592c5f3d02d81482376a6396de6e930d",
+      "mass": -1.0,
+      "material": "assets/textureshq/giygas2.png",
+      "material_preset": "",
+      "name": "",
+      "opacity": 1.0,
+      "position": [
+        -119.24390411376953,
+        25.176427841186523,
+        802.1156005859375
+      ],
+      "restitution": 0.0,
+      "rotationEuler": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "shape": "box",
+      "size": [
+        187.1541290283203,
+        183.91964721679688,
+        11.216778755187988
+      ],
+      "tags": [],
+      "uv_scale": [
+        0.009999999776482582,
+        0.009999999776482582
+      ],
+      "visible": true
+    }
+  ],
+  "bomb": {
+    "defuse_seconds": 5.0,
+    "explosion_seconds": 40.0,
+    "plant_seconds": 3.0
+  },
+  "bomb_sites": [],
+  "boolean_parts": [],
+  "boost_pads": [],
+  "chunks": [],
+  "entities": [
+    {
+      "activationRadius": 0.0,
+      "bossId": "",
+      "checkpointRequirement": 0,
+      "damage": 0,
+      "damageIntervalTicks": 60,
+      "damageType": "generic",
+      "enabled": true,
+      "healthMultiplier": 1.0,
+      "id": "spawnpoint_8b178655047ee4b8d83b29af317cbe9d",
+      "interactionId": "",
+      "maxAlive": 1,
+      "monsterPool": "default",
+      "name": "",
+      "oneShot": false,
+      "order": 0,
+      "pickupId": "",
+      "position": [
+        -107.28803253173828,
+        25.348617553710938,
+        850.902099609375
+      ],
+      "presetId": "",
+      "radius": 1.0,
+      "required": false,
+      "rewardGold": 0,
+      "rewardXp": 0,
+      "size": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "spawnCooldownTicks": 60,
+      "spawnCount": 1,
+      "tag": "player_spawn",
+      "type": "spawnpoint",
+      "visible": true,
+      "yaw": 0.0
+    },
+    {
+      "activationRadius": 0.0,
+      "bossId": "",
+      "checkpointRequirement": 0,
+      "damage": 0,
+      "damageIntervalTicks": 60,
+      "damageType": "generic",
+      "enabled": true,
+      "healthMultiplier": 1.0,
+      "id": "spawnpoint_08f05e5cd6eaf651b48924abb16ebfa2",
+      "interactionId": "",
+      "maxAlive": 1,
+      "monsterPool": "default",
+      "name": "",
+      "oneShot": false,
+      "order": 0,
+      "pickupId": "",
+      "position": [
+        -132.47203063964844,
+        25.348617553710938,
+        850.902099609375
+      ],
+      "presetId": "",
+      "radius": 1.0,
+      "required": false,
+      "rewardGold": 0,
+      "rewardXp": 0,
+      "size": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "spawnCooldownTicks": 60,
+      "spawnCount": 1,
+      "tag": "player_spawn",
+      "type": "spawnpoint",
+      "visible": true,
+      "yaw": 0.0
+    }
+  ],
+  "generate_whole_world": false,
+  "generation_zones": [],
+  "glb_objects": [
+    {
+      "clone": false,
+      "collision": true,
+      "deleted": false,
+      "id": "node:1",
+      "instance_id": "",
+      "material": "",
+      "name": "Cylinder.004",
+      "position": [
+        -120.0,
+        25.0,
+        674.5977783203125
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "source": "",
+      "visible": true
+    },
+    {
+      "clone": false,
+      "collision": true,
+      "deleted": false,
+      "id": "node:2",
+      "instance_id": "",
+      "material": "",
+      "name": "Sphere",
+      "position": [
+        -120.0,
+        25.0,
+        661.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "source": "",
+      "visible": true
+    },
+    {
+      "clone": false,
+      "collision": true,
+      "deleted": false,
+      "id": "node:0",
+      "instance_id": "",
+      "material": "",
+      "name": "Cylinder.003",
+      "position": [
+        -120.0,
+        25.0,
+        675.5889892578125
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "source": "",
+      "visible": true
+    }
+  ],
+  "interactions": [],
+  "npc_presets": [],
+  "object_groups": [],
+  "ropes": [],
+  "spawn_manifest": {
+    "complete": false,
+    "entries": []
+  },
+  "vehicles": [],
+  "weapon_overrides": [],
+  "world_mode": "static"
+}

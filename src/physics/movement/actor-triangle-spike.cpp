@@ -9,6 +9,7 @@
 * Does NOT require a window, GL context, or running game loop.
 */
 
+#include "physics/collision-primitives.h"
 #include "physics/movement/actor-triangle-spike.h"
 
 #include <cmath>

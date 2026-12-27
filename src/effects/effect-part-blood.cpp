@@ -4,11 +4,13 @@
 * Owns blood spray sampling, cheap surface projection, staggering, and aging data.
 * Does NOT own hit detection, damage authority, or decal rendering.
 */
+#include "physics/collision-primitives.h"
 #include "physics/config.h"
 #include "effect-part.h"
 #include "combat/actor-preset-weapons.h"
 #include "gamemode/gamemode.h"
 #include "world/world.h"
+#include "world/world-collision.h"
 #include "audio/audio.h"
 #include "effects/hit-effects.h"
 #include "config/impact-decals-config.h"
@@ -155,7 +157,7 @@ bool traceBloodSegment(
     appendChunkTrianglesForAABB(world, segBounds, 0.1f, sCandidates, "bloodTrace");
 
     for (int triIdx : sCandidates) {
-        const CollisionTriangle& triangle = world.collisionMesh.triangles[triIdx];
+        const CollisionTriangle& triangle = world.collision().collisionMesh.triangles[triIdx];
         float distance = 0.0f;
         if (!rayTriangleSegment(from, direction, nearest, triangle, distance))
             continue;

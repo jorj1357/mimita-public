@@ -1,6 +1,8 @@
-#include "entities/actor-body.h"
-#include "physics/physics-body-types.h"
 #include "physics/collision-primitives.h"
+#include "physics/physics-body-types.h"
+#include "combat/player-weapon-collision-state.h"
+#include "entities/player-geometry.h"
+#include "entities/actor-body.h"
 #include "ragdoll/ragdoll-mode.h"
 #include "ragdoll/ragdoll-mode-config.h"
 
@@ -33,6 +35,7 @@
 #include "renderer/renderer.h"
 #include "world/texture-store.h"
 #include "world/world.h"
+#include "world/world-collision.h"
 #include "debug/debug-visuals.h"
 #include "debug/debug-log.h"
 #include "debug/gl-debug.h"
@@ -157,7 +160,7 @@ static void logAimTransformSnapshot(const Player& player,
         return;
 
     const std::string avatarIdentity = aimAvatarIdentity(player);
-    const auto& skeleton = player.perfectPoseSkeleton;
+    const auto& skeleton = player.geometry().perfectPoseSkeleton;
     int rootIndex = -1;
     for (int i = 0; i < (int)skeleton.nodes.size(); ++i) {
         const std::string& name = skeleton.nodes[i].name;
@@ -259,10 +262,10 @@ static void logAimLiveSnapshot(const Player& player, const RagdollBody& body,
     nlohmann::json presentationParts = nlohmann::json::array();
     for (const auto& part : body.parts) {
         if (part.nodeIndex < 0 ||
-            part.nodeIndex >= (int)player.perfectPoseSkeleton.nodes.size())
+            part.nodeIndex >= (int)player.geometry().perfectPoseSkeleton.nodes.size())
             continue;
 
-        const auto& node = player.perfectPoseSkeleton.nodes[part.nodeIndex];
+        const auto& node = player.geometry().perfectPoseSkeleton.nodes[part.nodeIndex];
         const glm::mat4 finalBodyWorld = node.worldTransform *
                                           glm::inverse(part.meshLocal);
         const glm::quat finalBodyOrientation = glm::normalize(
@@ -369,8 +372,8 @@ static void logAimLiveSnapshot(const Player& player, const RagdollBody& body,
     }
 
     const glm::vec3 weaponBarrelVector = glm::vec3(
-        player.weaponModelTransform * glm::vec4(
-            player.weaponMuzzleLocal - player.weaponGripLocal, 0.0f));
+        player.weaponCollisionState().weaponModelTransform * glm::vec4(
+            player.weaponCollisionState().weaponMuzzleLocal - player.weaponCollisionState().weaponGripLocal, 0.0f));
     const glm::vec3 weaponBarrelWorld = glm::length(weaponBarrelVector) > 1e-5f
         ? glm::normalize(weaponBarrelVector) : glm::vec3(0.0f);
     const glm::vec3 cameraForward = glm::length(camForward) > 1e-5f
@@ -379,9 +382,9 @@ static void logAimLiveSnapshot(const Player& player, const RagdollBody& body,
     if (body.rightArmIndex >= 0 && body.rightArmIndex < (int)body.parts.size())
         rightArmMeshLocal = body.parts[body.rightArmIndex].meshLocal;
     const glm::mat3 weaponLocalToPhysicsArm =
-        glm::mat3(rightArmMeshLocal) * glm::mat3(player.weaponLocalToArm);
+        glm::mat3(rightArmMeshLocal) * glm::mat3(player.weaponCollisionState().weaponLocalToArm);
     const glm::vec3 weaponBarrelLocalPhysicsArm =
-        weaponLocalToPhysicsArm * (player.weaponMuzzleLocal - player.weaponGripLocal);
+        weaponLocalToPhysicsArm * (player.weaponCollisionState().weaponMuzzleLocal - player.weaponCollisionState().weaponGripLocal);
     nlohmann::json fields = {
         {"avatar_name", avatarIdentity},
         {"weapon", player.equippedWeaponId},
@@ -395,20 +398,20 @@ static void logAimLiveSnapshot(const Player& player, const RagdollBody& body,
             aimConfig.normalMovementArmAimResponseMultiplier()},
         {"camera_position", vec3Json(camPosition)},
         {"camera_forward", vec3Json(camForward)},
-        {"weapon_grip_local", vec3Json(player.weaponGripLocal)},
-        {"weapon_muzzle_local", vec3Json(player.weaponMuzzleLocal)},
-        {"weapon_local_to_arm", transformMatrixJson(player.weaponLocalToArm)},
+        {"weapon_grip_local", vec3Json(player.weaponCollisionState().weaponGripLocal)},
+        {"weapon_muzzle_local", vec3Json(player.weaponCollisionState().weaponMuzzleLocal)},
+        {"weapon_local_to_arm", transformMatrixJson(player.weaponCollisionState().weaponLocalToArm)},
         {"right_arm_mesh_local", transformMatrixJson(rightArmMeshLocal)},
         {"weapon_local_to_physics_arm",
-            transformMatrixJson(rightArmMeshLocal * player.weaponLocalToArm)},
+            transformMatrixJson(rightArmMeshLocal * player.weaponCollisionState().weaponLocalToArm)},
         {"weapon_barrel_local_physics_arm", vec3Json(weaponBarrelLocalPhysicsArm)},
-        {"weapon_model_transform", transformMatrixJson(player.weaponModelTransform)},
+        {"weapon_model_transform", transformMatrixJson(player.weaponCollisionState().weaponModelTransform)},
         {"weapon_barrel_forward_world", vec3Json(weaponBarrelWorld)},
         {"weapon_camera_forward_dot", glm::dot(
             weaponBarrelWorld, cameraForward)},
         {"has_weapon_collision_capsule", player.collision.hasWeaponCollisionCapsule},
-        {"weapon_collision_capsule_start", vec3Json(player.weaponCollisionCapsule.a)},
-        {"weapon_collision_capsule_end", vec3Json(player.weaponCollisionCapsule.b)},
+        {"weapon_collision_capsule_start", vec3Json(player.weaponCollisionState().weaponCollisionCapsule.a)},
+        {"weapon_collision_capsule_end", vec3Json(player.weaponCollisionState().weaponCollisionCapsule.b)},
         {"camera_look_pitch_deg", lookPitchDegrees},
         {"camera_look_yaw_deg", lookYawDegrees},
         {"player_root_yaw_deg", player.yaw},
@@ -468,9 +471,9 @@ static bool raycastWorld(const World& world, const glm::vec3& origin,
     appendChunkTrianglesForAABB(const_cast<World&>(world), queryBounds, 0.1f, candidates, "ragdollModeGrab");
 
     for (int ti : candidates) {
-        if (ti < 0 || ti >= (int)world.collisionMesh.triangles.size())
+        if (ti < 0 || ti >= (int)world.collision().collisionMesh.triangles.size())
             continue;
-        const CollisionTriangle& tri = world.collisionMesh.triangles[ti];
+        const CollisionTriangle& tri = world.collision().collisionMesh.triangles[ti];
         float dist = 0.0f;
         glm::vec3 normal, point;
         if (sweptSphereTriangle(origin, dir, radius, tri, maxDist, dist, normal, point)) {
@@ -530,11 +533,11 @@ void RagdollModeSystem::activate(Player& player)
     // the skeleton first snaps every limb to the capsule's canonical bind
     // frame; physics then owns it.
     {
-        const size_t n = std::min(player.perfectPoseSkeleton.nodes.size(),
-                                  player.perfectPoseSkeleton.restLocalTransforms.size());
+        const size_t n = std::min(player.geometry().perfectPoseSkeleton.nodes.size(),
+                                  player.geometry().perfectPoseSkeleton.restLocalTransforms.size());
         for (size_t i = 0; i < n; ++i)
-            player.perfectPoseSkeleton.nodes[i].localTransform =
-                player.perfectPoseSkeleton.restLocalTransforms[i];
+            player.geometry().perfectPoseSkeleton.nodes[i].localTransform =
+                player.geometry().perfectPoseSkeleton.restLocalTransforms[i];
     }
     player.updateModelWorldTransforms();
     mAlive.torsoPosition = player.pos;
@@ -588,9 +591,9 @@ void RagdollModeSystem::deactivate(Player& player, bool movePlayerToBody)
     // Restore any skeleton nodes the ragdoll neutralized, so the normal
     // animation root is valid again on the next frame.
     for (int anc : mAlive.rootAncestorNodes) {
-        if (anc >= 0 && anc < (int)player.perfectPoseSkeleton.nodes.size())
-            player.perfectPoseSkeleton.nodes[anc].localTransform =
-                player.perfectPoseSkeleton.restLocalTransforms[anc];
+        if (anc >= 0 && anc < (int)player.geometry().perfectPoseSkeleton.nodes.size())
+            player.geometry().perfectPoseSkeleton.nodes[anc].localTransform =
+                player.geometry().perfectPoseSkeleton.restLocalTransforms[anc];
     }
 
     player.modelRootRotationActive = false;
@@ -622,11 +625,11 @@ void RagdollModeSystem::buildAimBody(Player& player, RagdollBody& body)
     // Bind from the model's rest pose so meshLocal captures the true body-to-
     // mesh offset, exactly like ragdoll activation.
     {
-        const size_t n = std::min(player.perfectPoseSkeleton.nodes.size(),
-                                  player.perfectPoseSkeleton.restLocalTransforms.size());
+        const size_t n = std::min(player.geometry().perfectPoseSkeleton.nodes.size(),
+                                  player.geometry().perfectPoseSkeleton.restLocalTransforms.size());
         for (size_t i = 0; i < n; ++i)
-            player.perfectPoseSkeleton.nodes[i].localTransform =
-                player.perfectPoseSkeleton.restLocalTransforms[i];
+            player.geometry().perfectPoseSkeleton.nodes[i].localTransform =
+                player.geometry().perfectPoseSkeleton.restLocalTransforms[i];
     }
     player.updateModelWorldTransforms();
 
@@ -673,9 +676,9 @@ void RagdollModeSystem::rebindAimToAuthoritativePlayer(Player& player)
 void RagdollModeSystem::deactivateAim(Player& player)
 {
     for (int anc : mAim.rootAncestorNodes) {
-        if (anc >= 0 && anc < (int)player.perfectPoseSkeleton.nodes.size())
-            player.perfectPoseSkeleton.nodes[anc].localTransform =
-                player.perfectPoseSkeleton.restLocalTransforms[anc];
+        if (anc >= 0 && anc < (int)player.geometry().perfectPoseSkeleton.nodes.size())
+            player.geometry().perfectPoseSkeleton.nodes[anc].localTransform =
+                player.geometry().perfectPoseSkeleton.restLocalTransforms[anc];
     }
     mAimActive = false;
     mAim = RagdollBody{};
@@ -694,16 +697,16 @@ void RagdollModeSystem::activateArmRagdollBody(Player& player,
     // buildAimBody resets the skeleton to rest to derive meshLocal. Preserve
     // the current animated pose so only the right arm changes.
     std::vector<glm::mat4> saved;
-    saved.reserve(player.perfectPoseSkeleton.nodes.size());
-    for (const auto& node : player.perfectPoseSkeleton.nodes)
+    saved.reserve(player.geometry().perfectPoseSkeleton.nodes.size());
+    for (const auto& node : player.geometry().perfectPoseSkeleton.nodes)
         saved.push_back(node.localTransform);
 
     buildAimBody(player, body);
 
     const size_t n = std::min(saved.size(),
-                              player.perfectPoseSkeleton.nodes.size());
+                              player.geometry().perfectPoseSkeleton.nodes.size());
     for (size_t i = 0; i < n; ++i)
-        player.perfectPoseSkeleton.nodes[i].localTransform = saved[i];
+        player.geometry().perfectPoseSkeleton.nodes[i].localTransform = saved[i];
     player.updateModelWorldTransforms();
 
     body.armRagdollActive = true;
@@ -785,8 +788,8 @@ void RagdollModeSystem::updateArmRagdoll(float dt, const World& world,
 {
     if (!config.enabled)
         return;
-    if (player.perfectPoseSkeleton.nodes.empty() ||
-        player.physicalBody.parts.empty())
+    if (player.geometry().perfectPoseSkeleton.nodes.empty() ||
+        player.geometry().physicalBody.parts.empty())
         return;
     const uint64_t generation =
         RagdollModeConfig::instance().data().generation;
@@ -811,7 +814,7 @@ void RagdollModeSystem::syncArmToPlayer(Player& player, RagdollBody& b)
         return;
     RagdollModePart& arm = b.parts[b.rightArmIndex];
     if (arm.nodeIndex < 0 ||
-        arm.nodeIndex >= (int)player.perfectPoseSkeleton.nodes.size())
+        arm.nodeIndex >= (int)player.geometry().perfectPoseSkeleton.nodes.size())
         return;
 
     // The parent skeleton node is owned by animation in this mode, including on
@@ -820,14 +823,14 @@ void RagdollModeSystem::syncArmToPlayer(Player& player, RagdollBody& b)
     glm::mat4 parentWorld = glm::translate(glm::mat4(1.0f), player.pos) *
         glm::mat4_cast(glm::angleAxis(glm::radians(player.yaw),
                                       glm::vec3(0.0f, 0.0f, 1.0f)));
-    const int parentNode = player.perfectPoseSkeleton.nodes[arm.nodeIndex].parent;
+    const int parentNode = player.geometry().perfectPoseSkeleton.nodes[arm.nodeIndex].parent;
     if (parentNode >= 0 &&
-        parentNode < (int)player.perfectPoseSkeleton.nodes.size()) {
-        parentWorld = player.perfectPoseSkeleton.nodes[parentNode].worldTransform;
+        parentNode < (int)player.geometry().perfectPoseSkeleton.nodes.size()) {
+        parentWorld = player.geometry().perfectPoseSkeleton.nodes[parentNode].worldTransform;
     }
     const glm::mat4 childWorld = visualPartWorld(
         arm, arm.body.position, arm.body.orientation);
-    player.perfectPoseSkeleton.nodes[arm.nodeIndex].localTransform =
+    player.geometry().perfectPoseSkeleton.nodes[arm.nodeIndex].localTransform =
         glm::inverse(parentWorld) * childWorld;
 }
 
@@ -1105,12 +1108,12 @@ void RagdollModeSystem::applyRightArmPointMotor(RagdollBody& b,
     // distant point on the camera ray. This makes a right-offset hand/gun
     // converge on the camera center instead of merely running parallel to it.
     const glm::vec3 weaponBarrelLocal =
-        player.weaponMuzzleLocal - player.weaponGripLocal;
+        player.weaponCollisionState().weaponMuzzleLocal - player.weaponCollisionState().weaponGripLocal;
     // weaponLocalToArm is relative to the rendered arm node, but the motor
     // rotates the canonical physics body. Include the bind frame that maps the
     // physics body to that rendered node before solving the body target.
     const glm::mat3 weaponToArm =
-        glm::mat3(part.meshLocal) * glm::mat3(player.weaponLocalToArm);
+        glm::mat3(part.meshLocal) * glm::mat3(player.weaponCollisionState().weaponLocalToArm);
     glm::vec3 armBarrelLocal = weaponToArm * weaponBarrelLocal;
     glm::vec3 armUpLocal = weaponToArm * glm::vec3(0.0f, 0.0f, 1.0f);
     bool hasWeaponAimAxis = glm::length(weaponBarrelLocal) > 1e-4f &&
@@ -1124,10 +1127,10 @@ void RagdollModeSystem::applyRightArmPointMotor(RagdollBody& b,
     }
 
     if (hasWeaponAimAxis) {
-        glm::vec3 muzzleWorld = player.weaponModelTransform[3];
-        const glm::vec3 localMuzzle = player.weaponMuzzleLocal;
+        glm::vec3 muzzleWorld = player.weaponCollisionState().weaponModelTransform[3];
+        const glm::vec3 localMuzzle = player.weaponCollisionState().weaponMuzzleLocal;
         if (glm::length(localMuzzle) > 1e-4f)
-            muzzleWorld = glm::vec3(player.weaponModelTransform *
+            muzzleWorld = glm::vec3(player.weaponCollisionState().weaponModelTransform *
                                     glm::vec4(localMuzzle, 1.0f));
         const float convergence = glm::clamp(
             WeaponFire::aimConvergenceDistance(), 5.0f, 100.0f);
@@ -1256,10 +1259,10 @@ void RagdollModeSystem::captureAimTargets(const Player& player, RagdollBody& b)
     const AimBodyConfig& aimConfig = AimBodyConfig::instance();
     for (auto& part : b.parts) {
         if (part.nodeIndex < 0
-            || part.nodeIndex >= (int)player.perfectPoseSkeleton.nodes.size())
+            || part.nodeIndex >= (int)player.geometry().perfectPoseSkeleton.nodes.size())
             continue;
         const glm::mat4& nodeWorld =
-            player.perfectPoseSkeleton.nodes[part.nodeIndex].worldTransform;
+            player.geometry().perfectPoseSkeleton.nodes[part.nodeIndex].worldTransform;
         glm::mat4 bodyWorld = nodeWorld * glm::inverse(part.meshLocal);
         part.aimTargetPosition = glm::vec3(bodyWorld[3]);
         part.aimTargetOrientation = glm::normalize(glm::quat_cast(glm::mat3(bodyWorld)));
@@ -1544,11 +1547,11 @@ void RagdollModeSystem::syncAimToPlayer(Player& player, RagdollBody& b)
             if (legIndex < 0 || legIndex >= (int)b.parts.size()) continue;
             const int nodeIndex = b.parts[legIndex].nodeIndex;
             if (nodeIndex < 0 ||
-                nodeIndex >= (int)player.perfectPoseSkeleton.nodes.size())
+                nodeIndex >= (int)player.geometry().perfectPoseSkeleton.nodes.size())
                 continue;
             preservedLegs[preservedCount].nodeIndex = nodeIndex;
             preservedLegs[preservedCount].world =
-                player.perfectPoseSkeleton.nodes[nodeIndex].worldTransform;
+                player.geometry().perfectPoseSkeleton.nodes[nodeIndex].worldTransform;
             ++preservedCount;
         }
     }
@@ -1564,13 +1567,13 @@ void RagdollModeSystem::syncAimToPlayer(Player& player, RagdollBody& b)
     // needs the authored ancestor frame. Include that frame in the ragdoll
     // parent basis so physical part world transforms stay unchanged.
     for (int anc : b.rootAncestorNodes) {
-        if (anc >= 0 && anc < (int)player.perfectPoseSkeleton.nodes.size())
-            player.perfectPoseSkeleton.nodes[anc].localTransform =
-                player.perfectPoseSkeleton.restLocalTransforms[anc];
+        if (anc >= 0 && anc < (int)player.geometry().perfectPoseSkeleton.nodes.size())
+            player.geometry().perfectPoseSkeleton.nodes[anc].localTransform =
+                player.geometry().perfectPoseSkeleton.restLocalTransforms[anc];
     }
     glm::mat4 ancestorWorld(1.0f);
     if (b.torsoIndex >= 0 && b.torsoIndex < (int)b.parts.size()) {
-        auto& nodes = player.perfectPoseSkeleton.nodes;
+        auto& nodes = player.geometry().perfectPoseSkeleton.nodes;
         int anc = nodes[b.parts[b.torsoIndex].nodeIndex].parent;
         int guard = 0;
         while (anc >= 0 && anc < (int)nodes.size() && guard++ < 64) {
@@ -1591,7 +1594,7 @@ void RagdollModeSystem::syncAimToPlayer(Player& player, RagdollBody& b)
             (part.name == "leftLeg" || part.name == "rightLeg"))
             continue;
         if (part.nodeIndex < 0
-            || part.nodeIndex >= (int)player.perfectPoseSkeleton.nodes.size())
+            || part.nodeIndex >= (int)player.geometry().perfectPoseSkeleton.nodes.size())
             continue;
 
         glm::mat4 childWorld = visualPartWorld(
@@ -1604,7 +1607,7 @@ void RagdollModeSystem::syncAimToPlayer(Player& player, RagdollBody& b)
                 parent, parent.body.position, parent.body.orientation);
         }
 
-        player.perfectPoseSkeleton.nodes[part.nodeIndex].localTransform =
+        player.geometry().perfectPoseSkeleton.nodes[part.nodeIndex].localTransform =
             glm::inverse(parentWorld) * childWorld;
     }
 
@@ -1613,7 +1616,7 @@ void RagdollModeSystem::syncAimToPlayer(Player& player, RagdollBody& b)
         // counter-rotate each leg's local transform to keep its animation
         // world transform (and therefore its planted foot) fixed.
         player.updateModelWorldTransforms();
-        auto& nodes = player.perfectPoseSkeleton.nodes;
+        auto& nodes = player.geometry().perfectPoseSkeleton.nodes;
         for (int i = 0; i < preservedCount; ++i) {
             const int nodeIndex = preservedLegs[i].nodeIndex;
             const int parent = nodes[nodeIndex].parent;
@@ -1634,7 +1637,7 @@ void RagdollModeSystem::syncAimToPlayer(Player& player, RagdollBody& b)
     const AimBodyConfig& aimConfig = AimBodyConfig::instance();
     if (aimConfig.presentationEnabled()) {
         player.updateModelWorldTransforms();
-        auto& nodes = player.perfectPoseSkeleton.nodes;
+        auto& nodes = player.geometry().perfectPoseSkeleton.nodes;
         for (const RagdollModePart& part : b.parts) {
             if (!part.presentationIndependent) continue;
             if (part.nodeIndex < 0 || part.nodeIndex >= (int)nodes.size())
@@ -1844,15 +1847,15 @@ void RagdollModeSystem::stepAimBody(float dt, const World& world, Player& player
 
     // Restore authored ancestors before capturing this tick's procedural pose;
     // the physical writeback owns the final body-part frame below.
-    const size_t nodeCount = std::min(player.perfectPoseSkeleton.nodes.size(),
-                                      player.perfectPoseSkeleton.restLocalTransforms.size());
+    const size_t nodeCount = std::min(player.geometry().perfectPoseSkeleton.nodes.size(),
+                                      player.geometry().perfectPoseSkeleton.restLocalTransforms.size());
     const bool presentationActive = aimConfig.presentationEnabled() &&
                                     !aimConfig.presentations().empty();
     if (hybrid || presentationActive) {
         for (int anc : b.rootAncestorNodes) {
             if (anc >= 0 && anc < (int)nodeCount)
-                player.perfectPoseSkeleton.nodes[anc].localTransform =
-                    player.perfectPoseSkeleton.restLocalTransforms[anc];
+                player.geometry().perfectPoseSkeleton.nodes[anc].localTransform =
+                    player.geometry().perfectPoseSkeleton.restLocalTransforms[anc];
         }
         player.updateModelWorldTransforms();
         captureAimTargets(player, b);
@@ -1944,8 +1947,8 @@ void RagdollModeSystem::updateNpcAim(float dt, const World& world, Npc& npc,
         clearNpcAim(npc.id);
         return;
     }
-    if (npc.body.perfectPoseSkeleton.nodes.empty() ||
-        npc.body.physicalBody.parts.empty()) {
+    if (npc.body.geometry().perfectPoseSkeleton.nodes.empty() ||
+        npc.body.geometry().physicalBody.parts.empty()) {
         clearNpcAim(npc.id);
         return;
     }
@@ -2045,8 +2048,8 @@ void RagdollModeSystem::updateRemoteAim(float dt, const World& world,
         }
         return;
     }
-    if (player.dead || player.perfectPoseSkeleton.nodes.empty() ||
-        player.physicalBody.parts.empty()) {
+    if (player.dead || player.geometry().perfectPoseSkeleton.nodes.empty() ||
+        player.geometry().physicalBody.parts.empty()) {
         clearRemoteAim(&player);
         return;
     }
@@ -2061,14 +2064,14 @@ void RagdollModeSystem::updateRemoteAim(float dt, const World& world,
                                known->second != avatar;
     if (body.parts.empty() || avatarChanged) {
         std::vector<glm::mat4> saved;
-        saved.reserve(player.perfectPoseSkeleton.nodes.size());
-        for (const auto& node : player.perfectPoseSkeleton.nodes)
+        saved.reserve(player.geometry().perfectPoseSkeleton.nodes.size());
+        for (const auto& node : player.geometry().perfectPoseSkeleton.nodes)
             saved.push_back(node.localTransform);
         buildAimBody(player, body);
         const size_t n = std::min(saved.size(),
-                                  player.perfectPoseSkeleton.nodes.size());
+                                  player.geometry().perfectPoseSkeleton.nodes.size());
         for (size_t i = 0; i < n; ++i)
-            player.perfectPoseSkeleton.nodes[i].localTransform = saved[i];
+            player.geometry().perfectPoseSkeleton.nodes[i].localTransform = saved[i];
         player.updateModelWorldTransforms();
         mRemoteAimAvatars[&player] = avatar;
     }
@@ -2107,7 +2110,7 @@ void RagdollModeSystem::cacheReplicatedPose(const Player& player,
         // Damage hitbox using the exact formula the client's hit detection uses
         // for a rendered part: world center of the collider box, node-local
         // half extents (clamped), from the refreshed world transforms.
-        for (const PhysicalBodyPart& part : player.physicalBody.parts) {
+        for (const PhysicalBodyPart& part : player.geometry().physicalBody.parts) {
             if (part.name != name) continue;
             const glm::vec3 localCenter =
                 (part.collider.localMin + part.collider.localMax) * 0.5f;
@@ -2153,14 +2156,14 @@ void RagdollModeSystem::applyReplicatedPose(Player& player, uint32_t ownerId,
         // offset, exactly like local activation. Preserve the current animated
         // pose for arm-only replication so only the right arm changes.
         std::vector<glm::mat4> saved;
-        saved.reserve(player.perfectPoseSkeleton.nodes.size());
-        for (const auto& node : player.perfectPoseSkeleton.nodes)
+        saved.reserve(player.geometry().perfectPoseSkeleton.nodes.size());
+        for (const auto& node : player.geometry().perfectPoseSkeleton.nodes)
             saved.push_back(node.localTransform);
-        const size_t n = std::min(player.perfectPoseSkeleton.nodes.size(),
-                                  player.perfectPoseSkeleton.restLocalTransforms.size());
+        const size_t n = std::min(player.geometry().perfectPoseSkeleton.nodes.size(),
+                                  player.geometry().perfectPoseSkeleton.restLocalTransforms.size());
         for (size_t i = 0; i < n; ++i)
-            player.perfectPoseSkeleton.nodes[i].localTransform =
-                player.perfectPoseSkeleton.restLocalTransforms[i];
+            player.geometry().perfectPoseSkeleton.nodes[i].localTransform =
+                player.geometry().perfectPoseSkeleton.restLocalTransforms[i];
         player.updateModelWorldTransforms();
         initParts(player, b, true);
         if (b.parts.empty()) {
@@ -2168,9 +2171,9 @@ void RagdollModeSystem::applyReplicatedPose(Player& player, uint32_t ownerId,
             return;
         }
         const size_t restore = std::min(saved.size(),
-                                        player.perfectPoseSkeleton.nodes.size());
+                                        player.geometry().perfectPoseSkeleton.nodes.size());
         for (size_t i = 0; i < restore; ++i)
-            player.perfectPoseSkeleton.nodes[i].localTransform = saved[i];
+            player.geometry().perfectPoseSkeleton.nodes[i].localTransform = saved[i];
         player.updateModelWorldTransforms();
     }
 
@@ -2211,7 +2214,7 @@ void RagdollModeSystem::initParts(const Player& player, RagdollBody& b,
     };
 
     auto findBodyPart = [&](const std::string& name) -> const PhysicalBodyPart* {
-        for (const auto& bp : player.physicalBody.parts)
+        for (const auto& bp : player.geometry().physicalBody.parts)
             if (bp.name == name) return &bp;
         return nullptr;
     };
@@ -2224,14 +2227,14 @@ void RagdollModeSystem::initParts(const Player& player, RagdollBody& b,
     for (const auto& d : defs) {
         const PhysicalBodyPart* bp = findBodyPart(d.name);
         if (!bp || bp->nodeIndex < 0
-            || bp->nodeIndex >= (int)player.perfectPoseSkeleton.nodes.size())
+            || bp->nodeIndex >= (int)player.geometry().perfectPoseSkeleton.nodes.size())
             continue;
 
         RagdollModePart part;
         part.name = d.name;
         part.nodeIndex = bp->nodeIndex;
 
-        const glm::mat4& nodeWorld = player.perfectPoseSkeleton.nodes[bp->nodeIndex].worldTransform;
+        const glm::mat4& nodeWorld = player.geometry().perfectPoseSkeleton.nodes[bp->nodeIndex].worldTransform;
         const glm::vec3 nodePos = glm::vec3(nodeWorld[3]);
         const glm::quat canonicalRot = bindCanonical;
 
@@ -2356,15 +2359,15 @@ void RagdollModeSystem::initParts(const Player& player, RagdollBody& b,
 
     for (int i = 0; i < (int)b.parts.size(); ++i) {
         RagdollModePart& part = b.parts[i];
-        int anc = player.perfectPoseSkeleton.nodes[part.nodeIndex].parent;
+        int anc = player.geometry().perfectPoseSkeleton.nodes[part.nodeIndex].parent;
         int guard = 0;
-        while (anc >= 0 && anc < (int)player.perfectPoseSkeleton.nodes.size() && guard++ < 64) {
+        while (anc >= 0 && anc < (int)player.geometry().perfectPoseSkeleton.nodes.size() && guard++ < 64) {
             auto it = nodeToPart.find(anc);
             if (it != nodeToPart.end()) {
                 part.skeletonParentPart = it->second;
                 break;
             }
-            anc = player.perfectPoseSkeleton.nodes[anc].parent;
+            anc = player.geometry().perfectPoseSkeleton.nodes[anc].parent;
         }
     }
 
@@ -2427,12 +2430,12 @@ void RagdollModeSystem::initParts(const Player& player, RagdollBody& b,
     // Collect non-part skeleton ancestors above the torso (e.g. plrOrigin) so
     // they can be neutralized while ragdoll owns the model root.
     if (b.torsoIndex >= 0) {
-        int anc = player.perfectPoseSkeleton.nodes[b.parts[b.torsoIndex].nodeIndex].parent;
+        int anc = player.geometry().perfectPoseSkeleton.nodes[b.parts[b.torsoIndex].nodeIndex].parent;
         int guard = 0;
-        while (anc >= 0 && anc < (int)player.perfectPoseSkeleton.nodes.size() && guard++ < 64) {
+        while (anc >= 0 && anc < (int)player.geometry().perfectPoseSkeleton.nodes.size() && guard++ < 64) {
             if (nodeToPart.find(anc) != nodeToPart.end()) break;
             b.rootAncestorNodes.push_back(anc);
-            anc = player.perfectPoseSkeleton.nodes[anc].parent;
+            anc = player.geometry().perfectPoseSkeleton.nodes[anc].parent;
         }
     }
 
@@ -2465,11 +2468,11 @@ void RagdollModeSystem::reinitPreservingState(Player& player, RagdollBody& b)
     // the true body-to-mesh bind offset; the saved body poses below restore the
     // current ragdoll configuration on top of it.
     {
-        const size_t n = std::min(player.perfectPoseSkeleton.nodes.size(),
-                                  player.perfectPoseSkeleton.restLocalTransforms.size());
+        const size_t n = std::min(player.geometry().perfectPoseSkeleton.nodes.size(),
+                                  player.geometry().perfectPoseSkeleton.restLocalTransforms.size());
         for (size_t i = 0; i < n; ++i)
-            player.perfectPoseSkeleton.nodes[i].localTransform =
-                player.perfectPoseSkeleton.restLocalTransforms[i];
+            player.geometry().perfectPoseSkeleton.nodes[i].localTransform =
+                player.geometry().perfectPoseSkeleton.restLocalTransforms[i];
     }
     player.updateModelWorldTransforms();
     initParts(player, b, true);
@@ -2991,7 +2994,7 @@ void RagdollModeSystem::syncToPlayer(Player& player, RagdollBody& b)
 
     // Neutralize non-part ancestors so the torso frame is the model root.
     for (int anc : b.rootAncestorNodes)
-        player.perfectPoseSkeleton.nodes[anc].localTransform = glm::mat4(1.0f);
+        player.geometry().perfectPoseSkeleton.nodes[anc].localTransform = glm::mat4(1.0f);
 
     const float smoothing = RagdollModeConfig::instance().data().bodySmoothing;
     const float smoothAlpha = (smoothing <= 0.0f)
@@ -3001,7 +3004,7 @@ void RagdollModeSystem::syncToPlayer(Player& player, RagdollBody& b)
     for (int i = 0; i < (int)b.parts.size(); ++i) {
         RagdollModePart& part = b.parts[i];
         if (part.nodeIndex < 0
-            || part.nodeIndex >= (int)player.perfectPoseSkeleton.nodes.size())
+            || part.nodeIndex >= (int)player.geometry().perfectPoseSkeleton.nodes.size())
             continue;
 
         // Render-only smoothing: blend the transform used for the mesh toward
@@ -3025,7 +3028,7 @@ void RagdollModeSystem::syncToPlayer(Player& player, RagdollBody& b)
                 parent, parent.renderPosition, parent.renderOrientation);
         }
 
-        player.perfectPoseSkeleton.nodes[part.nodeIndex].localTransform =
+        player.geometry().perfectPoseSkeleton.nodes[part.nodeIndex].localTransform =
             glm::inverse(parentWorld) * childWorld;
     }
 
@@ -3036,10 +3039,10 @@ void RagdollModeSystem::syncToPlayer(Player& player, RagdollBody& b)
         const RagdollModePart& L = b.parts[b.leftLegIndex];
         const RagdollModePart& R = b.parts[b.rightLegIndex];
         glm::vec3 nodeL(0.0f), nodeR(0.0f);
-        if (L.nodeIndex >= 0 && L.nodeIndex < (int)player.perfectPoseSkeleton.nodes.size())
-            nodeL = glm::vec3(player.perfectPoseSkeleton.nodes[L.nodeIndex].worldTransform[3]);
-        if (R.nodeIndex >= 0 && R.nodeIndex < (int)player.perfectPoseSkeleton.nodes.size())
-            nodeR = glm::vec3(player.perfectPoseSkeleton.nodes[R.nodeIndex].worldTransform[3]);
+        if (L.nodeIndex >= 0 && L.nodeIndex < (int)player.geometry().perfectPoseSkeleton.nodes.size())
+            nodeL = glm::vec3(player.geometry().perfectPoseSkeleton.nodes[L.nodeIndex].worldTransform[3]);
+        if (R.nodeIndex >= 0 && R.nodeIndex < (int)player.geometry().perfectPoseSkeleton.nodes.size())
+            nodeR = glm::vec3(player.geometry().perfectPoseSkeleton.nodes[R.nodeIndex].worldTransform[3]);
         Debug::logThrottled(Debug::Category::Ragdoll, "ragdoll_leg_sym", 1.0f,
             "[RAGDOLL SYM] L body=(%.3f %.3f %.3f) node=(%.3f %.3f %.3f) q=(%.3f %.3f %.3f %.3f) | "
             "R body=(%.3f %.3f %.3f) node=(%.3f %.3f %.3f) q=(%.3f %.3f %.3f %.3f)\n",
@@ -3212,8 +3215,8 @@ void RagdollModeSystem::spawnCorpse(const Player& victim,
           {"position", {victim.pos.x, victim.pos.y, victim.pos.z}},
           {"health", victim.currentHp}, {"ragdoll_enabled", cfg.enabled},
           {"death_enabled", RagdollDeathConfig::instance().enabled()},
-          {"physical_part_count", victim.physicalBody.parts.size()},
-          {"physical_mesh_count", victim.physicalBody.partMeshes.size()} },
+          {"physical_part_count", victim.geometry().physicalBody.parts.size()},
+          {"physical_mesh_count", victim.geometry().physicalBody.partMeshes.size()} },
         __FILE__, __LINE__, __FUNCTION__);
 
     auto reject = [&](const char* reason) {
@@ -3224,14 +3227,14 @@ void RagdollModeSystem::spawnCorpse(const Player& victim,
               {"username", victim.username}, {"match_team", victim.matchTeam},
               {"ragdoll_enabled", cfg.enabled},
               {"death_enabled", RagdollDeathConfig::instance().enabled()},
-              {"physical_part_count", victim.physicalBody.parts.size()},
-              {"physical_mesh_count", victim.physicalBody.partMeshes.size()} },
+              {"physical_part_count", victim.geometry().physicalBody.parts.size()},
+              {"physical_mesh_count", victim.geometry().physicalBody.partMeshes.size()} },
             __FILE__, __LINE__, __FUNCTION__);
     };
     if (!cfg.enabled) { reject("ragdoll_config_disabled"); return; }
     if (!RagdollDeathConfig::instance().enabled()) { reject("death_config_disabled"); return; }
-    if (victim.physicalBody.parts.empty()) { reject("missing_physical_parts"); return; }
-    if (victim.physicalBody.partMeshes.empty()) { reject("missing_part_meshes"); return; }
+    if (victim.geometry().physicalBody.parts.empty()) { reject("missing_physical_parts"); return; }
+    if (victim.geometry().physicalBody.partMeshes.empty()) { reject("missing_part_meshes"); return; }
 
     RagdollCorpse corpse;
     corpse.actorId = corpseId;
@@ -3567,11 +3570,11 @@ void RagdollModeSystem::updateCorpses(float dt, const World& world,
           // Corpse rendering must not interpolate from the alive pose. Refresh
           // world transforms and collapse previous onto current each update.
           corpse.actor.updateModelWorldTransforms();
-          for (PhysicalBodyPart& part : corpse.actor.physicalBody.parts) {
+          for (PhysicalBodyPart& part : corpse.actor.geometry().physicalBody.parts) {
               part.previousWorldTransform = part.worldTransform;
               part.hasPreviousWorldTransform = true;
           }
-          for (PhysicalBodyPart& part : corpse.actor.physicalBody.extraParts) {
+          for (PhysicalBodyPart& part : corpse.actor.geometry().physicalBody.extraParts) {
               part.previousWorldTransform = part.worldTransform;
               part.hasPreviousWorldTransform = true;
           }
@@ -3640,7 +3643,7 @@ void RagdollModeSystem::updateCorpses(float dt, const World& world,
                   {"velocity", {corpse.actor.vel.x, corpse.actor.vel.y,
                                  corpse.actor.vel.z}},
                   {"world_collision_enabled", cfg.worldCollision},
-                  {"collision_triangle_count", world.collisionMesh.triangles.size()},
+                  {"collision_triangle_count", world.collision().collisionMesh.triangles.size()},
                   {"age_seconds", corpse.age} },
                 __FILE__, __LINE__, __FUNCTION__);
         }

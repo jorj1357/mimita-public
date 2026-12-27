@@ -10,7 +10,9 @@
 * R-PERF-CLIENT-240-01, actor-presets Decision log 2026-12-06.
 * Does NOT own collision, damage, weapon formulas, or server authority.
 */
+#include "combat/player-weapon-runtime.h"
 #include "world/world.h"
+#include "world/world-collision.h"
 #include "actor/player-ai.h"
 #include "npc/npc.h"
 
@@ -259,8 +261,8 @@ TargetView chooseTarget(const Player& player, const World& world)
         float score = 0.0f;
     };
     std::vector<Candidate> candidates;
-    const glm::vec3 mapExtent = world.collisionMesh.boundsMax -
-                                world.collisionMesh.boundsMin;
+    const glm::vec3 mapExtent = world.collision().collisionMesh.boundsMax -
+                                world.collision().collisionMesh.boundsMin;
     const float maxRange = std::max(glm::length(mapExtent), 60.0f);
     const auto consider = [&](const Player& candidate, uint32_t id,
                               bool isNpc) {
@@ -518,7 +520,7 @@ bool playerObjectivePoint(const Player& player, glm::vec3& outPoint,
 bool chooseExploreGoal(const Player& player, const World& world,
                        glm::vec3& outGoal)
 {
-    const auto& mesh = world.collisionMesh;
+    const auto& mesh = world.collision().collisionMesh;
     if (mesh.triangles.empty()) return false;
     const glm::vec3 min = mesh.boundsMin;
     const glm::vec3 max = mesh.boundsMax;
@@ -820,8 +822,8 @@ void applySmoothAim(Camera& camera, float targetYaw, float targetPitch)
 bool usableWeapon(const Player& player, const std::string& id)
 {
     if (id.empty() || id == "nothing") return false;
-    auto it = player.weaponRuntimes.find(id);
-    if (it == player.weaponRuntimes.end()) return false;
+    auto it = player.weaponRuntimeState().runtimes.find(id);
+    if (it == player.weaponRuntimeState().runtimes.end()) return false;
     const WeaponDefinition* def = WeaponRegistry::instance().get(id);
     if (!def) return false;
     if (def->magazineSize <= 0) return true; // continuous-contact melee
@@ -852,7 +854,7 @@ float equippedAimRange(const Player& player)
 std::string usableRocketWeapon(const Player& player)
 {
     std::string best;
-    for (const auto& entry : player.weaponRuntimes) {
+    for (const auto& entry : player.weaponRuntimeState().runtimes) {
         if (!usableWeapon(player, entry.first))
             continue;
         const WeaponDefinition* def = WeaponRegistry::instance().get(entry.first);
@@ -915,8 +917,8 @@ std::string chooseWeapon(const Player& player, const TargetView& target)
     // subset. The server still owns equip, ammo, cadence, and damage checks;
     // this only ensures the AI actually tries every usable weapon in its set.
     std::vector<std::string> available;
-    available.reserve(player.weaponRuntimes.size());
-    for (const auto& entry : player.weaponRuntimes) {
+    available.reserve(player.weaponRuntimeState().runtimes.size());
+    for (const auto& entry : player.weaponRuntimeState().runtimes) {
         if (usableWeapon(player, entry.first))
             available.push_back(entry.first);
     }
@@ -985,8 +987,8 @@ void checkPlayerFall(const Player& player, const World& world, uint32_t tick)
     const uint32_t generation = MP_CONTEXT.lastKnownSpawnGeneration;
     const bool hadGeneration = gLastSpawnGeneration != 0 && generation != 0;
     const bool respawned = hadGeneration && generation != gLastSpawnGeneration;
-    const bool belowMap = !world.collisionMesh.triangles.empty() &&
-        player.pos.z < world.collisionMesh.boundsMin.z - 2.0f;
+    const bool belowMap = !world.collision().collisionMesh.triangles.empty() &&
+        player.pos.z < world.collision().collisionMesh.boundsMin.z - 2.0f;
     if (gLastSpawnGeneration == 0 && generation != 0)
         gLastSpawnGeneration = generation;
     const uint64_t now = aiNowMs();
@@ -1607,8 +1609,8 @@ InputFrame buildFrame(const Player& player, Camera& camera,
 
     // Reload when the equipped weapon is empty. This is the same reload input
     // a human sends; the server still owns ammo acceptance.
-    auto it = player.weaponRuntimes.find(player.equippedWeaponId);
-    if (it != player.weaponRuntimes.end() && it->second.currentAmmo <= 0 &&
+    auto it = player.weaponRuntimeState().runtimes.find(player.equippedWeaponId);
+    if (it != player.weaponRuntimeState().runtimes.end() && it->second.currentAmmo <= 0 &&
         it->second.reserveAmmo > 0 && !it->second.isReloading)
         frame.reloadPressed = true;
 

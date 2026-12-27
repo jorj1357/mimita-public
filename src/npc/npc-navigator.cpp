@@ -10,6 +10,7 @@
 */
 
 #include "physics/collision-primitives.h"
+#include "physics/movement/player-movement-state.h"
 #include "physics/config.h"
 #include "npc/npc-navigator.h"
 
@@ -31,6 +32,7 @@
 #include "npc/recast-navigation.h"
 #include "config/movement-config.h"
 #include "world/world.h"
+#include "world/world-collision.h"
 #include "debug/structured-log.h"
 #include "physics/movement/physics-collision.h"
 #include "debug/debug-log.h"
@@ -128,7 +130,7 @@ void gatherColumnSurfaces(const World& world, const std::vector<int>& candidates
     out.clear();
     const glm::vec3 origin(x, y, fromZ);
     const glm::vec3 down(0.0f, 0.0f, -1.0f);
-    const auto& tris = world.collisionMesh.triangles;
+    const auto& tris = world.collision().collisionMesh.triangles;
     for (int ti : candidates) {
         if (ti < 0 || ti >= (int)tris.size()) continue;
         const CollisionTriangle& tri = tris[ti];
@@ -182,7 +184,7 @@ bool segmentClear(const World& world, const std::vector<int>& candidates,
     dir /= dist;
     const glm::vec3 perp(-dir.y, dir.x, 0.0f);
     const float offsets[3] = {0.0f, radius * 0.7f, -radius * 0.7f};
-    const auto& tris = world.collisionMesh.triangles;
+    const auto& tris = world.collision().collisionMesh.triangles;
     for (float off : offsets) {
         const glm::vec3 o = glm::vec3(a.x, a.y, z) + perp * off;
         for (int ti : candidates) {
@@ -746,8 +748,8 @@ static bool findReachableTravelPoint(const Npc& npc, const World& world,
                                      const glm::vec3& wantDir, float travel,
                                      glm::vec3& out)
 {
-    const glm::vec3 bmin = world.collisionMesh.boundsMin;
-    const glm::vec3 bmax = world.collisionMesh.boundsMax;
+    const glm::vec3 bmin = world.collision().collisionMesh.boundsMin;
+    const glm::vec3 bmax = world.collision().collisionMesh.boundsMax;
     const bool haveBounds = bmin.x < bmax.x && bmin.y < bmax.y;
     const float margin = 2.0f;
     const float distances[3] = {travel, travel * 0.5f, travel * 0.25f};
@@ -850,7 +852,7 @@ glm::vec3 NpcNavigator::updateAreaEscape(const Npc& npc, const World& world,
     const float radius = std::max(1.0f, settings.areaEscapeRadiusMeters);
     glm::vec3 contactEscape(0.0f);
     int staticContactNormals = 0;
-    for (const auto& contact : npc.body.movementContacts) {
+    for (const auto& contact : npc.body.movementState().movementContacts) {
         if (contact.source != MovementContactSource::StaticWorld ||
             std::fabs(contact.normal.z) > 0.5f)
             continue;

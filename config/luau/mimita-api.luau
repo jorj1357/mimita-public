@@ -218,5 +218,13 @@ function mimita.ui.set_typography() end
 mimita.motion = mimita.motion or {}
 function mimita.motion.set_policy(spec) end
 function mimita.motion.clear_policy() end
+mimita.animation = mimita.animation or {}
+function mimita.animation.claim(actor_id) end
+function mimita.animation.set_pose(actor_id, pose) end
+function mimita.animation.rig_info(actor_id) end
 mimita.editor = mimita.editor or {}
 function mimita.editor.request(request) end
+mimita.update = mimita.update or {}
+function mimita.update.get_snapshot() end
+function mimita.update.set_preferences(preferences) end
+function mimita.update.request(action) end

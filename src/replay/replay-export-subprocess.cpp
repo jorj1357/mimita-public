@@ -21,7 +21,6 @@
 
 #include "engine/engine.h"
 #include "engine/engine-tick.h"
-#include "world/world.h"
 #include "world/world-gltf-loader.h"
 #include "terminal/terminal-state.h"
 #include "game/game-state.h"

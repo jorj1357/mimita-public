@@ -1,4 +1,5 @@
 // 2026-11-07
+#include "physics/collision-primitives.h"
 #include "network/server-infinite-collision.h"
 
 #include <algorithm>
@@ -25,6 +26,7 @@
 #include "map/map-static-union.h"
 #include "world/streamed-world-layer.h"
 #include "world/world.h"
+#include "world/world-collision.h"
 #include "worldgen/worldgen-library.h"
 
 namespace {
@@ -250,7 +252,7 @@ void applySurface(World& npcWorld,
                   const std::vector<CollisionTriangle>& triangles,
                   const std::vector<uint32_t>& solidIds, size_t chunkCount)
 {
-    CollisionMeshCache& mesh = npcWorld.collisionMesh;
+    CollisionMeshCache& mesh = npcWorld.collision().collisionMesh;
     if (mesh.streamedTailTriangles > 0 &&
         mesh.streamedTailTriangles <= mesh.triangles.size())
         mesh.triangles.resize(mesh.triangles.size() -
@@ -288,12 +290,12 @@ void applySurface(World& npcWorld,
         mesh.boundsMax = glm::max(mesh.boundsMax,
                                   mesh.triangleAABBs[index].max);
     }
-    npcWorld.streamedCollisionTree.clear();
+    npcWorld.collision().streamedCollisionTree.clear();
     if (!triangles.empty()) {
         std::vector<int> streamedIds(triangles.size());
         for (size_t i = 0; i < streamedIds.size(); ++i)
             streamedIds[i] = static_cast<int>(baseTriangles + i);
-        npcWorld.streamedCollisionTree.build(streamedIds, mesh.triangleAABBs);
+        npcWorld.collision().streamedCollisionTree.build(streamedIds, mesh.triangleAABBs);
     }
     mesh.streamedTailTriangles = triangles.size();
     mesh.streamedTailSolidIds = solidIds.size();
@@ -329,9 +331,9 @@ void rebuildSurface(World& npcWorld)
         {{"map", gState.mapId},
          {"profile", gState.profileId},
          {"chunks", gState.loaded.size()},
-         {"world_triangles", npcWorld.collisionMesh.triangles.size()},
+         {"world_triangles", npcWorld.collision().collisionMesh.triangles.size()},
          {"stream_triangles", surface.size()},
-         {"revision", npcWorld.collisionMesh.streamedRevision}},
+         {"revision", npcWorld.collision().collisionMesh.streamedRevision}},
         __FILE__, __LINE__, __func__);
 }
 
@@ -579,7 +581,7 @@ void serverInfiniteCollisionTick(const std::vector<glm::vec3>& anchors,
     if (!streamingEnabled) {
         if (gState.disabled)
             return;
-        CollisionMeshCache& mesh = npcWorld.collisionMesh;
+        CollisionMeshCache& mesh = npcWorld.collision().collisionMesh;
         const bool hadTail = mesh.streamedTailTriangles > 0 ||
                              mesh.streamedTailSolidIds > 0;
         if (hadTail)
@@ -592,7 +594,7 @@ void serverInfiniteCollisionTick(const std::vector<glm::vec3>& anchors,
             "streamed NPC collision disabled because the gamemode does not stream",
             0,
             {{"had_tail", hadTail},
-             {"world_triangles", npcWorld.collisionMesh.triangles.size()}},
+             {"world_triangles", npcWorld.collision().collisionMesh.triangles.size()}},
             __FILE__, __LINE__, __func__);
         return;
     }
@@ -750,7 +752,7 @@ void serverInfiniteCollisionTick(const std::vector<glm::vec3>& anchors,
         changed = true;
     }
 
-    if (changed || npcWorld.collisionMesh.streamedChunkCount !=
+    if (changed || npcWorld.collision().collisionMesh.streamedChunkCount !=
                        gState.loaded.size())
         rebuildSurface(npcWorld);
 }

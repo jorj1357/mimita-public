@@ -36,6 +36,7 @@
 #include <dbghelp.h>
 #include <gdiplus.h>
 #include <commctrl.h>
+#include <algorithm>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -87,6 +88,7 @@ std::string g_updateFeedPath;
 std::string g_trustedKeyPath;
 std::string g_githubApiBase;
 std::string g_channelOverride;
+int g_checkIntervalMs = 0;
 bool g_managedPlayRequested = false;
 bool g_rollbackRequested = false;
 int g_startupTimeoutMs = 15000;
@@ -788,6 +790,77 @@ bool httpGET(const std::string& url, std::string& out)
     return httpGETWithHeaders(url, out, L"");
 }
 
+struct HttpGetResult {
+    bool transportOk = false;
+    DWORD status = 0;
+    std::string body;
+    std::string etag;
+    int retryAfterSeconds = 0;
+    std::string error;
+};
+
+std::string queryResponseHeaderUtf8(HINTERNET request, LPCWSTR name)
+{
+    wchar_t buf[512];
+    DWORD len = sizeof(buf);
+    if (!WinHttpQueryHeaders(request, WINHTTP_QUERY_CUSTOM, name, buf, &len, WINHTTP_NO_HEADER_INDEX))
+        return "";
+    int need = WideCharToMultiByte(CP_UTF8, 0, buf, -1, nullptr, 0, nullptr, nullptr);
+    if (need <= 1) return "";
+    std::string out((size_t)need - 1, '\0');
+    WideCharToMultiByte(CP_UTF8, 0, buf, -1, out.data(), need - 1, nullptr, nullptr);
+    return out;
+}
+
+// Detailed GET used by the updater: bounded timeouts, non-2xx status and
+// conditional/retry headers are returned to the caller instead of being lost.
+HttpGetResult httpGetDetailed(const std::string& url, const std::wstring& extraHeaders, DWORD timeoutMs = 3000)
+{
+    HttpGetResult result;
+    UrlParts u;
+    if (!parseUrl(url, u)) { result.error = "invalid_url"; return result; }
+    HINTERNET s = hOpen();
+    if (!s) { result.error = "winhttp_open_failed"; return result; }
+    WinHttpSetTimeouts(s, (int)timeoutMs, (int)timeoutMs, (int)timeoutMs, (int)timeoutMs);
+    HINTERNET c = hConnect(s, u);
+    if (!c) { WinHttpCloseHandle(s); result.error = "connect_failed"; return result; }
+    HINTERNET r = hRequest(c, u, L"GET");
+    if (!r) { WinHttpCloseHandle(c); WinHttpCloseHandle(s); result.error = "request_failed"; return result; }
+    BOOL ok = WinHttpSendRequest(r,
+        extraHeaders.empty() ? WINHTTP_NO_ADDITIONAL_HEADERS : extraHeaders.c_str(),
+        extraHeaders.empty() ? 0 : (DWORD)-1L,
+        WINHTTP_NO_REQUEST_DATA, 0, 0, 0);
+    if (ok) ok = WinHttpReceiveResponse(r, nullptr);
+    if (!ok) {
+        result.error = "network_error";
+    } else {
+        result.transportOk = true;
+        DWORD st = 0, sz = sizeof(st);
+        if (WinHttpQueryHeaders(r, WINHTTP_QUERY_STATUS_CODE | WINHTTP_QUERY_FLAG_NUMBER,
+                WINHTTP_HEADER_NAME_BY_INDEX, &st, &sz, WINHTTP_NO_HEADER_INDEX))
+            result.status = st;
+        result.etag = queryResponseHeaderUtf8(r, L"ETag");
+        const std::string retry = queryResponseHeaderUtf8(r, L"Retry-After");
+        if (!retry.empty()) {
+            try { result.retryAfterSeconds = std::max(0, std::stoi(retry)); } catch (...) {}
+        }
+        if (result.status >= 200 && result.status < 300) {
+            std::vector<char> b;
+            DWORD rd = 0;
+            do {
+                char t[4096];
+                if (!WinHttpReadData(r, t, sizeof(t), &rd)) break;
+                b.insert(b.end(), t, t + rd);
+            } while (rd > 0);
+            result.body.assign(b.data(), b.size());
+        }
+    }
+    WinHttpCloseHandle(r);
+    WinHttpCloseHandle(c);
+    WinHttpCloseHandle(s);
+    return result;
+}
+
 bool httpPOST(const std::string& url, const std::string& body, std::string& out)
 {
     UrlParts u;
@@ -817,7 +890,7 @@ struct DownloadState {
     DWORD downloadedBytes;
 };
 
-bool downloadFileTo(const std::string& url, const std::string& dest, DWORD resumeAt = 0, bool updateUi = true)
+bool downloadFileToImpl(const std::string& url, const std::string& dest, DWORD resumeAt, bool updateUi)
 {
     // Local-file support (used by --local-zip and --release-json test overrides).
     if (url.compare(0, 7, "file://") == 0 ||
@@ -884,6 +957,23 @@ bool downloadFileTo(const std::string& url, const std::string& dest, DWORD resum
     CloseHandle(f);
     if (ok) { DeleteFileA(dest.c_str()); MoveFileA(partPath.c_str(), dest.c_str()); return true; }
     return false;
+}
+
+DWORD WINAPI reportDownloadFailure(LPVOID)
+{
+    std::string response;
+    httpPOST("https://mimita.fun/api/game/bug-reports", "{\"category\":\"download-failed\"}", response);
+    return 0;
+}
+
+bool downloadFileTo(const std::string& url, const std::string& dest, DWORD resumeAt = 0, bool updateUi = true)
+{
+    bool ok = downloadFileToImpl(url, dest, resumeAt, updateUi);
+    if (!ok) {
+        HANDLE thread = CreateThread(nullptr, 0, reportDownloadFailure, nullptr, 0, nullptr);
+        if (thread) CloseHandle(thread);
+    }
+    return ok;
 }
 
 bool sha256File(const std::string& path, std::string& hex)
@@ -3255,12 +3345,10 @@ namespace {
 updater_stage1::FeedTrust launcherTrust()
 {
     updater_stage1::FeedTrust trust;
-    if (!g_trustedKeyPath.empty()) {
+    // Production trust is embedded in the reviewed launcher binary only.
+    // A file beside the executable must never be able to replace it.
+    if (!g_testRoot.empty() && !g_trustedKeyPath.empty()) {
         trust.singleKeyPem = readFile(g_trustedKeyPath);
-        return trust;
-    }
-    if (pathExists(appDir() + "\\trusted-key.pem")) {
-        trust.singleKeyPem = readFile(appDir() + "\\trusted-key.pem");
         return trust;
     }
     for (int i = 0; i < updater_trust::kTrustedKeyCount; ++i) {
@@ -3337,6 +3425,25 @@ int WINAPI WinMain(HINSTANCE hInst, HINSTANCE, LPSTR lpCmdLine, int)
     }
     if (hasFlag(cmdLine, "--play")) g_managedPlayRequested = true;
     if (hasFlag(cmdLine, "--rollback")) g_rollbackRequested = true;
+    if (hasFlag(cmdLine, "--check-interval-ms")) {
+        g_checkIntervalMs = atoi(getFlagValue(cmdLine, "--check-interval-ms").c_str());
+        if (g_checkIntervalMs < 50) g_checkIntervalMs = 50;
+    }
+
+    // Verification bypasses and trust/feed overrides are test-only. A normal
+    // installed launcher cannot be made to skip verification or trust a local
+    // key/feed through its command line.
+    const bool testOnlyRequested = g_noVerify || !g_trustedKeyPath.empty() ||
+        !g_updateFeedPath.empty() || !g_githubApiBase.empty() || !g_channelOverride.empty() ||
+        !g_releaseJsonPath.empty() || g_checkIntervalMs != 0;
+    if (testOnlyRequested && g_testRoot.empty()) {
+        if (!g_noErrorDialogs) {
+            MessageBoxA(nullptr,
+                "--no-verify, --trusted-key, --release-feed, --release-json, --github-api-base, --channel and --check-interval-ms require --test-root",
+                "Command-Line Error", MB_OK | MB_ICONERROR);
+        }
+        return 1;
+    }
 
     // Internal: clean up the swapped-out launcher after a self-update. The old
     // instance exits on its own right after spawning us; just wait out the file
@@ -3378,7 +3485,8 @@ int WINAPI WinMain(HINSTANCE hInst, HINSTANCE, LPSTR lpCmdLine, int)
 
     // ── Managed installed updater flow (local proof + --play/--rollback) ──
     const bool embeddedTrust = updater_trust::kTrustedKeyCount > 0;
-    const bool hasProductionTrust = pathExists(appDir() + "\\trusted-key.pem") || embeddedTrust;
+    const bool testTrust = !g_testRoot.empty() && !launcherTrust().empty();
+    const bool hasProductionTrust = embeddedTrust || testTrust;
     const bool productionManaged = !trayMode && hasProductionTrust &&
         g_updateFeedPath.empty() && g_testRoot.empty();
     if (g_managedPlayRequested || g_rollbackRequested || !g_testRoot.empty() ||
@@ -3405,13 +3513,11 @@ int WINAPI WinMain(HINSTANCE hInst, HINSTANCE, LPSTR lpCmdLine, int)
         if (options.feedPath.empty()) options.githubRepo = "jorj1357/mimita-public";
         if (!g_githubApiBase.empty()) options.githubApiBase = g_githubApiBase;
         options.startupTimeoutMs = g_startupTimeoutMs;
+        options.checkIntervalMs = g_checkIntervalMs;
+        options.testMode = !g_testRoot.empty();
         options.trust = launcherTrust();
-        if (g_channelOverride.empty()) {
-            std::string saved = readFile(root + "\\channel.txt");
-            while (!saved.empty() && (saved.back() == '\n' || saved.back() == '\r' || saved.back() == ' ')) saved.pop_back();
-            options.channel = saved.empty() ? "stable" : saved;
-        } else {
-            options.channel = g_channelOverride;
+        if (!g_testRoot.empty() && !g_channelOverride.empty()) {
+            options.channelOverride = g_channelOverride;
         }
         int rc = updater_stage1::runManagedGameFlow(options, true);
         if (g_hSingleton) { CloseHandle(g_hSingleton); g_hSingleton = nullptr; }

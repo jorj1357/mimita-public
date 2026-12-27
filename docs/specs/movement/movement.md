@@ -108,6 +108,34 @@ movement and hit-volume owners.
 
 Decision log:
 
+### 2026-12-27 — Split movement contact/lifecycle from movement state
+
+Decision: Move `MovementLifecycleIdentity`/`sameMovementLifecycle` into
+`physics/movement/movement-lifecycle.h` and the canonical contact vocabulary
+(`MovementContactKind`, `MovementContactSource`, `MovementShapeKind`,
+`MovementSubshape`, `MovementContact`, contact set/history/reset results) into
+`physics/movement/movement-contact-types.h`. `movement-types.h` includes both;
+`physics-collision.h` forward-declares the contact vocabulary and
+`physics-collision-shared.h` includes the contact header instead of the full
+state header. Split movement report validation vocabulary from
+`MovementValidationResult` so server/multiplayer headers do not include the
+full `MovementState` payload unless they call the validation result API.
+
+Rationale: Header fan-out measurements on generation 1654 showed
+`movement-types.h` affected 193 TUs through six headers, with 130 reached via
+`movement-validation.h` and 100 via `physics-collision.h`; transport headers
+only needed report/config/counter declarations. The split keeps one owner for
+each type, preserves all movement fields, formulas, 60 Hz ordering, packet
+layouts, and behavior, and isolates future contact or validation edits.
+
+Evidence/context: `issue-25f5d7eea1d8`, context `ctx-4d53a8e0b158`,
+`docs/architecture/headers/header-hygiene.md`.
+
+Falsifiable check: canonical post-build depfiles show `movement-types.h`,
+`movement-validation.h`, `physics-collision.h`, `multiplayer-context.h`, and
+`server.h` transmission reduced, new headers under 100 TUs, and pinned runtime
+join/movement/snapshot proof still passes with no movement formula change.
+
 ### 2026-12-13 — Draft three vertical crouch anchors
 
 Decision: Preserve the current bottom-anchored mode as mode 1; define centered
@@ -1729,3 +1757,23 @@ of 20 m/s. The direct turn samples reached aligned velocity on the next
 processed tick. A separate 547-sample steady client/server comparison
 recorded zero horizontal velocity difference. Input and velocity in a
 recorder row can straddle the simulation step.
+
+2026-12-27 — Header-fanout movement ownership, issue-25f5d7eea1d8, context
+ctx-42b02d2cdb53. Move Player's movement-contact set/history, air debug, and
+sprint state into one contiguous `PlayerMovementState` behind an opaque
+deep-copying handle in `physics/movement/player-movement-state.h`; keep the
+fixed 60 Hz movement formulas, fields, and copy/move/reset behavior unchanged.
+`player.h` must stop including `movement-types.h`; only real movement readers
+include the new header and cache one state reference per tick. This is a
+header-ownership decision, not a new movement model. Falsifiable check:
+canonical post-build depfiles show the new owner fanout near its real readers
+and substantially below player.h's 228 TUs, while pinned movement proof shows
+no material tick-time regression; if the measured indirection cost regresses,
+fallback keeps hot contact/history by value and moves only cold debug/sprint
+fields. Measured in generation 1648: movement-types.h 270 -> 193,
+player-movement-state.h 14, player.h 228; inline get fast paths keep a single
+pointer load. Isolated run 20261227_165126 loaded generation 1648, joined,
+applied `agent.move 1 0 60` for 60 ticks with displacement, and logged server
+players_avg_ms median 0.5903 ms (p95 0.8979 ms) over 67 windows at median
+59.964 Hz; host contention caused snapshot starvation, so this is behavior
+evidence and a raw timing sample rather than a clean matched baseline.

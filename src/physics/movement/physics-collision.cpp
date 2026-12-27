@@ -1,3 +1,4 @@
+#include "physics/collision-primitives.h"
 #include "physics/collision-constants.h"
 #include <algorithm>
 #include <chrono>
@@ -12,7 +13,7 @@
 
 #include "physics/config.h"
 #include "world/world.h"
-#include "entities/player.h"
+#include "world/world-collision.h"
 #include "../../config.h"
 #include "debug/debug-log.h"
 #include "debug/debug-visuals.h"
@@ -40,20 +41,20 @@ void appendUniqueTriangleIndices(std::vector<int>& dst, const std::vector<int>& 
 
 static bool worldCollisionTreesCoverAll(const World& world)
 {
-    const size_t total = world.collisionMesh.triangles.size();
-    const size_t base = world.collisionTree.ids.size();
-    const size_t streamed = world.streamedCollisionTree.ids.size();
+    const size_t total = world.collision().collisionMesh.triangles.size();
+    const size_t base = world.collision().collisionTree.ids.size();
+    const size_t streamed = world.collision().streamedCollisionTree.ids.size();
     return base + streamed == total &&
-        world.collisionMesh.streamedTailTriangles == streamed;
+        world.collision().collisionMesh.streamedTailTriangles == streamed;
 }
 
 static void queryWorldCollisionTrees(const World& world, const AABB& bounds,
                                      std::vector<int>& out)
 {
-    if (!world.collisionTree.empty())
-        world.collisionTree.query(bounds, out);
-    if (!world.streamedCollisionTree.empty())
-        world.streamedCollisionTree.query(bounds, out);
+    if (!world.collision().collisionTree.empty())
+        world.collision().collisionTree.query(bounds, out);
+    if (!world.collision().streamedCollisionTree.empty())
+        world.collision().streamedCollisionTree.query(bounds, out);
 }
 
 static inline AABB makeBlockAABB(const Block& b)
@@ -119,14 +120,14 @@ void appendChunkTrianglesForAABB(
         treeQuery.min -= glm::vec3(expansion);
         treeQuery.max += glm::vec3(expansion);
         queryWorldCollisionTrees(world, treeQuery, out);
-        if (world.collisionMesh.hidden.size() ==
-            world.collisionMesh.triangles.size())
+        if (world.collision().collisionMesh.hidden.size() ==
+            world.collision().collisionMesh.triangles.size())
         {
             out.erase(std::remove_if(out.begin(), out.end(),
                 [&world](int index) {
                     return index >= 0 &&
-                        index < (int)world.collisionMesh.hidden.size() &&
-                        world.collisionMesh.hidden[(size_t)index] != 0;
+                        index < (int)world.collision().collisionMesh.hidden.size() &&
+                        world.collision().collisionMesh.hidden[(size_t)index] != 0;
                 }), out.end());
         }
 
@@ -144,13 +145,13 @@ void appendChunkTrianglesForAABB(
         return;
     }
 
-    if (world.collisionChunks.empty() || world.collisionChunkSize <= 0.001f)
+    if (world.collision().collisionChunks.empty() || world.collision().collisionChunkSize <= 0.001f)
     {
-        for (int i = 0; i < (int)world.collisionMesh.triangles.size(); ++i)
+        for (int i = 0; i < (int)world.collision().collisionMesh.triangles.size(); ++i)
         {
-            if (world.collisionMesh.isHidden((size_t)i))
+            if (world.collision().collisionMesh.isHidden((size_t)i))
                 continue;
-            AABB triBounds = collisionTriangleAABB(world.collisionMesh, i);
+            AABB triBounds = collisionTriangleAABB(world.collision().collisionMesh, i);
             triBounds.min -= glm::vec3(expansion);
             triBounds.max += glm::vec3(expansion);
             if (overlaps(clamped, triBounds))
@@ -159,12 +160,12 @@ void appendChunkTrianglesForAABB(
         auto t1 = std::chrono::steady_clock::now();
         float ms = std::chrono::duration<float, std::milli>(t1 - t0).count();
         CHUNK_LOG("[CHUNK FALLBACK] caller=%s totalTris=%zu candidates=%zu elapsedMs=%.3f\n",
-                   caller ? caller : "?", world.collisionMesh.triangles.size(), out.size(), ms);
+                   caller ? caller : "?", world.collision().collisionMesh.triangles.size(), out.size(), ms);
         return;
     }
 
-    glm::ivec3 c0 = collisionChunkCoord(clamped.min, world.collisionChunkSize);
-    glm::ivec3 c1 = collisionChunkCoord(clamped.max, world.collisionChunkSize);
+    glm::ivec3 c0 = collisionChunkCoord(clamped.min, world.collision().collisionChunkSize);
+    glm::ivec3 c1 = collisionChunkCoord(clamped.max, world.collision().collisionChunkSize);
 
     constexpr int MAX_CELLS_PER_AXIS = 100;
     int64_t cellsX = (int64_t)c1.x - (int64_t)c0.x + 1;
@@ -207,11 +208,11 @@ void appendChunkTrianglesForAABB(
     thread_local uint32_t s_gen = 0;
     s_gen++;
     if (s_gen == 0) {
-        s_triGen.assign(world.collisionMesh.triangles.size(), 0);
+        s_triGen.assign(world.collision().collisionMesh.triangles.size(), 0);
         s_gen = 1;
     }
-    if (s_triGen.size() != world.collisionMesh.triangles.size())
-        s_triGen.assign(world.collisionMesh.triangles.size(), 0);
+    if (s_triGen.size() != world.collision().collisionMesh.triangles.size())
+        s_triGen.assign(world.collision().collisionMesh.triangles.size(), 0);
 
     // Expand the query AABB by `expansion` for sub-cell selection so triangles in
     // the overlap filter's expanded zone are never missed.
@@ -220,15 +221,15 @@ void appendChunkTrianglesForAABB(
     subQuery.max += glm::vec3(expansion);
 
     auto visitTriangle = [&](int triIndex) -> bool {
-        if (triIndex < 0 || triIndex >= (int)world.collisionMesh.triangles.size())
+        if (triIndex < 0 || triIndex >= (int)world.collision().collisionMesh.triangles.size())
             return false;
-        if (world.collisionMesh.isHidden((size_t)triIndex))
+        if (world.collision().collisionMesh.isHidden((size_t)triIndex))
             return false;
         if (s_triGen[triIndex] == s_gen)
             return false;
         s_triGen[triIndex] = s_gen;
 
-        AABB triBounds = collisionTriangleAABB(world.collisionMesh, triIndex);
+        AABB triBounds = collisionTriangleAABB(world.collision().collisionMesh, triIndex);
         triBounds.min -= glm::vec3(expansion);
         triBounds.max += glm::vec3(expansion);
         if (overlaps(clamped, triBounds))
@@ -242,8 +243,8 @@ void appendChunkTrianglesForAABB(
     {
         ++cellCount;
         glm::ivec3 chunkCoord(x, y, z);
-        auto it = world.collisionChunks.find(chunkCoord);
-        if (it == world.collisionChunks.end())
+        auto it = world.collision().collisionChunks.find(chunkCoord);
+        if (it == world.collision().collisionChunks.end())
             continue;
 
         collision_subgrid::forEachChunkTriOverlap(world, chunkCoord, it->second, subQuery, visitTriangle);
@@ -251,32 +252,32 @@ void appendChunkTrianglesForAABB(
 
     // Include large triangles that exceeded MAX_CHUNKS_PER_TRIANGLE. They are
     // location-filtered through a coarse grid so only nearby ones are tested.
-    if (!world.collisionLargeChunks.empty())
+    if (!world.collision().collisionLargeChunks.empty())
     {
         auto visitLarge = [&](int triIndex) {
-            if (triIndex < 0 || triIndex >= (int)world.collisionMesh.triangles.size())
+            if (triIndex < 0 || triIndex >= (int)world.collision().collisionMesh.triangles.size())
                 return;
-            if (world.collisionMesh.isHidden((size_t)triIndex))
+            if (world.collision().collisionMesh.isHidden((size_t)triIndex))
                 return;
             if (s_triGen[triIndex] == s_gen)
                 return;
             s_triGen[triIndex] = s_gen;
 
-            AABB triBounds = collisionTriangleAABB(world.collisionMesh, triIndex);
+            AABB triBounds = collisionTriangleAABB(world.collision().collisionMesh, triIndex);
             triBounds.min -= glm::vec3(expansion);
             triBounds.max += glm::vec3(expansion);
             if (overlaps(clamped, triBounds))
                 out.push_back(triIndex);
         };
 
-        if (world.collisionLargeChunks.empty())
+        if (world.collision().collisionLargeChunks.empty())
         {
-            for (int triIndex : world.collisionLargeTriangles)
+            for (int triIndex : world.collision().collisionLargeTriangles)
                 visitLarge(triIndex);
         }
         else
         {
-            const float coarseSize = world.collisionChunkSize * 4.0f;
+            const float coarseSize = world.collision().collisionChunkSize * 4.0f;
             glm::ivec3 cc0((int)std::floor(clamped.min.x / coarseSize),
                            (int)std::floor(clamped.min.y / coarseSize),
                            (int)std::floor(clamped.min.z / coarseSize));
@@ -290,8 +291,8 @@ void appendChunkTrianglesForAABB(
             for (int y = cc0.y; y <= cc1.y; ++y)
             for (int z = cc0.z; z <= cc1.z; ++z)
             {
-                auto it = world.collisionLargeChunks.find(glm::ivec3(x, y, z));
-                if (it == world.collisionLargeChunks.end())
+                auto it = world.collision().collisionLargeChunks.find(glm::ivec3(x, y, z));
+                if (it == world.collision().collisionLargeChunks.end())
                     continue;
                 for (int triIndex : it->second)
                     visitLarge(triIndex);
@@ -328,8 +329,8 @@ void appendExactTriangleCandidatesForAABB(
     float expansion,
     std::vector<int>& out
 ) {
-    const auto& aabbs = world.collisionMesh.triangleAABBs;
-    if (aabbs.size() != world.collisionMesh.triangles.size())
+    const auto& aabbs = world.collision().collisionMesh.triangleAABBs;
+    if (aabbs.size() != world.collision().collisionMesh.triangles.size())
     {
         appendChunkTrianglesForAABB(world, queryBounds, expansion, out,
                                     "exactFallback", false);
@@ -520,14 +521,14 @@ bool rayTraverseGridCells(
         return false;
     }
 
-    if (world.collisionChunks.empty() || world.collisionChunkSize <= 0.001f ||
-        world.collisionMesh.triangles.empty())
+    if (world.collision().collisionChunks.empty() || world.collision().collisionChunkSize <= 0.001f ||
+        world.collision().collisionMesh.triangles.empty())
     {
         float nearest = maxDist;
         bool hit = false;
-        for (size_t i = 0; i < world.collisionMesh.triangles.size(); ++i) {
+        for (size_t i = 0; i < world.collision().collisionMesh.triangles.size(); ++i) {
             float d = 0.0f;
-            if (rayTriangle(rayOrigin, rayDir, world.collisionMesh.triangles[i], d) && d < nearest) {
+            if (rayTriangle(rayOrigin, rayDir, world.collision().collisionMesh.triangles[i], d) && d < nearest) {
                 nearest = d;
                 hit = true;
             }
@@ -536,7 +537,7 @@ bool rayTraverseGridCells(
         return hit;
     }
 
-    const float cs = world.collisionChunkSize;
+    const float cs = world.collision().collisionChunkSize;
 
     AABB rayAABB{
         glm::min(rayOrigin, rayOrigin + rayDir * maxDist),
@@ -583,11 +584,11 @@ bool rayTraverseGridCells(
     thread_local uint32_t s_gen = 0;
     s_gen++;
     if (s_gen == 0) {
-        s_triGen.assign(world.collisionMesh.triangles.size(), 0);
+        s_triGen.assign(world.collision().collisionMesh.triangles.size(), 0);
         s_gen = 1;
     }
-    if (s_triGen.size() != world.collisionMesh.triangles.size())
-        s_triGen.assign(world.collisionMesh.triangles.size(), 0);
+    if (s_triGen.size() != world.collision().collisionMesh.triangles.size())
+        s_triGen.assign(world.collision().collisionMesh.triangles.size(), 0);
 
     float nearest = maxDist;
     glm::vec3 bestN(0.0f);
@@ -597,23 +598,23 @@ bool rayTraverseGridCells(
     // FIXED: test ALL triangles in each cell, find closest,
     // then check if next cell boundary is past the closest hit
     while (true) {
-        auto it = world.collisionChunks.find(cell);
-        if (it != world.collisionChunks.end()) {
+        auto it = world.collision().collisionChunks.find(cell);
+        if (it != world.collision().collisionChunks.end()) {
             ++cellCount;
             const glm::vec3 chunkMin((float)cell.x * cs, (float)cell.y * cs, (float)cell.z * cs);
             AABB cellAABB{chunkMin, chunkMin + glm::vec3(cs)};
             AABB overlap{glm::max(rayAABB.min, cellAABB.min), glm::min(rayAABB.max, cellAABB.max)};
             collision_subgrid::forEachChunkTriOverlap(world, cell, it->second, overlap, [&](int triIndex) -> bool {
-                if (triIndex < 0 || triIndex >= (int)world.collisionMesh.triangles.size())
+                if (triIndex < 0 || triIndex >= (int)world.collision().collisionMesh.triangles.size())
                     return false;
                 if (s_triGen[triIndex] == s_gen)
                     return false;
                 s_triGen[triIndex] = s_gen;
 
                 float d = 0.0f;
-                if (rayTriangle(rayOrigin, rayDir, world.collisionMesh.triangles[triIndex], d) && d < nearest) {
+                if (rayTriangle(rayOrigin, rayDir, world.collision().collisionMesh.triangles[triIndex], d) && d < nearest) {
                     nearest = d;
-                    bestN = world.collisionMesh.triangles[triIndex].normal;
+                    bestN = world.collision().collisionMesh.triangles[triIndex].normal;
                     hit = true;
                 }
                 return false;
@@ -649,25 +650,25 @@ bool rayTraverseGridCells(
 
     // ── Test large triangles that exceed MAX_CHUNKS_PER_TRIANGLE ──────
     auto visitLarge = [&](int triIndex) {
-        if (triIndex < 0 || triIndex >= (int)world.collisionMesh.triangles.size())
+        if (triIndex < 0 || triIndex >= (int)world.collision().collisionMesh.triangles.size())
             return;
         if (s_triGen[triIndex] == s_gen)
             return;
         s_triGen[triIndex] = s_gen;
 
         float d = 0.0f;
-        if (rayTriangle(rayOrigin, rayDir, world.collisionMesh.triangles[triIndex], d) &&
+        if (rayTriangle(rayOrigin, rayDir, world.collision().collisionMesh.triangles[triIndex], d) &&
             d >= 0.0f && d <= nearest && d < nearest)
         {
             nearest = d;
-            bestN = world.collisionMesh.triangles[triIndex].normal;
+            bestN = world.collision().collisionMesh.triangles[triIndex].normal;
             hit = true;
         }
     };
 
-    if (!world.collisionLargeChunks.empty())
+    if (!world.collision().collisionLargeChunks.empty())
     {
-        const float coarseSize = world.collisionChunkSize * 4.0f;
+        const float coarseSize = world.collision().collisionChunkSize * 4.0f;
         glm::ivec3 cc0((int)std::floor(rayAABB.min.x / coarseSize),
                        (int)std::floor(rayAABB.min.y / coarseSize),
                        (int)std::floor(rayAABB.min.z / coarseSize));
@@ -681,8 +682,8 @@ bool rayTraverseGridCells(
         for (int y = cc0.y; y <= cc1.y; ++y)
         for (int z = cc0.z; z <= cc1.z; ++z)
         {
-            auto it = world.collisionLargeChunks.find(glm::ivec3(x, y, z));
-            if (it == world.collisionLargeChunks.end())
+            auto it = world.collision().collisionLargeChunks.find(glm::ivec3(x, y, z));
+            if (it == world.collision().collisionLargeChunks.end())
                 continue;
             for (int triIndex : it->second)
                 visitLarge(triIndex);
@@ -690,7 +691,7 @@ bool rayTraverseGridCells(
     }
     else if (!worldCollisionTreesCoverAll(world))
     {
-        for (int triIndex : world.collisionLargeTriangles)
+        for (int triIndex : world.collision().collisionLargeTriangles)
             visitLarge(triIndex);
     }
 
@@ -739,18 +740,18 @@ bool sweptSphereTraverseGridCells(
         return false;
     }
 
-    if (world.collisionChunks.empty() || world.collisionChunkSize <= 0.001f ||
-        world.collisionMesh.triangles.empty())
+    if (world.collision().collisionChunks.empty() || world.collision().collisionChunkSize <= 0.001f ||
+        world.collision().collisionMesh.triangles.empty())
     {
         float nearest = maxDistance;
         glm::vec3 bestN(0.0f);
         glm::vec3 bestP = origin + direction * maxDistance;
         bool hit = false;
-        for (size_t i = 0; i < world.collisionMesh.triangles.size(); ++i) {
+        for (size_t i = 0; i < world.collision().collisionMesh.triangles.size(); ++i) {
             float d = 0.0f;
             glm::vec3 n, p;
             if (sweptSphereTriangle(origin, direction, radius,
-                                     world.collisionMesh.triangles[i], maxDistance, d, n, p) && d < nearest) {
+                                     world.collision().collisionMesh.triangles[i], maxDistance, d, n, p) && d < nearest) {
                 nearest = d;
                 bestN = n;
                 bestP = p;
@@ -763,7 +764,7 @@ bool sweptSphereTraverseGridCells(
         return hit;
     }
 
-    const float cs = world.collisionChunkSize;
+    const float cs = world.collision().collisionChunkSize;
 
     // Beam swept AABB (centerline plus radius) used for sub-cell selection.
     AABB sweptAABB{
@@ -815,11 +816,11 @@ bool sweptSphereTraverseGridCells(
     thread_local uint32_t s_gen = 0;
     s_gen++;
     if (s_gen == 0) {
-        s_triGen.assign(world.collisionMesh.triangles.size(), 0);
+        s_triGen.assign(world.collision().collisionMesh.triangles.size(), 0);
         s_gen = 1;
     }
-    if (s_triGen.size() != world.collisionMesh.triangles.size())
-        s_triGen.assign(world.collisionMesh.triangles.size(), 0);
+    if (s_triGen.size() != world.collision().collisionMesh.triangles.size())
+        s_triGen.assign(world.collision().collisionMesh.triangles.size(), 0);
 
     // Cell dedup: store visited cell coordinates in a small local buffer.
     // Typical weapon queries visit < 100 unique cells; linear scan over a
@@ -854,8 +855,8 @@ bool sweptSphereTraverseGridCells(
             if (seen) continue;
             s_visitedCells.push_back(nc);
 
-            auto it = world.collisionChunks.find(nc);
-            if (it == world.collisionChunks.end())
+            auto it = world.collision().collisionChunks.find(nc);
+            if (it == world.collision().collisionChunks.end())
                 continue;
 
             if (dx == 0 && dy == 0 && dz == 0)
@@ -866,7 +867,7 @@ bool sweptSphereTraverseGridCells(
             AABB cellAABB{chunkMin, chunkMin + glm::vec3(cs)};
             AABB overlap{glm::max(sweptAABB.min, cellAABB.min), glm::min(sweptAABB.max, cellAABB.max)};
             collision_subgrid::forEachChunkTriOverlap(world, nc, it->second, overlap, [&](int triIndex) -> bool {
-                if (triIndex < 0 || triIndex >= (int)world.collisionMesh.triangles.size())
+                if (triIndex < 0 || triIndex >= (int)world.collision().collisionMesh.triangles.size())
                     return false;
                 if (s_triGen[triIndex] == s_gen)
                     return false;
@@ -875,7 +876,7 @@ bool sweptSphereTraverseGridCells(
                 float d = 0.0f;
                 glm::vec3 n, p;
                 if (sweptSphereTriangle(origin, direction, radius,
-                                         world.collisionMesh.triangles[triIndex],
+                                         world.collision().collisionMesh.triangles[triIndex],
                                          maxDistance, d, n, p) && d < nearest) {
                     nearest = d;
                     bestN = n;
@@ -917,7 +918,7 @@ bool sweptSphereTraverseGridCells(
 
     // ── Test large triangles that exceed MAX_CHUNKS_PER_TRIANGLE ──────
     auto visitLarge = [&](int triIndex) {
-        if (triIndex < 0 || triIndex >= (int)world.collisionMesh.triangles.size())
+        if (triIndex < 0 || triIndex >= (int)world.collision().collisionMesh.triangles.size())
             return;
         if (s_triGen[triIndex] == s_gen)
             return;
@@ -927,7 +928,7 @@ bool sweptSphereTraverseGridCells(
         glm::vec3 n(0.0f);
         glm::vec3 p(0.0f);
         if (sweptSphereTriangle(origin, direction, radius,
-                                 world.collisionMesh.triangles[triIndex],
+                                 world.collision().collisionMesh.triangles[triIndex],
                                  maxDistance, d, n, p) && d < nearest)
         {
             nearest = d;
@@ -937,9 +938,9 @@ bool sweptSphereTraverseGridCells(
         }
     };
 
-    if (!world.collisionLargeChunks.empty())
+    if (!world.collision().collisionLargeChunks.empty())
     {
-        const float coarseSize = world.collisionChunkSize * 4.0f;
+        const float coarseSize = world.collision().collisionChunkSize * 4.0f;
         glm::ivec3 cc0((int)std::floor(sweptAABB.min.x / coarseSize),
                        (int)std::floor(sweptAABB.min.y / coarseSize),
                        (int)std::floor(sweptAABB.min.z / coarseSize));
@@ -953,8 +954,8 @@ bool sweptSphereTraverseGridCells(
         for (int y = cc0.y; y <= cc1.y; ++y)
         for (int z = cc0.z; z <= cc1.z; ++z)
         {
-            auto it = world.collisionLargeChunks.find(glm::ivec3(x, y, z));
-            if (it == world.collisionLargeChunks.end())
+            auto it = world.collision().collisionLargeChunks.find(glm::ivec3(x, y, z));
+            if (it == world.collision().collisionLargeChunks.end())
                 continue;
             for (int triIndex : it->second)
                 visitLarge(triIndex);
@@ -962,7 +963,7 @@ bool sweptSphereTraverseGridCells(
     }
     else if (!worldCollisionTreesCoverAll(world))
     {
-        for (int triIndex : world.collisionLargeTriangles)
+        for (int triIndex : world.collision().collisionLargeTriangles)
             visitLarge(triIndex);
     }
 

@@ -1,11 +1,12 @@
 #pragma once
-#include "map/map-mesh-types.h"
 #include <cstdint>
 #include <vector>
 #include <string>
 #include <glm/glm.hpp>
 #include <tinygltf/tiny_gltf.h>
-#include "map_common.h"
+
+struct Mesh;
+struct Vertex;
 
 void walkGLBScene(
     const tinygltf::Model& model,

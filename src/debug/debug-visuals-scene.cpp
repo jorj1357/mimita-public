@@ -1,3 +1,5 @@
+#include "combat/player-weapon-collision-state.h"
+#include "entities/player-geometry.h"
 #include "combat/weapon-collision-debug.h"
 #include "debug/debug-visuals.h"
 // Debug drawing uses the movement-owned crouch anchor:
@@ -14,9 +16,11 @@
 #include "camera.h"
 #include "physics/config.h"
 #include "entities/player.h"
+#include "physics/movement/player-movement-state.h"
 #include "entities/player-avatar-animations.h"
 #include "renderer/renderer.h"
 #include "world/world.h"
+#include "world/world-collision.h"
 #include "debug/config-npc.h"
 #include "debug/entity-visibility.h"
 #include "mapeditor/map-editor.h"
@@ -107,7 +111,7 @@ static void drawBhopDebug(const Player& player, const Camera& camera)
         // horizontalVelocity, wishDir, currentSpeed = dot(vel, wishDir),
         // addSpeed, accelSpeed applied.
         if (!player.ground.onGround) {
-            const MovementAirDebug& a = player.airDebug;
+            const MovementAirDebug& a = player.movementState().airDebug;
             std::snprintf(buf, sizeof(buf),
                 "AIR hvel=(%.2f,%.2f) wish=(%.2f,%.2f) cur=%.2f add=%.2f "
                 "accel=%.2f applied=%d",
@@ -227,7 +231,7 @@ void drawDebugStuff(const Player& player, const Camera& camera, const World& wor
                         drawCapsuleWire(camera, weaponCap, color);
                     }
                 } else if (actor.collision.hasWeaponCollisionCapsule) {
-                    drawCapsuleWire(camera, actor.weaponCollisionCapsule, color);
+                    drawCapsuleWire(camera, actor.weaponCollisionState().weaponCollisionCapsule, color);
                 }
             };
 
@@ -292,11 +296,11 @@ void drawDebugStuff(const Player& player, const Camera& camera, const World& wor
         drawLine(camera, player.pos, player.pos + player.vel * 0.25f, {0.0f,1.0f,0.2f,1.0f});
         drawLine(camera, player.pos, player.pos + glm::vec3(0,0,-3), {0.2f,0.5f,1.0f,1.0f});
         drawLine(camera, player.pos, player.pos + glm::vec3(0,0,2), {1.0f,1.0f,0.0f,1.0f});
-        for (const Collider& collider : player.bodyColliders) {
-            auto it = std::find_if(player.nodes.begin(), player.nodes.end(), [&](const TransformNode& node) {
+        for (const Collider& collider : player.geometry().bodyColliders) {
+            auto it = std::find_if(player.geometry().nodes.begin(), player.geometry().nodes.end(), [&](const TransformNode& node) {
                 return node.name == collider.name;
             });
-            if (it != player.nodes.end())
+            if (it != player.geometry().nodes.end())
             {
                 drawOrientedBounds(camera, it->worldTransform, collider.localMin, collider.localMax, {1.0f,0.2f,0.9f,0.85f});
                 glm::vec3 origin = glm::vec3(it->worldTransform[3]);
@@ -349,12 +353,12 @@ void drawDebugStuff(const Player& player, const Camera& camera, const World& wor
 
     if (DebugConfig::DEBUG_COLLISION_LIMB) {
         const glm::vec4 limbColor{0.8f, 0.4f, 0.1f, 0.8f};
-        for (const Collider& collider : player.bodyColliders)
+        for (const Collider& collider : player.geometry().bodyColliders)
         {
-            auto it = std::find_if(player.nodes.begin(), player.nodes.end(), [&](const TransformNode& node) {
+            auto it = std::find_if(player.geometry().nodes.begin(), player.geometry().nodes.end(), [&](const TransformNode& node) {
                 return node.name == collider.name;
             });
-            if (it == player.nodes.end()) continue;
+            if (it == player.geometry().nodes.end()) continue;
 
             const glm::mat4& xform = it->worldTransform;
             glm::vec3 localCenter = (collider.localMin + collider.localMax) * 0.5f;
@@ -405,13 +409,13 @@ void drawDebugStuff(const Player& player, const Camera& camera, const World& wor
                 }
             } else {
                 // Fallback: single primary capsule
-                const Capsule& weaponCap = player.weaponCollisionCapsule;
+                const Capsule& weaponCap = player.weaponCollisionState().weaponCollisionCapsule;
                 drawCapsuleWire(camera, weaponCap, weaponColor);
                 glm::vec3 center = (weaponCap.a + weaponCap.b) * 0.5f;
                 drawWorldLabel(center + glm::vec3(0.0f, 0.0f, weaponCap.r + 0.3f),
-                               player.weaponCollisionName.empty()
+                               player.weaponCollisionState().weaponCollisionName.empty()
                                    ? "weapon"
-                                   : player.weaponCollisionName.c_str(),
+                                   : player.weaponCollisionState().weaponCollisionName.c_str(),
                                weaponColor);
             }
         }
@@ -434,9 +438,9 @@ void drawDebugStuff(const Player& player, const Camera& camera, const World& wor
                     drawWorldLabel(center + glm::vec3(0.0f, 0.0f, hCap.r + 0.35f), label, hitboxColor);
                 }
             } else {
-                drawCapsuleWire(camera, player.weaponCollisionCapsule, hitboxColor);
+                drawCapsuleWire(camera, player.weaponCollisionState().weaponCollisionCapsule, hitboxColor);
                 char label[96];
-                const Capsule& cap = player.weaponCollisionCapsule;
+                const Capsule& cap = player.weaponCollisionState().weaponCollisionCapsule;
                 std::snprintf(label, sizeof(label), "weapon hitbox r=%.2f", cap.r);
                 glm::vec3 center = (cap.a + cap.b) * 0.5f;
                 drawWorldLabel(center + glm::vec3(0.0f, 0.0f, cap.r + 0.35f), label, hitboxColor);
@@ -472,7 +476,7 @@ void drawDebugStuff(const Player& player, const Camera& camera, const World& wor
     if (DebugConfig::DEBUG_COLLISION_GRID) {
         int drawn = 0;
         int capped = 0;
-        for (const CollisionTriangle& tri : world.collisionMesh.triangles) {
+        for (const CollisionTriangle& tri : world.collision().collisionMesh.triangles) {
             drawLine(camera, tri.a, tri.b, {1.0f, 0.3f, 0.0f, 0.55f});
             drawLine(camera, tri.b, tri.c, {1.0f, 0.3f, 0.0f, 0.55f});
             drawLine(camera, tri.c, tri.a, {1.0f, 0.3f, 0.0f, 0.55f});
@@ -480,7 +484,7 @@ void drawDebugStuff(const Player& player, const Camera& camera, const World& wor
         }
         if (capped) {
             char msg[128];
-            snprintf(msg, sizeof(msg), "COLLISION TRIANGLE DRAW CAPPED at %d (total %zu)", drawn, world.collisionMesh.triangles.size());
+            snprintf(msg, sizeof(msg), "COLLISION TRIANGLE DRAW CAPPED at %d (total %zu)", drawn, world.collision().collisionMesh.triangles.size());
             drawWorldLabel(player.pos + glm::vec3(0.0f, 0.0f, PLAYER_HEIGHT + 1.2f), msg, {1.0f, 0.5f, 0.0f, 1.0f});
         }
     }
@@ -561,12 +565,12 @@ void drawDebugStuff(const Player& player, const Camera& camera, const World& wor
     if (DebugVis::bounds()) {
         drawBox(camera, player.pos + glm::vec3(0,0,1), {0.55f,0.55f,1.0f}, {1.0f,0.0f,1.0f,1.0f});
         int drawn = 0;
-        if (!world.collisionMesh.empty()) {
-            if (!world.collisionChunks.empty() && world.collisionChunkSize > 0.001f) {
+        if (!world.collision().collisionMesh.empty()) {
+            if (!world.collision().collisionChunks.empty() && world.collision().collisionChunkSize > 0.001f) {
                 glm::ivec3 pc(
-                    (int)std::floor(player.pos.x / world.collisionChunkSize),
-                    (int)std::floor(player.pos.y / world.collisionChunkSize),
-                    (int)std::floor(player.pos.z / world.collisionChunkSize)
+                    (int)std::floor(player.pos.x / world.collision().collisionChunkSize),
+                    (int)std::floor(player.pos.y / world.collision().collisionChunkSize),
+                    (int)std::floor(player.pos.z / world.collision().collisionChunkSize)
 
                 );
                 int chunkDrawn = 0;
@@ -574,15 +578,15 @@ void drawDebugStuff(const Player& player, const Camera& camera, const World& wor
                 for (int x = pc.x - 1; x <= pc.x + 1; ++x)
                 for (int y = pc.y - 1; y <= pc.y + 1; ++y)
                 for (int z = pc.z - 1; z <= pc.z + 1; ++z) {
-                    if (world.collisionChunks.find(glm::ivec3(x, y, z)) == world.collisionChunks.end())
+                    if (world.collision().collisionChunks.find(glm::ivec3(x, y, z)) == world.collision().collisionChunks.end())
                         continue;
-                    glm::vec3 center = (glm::vec3(x, y, z) + glm::vec3(0.5f)) * world.collisionChunkSize;
-                    drawBox(camera, center, glm::vec3(world.collisionChunkSize * 0.5f), {0.0f,1.0f,0.3f,0.35f});
+                    glm::vec3 center = (glm::vec3(x, y, z) + glm::vec3(0.5f)) * world.collision().collisionChunkSize;
+                    drawBox(camera, center, glm::vec3(world.collision().collisionChunkSize * 0.5f), {0.0f,1.0f,0.3f,0.35f});
                     if (++chunkDrawn >= 16)
                         break;
                 }
             }
-            for (const CollisionTriangle& tri : world.collisionMesh.triangles) {
+            for (const CollisionTriangle& tri : world.collision().collisionMesh.triangles) {
                 drawLine(camera, tri.a, tri.b, {1.0f,0.85f,0.0f,0.65f});
                 drawLine(camera, tri.b, tri.c, {1.0f,0.85f,0.0f,0.65f});
                 drawLine(camera, tri.c, tri.a, {1.0f,0.85f,0.0f,0.65f});

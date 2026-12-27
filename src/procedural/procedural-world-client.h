@@ -9,7 +9,7 @@
 
 #pragma once
 
-#include "world/world.h"
+struct World;
 
 class Camera;
 class Player;

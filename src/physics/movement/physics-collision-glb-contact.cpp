@@ -1,3 +1,5 @@
+#include "physics/collision-primitives.h"
+#include "physics/collision-contact.h"
 #include "physics/movement/physics-collision-shared.h"
 #include "physics/movement/physics-collision-glb-sweep.h"
 
@@ -9,6 +11,7 @@
 #include <glm/glm.hpp>
 #include <cstdio>
 #include "world/world.h"
+#include "world/world-collision.h"
 #include "config/collision-config.h"
 #include "debug/debug-log.h"
 
@@ -256,9 +259,9 @@ std::vector<RecoveryContact> collectCapsuleRecoveryContacts(
     std::vector<RecoveryContact> contacts;
     for (int triIndex : candidates)
     {
-        if (triIndex < 0 || triIndex >= (int)world.collisionMesh.triangles.size())
+        if (triIndex < 0 || triIndex >= (int)world.collision().collisionMesh.triangles.size())
             continue;
-        const CollisionTriangle& tri = world.collisionMesh.triangles[triIndex];
+        const CollisionTriangle& tri = world.collision().collisionMesh.triangles[triIndex];
         Contact c;
         if (capsuleTriangleContact(cap, tri, triIndex, c))
         {
@@ -303,9 +306,9 @@ std::vector<RecoveryContact> collectGLBRecoveryContacts(
     int capsuleHits = 0, sphereHits = 0;
     for (int triIndex : candidates)
     {
-        if (triIndex < 0 || triIndex >= (int)world.collisionMesh.triangles.size())
+        if (triIndex < 0 || triIndex >= (int)world.collision().collisionMesh.triangles.size())
             continue;
-        const CollisionTriangle& tri = world.collisionMesh.triangles[triIndex];
+        const CollisionTriangle& tri = world.collision().collisionMesh.triangles[triIndex];
         Contact c;
         if (capsuleTriangleContact(cap, tri, triIndex, c))
         {

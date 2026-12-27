@@ -5,6 +5,7 @@
 // This owner performs server startup/config/world policy inside the
 // replaceable generation, behind the optional GameServerPolicyV1 export.
 
+#include "physics/collision-primitives.h"
 #include "physics/config.h"
 #include "host/abi/game-server-abi.h"
 
@@ -39,6 +40,7 @@
 #include "npc/recast-navigation.h"
 #include "entities/player.h"
 #include "world/world.h"
+#include "world/world-collision.h"
 #include "map/map-authored-geometry.h"
 #include "gamemode/arena-ball.h"
 #include "gamemode/gamemode.h"
@@ -358,7 +360,7 @@ int serverPolicyWorldLoad(const mimita::host::ServerWorldLoadV1* request,
             "server.policy.recast.prepare-skipped", mapName,
             "synchronous recast startup bake skipped; async prewarm owns the bake", 0,
             nlohmann::json{{"map", mapName},
-                           {"triangles", npcWorld.collisionMesh.triangles.size()},
+                           {"triangles", npcWorld.collision().collisionMesh.triangles.size()},
                            {"opt_in_env", "MIMITA_NPC_NAV_SYNC_BAKE"}},
             __FILE__, __LINE__, __FUNCTION__);
     } else {
@@ -383,7 +385,7 @@ int serverPolicyWorldLoad(const mimita::host::ServerWorldLoadV1* request,
 
     result->spawnCount = static_cast<std::uint32_t>(world.spawnPoints.size());
     result->npcCollisionTriangles =
-        static_cast<std::uint32_t>(npcWorld.collisionMesh.triangles.size());
+        static_cast<std::uint32_t>(npcWorld.collision().collisionMesh.triangles.size());
     result->ok = 1;
 
     StructuredLogger::instance().writeEvent(

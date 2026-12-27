@@ -5,6 +5,7 @@
 # R-DASHBOARD-FONT-01: select MingLiU when Tk exposes it.
 # R-DASHBOARD-ICON-01: register the dashboard icon.
 # R-DASHBOARD-THEMES-01, R-DASHBOARD-HOST-01: presets and interactive client view.
+# R-DASHBOARD-BUILD-OVERVIEW-01: build overview, navigation and host pressure.
 
 from __future__ import annotations
 
@@ -79,7 +80,8 @@ MIN_HEIGHT = 500
 APP_USER_MODEL_ID = "MiMITA.DevLoop.Dashboard"
 UI_STATE_PATH = Path(__file__).resolve().parents[2] / ".dev" / "dashboard-ui.json"
 PANEL_HEIGHT_DEFAULTS = {
-    "build": 160, "queue": 360, "checkouts": 170, "processes": 240,
+    "build": 150, "overview": 150, "host": 250, "queue": 360,
+    "build_details": 360, "checkouts": 170, "processes": 240,
     "runtimes": 150, "jobs": 240, "regression": 260, "coordination": 460,
     "output": 190,
 }
@@ -262,6 +264,7 @@ _LIVE_ACTIVATION_CACHE: dict[str, dict] = {}
 _RECENT_GAME_GENERATIONS_CACHE: dict[str, tuple[float, list[dict]]] = {}
 _FAILED_BUILD_METRICS_CACHE: dict[str, dict] = {}
 _HOST_RESOURCE_PROBE = None
+_PROCESS_CPU_SAMPLES = {}
 _CONFIGURED_LAUNCH_MODES_STAMP: tuple[int, int] | None = None
 _CONFIGURED_LAUNCH_MODES_CACHE: list[dict[str, str]] | None = None
 GUI_RESTART_REQUESTED = 75
@@ -1177,9 +1180,11 @@ def _host_resource_snapshot() -> dict:
         import psutil
 
         cpu_percent = float(psutil.cpu_percent(interval=0.2))
-        available_ram_mb = round(
-            psutil.virtual_memory().available / (1024 * 1024), 1)
+        memory = psutil.virtual_memory()
+        available_ram_mb = round(memory.available / (1024 * 1024), 1)
+        ram_percent = round(float(memory.percent), 1)
         logical_cpus = os.cpu_count() or 1
+        processes = _sample_host_processes(psutil, logical_cpus)
     except Exception as psutil_error:  # noqa: BLE001 - fall back to kernel32
         try:
             if _HOST_RESOURCE_PROBE is None:
@@ -1190,6 +1195,8 @@ def _host_resource_snapshot() -> dict:
             available_ram_mb = round(
                 native["memory_available_bytes"] / (1024 * 1024), 1)
             logical_cpus = int(native["logical_cpu_count"])
+            ram_percent = native.get("memory_used_percent")
+            processes = {"cpu": [], "ram": []}
         except Exception as native_error:  # noqa: BLE001 - surface both causes
             return {"cpu_percent": None, "available_ram_mb": None,
                     "available_jobs": None, "over_limit": False,
@@ -1203,6 +1210,8 @@ def _host_resource_snapshot() -> dict:
                   or available_ram_mb < 2048.0)
     return {
         "cpu_percent": round(cpu_percent, 1) if cpu_percent is not None else None,
+        "ram_percent": ram_percent,
+        "top_processes": processes,
         "available_ram_mb": available_ram_mb,
         "logical_cpus": logical_cpus,
         "available_jobs": available_jobs,
@@ -1211,6 +1220,62 @@ def _host_resource_snapshot() -> dict:
         "reason": ("host_saturated_aggressive_jobs" if over_limit
                    else "memory_aware_jobs"),
         "sample_error": "",
+    }
+
+
+def _sample_host_processes(psutil, logical_cpus: int) -> dict:
+    """Rank process CPU over successive status samples, in whole-host percent."""
+    global _PROCESS_CPU_SAMPLES
+    now = time.monotonic()
+    previous = _PROCESS_CPU_SAMPLES
+    current = {}
+    rows = []
+    try:
+        for process in psutil.process_iter(
+                ["pid", "name", "create_time", "cpu_times", "memory_info"],
+                ad_value=None):
+            try:
+                info = process.info
+                times = info.get("cpu_times")
+                memory = info.get("memory_info")
+                identity = (info["pid"], info.get("create_time"))
+                cpu_time = float(times.user + times.system) if times else None
+                old = previous.get(identity)
+                cpu = None
+                if cpu_time is not None:
+                    current[identity] = (now, cpu_time)
+                    if old and now > old[0]:
+                        cpu = max(0.0, 100.0 * (cpu_time - old[1])
+                                  / (now - old[0]) / max(1, logical_cpus))
+                rows.append({"pid": info["pid"], "name": info.get("name") or "unknown",
+                             "cpu_percent": round(cpu, 1) if cpu is not None else None,
+                             "ram_mb": round(memory.rss / (1024 * 1024), 1)
+                             if memory else None})
+            except (psutil.Error, OSError, AttributeError, TypeError):
+                continue
+    except (psutil.Error, OSError):
+        pass
+    _PROCESS_CPU_SAMPLES = current
+    return {
+        "cpu": sorted((row for row in rows if row["cpu_percent"] is not None),
+                      key=lambda row: row["cpu_percent"], reverse=True)[:3],
+        "ram": sorted((row for row in rows if row["ram_mb"] is not None),
+                      key=lambda row: row["ram_mb"], reverse=True)[:3],
+    }
+
+
+def _dashboard_compile_load(progress: dict, model: dict) -> dict:
+    """Separate live translation units from the worker limit and history."""
+    build = model.get("game_build") or {}
+    active, _ = _game_build_activity(
+        progress.get("status"), build.get("status"),
+        progress.get("progress_age_s"), model.get("active_build_generation"))
+    sources = progress.get("active_sources")
+    return {
+        "active": len(sources) if active and isinstance(sources, list)
+        else (None if active else 0),
+        "capacity": progress.get("jobs") if active else None,
+        "maximum": 10,
     }
 
 
@@ -1695,6 +1760,11 @@ def run(status_provider: Callable[[], dict],
         "collapsed": dict(saved_ui_state.get("collapsed", {}) or {}),
         "panel_heights": _saved_panel_heights(
             saved_ui_state.get("panel_heights")),
+        "panel_widths": {
+            key: max(240, min(4096, width))
+            for key, width in (saved_ui_state.get("panel_widths") or {}).items()
+            if key in PANEL_HEIGHT_DEFAULTS and type(width) is int
+        } if isinstance(saved_ui_state.get("panel_widths"), dict) else {},
         "coordination_store": None,
         "coordination_error": "",
         "coordination_snapshot": {},
@@ -2052,6 +2122,7 @@ def run(status_provider: Callable[[], dict],
             "theme": state["theme"],
             "collapsed": state["collapsed"],
             "panel_heights": state["panel_heights"],
+            "panel_widths": state["panel_widths"],
             "geometry": geometry if geometry is not None else state["window_geometry"],
             "window_bounds": (window_bounds if window_bounds is not None
                               else state["window_bounds"]),
@@ -2214,7 +2285,7 @@ def run(status_provider: Callable[[], dict],
             scroll_owners[target] = target
             scroll_bars[target] = self
             if isinstance(target, tk.Canvas):
-                target.configure(yscrollincrement=1)
+                target.configure(yscrollincrement=1, xscrollincrement=1)
             def remove_registration(event):
                 if event.widget is self:
                     scroll_owners.pop(self, None)
@@ -2233,8 +2304,8 @@ def run(status_provider: Callable[[], dict],
     def make_scrollbar(parent, **options):
         return DashboardScrollbar(parent, **options)
 
-    def collapsible_section(parent, row, title_text, key, default_open=True):
-        """Wrap a section in a collapsible, vertically resizable scroll viewport."""
+    def collapsible_section(parent, row, title_text, key, default_open=False):
+        """Wrap a section in an independently resizable scroll viewport."""
         collapsed = state.setdefault("collapsed", {})
         is_open = [not bool(collapsed.get(key, not default_open))]
         container = tk.Frame(parent, bg=BLACK)
@@ -2253,6 +2324,10 @@ def run(status_provider: Callable[[], dict],
             container, height=state["panel_heights"].get(
                 key, PANEL_HEIGHT_DEFAULTS[key]),
             background=BLACK, highlightthickness=0, bd=0)
+        saved_width = state["panel_widths"].get(key)
+        if saved_width:
+            container.grid_configure(sticky="w")
+            body_canvas.configure(width=saved_width)
         body_canvas.grid(row=1, column=0, sticky="ew", pady=(1, 0))
         body_scroll = make_scrollbar(
             container, orient="vertical", command=body_canvas.yview,
@@ -2262,27 +2337,32 @@ def run(status_provider: Callable[[], dict],
         body_canvas.configure(yscrollcommand=body_scroll.set)
         body = tk.Frame(body_canvas, bg=BLACK)
         body_window = body_canvas.create_window((0, 0), window=body, anchor="nw")
-        body.bind("<Configure>", lambda _event, canvas=body_canvas:
-                  canvas.configure(scrollregion=canvas.bbox("all")))
-        body_canvas.bind("<Configure>", lambda event, canvas=body_canvas,
-                         item=body_window: canvas.itemconfigure(
-                             item, width=event.width))
+        def sync_section_extent(_event=None):
+            width = max(body_canvas.winfo_width(), body.winfo_reqwidth())
+            body_canvas.itemconfigure(body_window, width=width)
+            body_canvas.configure(scrollregion=body_canvas.bbox("all"))
+
+        body.bind("<Configure>", sync_section_extent)
+        body_canvas.bind("<Configure>", sync_section_extent)
         scroll_owners[container] = body_canvas
 
-        resize_bar = tk.Frame(container, bg=SURFACE, height=10,
-                              cursor="size_ns")
+        resize_bar = tk.Frame(container, bg=SURFACE, height=12,
+                              cursor="size_nw_se")
         resize_bar.grid(row=2, column=0, columnspan=2, sticky="ew",
                         pady=(2, 0))
         resize_bar.grid_propagate(False)
-        resize_label = tk.Label(resize_bar, text="drag to resize height",
+        resize_label = tk.Label(resize_bar, text="drag to resize width / height",
                                 bg=SURFACE, fg=MUTED,
-                                font=(family, _scaled_size(8)), cursor="size_ns")
+                                font=(family, _scaled_size(8)), cursor="size_nw_se")
         resize_label.pack()
         resize_drag = {"pointer_y": 0, "height": 0, "active": False}
 
         def begin_panel_resize(event):
             height = body_canvas.winfo_height()
             resize_drag.update(pointer_y=event.y_root,
+                               pointer_x=event.x_root,
+                               width=body_canvas.winfo_width(),
+                               current_width=body_canvas.winfo_width(),
                                height=height, current_height=height, active=True)
             return "break"
 
@@ -2293,12 +2373,19 @@ def run(status_provider: Callable[[], dict],
                 PANEL_HEIGHT_MAX,
                 resize_drag["height"] + event.y_root - resize_drag["pointer_y"]))
             resize_drag["current_height"] = height
-            body_canvas.configure(height=height)
+            width = max(240, min(4096, resize_drag["width"]
+                                 + event.x_root - resize_drag["pointer_x"]))
+            resize_drag["current_width"] = width
+            state["panel_widths"][key] = width
+            container.grid_configure(sticky="w")
+            body_canvas.configure(height=height, width=width)
+            root.after_idle(refresh_dashboard_extent)
             return "break"
 
         def finish_panel_resize(_event):
             resize_drag["active"] = False
             state["panel_heights"][key] = resize_drag["current_height"]
+            state["panel_widths"][key] = resize_drag["current_width"]
             save_ui_state()
             return "break"
 
@@ -2761,17 +2848,28 @@ def run(status_provider: Callable[[], dict],
         highlightbackground=BORDER, bd=1)
     body_scroll.grid(row=0, column=1, sticky="ns")
     body_canvas.configure(yscrollcommand=body_scroll.set)
+    horizontal_scroll = make_scrollbar(
+        body_shell, orient="horizontal", command=body_canvas.xview,
+        bg=BLACK, troughcolor=BLACK, activebackground=RED,
+        highlightbackground=BORDER, bd=1)
+    horizontal_scroll.grid(row=1, column=0, sticky="ew")
+    body_canvas.configure(xscrollcommand=horizontal_scroll.set)
     scroll_owners[body_shell] = body_canvas
     body = tk.Frame(body_canvas, bg=BLACK)
     body.grid_columnconfigure(0, weight=1)
     body_window = body_canvas.create_window((0, 0), window=body, anchor="nw")
-    body.bind("<Configure>", lambda _event: body_canvas.configure(
-        scrollregion=body_canvas.bbox("all")))
-    body_canvas.bind("<Configure>", lambda event: body_canvas.itemconfigure(
-        body_window, width=event.width))
+    def refresh_dashboard_extent(_event=None):
+        width = max(body_canvas.winfo_width(),
+                    max(state["panel_widths"].values(), default=0) + 24)
+        body_canvas.itemconfigure(body_window, width=width)
+        body_canvas.configure(scrollregion=body_canvas.bbox("all"))
+
+    body.bind("<Configure>", refresh_dashboard_extent)
+    body_canvas.bind("<Configure>", refresh_dashboard_extent)
     wheel_remainder = {}
     highlighted = [None]
     highlight_pending = [False]
+    pan_state = {}
 
     def scroll_target_at(x, y):
         try:
@@ -2818,15 +2916,67 @@ def run(status_provider: Callable[[], dict],
             amount = int(remainder)
             wheel_remainder[target] = remainder - amount
             if amount:
-                target.yview_scroll(amount, "units")
+                if event.state & 0x0004:
+                    target = horizontal_target(target)
+                    target.xview_scroll(amount, "units")
+                else:
+                    target.yview_scroll(amount, "units")
             wake_dashboard_refresh(event)
         schedule_scroll_highlight()
         return "break"
+
+    def horizontal_target(target):
+        try:
+            first, last = target.xview()
+            if last - first < 0.999:
+                return target
+        except (AttributeError, tk.TclError):
+            pass
+        return body_canvas
+
+    def begin_pan(event):
+        target = scroll_target_at(event.x_root, event.y_root)
+        if target is not None:
+            pan_state.update(target=target, x=event.x_root, y=event.y_root,
+                             cursor=event.widget.cget("cursor"), widget=event.widget)
+            event.widget.configure(cursor="hand2")
+            return "break"
+
+    def move_pan(event):
+        if not pan_state:
+            return
+        target = pan_state["target"]
+        dx, dy = event.x_root - pan_state["x"], event.y_root - pan_state["y"]
+        try:
+            for axis, delta, owner in (("x", dx, horizontal_target(target)),
+                                       ("y", dy, target)):
+                view = getattr(owner, axis + "view")
+                first, last = view()
+                size = owner.winfo_width() if axis == "x" else owner.winfo_height()
+                if size > 0 and last - first < 0.999:
+                    getattr(owner, axis + "view_moveto")(
+                        max(0.0, first - delta * (last - first) / size))
+            pan_state.update(x=event.x_root, y=event.y_root)
+        except (AttributeError, tk.TclError):
+            end_pan(event)
+        return "break"
+
+    def end_pan(_event):
+        if pan_state:
+            try:
+                pan_state["widget"].configure(cursor=pan_state["cursor"])
+            except tk.TclError:
+                pass
+            pan_state.clear()
+            return "break"
 
     # Run before Tk's Text/Listbox class bindings to avoid a second scroll.
     wheel_tag = "MiMITADashboardWheel"
     for sequence in ("<MouseWheel>", "<Button-4>", "<Button-5>"):
         root.bind_class(wheel_tag, sequence, scroll_under_pointer)
+    root.bind_class(wheel_tag, "<Control-ButtonPress-1>", begin_pan)
+    root.bind_class(wheel_tag, "<B1-Motion>", move_pan)
+    root.bind_class(wheel_tag, "<ButtonRelease-1>", end_pan)
 
     def install_wheel_tag(widget):
         try:
@@ -2866,8 +3016,50 @@ def run(status_provider: Callable[[], dict],
                 pass
         root.after_idle(restore)
 
-    cards_host = collapsible_section(body, 0, "BUILD", "build")
-    cards = tk.Frame(cards_host, bg=BLACK)
+    cards_host = collapsible_section(body, 0, "BUILD OVERVIEW", "overview", default_open=True)
+    overview = frame(cards_host, padx=7, pady=4)
+    overview.grid(row=0, column=0, sticky="ew")
+    overview.grid_columnconfigure(0, weight=1)
+    overview_status = label(overview, "Checking build status…", size=16, bold=True)
+    overview_status.grid(row=0, column=0, sticky="ew")
+    overview_phase = label(overview, "", size=11, bold=True)
+    overview_phase.grid(row=1, column=0, sticky="ew")
+    overview_bar = tk.Canvas(overview, height=28, bg=PANEL, highlightthickness=1,
+                             highlightbackground=BORDER, bd=0)
+    overview_bar.grid(row=2, column=0, sticky="ew", pady=(4, 2))
+    overview_draw_state = {"ratio": None, "color": YELLOW, "active": False}
+    overview_animation = [None]
+
+    def draw_overview_bar(_event=None):
+        width = max(1, overview_bar.winfo_width())
+        height = max(1, overview_bar.winfo_height())
+        ratio = overview_draw_state["ratio"]
+        color = overview_draw_state["color"]
+        overview_bar.delete("all")
+        if ratio is not None:
+            overview_bar.create_rectangle(0, 0, width * ratio, height,
+                                          fill=color, outline="")
+            text = f"{ratio * 100:.0f}%"
+        elif overview_draw_state["active"]:
+            span = max(20, width * 0.18)
+            left = (time.monotonic() * 100) % (width + span) - span
+            overview_bar.create_rectangle(left, 0, left + span, height,
+                                          fill=color, outline="")
+            text = "Working"
+        else:
+            text = "No progress reported"
+        overview_bar.create_text(width / 2, height / 2, text=text, fill=WHITE,
+                                 font=(family, _scaled_size(9), "bold"))
+
+    def animate_overview():
+        overview_animation[0] = None
+        if overview_draw_state["active"] and overview_draw_state["ratio"] is None:
+            draw_overview_bar()
+            overview_animation[0] = root.after(100, animate_overview)
+
+    overview_bar.bind("<Configure>", draw_overview_bar)
+    queue_host = collapsible_section(body, 2, "WHOLE-GAME DLL BUILD QUEUE", "build_details")
+    cards = tk.Frame(queue_host, bg=BLACK)
     cards.grid(row=0, column=0, sticky="ew")
     cards.grid_columnconfigure(0, weight=1)
     cards.grid_columnconfigure(1, weight=1)
@@ -2894,9 +3086,19 @@ def run(status_provider: Callable[[], dict],
     game_build_detail = label(activity_card, "", size=9, wraplength=500)
     game_build_detail.grid(row=4, column=0, sticky="ew")
 
-    queue_host = collapsible_section(body, 1, "WHOLE-GAME DLL BUILD QUEUE", "queue")
+    host_panel = collapsible_section(body, 1, "HOST PRESSURE", "host", default_open=True)
+    host_card = frame(host_panel, padx=7, pady=4)
+    host_card.grid(row=0, column=0, sticky="ew")
+    host_card.grid_columnconfigure(0, weight=1)
+    host_summary = label(host_card, "Compile jobs: unavailable", size=12, bold=True)
+    host_summary.grid(row=0, column=0, sticky="ew")
+    host_usage = label(host_card, "CPU: unavailable    RAM: unavailable", size=11)
+    host_usage.grid(row=1, column=0, sticky="ew")
+    host_processes = label(host_card, "Process samples warming up", size=10)
+    host_processes.grid(row=2, column=0, sticky="ew")
+
     game_queue_card = frame(queue_host, padx=7, pady=5)
-    game_queue_card.grid(row=0, column=0, sticky="ew")
+    game_queue_card.grid(row=1, column=0, sticky="ew")
     game_queue_card.grid_columnconfigure(0, weight=1)
     game_queue_title = label(game_queue_card,
                              "Queue detail", size=11, bold=True)
@@ -2986,7 +3188,7 @@ def run(status_provider: Callable[[], dict],
     runtime_card, runtime_value, runtime_detail = make_card("Runtime and mode/map")
     scenario_card, scenario_value, scenario_detail = make_card("Scenario evidence")
 
-    regression_host = collapsible_section(body, 2, "REGRESSION SUITE", "regression")
+    regression_host = collapsible_section(body, 3, "REGRESSION SUITE", "regression")
     regression_card = frame(regression_host, padx=7, pady=5)
     regression_card.grid(row=0, column=0, sticky="ew")
     regression_card.grid_columnconfigure(0, weight=1)
@@ -2997,7 +3199,7 @@ def run(status_provider: Callable[[], dict],
         insertbackground=WHITE, relief="flat", bd=0, highlightthickness=0,
         font=(family, _scaled_size(9)), state="disabled", padx=3, pady=2)
     regression_rows.grid(row=1, column=0, sticky="ew")
-    checkout_host = collapsible_section(body, 3, "CHECKOUTS AND AGENT LANES", "checkouts")
+    checkout_host = collapsible_section(body, 4, "CHECKOUTS AND AGENT LANES", "checkouts")
     checkout_card = frame(checkout_host, padx=5, pady=3)
     checkout_card.grid(row=0, column=0, sticky="ew")
     checkout_card.grid_columnconfigure(0, weight=1)
@@ -3022,7 +3224,7 @@ def run(status_provider: Callable[[], dict],
         "<Configure>", lambda event: checkout_canvas.itemconfigure(
             checkout_rows_window, width=event.width))
 
-    process_host = collapsible_section(body, 4, "MIMITA PROCESSES", "processes")
+    process_host = collapsible_section(body, 5, "MIMITA PROCESSES", "processes")
     process_card = frame(process_host, padx=5, pady=3)
     process_card.grid(row=0, column=0, sticky="ew")
     process_card.grid_columnconfigure(0, weight=1)
@@ -3064,7 +3266,7 @@ def run(status_provider: Callable[[], dict],
         lambda event: process_canvas.itemconfigure(
             process_rows_window, width=event.width))
 
-    runtimes_host = collapsible_section(body, 5, "RUNTIMES", "runtimes")
+    runtimes_host = collapsible_section(body, 6, "RUNTIMES", "runtimes")
     runtimes_card = frame(runtimes_host, padx=5, pady=3)
     runtimes_card.grid(row=0, column=0, sticky="ew")
     runtimes_card.grid_columnconfigure(0, weight=1)
@@ -3127,7 +3329,7 @@ def run(status_provider: Callable[[], dict],
                    lambda rid=runtime_id: send("reload-runtime", runtime_id=rid),
                    width=7).grid(row=0, column=2, padx=(4, 0))
 
-    jobs_host = collapsible_section(body, 6, "SCRIPT JOBS", "jobs")
+    jobs_host = collapsible_section(body, 7, "SCRIPT JOBS", "jobs")
     jobs_card = frame(jobs_host, padx=5, pady=3)
     jobs_card.grid(row=0, column=0, sticky="ew")
     jobs_card.grid_columnconfigure(0, weight=1)
@@ -3229,7 +3431,7 @@ def run(status_provider: Callable[[], dict],
             jobs_log.see("end")
 
     coordination_host = collapsible_section(
-        body, 7, "COORDINATION", "coordination", default_open=False)
+        body, 8, "COORDINATION", "coordination", default_open=False)
     coordination_card = frame(coordination_host, padx=5, pady=3)
     coordination_card.grid(row=0, column=0, sticky="ew")
     coordination_card.grid_columnconfigure(0, weight=1)
@@ -3725,7 +3927,7 @@ def run(status_provider: Callable[[], dict],
     button(process_header_controls, "Refresh", lambda: manual_process_refresh(),
            width=8).pack(side="left")
 
-    details_host = collapsible_section(content, 4, "LIVE BUILD AND LOOP OUTPUT", "output")
+    details_host = collapsible_section(body, 9, "LIVE BUILD AND LOOP OUTPUT", "output")
     details = frame(details_host, padx=5, pady=3)
     details.grid(row=0, column=0, sticky="ew")
     details.grid_columnconfigure(0, weight=1)
@@ -4616,6 +4818,73 @@ def run(status_provider: Callable[[], dict],
                 state["process_empty_label"].grid_forget()
                 state["process_empty_visible"] = False
 
+    def update_build_overview(model, snapshot):
+        progress = snapshot.get("progress") or {}
+        build = model.get("game_build") or {}
+        active, health = _game_build_activity(
+            progress.get("status"), build.get("status"),
+            progress.get("progress_age_s"), model.get("active_build_generation"))
+        title = str(snapshot.get("job_title") or "")
+        published = progress.get("published_generation")
+        generation = progress.get("generation") or build.get("generation")
+        if active:
+            status, color = "BUILDING", YELLOW
+        elif "FAILED" in title:
+            status, color = "FAILED", RED
+        elif title.startswith("PUBLISHED"):
+            status, color = "PUBLISHED", GREEN
+        else:
+            status, color = ("INCOMPLETE" if health == "STALE" else "IDLE"), MUTED
+        overview_status.configure(
+            text=f"Published G{published if published is not None else '—'}"
+                 f"    |    {status} G{generation if generation is not None else '—'}",
+            fg=color)
+        phase = str(progress.get("phase") or "unknown").replace("_", " ").upper()
+        age = progress.get("progress_age_s")
+        elapsed = _observed_build_seconds(progress.get("elapsed_s"), age, active)
+        phase_elapsed = _observed_build_seconds(
+            progress.get("phase_elapsed_ms"), age, active, 1000.0)
+        elapsed_text = _format_duration(elapsed) if elapsed is not None else "unknown"
+        phase_text = (_format_duration(phase_elapsed)
+                      if phase_elapsed is not None else "unknown")
+        overview_phase.configure(
+            text=f"Elapsed {elapsed_text}    |    Phase {phase} ({phase_text})")
+        ratio = snapshot.get("ratio")
+        if status == "PUBLISHED":
+            ratio = 1.0
+        elif not active:
+            ratio = None
+        overview_draw_state.update(ratio=ratio, color=color, active=active)
+        draw_overview_bar()
+        if active and ratio is None and overview_animation[0] is None:
+            overview_animation[0] = root.after(100, animate_overview)
+
+        load = _dashboard_compile_load(progress, model)
+        count = load["active"] if load["active"] is not None else "?"
+        capacity = load["capacity"] if load["capacity"] is not None else "—"
+        resource = progress.get("resource") or {}
+        host_summary.configure(
+            text=f"Active C++ jobs {count} / {load['maximum']}    |    "
+                 f"Admitted capacity {capacity}")
+        def percent_text(value):
+            return f"{value:.0f}%" if isinstance(value, (int, float)) else "unavailable"
+        host_usage.configure(
+            text=f"Host CPU usage {percent_text(resource.get('cpu_percent'))}    |    "
+                 f"RAM usage {percent_text(resource.get('ram_percent'))}",
+            fg=YELLOW if resource.get("over_limit") else WHITE)
+        processes = resource.get("top_processes") or {}
+        rows = []
+        for kind, field in (("CPU", "cpu_percent"), ("RAM", "ram_mb")):
+            entries = processes.get(kind.lower()) or []
+            values = []
+            for entry in entries:
+                value = entry.get(field)
+                unit = "%" if kind == "CPU" else " MB"
+                values.append(f"{entry.get('name')} (PID {entry.get('pid')}) {value:.1f}{unit}")
+            rows.append(f"Top {kind}: " + (values[0] if values else "unavailable / warming up"))
+            rows.extend("    " + value for value in values[1:])
+        host_processes.configure(text="\n".join(rows))
+
     def update_game_queue_panel(model: dict) -> None:
         events = recent_events(100)
         attempts = {}
@@ -4648,6 +4917,7 @@ def run(status_provider: Callable[[], dict],
             lines.append(f"  {event.get('request_id', '')}")
         set_text_content(request_history_rows, "\n".join(lines) or "No build requests recorded.", "request_history_text")
         snapshot = model.get("_game_queue_snapshot") or {}
+        update_build_overview(model, snapshot)
         # Keep the Crash details control bound to the newest persisted exit
         # report even when the visible queue panel itself did not re-render.
         crash_display_state["report"] = (

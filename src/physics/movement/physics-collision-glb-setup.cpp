@@ -1,3 +1,4 @@
+#include "physics/collision-primitives.h"
 #include "physics/collision-constants.h"
 #include "physics/movement/physics-collision-shared.h"
 
@@ -11,6 +12,7 @@
 #include "physics/config.h"
 #include "config/collision-config.h"
 #include "world/world.h"
+#include "world/world-collision.h"
 #include "debug/debug-log.h"
 #include "perf/perf.h"
 
@@ -436,7 +438,7 @@ void gatherGLBTriangles(
             "[GATHER] caller=%s candidates=%zu totalTris=%zu "
             "aabb=(%.1f %.1f %.1f)-(%.1f %.1f %.1f) aabbSize=(%.1f %.1f %.1f) "
             "move=(%.2f %.2f %.2f) elapsedMs=%.2f\n",
-            effectiveCaller, out.size(), world.collisionMesh.triangles.size(),
+            effectiveCaller, out.size(), world.collision().collisionMesh.triangles.size(),
             sweepBounds.min.x, sweepBounds.min.y, sweepBounds.min.z,
             sweepBounds.max.x, sweepBounds.max.y, sweepBounds.max.z,
             size.x, size.y, size.z,

@@ -2,6 +2,7 @@
 // the gen-954 game-DLL link reported engineTickCamera/replayRocketState and the
 // gRplx* counters missing. No behavior change.
 // Owner spec: docs/specs/vehicles/rl-freeplay-1to1.md#R-RL-CAMERA-LIVE-TUNING-01
+#include "entities/player-geometry.h"
 #include "network/schema/packet-gamemode.h"
 #include "config.h"
 #include "combat/weapon-system.h"
@@ -443,7 +444,7 @@ static void logRotationDebug(const Player& player, const Camera& camera, float d
     float cameraYaw = camera.yaw;
     float rootYaw = player.yaw;
     float capsuleYaw = 0.0f;
-    glm::vec3 capsuleFwd = player.movementCapsule.rotation * glm::vec3(0.0f, 1.0f, 0.0f);
+    glm::vec3 capsuleFwd = player.geometry().movementCapsule.rotation * glm::vec3(0.0f, 1.0f, 0.0f);
     if (glm::length(capsuleFwd) > 0.0001f)
         capsuleYaw = glm::degrees(std::atan2(capsuleFwd.y, capsuleFwd.x));
 

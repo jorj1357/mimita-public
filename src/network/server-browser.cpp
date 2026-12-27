@@ -21,6 +21,7 @@
 #include <atomic>
 #include <mutex>
 #include <thread>
+#include <unordered_map>
 #include <unordered_set>
 
 namespace MimitaNet {
@@ -38,8 +39,11 @@ bool gRefreshRequested = false;
 bool gWsaStarted = false;
 std::string gOwnRoomCode;
 std::unordered_set<std::string> gKnownCodes;
+std::unordered_map<std::string, std::string> gNoticeIdByCode;
 std::vector<ServerAnnouncement> gAnnouncements;
+std::vector<ServerAnnouncementWithdrawal> gWithdrawals;
 bool gInitialSnapshotReceived = false;
+uint64_t gNoticeCounter = 0;
 
 // Probe one server with a raw PING packet; unreachable hosts time out.
 ServerBrowserPing probeServerPing(const ServerListEntry& e)
@@ -97,7 +101,11 @@ ServerBrowserPing probeServerPing(const ServerListEntry& e)
 // Background worker: fetch the coordinator list and ping each server.
 void refreshWorker()
 {
+    const uint64_t refreshStartedMs = nowMs();
+    const uint64_t refreshCycleMs = gLastRefreshMs && refreshStartedMs >= gLastRefreshMs
+        ? refreshStartedMs - gLastRefreshMs : 0;
     std::vector<ServerListEntry> raw = coordinatorServerList();
+    const uint64_t coordinatorRequestMs = nowMs() - refreshStartedMs;
     std::vector<ServerBrowserEntry> fresh;
     fresh.reserve(raw.size());
     for (const ServerListEntry& e : raw)
@@ -114,17 +122,45 @@ void refreshWorker()
         be.uptimeSeconds = e.uptimeSeconds;
         be.publicIp = e.publicIp;
         be.port = e.port;
+        be.protocolVersion = e.protocolVersion;
+        be.contentSchema = e.contentSchema;
         fresh.push_back(std::move(be));
     }
     {
         std::lock_guard<std::mutex> lock(gMutex);
         std::unordered_set<std::string> currentCodes;
         currentCodes.reserve(fresh.size());
-        for (const ServerBrowserEntry& entry : fresh) {
+        for (const ServerBrowserEntry& entry : fresh)
             currentCodes.insert(entry.code);
+
+        for (auto it = gNoticeIdByCode.begin(); it != gNoticeIdByCode.end(); ) {
+            if (currentCodes.find(it->first) == currentCodes.end()) {
+                ServerAnnouncementWithdrawal withdrawal;
+                withdrawal.noticeId = it->second;
+                withdrawal.code = it->first;
+                withdrawal.reason = "room-left-list";
+                StructuredLogger::instance().writeEvent(
+                    StructuredCategory::Network, StructuredLevel::Important,
+                    "network.server-announcement.withdrawn", withdrawal.noticeId,
+                    "the listed room disappeared or expired", 0,
+                    {{"notice_id", withdrawal.noticeId},
+                     {"room_code", withdrawal.code},
+                     {"reason_code", withdrawal.reason}},
+                    __FILE__, __LINE__, __func__);
+                gWithdrawals.push_back(std::move(withdrawal));
+                it = gNoticeIdByCode.erase(it);
+            } else {
+                ++it;
+            }
+        }
+
+        for (const ServerBrowserEntry& entry : fresh) {
             if (gInitialSnapshotReceived &&
-                gKnownCodes.find(entry.code) == gKnownCodes.end()) {
+                gKnownCodes.find(entry.code) == gKnownCodes.end() &&
+                entry.code != gOwnRoomCode) {
                 ServerAnnouncement announcement;
+                announcement.noticeId = "sn:" + std::to_string(++gNoticeCounter) +
+                    ":" + std::to_string(nowMs());
                 announcement.code = entry.code;
                 announcement.serverName = entry.serverName;
                 announcement.hostPlayerName = entry.hostPlayerName;
@@ -133,28 +169,48 @@ void refreshWorker()
                 announcement.players = entry.players;
                 announcement.maxPlayers = entry.maxPlayers;
                 announcement.passwordProtected = entry.passwordProtected;
+                announcement.protocolVersion = entry.protocolVersion;
+                announcement.contentSchema = entry.contentSchema;
                 announcement.ping = entry.ping;
+                gNoticeIdByCode[entry.code] = announcement.noticeId;
+                const std::string noticeId = announcement.noticeId;
                 gAnnouncements.push_back(std::move(announcement));
                 StructuredLogger::instance().writeEvent(
                     StructuredCategory::Network, StructuredLevel::Important,
-                    "network.server-announcement.queued", entry.code,
+                    "network.server-announcement.queued", noticeId,
                     "coordinator server list reported one newly started public room",
                     0,
-                    {{"room_code", entry.code},
+                    {{"notice_id", noticeId},
+                     {"room_code", entry.code},
                      {"server_name", entry.serverName},
                      {"host_player", entry.hostPlayerName},
                      {"map", entry.map}, {"mode", entry.gamemode},
+                     {"players", entry.players}, {"max_players", entry.maxPlayers},
+                     {"password_protected", entry.passwordProtected},
+                     {"protocol_version", entry.protocolVersion},
+                     {"content_schema", entry.contentSchema},
+                     {"refresh_cycle_ms", refreshCycleMs},
+                     {"coordinator_request_ms", coordinatorRequestMs},
                      {"source", "coordinator-server-list"}},
                     __FILE__, __LINE__, __func__);
                 Debug::log(Debug::Category::Networking,
-                    "[SERVER DISCOVERY] new room=%s host=%s name=%s mode=%s map=%s ping=%s\n",
-                    entry.code.c_str(), entry.hostPlayerName.c_str(), entry.serverName.c_str(),
-                    entry.gamemode.c_str(), entry.map.c_str(),
-                    entry.ping.reachable ? std::to_string(entry.ping.pingMs).c_str() : "unknown");
+                    "[SERVER DISCOVERY] new room=%s notice=%s host=%s name=%s mode=%s map=%s\n",
+                    entry.code.c_str(), noticeId.c_str(), entry.hostPlayerName.c_str(),
+                    entry.serverName.c_str(), entry.gamemode.c_str(), entry.map.c_str());
             }
         }
-        gKnownCodes.insert(currentCodes.begin(), currentCodes.end());
+        gKnownCodes = std::move(currentCodes);
+        const bool wasInitial = gInitialSnapshotReceived;
         gInitialSnapshotReceived = true;
+        if (!wasInitial) {
+            StructuredLogger::instance().writeEvent(
+                StructuredCategory::Network, StructuredLevel::Important,
+                "network.server-browser.snapshot", "",
+                "initial coordinator server list baseline established", 0,
+                {{"initial", true}, {"room_count", fresh.size()},
+                 {"revision", gNoticeCounter}},
+                __FILE__, __LINE__, __func__);
+        }
     }
 
     // Queue API-discovered starts before the optional per-server ping probes;
@@ -222,6 +278,25 @@ void serverBrowserTakeAnnouncements(std::vector<ServerAnnouncement>& out)
     std::lock_guard<std::mutex> lock(gMutex);
     out = std::move(gAnnouncements);
     gAnnouncements.clear();
+}
+
+void serverBrowserTakeWithdrawals(std::vector<ServerAnnouncementWithdrawal>& out)
+{
+    std::lock_guard<std::mutex> lock(gMutex);
+    out = std::move(gWithdrawals);
+    gWithdrawals.clear();
+}
+
+void serverBrowserDismissNotice(const std::string& noticeId)
+{
+    if (noticeId.empty()) return;
+    std::lock_guard<std::mutex> lock(gMutex);
+    for (auto it = gNoticeIdByCode.begin(); it != gNoticeIdByCode.end(); ) {
+        if (it->second == noticeId)
+            it = gNoticeIdByCode.erase(it);
+        else
+            ++it;
+    }
 }
 
 } // namespace MimitaNet

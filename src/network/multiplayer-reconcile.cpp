@@ -10,7 +10,9 @@
 * Does NOT smooth over authoritative lifecycle changes.
 */
 
+#include "network/movement-validation-types.h"
 #include "entities/actor-body.h"
+#include "physics/movement/player-movement-state.h"
 #include "entities/avatar-rig.h"
 #include "network/multiplayer-context.h"
 #include "network/server.h"
@@ -411,7 +413,7 @@ void mpReconcileLocalPlayer(MultiplayerContext& ctx, Player& player, float dt)
         player.netPredictedDead = false;
         player.networkDeathPresented = false;
         player.proceduralFrozen = false;
-        player.sprint = MovementSprintState{};
+        player.movementState().sprint = MovementSprintState{};
         player.deathAnim = Player::DeathAnimState{};
         player.respawnTimer = 0.0f;
         player.killedBy.clear();

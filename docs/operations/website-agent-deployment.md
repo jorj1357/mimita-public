@@ -2,6 +2,35 @@
 
 This document records the standing authorization and current release workflow.
 
+## How hosting works
+
+The browser connects to nginx over HTTPS. nginx serves the built files in
+`website/dist/` and forwards `/api` requests to the Node website process managed
+by PM2. The API connects to PostgreSQL for accounts and other persistent data.
+The game runs on players' machines. The VPS also runs separate room discovery
+and relay services, which have their own deployment and operating procedures.
+
+For a website release, build the frontend locally from the reviewed commit.
+The website runtime needs the built frontend, API code, production Node
+dependencies, and its existing environment and persistent content. It does not
+need the game source, game assets, a Git checkout, or development tools.
+Keep secrets, uploads, and admin-authored content on persistent paths outside
+individual releases. PostgreSQL data stays with PostgreSQL.
+
+The current live website still runs from the old monorepo directory. The
+one-time separation described below remains to be implemented and verified.
+The local packager already restricts source archives to website paths, but
+its archive contains tracked website source and still needs a frontend build
+and a validated activation procedure before it can serve as a runtime release.
+
+## Decision log
+
+- 2026-12-27, context `ctx-37df5ad48d95`, issue `issue-260667351e04`.
+  Keep game code off future website releases and minimize the deployed runtime.
+  The user requested a simpler hosting setup. Preserve the existing live
+  checkout for rollback until an isolated website release has passed readiness
+  checks. Package only the website runtime and keep persistent data separate.
+
 **Current setup status:** the local allowlist/package preflight exists, but the live website-only activation path is not yet established or validated. Do not use an ad hoc remote script or claim agents can deploy live until that setup is implemented and reviewed. The inspected source range also contains a SQL migration, which this authorization excludes.
 
 **Audience:** authenticated AI agents and the website operator.

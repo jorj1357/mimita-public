@@ -943,6 +943,9 @@ def start_parallel_run(profile_name: str, launch_mode_id: str,
                        "--room-code-file", str(room_file), "--map", map_name,
                        "--name", client_name, "--unlock-cursor"]
         client_args.extend(str(value) for value in mode.get("client_args", []))
+        badconn_preset = str(profile.get("badconn_preset", "") or "")
+        if badconn_preset:
+            client_args.extend(["--badconn-preset", badconn_preset])
         client_env = {
             **os.environ, "MIMITA_EVENTS_FILE": str(layout.client_journal),
             "MIMITA_INSTANCE_ID": "client-01", "MIMITA_LAUNCH_ID": launch_id,

@@ -6,12 +6,14 @@
 * Does NOT own world collision, damage, rendering, or network transport.
 */
 // Crouch anchor geometry owner: docs/specs/movement/movement.md#R-MOVE-CROUCH-ANCHOR-01.
+#include "physics/collision-primitives.h"
 #include "physics/movement/actor-pair-collision.h"
 // Owner spec: docs/specs/movement/movement.md#R-MOVE-CROUCH-ANCHOR-01
 #include "physics/movement/crouch-capsule.h"
 
 #include <algorithm>
 #include <array>
+#include <atomic>
 #include <chrono>
 #include <cmath>
 #include <cstdio>
@@ -703,6 +705,19 @@ void resolveActorPairCollisions(
     const char* source,
     std::uint32_t tick)
 {
+    // Behavior-neutral one-shot diagnostic: proves the reloaded gameplay DLL
+    // executed the active actor-pair pass in the running process.
+    static std::atomic<bool> reloadProbeLogged{false};
+    if (!reloadProbeLogged.exchange(true, std::memory_order_relaxed)) {
+        StructuredLogger::instance().writeEvent(
+            StructuredCategory::Physics, StructuredLevel::Important,
+            "diagnostic.cpp.reload_probe", "cpp-reload-probe",
+            "behavior-neutral probe for gameplay DLL reload proof",
+            tick,
+            nlohmann::json{{"probe", "actor-pair-reload-probe-v1"},
+                           {"source", "src/physics/movement/actor-pair-collision.cpp"}},
+            __FILE__, __LINE__, __FUNCTION__);
+    }
     (void)dt;
     ActorPairCollisionStats stats;
     stats.actorCount = static_cast<std::uint32_t>(count);

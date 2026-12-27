@@ -1,8 +1,8 @@
 #include "combat/weapon-definition.h"
+#include "entities/player-geometry.h"
 #include "combat/weapon-attachment.h"
 #include "combat/weapon-config.h"
 #include "combat/weapon-execution.h"
-#include "entities/player.h"
 #include "config/size-scaling-config.h"
 #include "physics/movement/actor-collision-mesh.h"
 #include <algorithm>

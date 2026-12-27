@@ -1,3 +1,4 @@
+#include "entities/player-geometry.h"
 #include "combat/weapon-runtime-types.h"
 #include "combat/weapon-definition.h"
 #include "weapon-godball.h"
@@ -24,7 +25,6 @@
 #include "entities/player.h"
 #include "npc/npc.h"
 #include "ui/hitmarker.h"
-#include "world/world.h"
 
 namespace WeaponGodball {
 
@@ -44,7 +44,7 @@ extern void renderDebug(const Camera& camera, const GodballPhysics& phys,
                         const WeaponRuntime& runtime, const glm::vec3& handPos);
 
 glm::vec3 getHandPosition(const Player& player) {
-    for (const PhysicalBodyPart& part : player.physicalBody.parts) {
+    for (const PhysicalBodyPart& part : player.geometry().physicalBody.parts) {
         if (part.name == "rightArm") {
             glm::vec3 center = (part.collider.localMin + part.collider.localMax) * 0.5f;
             glm::vec3 boundsSize = part.collider.localMax - part.collider.localMin;

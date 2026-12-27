@@ -10,6 +10,8 @@
 * Rule: R-NET-JOIN-01 (report the exact initial-join timeout stage).
 */
 
+#include "entities/player-geometry.h"
+#include "network/avatar-transfer.h"
 #include "entities/actor-body.h"
 #include "replay/replay.h"
 #include "network/schema/packet-vehicle.h"
@@ -1516,6 +1518,8 @@ void applyAuthoritativeSpawn(MultiplayerContext& ctx, const PlayerRespawnedPacke
     uint32_t oldGen = ctx.lastKnownSpawnGeneration;
     const int previousServerHealth = ctx.localServerHealth;
     ctx.lastKnownSpawnGeneration = spawn->spawnGeneration;
+    ctx.spawnAppliedMs = nowMs();
+    ctx.spawnAppliedSnapshotBaseline = ctx.snapshotsReceived;
     // A duel teleport can reuse the same spawn generation while advancing the
     // transform epoch. Seed the complete authoritative transform here so the
     // very next input cannot report the pre-duel local position.
@@ -1561,7 +1565,9 @@ void applyAuthoritativeSpawn(MultiplayerContext& ctx, const PlayerRespawnedPacke
             nlohmann::json{{"spawn_generation", spawn->spawnGeneration},
                            {"old_spawn_generation", oldGen},
                            {"transform_epoch", spawn->transformEpoch},
-                           {"required_map_id", ctx.requiredMapId}},
+                           {"required_map_id", ctx.requiredMapId},
+                           {"join_request_id", ctx.joinRequestId},
+                           {"notice_id", ctx.joinNoticeId}},
             __FILE__, __LINE__, __FUNCTION__);
     }
     if (oldGen == 0)
@@ -1666,9 +1672,9 @@ bool mpLocalGameplaySimulationReady(const MultiplayerContext& ctx,
     // fixed-tick roll path is not skipped and the render-frame fallback is not
     // the only thing moving the actor.
     view.modelReady =
-        (!player.physicalBody.parts.empty() ||
-         !player.physicalBody.extraParts.empty()) &&
-        !player.perfectPoseSkeleton.nodes.empty();
+        (!player.geometry().physicalBody.parts.empty() ||
+         !player.geometry().physicalBody.extraParts.empty()) &&
+        !player.geometry().perfectPoseSkeleton.nodes.empty();
     return localGameplaySimulationReady(view);
 }
 
@@ -1849,11 +1855,44 @@ void mpTick(MultiplayerContext& ctx, const std::string& playerName, float dt, co
                     ? ConnectionState::ReconnectFailed
                     : ConnectionState::Disconnected;
                 ctx.connectFailed = true;
+                {
+                    const std::string failureMessage = connect.message;
+                    std::string reasonCode = "transport_failed";
+                    if (failureMessage.find("full") != std::string::npos)
+                        reasonCode = "server_full";
+                    else if (failureMessage.find("ended") != std::string::npos)
+                        reasonCode = "room_expired";
+                    else if (failureMessage.find("different MiMITA") != std::string::npos)
+                        reasonCode = "incompatible_version";
+                    else if (failureMessage.find("still starting") != std::string::npos)
+                        reasonCode = "room_not_ready";
+                    else if (failureMessage.find("Coordinator") != std::string::npos)
+                        reasonCode = "coordinator_unreachable";
+                    NetworkEvents::Context context;
+                    context.connectionId = ctx.connectionAttemptId;
+                    context.attemptId = static_cast<std::uint32_t>(ctx.reconnectAttempts);
+                    context.playerId = ctx.localPlayerId;
+                    context.role = "client";
+                    context.transport = "ice";
+                    context.serverAddress = ctx.serverAddress;
+                    context.roomCode = ctx.roomCode.empty() ? ctx.currentRoomCode : ctx.roomCode;
+                    NetworkEvents::emit(
+                        context, "network.client.join.failed", "failed", "terminal",
+                        reasonCode.c_str(), "none", ctx.tick,
+                        nlohmann::json{{"join_request_id", ctx.joinRequestId},
+                                       {"notice_id", ctx.joinNoticeId},
+                                       {"source", ctx.joinSource},
+                                       {"stage", "ice_connect"},
+                                       {"user_message", failureMessage},
+                                       {"retryable", reasonCode == "coordinator_unreachable" ||
+                                                     reasonCode == "transport_failed"}},
+                        __FILE__, __LINE__, __FUNCTION__);
+                }
                 NotificationSystem::instance().pushCritical(
                     reconnectFailed ? "Reconnect failed" : "Connection failed",
-                    std::string("Server status: ") +
-                        (reconnectFailed ? "Reconnect failed — " : "Connection failed — ") +
-                        connect.message, 0);
+                    std::string(connect.message), 0);
+                if (!reconnectFailed)
+                    teardownPreviousSession(ctx, DisconnectPolicy::ConnectionFailure);
             }
         }
     }
@@ -1997,11 +2036,17 @@ void mpTick(MultiplayerContext& ctx, const std::string& playerName, float dt, co
                 context.serverAddress = ctx.serverAddress;
                 context.roomCode = ctx.roomCode.empty()
                     ? ctx.currentRoomCode : ctx.roomCode;
+                const std::string joinTokenFp = avatarSha256Hex(
+                    reinterpret_cast<const uint8_t*>(ctx.joinToken.data()),
+                    ctx.joinToken.size()).substr(0, 12);
                 NetworkEvents::emit(
                     context, "network.client.join.request_sent", "sent", "ok",
                     "join_token_present", "network.server.join.received",
                     ctx.tick,
-                    nlohmann::json{{"join_request_sends", ctx.joinRequestSends}},
+                    nlohmann::json{{"join_request_sends", ctx.joinRequestSends},
+                                   {"join_request_id", ctx.joinRequestId},
+                                   {"notice_id", ctx.joinNoticeId},
+                                   {"join_token_fingerprint", joinTokenFp}},
                     __FILE__, __LINE__, __FUNCTION__);
             }
             else
@@ -2074,6 +2119,24 @@ void mpTick(MultiplayerContext& ctx, const std::string& playerName, float dt, co
                     ctx, "welcome", expectedRunId, expectedBuildId,
                     welcome->runtimeRunId, welcome->runtimeBuildId);
             }
+            if (ctx.connected &&
+                ctx.localPlayerId == welcome->assignedPlayerId &&
+                ctx.requiredMapId == std::string(welcome->mapId) &&
+                ctx.reliableEventSessionId == welcome->reliableEventSessionId)
+            {
+                StructuredLogger::instance().writeEvent(
+                    StructuredCategory::Network, StructuredLevel::Important,
+                    "network.client.join.duplicate-accept-ignored",
+                    std::to_string(ctx.connectionAttemptId),
+                    "ignored duplicate Welcome for the already applied session",
+                    ctx.tick,
+                    {{"join_request_id", ctx.joinRequestId},
+                     {"notice_id", ctx.joinNoticeId},
+                     {"assigned_player_id", ctx.localPlayerId},
+                     {"required_map_id", std::string(welcome->mapId)}},
+                    __FILE__, __LINE__, __FUNCTION__);
+                return;
+            }
             const uint32_t previousPlayerId = ctx.localPlayerId;
             const std::string previousRequiredMap = ctx.requiredMapId;
             const uint32_t previousEpoch = ctx.transformEpoch;
@@ -2088,6 +2151,9 @@ void mpTick(MultiplayerContext& ctx, const std::string& playerName, float dt, co
             ctx.requiredMapId = welcome->mapId;
             ctx.transformEpoch = welcome->header.transformEpoch;
             ctx.nextMovementSequence = 1;
+            ctx.joinAcceptedMs = nowMs();
+            ctx.playableEmitted = false;
+            ctx.spawnAppliedSnapshotBaseline = 0;
             {
                 NetworkEvents::Context context;
                 context.connectionId = ctx.connectionAttemptId;
@@ -2106,6 +2172,12 @@ void mpTick(MultiplayerContext& ctx, const std::string& playerName, float dt, co
                                    {"required_map_id", std::string(welcome->mapId)},
                                    {"server_build_id", std::string(welcome->runtimeBuildId)},
                                    {"server_run_id", std::string(welcome->runtimeRunId)},
+                                   {"join_request_id", ctx.joinRequestId},
+                                   {"notice_id", ctx.joinNoticeId},
+                                   {"source", ctx.joinSource},
+                                   {"join_token_fingerprint", avatarSha256Hex(
+                                        reinterpret_cast<const uint8_t*>(ctx.joinToken.data()),
+                                        ctx.joinToken.size()).substr(0, 12)},
                                    {"reconnect_attempt",
                                     ctx.reconnectAttempts}},
                     __FILE__, __LINE__, __FUNCTION__);
@@ -2172,6 +2244,26 @@ void mpTick(MultiplayerContext& ctx, const std::string& playerName, float dt, co
                     ctx, "join_accept", expectedRunId, expectedBuildId,
                     accept->runtimeRunId, accept->runtimeBuildId);
             }
+            // JoinRequest retries under loss/latency can queue duplicate accepts.
+            // Re-applying one resets map/spawn state after authoritative spawn.
+            if (ctx.connected &&
+                ctx.localPlayerId == accept->assignedPlayerId &&
+                ctx.requiredMapId == std::string(accept->mapId) &&
+                ctx.reliableEventSessionId == accept->reliableEventSessionId)
+            {
+                StructuredLogger::instance().writeEvent(
+                    StructuredCategory::Network, StructuredLevel::Important,
+                    "network.client.join.duplicate-accept-ignored",
+                    std::to_string(ctx.connectionAttemptId),
+                    "ignored duplicate JoinAccept for the already applied session",
+                    ctx.tick,
+                    {{"join_request_id", ctx.joinRequestId},
+                     {"notice_id", ctx.joinNoticeId},
+                     {"assigned_player_id", ctx.localPlayerId},
+                     {"required_map_id", std::string(accept->mapId)}},
+                    __FILE__, __LINE__, __FUNCTION__);
+                return;
+            }
             const uint32_t previousPlayerId = ctx.localPlayerId;
             const std::string previousRequiredMap = ctx.requiredMapId;
             const uint32_t previousEpoch = ctx.transformEpoch;
@@ -2187,6 +2279,34 @@ void mpTick(MultiplayerContext& ctx, const std::string& playerName, float dt, co
             ctx.requiredMapId = accept->mapId;
             ctx.transformEpoch = accept->header.transformEpoch;
             ctx.nextMovementSequence = 1;
+            ctx.joinAcceptedMs = nowMs();
+            ctx.playableEmitted = false;
+            ctx.spawnAppliedSnapshotBaseline = 0;
+            {
+                NetworkEvents::Context context;
+                context.connectionId = ctx.connectionAttemptId;
+                context.attemptId = static_cast<std::uint32_t>(ctx.reconnectAttempts);
+                context.playerId = ctx.localPlayerId;
+                context.role = "client";
+                context.transport = ctx.transport ? "ice" : "udp";
+                context.serverAddress = ctx.serverAddress;
+                context.roomCode = ctx.roomCode.empty() ? ctx.currentRoomCode : ctx.roomCode;
+                NetworkEvents::emit(
+                    context, "network.client.join.accepted", "accepted", "ok",
+                    "join_accept", "network.client.map.sync.start",
+                    accept->header.tick,
+                    nlohmann::json{{"assigned_player_id", ctx.localPlayerId},
+                                   {"required_map_id", std::string(accept->mapId)},
+                                   {"server_build_id", std::string(accept->runtimeBuildId)},
+                                   {"server_run_id", std::string(accept->runtimeRunId)},
+                                   {"join_request_id", ctx.joinRequestId},
+                                   {"notice_id", ctx.joinNoticeId},
+                                   {"source", ctx.joinSource},
+                                   {"join_token_fingerprint", avatarSha256Hex(
+                                        reinterpret_cast<const uint8_t*>(ctx.joinToken.data()),
+                                        ctx.joinToken.size()).substr(0, 12)}},
+                    __FILE__, __LINE__, __FUNCTION__);
+            }
             const bool mapSyncIdentityChanged =
                 previousPlayerId != ctx.localPlayerId ||
                 previousRequiredMap != ctx.requiredMapId ||
@@ -2206,6 +2326,8 @@ void mpTick(MultiplayerContext& ctx, const std::string& playerName, float dt, co
                 "network.join.stage", std::to_string(ctx.connectionAttemptId),
                 "client applied join accept and began required-map load", ctx.tick,
                 {{"stage", "join_accept_applied"}, {"result", "success"},
+                 {"join_request_id", ctx.joinRequestId},
+                 {"notice_id", ctx.joinNoticeId},
                  {"player_id", ctx.localPlayerId}, {"map", ctx.requiredMapId},
                  {"room_code", ctx.roomCode.empty() ? ctx.currentRoomCode : ctx.roomCode},
                  {"server_address", ctx.serverAddress}, {"connection_state", "Connected"},
@@ -2251,6 +2373,8 @@ void mpTick(MultiplayerContext& ctx, const std::string& playerName, float dt, co
                 "network.join.stage", std::to_string(ctx.connectionAttemptId),
                 "server rejected the join request", ctx.tick,
                 {{"stage", "join_rejected"}, {"result", "rejected"},
+                 {"join_request_id", ctx.joinRequestId},
+                 {"notice_id", ctx.joinNoticeId},
                  {"reject_reason_code", reject->reason},
                  {"room_code", ctx.roomCode.empty() ? ctx.currentRoomCode : ctx.roomCode},
                  {"server_address", ctx.serverAddress},
@@ -2272,7 +2396,12 @@ void mpTick(MultiplayerContext& ctx, const std::string& playerName, float dt, co
                     context, "network.client.join.rejected", "rejected",
                     "rejected", reasonCode.c_str(),
                     reject->reason == 5 ? "network.client.connect.requested" : "none",
-                    ctx.tick, nlohmann::json{{"reject_reason_code", reject->reason}},
+                    ctx.tick, nlohmann::json{{"reject_reason_code", reject->reason},
+                                            {"join_request_id", ctx.joinRequestId},
+                                            {"notice_id", ctx.joinNoticeId},
+                                            {"join_token_fingerprint", avatarSha256Hex(
+                                                 reinterpret_cast<const uint8_t*>(ctx.joinToken.data()),
+                                                 ctx.joinToken.size()).substr(0, 12)}},
                     __FILE__, __LINE__, __FUNCTION__);
             }
             if (reject->reason == 5)
@@ -2286,8 +2415,43 @@ void mpTick(MultiplayerContext& ctx, const std::string& playerName, float dt, co
             }
             else
             {
-                ctx.connectionStatus = "Join rejected";
-                printf("[NET CONNECT] join rejected reason=%u\n", reject->reason);
+                std::string reasonCode = "rejected";
+                std::string message = "Server rejected the join request";
+                if (reject->reason == 1) {
+                    reasonCode = "server_full";
+                    message = "Server is full - try again later";
+                } else if (reject->reason == 2) {
+                    reasonCode = "join_token_rejected";
+                    message = "Server could not verify the join token - try again";
+                } else if (reject->reason == 3) {
+                    reasonCode = "server_restricted";
+                    message = "Server is not accepting this player";
+                }
+                ctx.connectionStatus = message;
+                printf("[NET CONNECT] join rejected reason=%u code=%s\n",
+                       reject->reason, reasonCode.c_str());
+                {
+                    NetworkEvents::Context context;
+                    context.connectionId = ctx.connectionAttemptId;
+                    context.attemptId = static_cast<std::uint32_t>(ctx.reconnectAttempts);
+                    context.playerId = ctx.localPlayerId;
+                    context.role = "client";
+                    context.transport = ctx.transport ? "ice" : "udp";
+                    context.serverAddress = ctx.serverAddress;
+                    context.roomCode = ctx.roomCode.empty() ? ctx.currentRoomCode : ctx.roomCode;
+                    NetworkEvents::emit(
+                        context, "network.client.join.failed", "failed", "terminal",
+                        reasonCode.c_str(), "none", ctx.tick,
+                        nlohmann::json{{"join_request_id", ctx.joinRequestId},
+                                       {"notice_id", ctx.joinNoticeId},
+                                       {"source", ctx.joinSource},
+                                       {"stage", "join_reject"},
+                                       {"reject_reason_code", reject->reason},
+                                       {"user_message", message},
+                                       {"retryable", false}},
+                        __FILE__, __LINE__, __FUNCTION__);
+                }
+                NotificationSystem::instance().pushCritical("Could not join server", message, 0);
                 teardownPreviousSession(ctx, DisconnectPolicy::Rejected);
             }
         }
@@ -4253,6 +4417,53 @@ void mpTick(MultiplayerContext& ctx, const std::string& playerName, float dt, co
         ping.clientTimeMs = currentMs;
         mpSendPacket(ctx, &ping, sizeof(ping));
         ctx.lastPingSentMs = currentMs;
+    }
+
+    if (ctx.active && ctx.connected && !ctx.playableEmitted &&
+        ctx.clientMapReadySent &&
+        ctx.clientMapReadySentForPlayerId == ctx.localPlayerId &&
+        ctx.hasLocalServerPosition && ctx.lastKnownSpawnGeneration != 0 &&
+        ctx.localServerEpoch != 0 && ctx.lastAppliedEpoch == ctx.localServerEpoch &&
+        ctx.spawnAppliedMs != 0 &&
+        ctx.snapshotsReceived > ctx.spawnAppliedSnapshotBaseline)
+    {
+        ctx.playableEmitted = true;
+        const char* mutationEnv = std::getenv("MIMITA_TEST_MUTATION");
+        const bool omitPlayable = mutationEnv &&
+            std::strcmp(mutationEnv, "omit_playable_event") == 0;
+        const uint64_t playableNow = nowMs();
+        const uint64_t accepted = ctx.joinAcceptedMs ? ctx.joinAcceptedMs : ctx.connectStartMs;
+        if (!omitPlayable)
+        {
+            NetworkEvents::Context context;
+            context.connectionId = ctx.connectionAttemptId;
+            context.attemptId = static_cast<std::uint32_t>(ctx.reconnectAttempts);
+            context.playerId = ctx.localPlayerId;
+            context.role = "client";
+            context.transport = ctx.transport ? "ice" : "udp";
+            context.serverAddress = ctx.serverAddress;
+            context.roomCode = ctx.roomCode.empty() ? ctx.currentRoomCode : ctx.roomCode;
+            NetworkEvents::emit(
+                context, "network.client.join.playable", "applied", "ok",
+                "playable_ready", "network.client.snapshot.applied",
+                ctx.latestLocalSnapshotTick,
+                nlohmann::json{
+                    {"join_request_id", ctx.joinRequestId},
+                    {"notice_id", ctx.joinNoticeId},
+                    {"source", ctx.joinSource},
+                    {"required_map_id", ctx.requiredMapId},
+                    {"spawn_generation", ctx.lastKnownSpawnGeneration},
+                    {"first_post_spawn_snapshot_tick", ctx.latestLocalSnapshotTick},
+                    {"map_ready_sent", ctx.clientMapReadySent},
+                    {"authoritative_spawn_applied", ctx.hasLocalServerPosition},
+                    {"timings_ms", {
+                        {"pre_connect_ms", ctx.joinActivatedMs && ctx.joinRequestedMs >= ctx.joinActivatedMs ? ctx.joinRequestedMs - ctx.joinActivatedMs : 0},
+                        {"connection_ms", ctx.joinRequestedMs && accepted >= ctx.joinRequestedMs ? accepted - ctx.joinRequestedMs : 0},
+                        {"spawn_ms", ctx.spawnAppliedMs && accepted >= ctx.spawnAppliedMs ? 0 : (ctx.spawnAppliedMs >= accepted ? ctx.spawnAppliedMs - accepted : 0)},
+                        {"playable_ms", ctx.joinActivatedMs && playableNow >= ctx.joinActivatedMs ? playableNow - ctx.joinActivatedMs : 0},
+                        {"playable_since_connect_ms", ctx.joinRequestedMs && playableNow >= ctx.joinRequestedMs ? playableNow - ctx.joinRequestedMs : 0}}}},
+                __FILE__, __LINE__, __FUNCTION__);
+        }
     }
 
     ++ctx.tick;

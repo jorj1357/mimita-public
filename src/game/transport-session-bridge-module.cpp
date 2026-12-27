@@ -7,9 +7,7 @@
 #include <string>
 
 #include "host/abi/transport-session-capability.h"
-#include "entities/player.h"
 #include "npc/npc.h"
-#include "world/world.h"
 #include "network/net_common.h"
 #include "network/server.h"
 

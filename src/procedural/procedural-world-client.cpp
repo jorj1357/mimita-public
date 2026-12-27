@@ -7,8 +7,12 @@
 * Does NOT own room generation or authoritative room lifecycle.
 */
 
+#include "physics/collision-primitives.h"
 #include "procedural/procedural-world-client.h"
+#include "world/world.h"
 
+#include "world/world-collision.h"
+#include "world/world-render.h"
 #include <algorithm>
 #include <cmath>
 #include <vector>
@@ -201,9 +205,9 @@ void clientProceduralWorldTick(World& world)
     const bool firstApplication = !gRoomInstancesApplied;
     if (firstApplication)
     {
-        gBaseVertexCount = world.mesh.verts.size();
-        gBaseBatchCount = world.mesh.batches.size();
-        gBaseCollisionCount = world.collisionMesh.triangles.size();
+        gBaseVertexCount = world.render().mesh.verts.size();
+        gBaseBatchCount = world.render().mesh.batches.size();
+        gBaseCollisionCount = world.collision().collisionMesh.triangles.size();
     }
 
     if (firstApplication)

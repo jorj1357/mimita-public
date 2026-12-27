@@ -16,6 +16,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from devscripts.build_cache import prune_object_caches, remove_tree
+from devscripts.disk_cleanup import cleanup as cleanup_build_disk
 from devscripts.build_scheduler import acquire as acquire_build_slot
 from devscripts.dev_loop.build_stop import watch_build_process
 from devscripts.dev_loop.build_resource_sampler import BuildResourceSampler
@@ -1506,7 +1507,9 @@ def _run_game_build(root: Path, request_ids: list[str], mode: str = "debug",
             path.resolve().relative_to(root.resolve())
         except ValueError as error:
             raise RuntimeError("build timing path resolves outside the repository") from error
+    notes_started = time.monotonic()
     notes = _consume_build_notes(root, attempt_id)
+    notes_ms = (time.monotonic() - notes_started) * 1000.0
     progress_path = root / "build" / "game" / "progress.json"
     progress = {
         "status": "preparing", "phase": "codegen_check",
@@ -1520,13 +1523,19 @@ def _run_game_build(root: Path, request_ids: list[str], mode: str = "debug",
         "compiled": 0, "skipped": 0, "failed": 0, "file_events": [],
         "timeline": [],
     }
+    initial_write_started = time.monotonic()
     _write_json(progress_path, progress)
+    initial_write_ms = (time.monotonic() - initial_write_started) * 1000.0
+    initial_append_started = time.monotonic()
     _append_timing(timing_path, {
         "event": "build.started", "time_utc": attempt_started_utc,
         "elapsed_ms": 0, "build_attempt_id": attempt_id,
         "attempt_timeout_seconds": attempt_timeout,
         "source_generation": source_generation, "request_ids": request_ids,
-        "notes": notes,
+        "notes": notes, "pre_manifest_notes_ms": round(notes_ms, 3),
+        "pre_manifest_initial_write_ms": round(initial_write_ms, 3),
+        "pre_manifest_initial_append_ms": round(
+            (time.monotonic() - initial_append_started) * 1000.0, 3),
     })
 
     def remaining_attempt_seconds() -> float:
@@ -1561,12 +1570,27 @@ def _run_game_build(root: Path, request_ids: list[str], mode: str = "debug",
         progress["elapsed_s"] = round(now - attempt_started, 3)
         progress["timeline"].append(entry)
         progress["timeline"] = progress["timeline"][-64:]
+        write_started = time.perf_counter()
         _write_json(progress_path, progress)
         _append_timing(timing_path, {"event": f"stage.{state}", **entry,
                                      "build_attempt_id": attempt_id})
+        progress_write_ms = (time.perf_counter() - write_started) * 1000.0
+        output_ms = 0.0
         if on_output:
+            output_started = time.perf_counter()
             on_output("[GAME_STAGE] " + json.dumps(
                 {**entry, "build_attempt_id": attempt_id}, separators=(",", ":")))
+            output_ms = (time.perf_counter() - output_started) * 1000.0
+        if progress_write_ms >= 0.5 or output_ms >= 0.5:
+            _append_timing(timing_path, {
+                "event": "stage.handler.completed",
+                "stage": name, "state": state,
+                "time_utc": _utc_now(),
+                "elapsed_ms": round((time.monotonic() - attempt_started) * 1000, 3),
+                "progress_write_ms": round(progress_write_ms, 3),
+                "on_output_ms": round(output_ms, 3),
+                "build_attempt_id": attempt_id,
+            })
 
     def set_driver_subphase(name: str, state: str, started: float,
                             **fields) -> None:
@@ -1755,8 +1779,21 @@ def _run_game_build(root: Path, request_ids: list[str], mode: str = "debug",
     change_report_path = root / "build" / "hot-reload" / "change-report.json"
     ready_path = output_root / "ready.json"
 
+    housekeeping_started = time.monotonic()
+    set_driver_subphase("pre_manifest_prune_logs", "started",
+                        housekeeping_started)
     _prune_logs(root, 3)
+    set_driver_subphase("pre_manifest_prune_logs", "completed",
+                        housekeeping_started)
+    snapshot_prune_started = time.monotonic()
+    set_driver_subphase("pre_manifest_prune_snapshots", "started",
+                        snapshot_prune_started)
     _prune_snapshots(root, 5, attempt_id=attempt_id, timing_path=timing_path)
+    set_driver_subphase("pre_manifest_prune_snapshots", "completed",
+                        snapshot_prune_started)
+    disk_check_started = time.monotonic()
+    set_driver_subphase("pre_manifest_disk_check", "started",
+                        disk_check_started)
     min_free = _min_free_bytes()
     free = _disk_free_bytes(root)
     blocked: list[str] = []
@@ -1768,6 +1805,22 @@ def _run_game_build(root: Path, request_ids: list[str], mode: str = "debug",
         _prune_logs(root, 2, blocked=blocked)
         blocked.extend(prune_object_caches(root)["blocked"])
         free = _disk_free_bytes(root)
+    # Trim rollback backups on each build. Purge inactive logs only under
+    # disk pressure, then recheck the same admission threshold.
+    try:
+        cleanup_report = cleanup_build_disk(
+            root, purge_logs=free is not None and free < min_free, execute=True)
+    except OSError as error:
+        cleanup_report = {"errors": [str(error)]}
+    _append_timing(timing_path, {
+        "event": "build.disk_cleanup", "time_utc": _utc_now(),
+        "build_attempt_id": attempt_id, "free_before_bytes": free,
+        "report": cleanup_report,
+    })
+    free = _disk_free_bytes(root)
+    set_driver_subphase("pre_manifest_disk_check", "completed",
+                        disk_check_started,
+                        free_bytes=free, min_free_bytes=min_free)
     if free is not None and free < min_free:
         return fail_attempt(
             f"disk_low: {free // (1024 * 1024)} MB free, "
@@ -1897,15 +1950,33 @@ def _run_game_build(root: Path, request_ids: list[str], mode: str = "debug",
         return timeout_failure
     diff_started = time.monotonic()
     set_driver_subphase("manifest_diff", "started", diff_started)
-    previous_revision = str(old_manifest.get("revision") or "")
+    # Diff against the last successfully published snapshot, not whichever
+    # manifest a failed attempt last wrote. Otherwise a failed candidate
+    # poisons build/source-manifest.json and the retry reports an empty change
+    # report, forcing a full dependency scan and full link-input verification.
+    old_manifest_revision = str(old_manifest.get("revision") or "")
+    published_meta = _read_json(output_root / "current.json")
+    published_revision = str(published_meta.get("revision") or "")
+    previous_revision = published_revision or old_manifest_revision
     source_base_snapshot = _snapshot_for_revision(root, previous_revision)
     previous_manifest = (_snapshot_manifest(source_base_snapshot,
                                              previous_revision)
                          if source_base_snapshot is not None else None)
+    if (previous_manifest is None and previous_revision != old_manifest_revision):
+        previous_revision = old_manifest_revision
+        source_base_snapshot = _snapshot_for_revision(root, previous_revision)
+        previous_manifest = (_snapshot_manifest(source_base_snapshot,
+                                                 previous_revision)
+                             if source_base_snapshot is not None else None)
     change_basis = previous_manifest or old_manifest
     change_report = diff_manifests(change_basis, manifest) if change_basis else {}
     set_driver_subphase("manifest_diff", "completed", diff_started,
                         old_manifest_available=bool(old_manifest),
+                        diff_base_revision=previous_revision[:16],
+                        diff_base_source=("published_snapshot"
+                                          if source_base_snapshot is not None
+                                          and previous_manifest is not None
+                                          else "manifest_sidecar"),
                         changed_count=len(change_report.get("changed", [])),
                         added_count=len(change_report.get("added", [])),
                         changed_header_count=len(change_report.get(
@@ -2081,6 +2152,11 @@ def _run_game_build(root: Path, request_ids: list[str], mode: str = "debug",
                      else {})
     new_checks = dict(cached_checks)
     validated_this_attempt: dict[str, str] = {}
+    # Run the remaining correctness gates concurrently. They are independent
+    # read-only checks over the same validated manifest revision; running them
+    # in one bounded pool preserves every gate (no path filtering or skipping)
+    # while removing the serial Python startup chain from the critical path.
+    gate_jobs: list[dict] = []
     for script in ("resident_state_codegen.py", "packet_registry_codegen.py"):
         stage_name = f"codegen:{script}"
         fingerprint = _codegen_validation_fingerprint(root, script, revision)
@@ -2091,33 +2167,15 @@ def _run_game_build(root: Path, request_ids: list[str], mode: str = "debug",
                       cache_hit=True, validation_fingerprint=fingerprint[:16])
             validated_this_attempt[script] = fingerprint
             continue
-
-        result = run_stage(
-            stage_name,
-            [sys.executable, str(root / "devscripts" / script), "--check"],
-            timeout=_env_float("MIMITA_CODEGEN_TIMEOUT", 300.0))
-        if result == 124:
-            if attempt_deadline_expired():
-                return fail_attempt(
-                    f"whole DLL build attempt exceeded {attempt_timeout:.0f}s",
-                    failed_phase="attempt_timeout", timeout_seconds=attempt_timeout,
-                    timed_out_phase=stage_name)
-            return fail_attempt(f"codegen timeout: {script}",
-                                failed_phase="codegen_timeout")
-        if result != 0:
-            return fail_attempt(f"codegen check failed: {script}", exit_code=result)
-        if fingerprint:
-            verified_fingerprint = _codegen_validation_fingerprint(
-                root, script, revision)
-            if verified_fingerprint != fingerprint:
-                return fail_attempt(
-                    f"codegen inputs changed while checking: {script}",
-                    failed_phase="codegen_input_changed")
-            new_checks[script] = fingerprint
-            validated_this_attempt[script] = fingerprint
-        timeout_failure = fail_if_attempt_expired(stage_name)
-        if timeout_failure:
-            return timeout_failure
+        gate_jobs.append({
+            "kind": "codegen",
+            "stage": stage_name,
+            "script": script,
+            "label": script,
+            "fingerprint": fingerprint,
+            "command": [sys.executable, str(root / "devscripts" / script), "--check"],
+            "timeout": _env_float("MIMITA_CODEGEN_TIMEOUT", 300.0),
+        })
 
     # Networking is a shared runtime surface: run its focused trace and packet
     # registry regressions in every whole-game DLL attempt, so a networking
@@ -2126,26 +2184,101 @@ def _run_game_build(root: Path, request_ids: list[str], mode: str = "debug",
         "quality/test_network_trace.py",
         "quality/test_packet_registry_codegen.py",
     ):
-        stage_name = f"network_regression:{Path(test_script).stem}"
-        result = run_stage(
-            stage_name,
-            [sys.executable, str(root / "devscripts" / test_script)],
-            timeout=_env_float("MIMITA_NETWORK_REGRESSION_TIMEOUT", 120.0))
-        if result == 124:
-            if attempt_deadline_expired():
-                return fail_attempt(
-                    f"whole DLL build attempt exceeded {attempt_timeout:.0f}s",
-                    failed_phase="attempt_timeout", timeout_seconds=attempt_timeout,
-                    timed_out_phase=stage_name)
-            return fail_attempt(f"network regression timeout: {test_script}",
-                                failed_phase="network_regression_timeout")
-        if result != 0:
-            return fail_attempt(f"network regression failed: {test_script}",
-                                exit_code=result,
-                                failed_phase="network_regression")
-        timeout_failure = fail_if_attempt_expired(stage_name)
-        if timeout_failure:
-            return timeout_failure
+        gate_jobs.append({
+            "kind": "network_regression",
+            "stage": f"network_regression:{Path(test_script).stem}",
+            "script": "",
+            "label": test_script,
+            "fingerprint": "",
+            "command": [sys.executable, str(root / "devscripts" / test_script)],
+            "timeout": _env_float("MIMITA_NETWORK_REGRESSION_TIMEOUT", 120.0),
+        })
+
+    if gate_jobs:
+        from concurrent.futures import ThreadPoolExecutor
+
+        for job in gate_jobs:
+            job["started"] = time.monotonic()
+            set_stage(job["stage"], "started")
+
+        def _run_gate_job(job: dict) -> tuple[int, list[str], float]:
+            effective_timeout = bounded_timeout(job["timeout"])
+            if effective_timeout <= 0.0:
+                return 124, [], 0.0
+            captured: list[str] = []
+            started = time.monotonic()
+            result = _run_checked(
+                root, job["command"], captured.append,
+                timeout=effective_timeout, stop_event=stop_event)
+            return result, captured, round(
+                (time.monotonic() - started) * 1000.0, 3)
+
+        with ThreadPoolExecutor(
+                max_workers=min(len(gate_jobs), 4),
+                thread_name_prefix="game-build-gate") as pool:
+            futures = [(job, pool.submit(_run_gate_job, job))
+                       for job in gate_jobs]
+            job_results = []
+            for job, future in futures:
+                try:
+                    result, captured, duration_ms = future.result()
+                except Exception as error:  # noqa: BLE001 - record gate failure
+                    result = 1
+                    captured = [f"{type(error).__name__}: {error}"]
+                    duration_ms = round(
+                        (time.monotonic() - job["started"]) * 1000.0, 3)
+                job_results.append((job, result, captured, duration_ms))
+
+        for job, result, captured, duration_ms in job_results:
+            for line in captured:
+                report_output(line)
+            set_stage(
+                job["stage"], "completed" if result == 0 else "failed",
+                duration_ms=duration_ms,
+                exit_code=result, attempt_timeout_seconds=attempt_timeout)
+            if job["kind"] == "codegen":
+                script = job["script"]
+                if result == 124:
+                    if attempt_deadline_expired():
+                        return fail_attempt(
+                            f"whole DLL build attempt exceeded {attempt_timeout:.0f}s",
+                            failed_phase="attempt_timeout",
+                            timeout_seconds=attempt_timeout,
+                            timed_out_phase=job["stage"])
+                    return fail_attempt(f"codegen timeout: {script}",
+                                        failed_phase="codegen_timeout")
+                if result != 0:
+                    return fail_attempt(f"codegen check failed: {script}",
+                                        exit_code=result)
+                fingerprint = job["fingerprint"]
+                if fingerprint:
+                    verified_fingerprint = _codegen_validation_fingerprint(
+                        root, script, revision)
+                    if verified_fingerprint != fingerprint:
+                        return fail_attempt(
+                            f"codegen inputs changed while checking: {script}",
+                            failed_phase="codegen_input_changed")
+                    new_checks[script] = fingerprint
+                    validated_this_attempt[script] = fingerprint
+            else:
+                test_script = job["label"]
+                if result == 124:
+                    if attempt_deadline_expired():
+                        return fail_attempt(
+                            f"whole DLL build attempt exceeded {attempt_timeout:.0f}s",
+                            failed_phase="attempt_timeout",
+                            timeout_seconds=attempt_timeout,
+                            timed_out_phase=job["stage"])
+                    return fail_attempt(
+                        f"network regression timeout: {test_script}",
+                        failed_phase="network_regression_timeout")
+                if result != 0:
+                    return fail_attempt(
+                        f"network regression failed: {test_script}",
+                        exit_code=result, failed_phase="network_regression")
+            timeout_failure = fail_if_attempt_expired(job["stage"])
+            if timeout_failure:
+                return timeout_failure
 
     if new_checks != cached_checks:
         cache_started = time.monotonic()

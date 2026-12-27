@@ -1,4 +1,7 @@
 #include "combat/weapon-runtime-types.h"
+#include "combat/player-weapon-runtime.h"
+#include "combat/player-weapon-collision-state.h"
+#include "entities/player-geometry.h"
 #include "combat/weapon-definition.h"
 #include "network/schema/packet-common.h"
 #include "physics/config.h"
@@ -397,10 +400,10 @@ void WeaponViewModel::update(const Camera& camera, Player& player, float dt,
     //   - Empty magazine → flash purple/yellow every ~60 ticks
     //   - Fire delay active → full red
     if (def && (def->id == "rocket_launcher" || def->id == "grenade_launcher") &&
-        (player.weaponRuntimes.count(def->id) || player.networkWeaponState != 0))
+        (player.weaponRuntimeState().runtimes.count(def->id) || player.networkWeaponState != 0))
     {
-        const bool hasRuntime = player.weaponRuntimes.count(def->id) != 0;
-        const WeaponRuntime* rt = hasRuntime ? &player.weaponRuntimes.at(def->id) : nullptr;
+        const bool hasRuntime = player.weaponRuntimeState().runtimes.count(def->id) != 0;
+        const WeaponRuntime* rt = hasRuntime ? &player.weaponRuntimeState().runtimes.at(def->id) : nullptr;
         const bool isReloading = rt
             ? rt->isReloading
             : (player.networkWeaponState & MimitaNet::NET_WEAPON_STATE_RELOADING) != 0;
@@ -436,8 +439,8 @@ void WeaponViewModel::update(const Camera& camera, Player& player, float dt,
     }
 
     if (def && def->id == "chainsaw") {
-        auto rtIt = player.weaponRuntimes.find(def->id);
-        if (rtIt != player.weaponRuntimes.end()) {
+        auto rtIt = player.weaponRuntimeState().runtimes.find(def->id);
+        if (rtIt != player.weaponRuntimeState().runtimes.end()) {
             auto revIt = rtIt->second.customFloats.find("chainsawRevMultiplier");
             if (revIt != rtIt->second.customFloats.end()) {
                 const float maxRev = std::max(1.0f,
@@ -469,7 +472,7 @@ void WeaponViewModel::update(const Camera& camera, Player& player, float dt,
     if (world)
         player.collision.hasWeaponCollisionCapsule = false;
     if (world)
-        player.weaponModelTransform = glm::mat4(1.0f);
+        player.weaponCollisionState().weaponModelTransform = glm::mat4(1.0f);
     if (updatePlayerPose)
         player.updateModelWorldTransforms();
 
@@ -506,7 +509,7 @@ void WeaponViewModel::update(const Camera& camera, Player& player, float dt,
         }
     }
 
-    for (const PhysicalBodyPart& part : player.physicalBody.parts) {
+    for (const PhysicalBodyPart& part : player.geometry().physicalBody.parts) {
         if (part.name != "rightArm")
             continue;
 
@@ -563,8 +566,8 @@ void WeaponViewModel::update(const Camera& camera, Player& player, float dt,
 
             // Check if weapon is reloading
             bool isReloading = false;
-            if (def && player.weaponRuntimes.count(def->id))
-                isReloading = player.weaponRuntimes.at(def->id).isReloading;
+            if (def && player.weaponRuntimeState().runtimes.count(def->id))
+                isReloading = player.weaponRuntimeState().runtimes.at(def->id).isReloading;
             else if (def)
                 isReloading = (player.networkWeaponState & MimitaNet::NET_WEAPON_STATE_RELOADING) != 0;
 
@@ -635,7 +638,7 @@ void WeaponViewModel::update(const Camera& camera, Player& player, float dt,
         forward = glm::normalize(glm::vec3(weaponTransform * glm::vec4(modelDirection, 0.0f)));
 
         if (world)
-            player.weaponModelTransform = weaponTransform;
+            player.weaponCollisionState().weaponModelTransform = weaponTransform;
 
         if (world && !(def && def->grenadeEffect.enabled)) {
             muzzle = glm::vec3(weaponTransform * glm::vec4(collisionMuzzle, 1.0f));
@@ -643,8 +646,8 @@ void WeaponViewModel::update(const Camera& camera, Player& player, float dt,
             Capsule weaponCap = weaponCapsuleFromTransform(
                 weaponTransform, colGrip, colMuzzle, colRadius);
             player.collision.hasWeaponCollisionCapsule = true;
-            player.weaponCollisionCapsule = weaponCap;
-            player.weaponModelTransform = weaponTransform;
+            player.weaponCollisionState().weaponCollisionCapsule = weaponCap;
+            player.weaponCollisionState().weaponModelTransform = weaponTransform;
 
             // Base transform from arm to weapon model space (no viewmodel config)
             glm::mat4 armToWeapon = glm::translate(glm::mat4(1.0f), handPoint) *
@@ -698,17 +701,17 @@ void WeaponViewModel::update(const Camera& camera, Player& player, float dt,
                     extraTransform = glm::rotate(extraTransform, glm::radians(adsRot.z), glm::vec3(0,0,1));
                 }
             }
-            player.weaponLocalToArm = armToWeapon * extraTransform;
-            player.weaponGripLocal = colGrip;
-            player.weaponMuzzleLocal = colMuzzle;
-            player.weaponRadiusLocal = colRadius;
+            player.weaponCollisionState().weaponLocalToArm = armToWeapon * extraTransform;
+            player.weaponCollisionState().weaponGripLocal = colGrip;
+            player.weaponCollisionState().weaponMuzzleLocal = colMuzzle;
+            player.weaponCollisionState().weaponRadiusLocal = colRadius;
         } else if (world) {
             player.collision.hasWeaponCollisionCapsule = false;
-            player.weaponCollisionCapsule = Capsule{};
-            player.weaponLocalToArm = glm::mat4(1.0f);
-            player.weaponGripLocal = glm::vec3(0.0f);
-            player.weaponMuzzleLocal = glm::vec3(0.0f);
-            player.weaponRadiusLocal = 0.0f;
+            player.weaponCollisionState().weaponCollisionCapsule = Capsule{};
+            player.weaponCollisionState().weaponLocalToArm = glm::mat4(1.0f);
+            player.weaponCollisionState().weaponGripLocal = glm::vec3(0.0f);
+            player.weaponCollisionState().weaponMuzzleLocal = glm::vec3(0.0f);
+            player.weaponCollisionState().weaponRadiusLocal = 0.0f;
         }
         if (def && !def->animationProfile.empty()) {
             glm::vec3 actionRotation(0.0f), actionOffset(0.0f);
@@ -737,8 +740,8 @@ void WeaponViewModel::update(const Camera& camera, Player& player, float dt,
                 muzzle = attachment.bladeTip;
                 forward = glm::normalize(attachment.bladeTip - attachment.bladeBase);
                 if (world) {
-                    player.weaponModelTransform = attachment.world;
-                    player.weaponLocalToArm = attachment.localToArm;
+                    player.weaponCollisionState().weaponModelTransform = attachment.world;
+                    player.weaponCollisionState().weaponLocalToArm = attachment.localToArm;
                 }
             }
         }

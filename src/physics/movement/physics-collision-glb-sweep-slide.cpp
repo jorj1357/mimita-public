@@ -8,6 +8,9 @@
 * Does NOT replace body, safety, or block collision phases.
 */
 
+#include "physics/collision-primitives.h"
+#include "physics/collision-contact.h"
+#include "physics/collision-sweep-hit.h"
 #include "physics/movement/physics-collision-shared.h"
 #include "physics/movement/physics-collision-glb-sweep.h"
 #include "physics/movement/physics-collision-glb-sweep-slide.h"
@@ -28,6 +31,7 @@
 #include <nlohmann/json.hpp>
 #include "physics/config.h"
 #include "world/world.h"
+#include "world/world-collision.h"
 #include "entities/player.h"
 #include "../../config.h"
 #include "debug/debug-log.h"
@@ -215,13 +219,13 @@ void doGLBSweepSlide(
             for (const int triIndex : candidates)
             {
                 if (triIndex < 0 ||
-                    triIndex >= static_cast<int>(world.collisionMesh.triangles.size()))
+                    triIndex >= static_cast<int>(world.collision().collisionMesh.triangles.size()))
                     continue;
 
                 SweepHit hit;
                 if (!capsuleTriangleSweep(
                         cap, remainingMove,
-                        world.collisionMesh.triangles[triIndex], triIndex, hit) ||
+                        world.collision().collisionMesh.triangles[triIndex], triIndex, hit) ||
                     !std::isfinite(hit.time) || hit.time < 0.0f || hit.time > 1.0f)
                     continue;
 
@@ -483,7 +487,7 @@ void doGLBSweepSlide(
             const SweepHit& hit = toiHits[hitIndex];
             if (hit.triangleIndex < 0 ||
                 (hit.entityId == 0 &&
-                 hit.triangleIndex >= (int)world.collisionMesh.triangles.size()))
+                 hit.triangleIndex >= (int)world.collision().collisionMesh.triangles.size()))
                 continue;
 
             // A real swept capsule impact must reach the configured bounce
@@ -525,7 +529,7 @@ void doGLBSweepSlide(
 
             if (hit.entityId != 0)
                 continue;
-            const char* feature = triangleFeatureLabel(world.collisionMesh.triangles[hit.triangleIndex], hit.point);
+            const char* feature = triangleFeatureLabel(world.collision().collisionMesh.triangles[hit.triangleIndex], hit.point);
             if (feature[0] == 'f')
                 trace.faceHits++;
             else if (feature[0] == 'e')
@@ -564,7 +568,7 @@ void doGLBSweepSlide(
                     float sampleFeetZ = samplePos.z - cap.r;
                     for (int triIndex : candidates) {
                         const CollisionTriangle& tri =
-                            world.collisionMesh.triangles[triIndex];
+                            world.collision().collisionMesh.triangles[triIndex];
                         float triZ = std::max({tri.a.z, tri.b.z, tri.c.z});
                         if (sampleFeetZ < triZ && triZ - sampleFeetZ <= MAX_STEP_HEIGHT) {
                             consistentSamples++;
@@ -601,7 +605,7 @@ void doGLBSweepSlide(
                     for (int triIndex : candidates)
                     {
                         const CollisionTriangle& tri =
-                            world.collisionMesh.triangles[triIndex];
+                            world.collision().collisionMesh.triangles[triIndex];
 
                         Contact c;
 
@@ -632,7 +636,7 @@ void doGLBSweepSlide(
                         bool hasFloor = false;
                         for (int triIndex : candidates) {
                             const CollisionTriangle& tri =
-                                world.collisionMesh.triangles[triIndex];
+                                world.collision().collisionMesh.triangles[triIndex];
                             Contact fc;
                             if (capsuleTriangleContact(checkCap, tri, triIndex, fc)) {
                                 if (fc.normal.z >= MAX_WALKABLE_SLOPE_DOT) {
@@ -701,7 +705,7 @@ void doGLBSweepSlide(
 
                 // Scan current iteration's sweep candidates first (fresh, with remainingMove)
                 for (int idx : candidates) {
-                    const auto& tri = world.collisionMesh.triangles[idx];
+                    const auto& tri = world.collision().collisionMesh.triangles[idx];
                     ++totalChecked;
                     if (tri.normal.z < MAX_WALKABLE_SLOPE_DOT) continue;
                     ++walkableCandidates;
@@ -712,7 +716,7 @@ void doGLBSweepSlide(
                 // Fallback: scan pre-move candidates if current set had no walkable
                 if (bestTri < 0) {
                     for (int idx : preMoveCandidates) {
-                        const auto& tri = world.collisionMesh.triangles[idx];
+                        const auto& tri = world.collision().collisionMesh.triangles[idx];
                         ++totalChecked;
                         if (tri.normal.z < MAX_WALKABLE_SLOPE_DOT) continue;
                         ++walkableCandidates;
@@ -722,7 +726,7 @@ void doGLBSweepSlide(
                 }
 
                 if (bestTri >= 0 && bestScore > 0.0f) {
-                    const auto& walkTri = world.collisionMesh.triangles[bestTri];
+                    const auto& walkTri = world.collision().collisionMesh.triangles[bestTri];
                     remainingMove -= stepMove;
                     float vn = glm::dot(remainingMove, walkTri.normal);
                     if (vn < 0.0f)
@@ -769,14 +773,14 @@ void doGLBSweepSlide(
         p.pos += depen * SURFACE_SLOP;
         for (const SweepHit& hit : toiHits)
         {
-            if (hit.triangleIndex < 0 || hit.triangleIndex >= (int)world.collisionMesh.triangles.size())
+            if (hit.triangleIndex < 0 || hit.triangleIndex >= (int)world.collision().collisionMesh.triangles.size())
                 continue;
                 DebugVis::recordHit(hit.point, hit.normal, hit.triangleIndex, hit.colliderName.c_str());
                 if (hit.entityId == 0 && hit.triangleIndex >= 0 &&
                     hit.triangleIndex <
-                        static_cast<int>(world.collisionMesh.triangles.size()))
+                        static_cast<int>(world.collision().collisionMesh.triangles.size()))
                     DebugVis::recordTriangle(
-                        world.collisionMesh.triangles[hit.triangleIndex],
+                        world.collision().collisionMesh.triangles[hit.triangleIndex],
                         hit.triangleIndex, "sweep-hit-triangle");
         }
         {

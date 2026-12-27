@@ -1,5 +1,6 @@
 // 2026-10-27
 
+#include "physics/collision-primitives.h"
 #include "camera.h"
 #include "entities/player.h"
 #include "physics/constraints/constraint-commands.h"

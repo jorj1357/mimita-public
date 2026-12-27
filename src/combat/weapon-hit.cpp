@@ -13,6 +13,7 @@
  * - own wall impact damage
  */
 
+#include "entities/player-geometry.h"
 #include "config.h"
 #include "weapon-hit.h"
 #include "combat/death-system.h"
@@ -41,7 +42,7 @@ void weaponHit(Player& attacker, Player& target)
     
     // Check if target is in front of attacker (within 90 degree cone)
     glm::vec3 toTarget = glm::normalize(target.pos - attacker.pos);
-    glm::vec3 attackerForward = attacker.movementCapsule.rotation * glm::vec3(0, 1, 0);
+    glm::vec3 attackerForward = attacker.geometry().movementCapsule.rotation * glm::vec3(0, 1, 0);
     float dot = glm::dot(toTarget, attackerForward);
     
     if (dot < 0.0f) { // Behind attacker

@@ -101,20 +101,16 @@ const FEATURE_EVENTS = [
     "weapon_used"
 ]
 
-export async function trackEvent(eventName, data = {}) {
+// Owner rule R-ANALYTICS-PRIVACY-01
+export async function trackEvent(eventName) {
+    if (eventName !== "account_created" && eventName !== "page_visit") return
     try {
         await pool.query(
             `
             INSERT INTO analytics_events (event_name, event_data, user_id, ip_address, page_url)
             VALUES ($1, $2, $3, $4, $5)
             `,
-            [
-                eventName,
-                JSON.stringify(data.event_data || {}),
-                data.user_id || null,
-                data.ip_address || null,
-                data.page_url || null
-            ]
+            [eventName, "{}", null, null, null]
         )
     }
     catch (error) {

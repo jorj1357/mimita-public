@@ -7,6 +7,7 @@
 * Does NOT own replay export framebuffer capture or encoder state.
 * Does NOT implement replay controls, timeline, or info panels.
 */
+#include "combat/player-weapon-runtime.h"
 #include "physics/config.h"
 #include "config.h"
 #include "gui/hud/chat-history.h"
@@ -25,6 +26,7 @@
 #include <GLFW/glfw3.h>
 #include "camera.h"
 #include "entities/player.h"
+#include "physics/movement/player-movement-state.h"
 #include "world/world.h"
 #include "npc/npc.h"
 #include "combat/weapon-system.h"
@@ -524,8 +526,8 @@ void engineTickUIGameHUD(Engine& engine, float dt)
                 }
             }
             if (curDef) {
-                auto it = player.weaponRuntimes.find(curDef->id);
-                if (it != player.weaponRuntimes.end()) {
+                auto it = player.weaponRuntimeState().runtimes.find(curDef->id);
+                if (it != player.weaponRuntimeState().runtimes.end()) {
                     const WeaponRuntime& rt = it->second;
                     drawAmmoIndicator(curDef->displayName, rt.currentAmmo,
                                       std::max(0, rt.reserveAmmo), curDef->magazineSize,
@@ -1163,20 +1165,20 @@ void engineTickUIGameHUD(Engine& engine, float dt)
     }
 
     // ── Sprint stamina (mode-owned) ──────────────────────
-    if (!arenaPresentation && player.sprint.staminaMax > 0.0f &&
-        (player.sprint.active ||
-         player.sprint.stamina < player.sprint.staminaMax - 0.01f))
+    if (!arenaPresentation && player.movementState().sprint.staminaMax > 0.0f &&
+        (player.movementState().sprint.active ||
+         player.movementState().sprint.stamina < player.movementState().sprint.staminaMax - 0.01f))
     {
         const float barW = 220.0f;
         const float barH = 6.0f;
         const float x = uiScreenW() * 0.5f - barW * 0.5f;
         const float y = uiScreenH() - 92.0f;
         const float t = std::clamp(
-            player.sprint.stamina / std::max(0.01f, player.sprint.staminaMax),
+            player.movementState().sprint.stamina / std::max(0.01f, player.movementState().sprint.staminaMax),
             0.0f, 1.0f);
         uiDrawRect({x, y, barW, barH}, {0.03f, 0.03f, 0.03f, 0.72f},
                    "stamina-bg");
-        const glm::vec4 fill = player.sprint.exhausted
+        const glm::vec4 fill = player.movementState().sprint.exhausted
             ? glm::vec4(0.7f, 0.18f, 0.08f, 0.9f)
             : glm::vec4(0.92f, 0.72f, 0.18f, 0.9f);
         uiDrawRect({x, y, barW * t, barH}, fill, "stamina-fill");

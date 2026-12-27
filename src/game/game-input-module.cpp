@@ -24,6 +24,7 @@ extern Renderer* gRenderer;
 #include "gui/gui-editor.h"
 #include "gui/gui-text-focus.h"
 #include "gui/ui-input-ownership.h"
+#include "gui/ui-scroll-navigation.h"
 #include "gui/ui-scale.h"
 #include "gui/ui-system-internal.h"
 #include "gui/hud/chat-window.h"
@@ -37,6 +38,7 @@ extern Renderer* gRenderer;
 #include "luau/luau-script-host.h"
 #include "network/multiplayer-context.h"
 #include "update/update-client.h"
+#include "notifications/notifications.h"
 #include "game/resident-state-module.h"
 
 void requestSendChatMessage(const std::string& message);
@@ -107,6 +109,15 @@ void dispatchKeyEventToOwners(int key, int action, int mods) {
     if (!Terminal::instance().isOpen() && !gChatWindowState.open &&
         LuauAppUi::handleKey(key, action, mods)) return;
 
+    // A visibly rendered JOIN action owns K before the updater prompt on this
+    // host/agent dispatch path too. Terminal, chat, Luau UI and text fields
+    // already returned above.
+    if (!Terminal::instance().isOpen() && !gChatWindowState.open &&
+        !MapEditor::instance().wantsTextInput() &&
+        key == GLFW_KEY_K &&
+        NotificationSystem::instance().activateLatestJoinAction())
+        return;
+
     // The active updater prompt owns J/K before gameplay, editor, and GUI
     // bindings, but never before terminal/chat/text input.
     if (!MapEditor::instance().wantsTextInput() &&
@@ -117,9 +128,14 @@ void dispatchKeyEventToOwners(int key, int action, int mods) {
     // otherwise the editor handles its map shortcuts.
     if (MapEditor::instance().active() || MapEditor::instance().playtestActive()) {
         if (MapEditor::instance().handleTextKey(key, mods, action)) return;
-        if (MapEditor::instance().active() &&
-            MapEditor::instance().handleKey(key, mods, action)) return;
     }
+
+    // R-GUI-SCROLL-OWNERSHIP-01: host and agent keys use this dispatch path.
+    if (!MapEditor::instance().wantsTextInput() &&
+        uiQueueScrollNavigation(gRenderer ? gRenderer->window : nullptr, key, mods))
+        return;
+    if (MapEditor::instance().active() &&
+        MapEditor::instance().handleKey(key, mods, action)) return;
 
     guiBindingsHandleKey(key, action, mods);
 }

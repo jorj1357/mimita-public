@@ -991,6 +991,126 @@ writer cannot block another.
 | 2026-12-07 | Persist the exact output object path and millisecond UTC/monotonic boundaries for every translation unit; timestamp structured build-log rows | Makes each compiler action and its destination traceable while keeping per-line telemetry cost observable | User clarification in this session; issue-136d4553ff92 | human |
 | 2026-12-08 | Require source/object identity and explicit start/end boundaries on every TU terminal row, including cache skips; label phase wall intervals separately from exclusive attempt accounting and parallel TU work | Prevents missing object destinations and prevents overlapping or nested durations from being mistaken for additive build time | User request; issue-136d4553ff92 | human |
 
+Decision 2026-12-26, context `ctx-fc41dabfbadb`,
+issue-136d4553ff92. Coalesce dev-loop build-state persistence instead of
+writing full dev-loop state for every stage or raw child stdout line. The
+game-build output handler (`_record_game_build_output`) updates in-memory
+build detail/message and appends bounded stage/result journal events only; it
+does not call `save_state`. The main loop persists state at its bounded
+cadence, and terminal completion (`drain_game_build_completions`) still
+performs the synchronous terminal save. Start the worker before the single
+admission state write. Measure the formerly unexplained gaps with
+`pre_manifest_*` driver subphase timings and `stage.handler.completed`
+progress-write/on-output durations. Rejected: unbounded async state writer
+(terminal durability/race risk), skipping terminal or failure state (status
+loss), and disabling validation/tests (correctness gate). Falsifiable check:
+an approved build attempt shows no per-line `save_state` in the output path,
+stage handler timings stay sub-10 ms on idle hosts, terminal state and journal
+records are present after success/failure, and no-op/one-cpp pre-worker gaps
+drop materially versus the pinned 042d2e/785185 baselines.
+
+Measured 2026-12-26, generation 1614 (`game-dll-20261226T213216686964Z-45f8a6`,
+one-game-cpp after T1): stage handler progress writes 2-4 ms and on_output
+0.04-0.12 ms with no per-line save-state stalls; pre-manifest prune logs
+703 ms and prune snapshots 3625 ms under host pressure. Generation 1618
+(`game-dll-20261226T230150723587Z-4fef84`) completed with terminal state and
+journal intact; its 1054.919 s wall was dominated by host contention
+(100% peak CPU, 711 MB min free RAM, 986.401 s max queue wait). Matched
+no-op/private-header and clean uncontended before/after total measurements
+remain open in issue-136d4553ff92.
+
+Decision 2026-12-27, context `ctx-cba7acfccc39`, issue-136d4553ff92. Remove
+duplicate fixed work from the pre-worker and worker critical paths without
+changing validation policy or build authority:
+
+- Run the independent correctness gates (`resident_state_codegen.py`,
+  `packet_registry_codegen.py`, `test_network_trace.py`,
+  `test_packet_registry_codegen.py`) concurrently in one bounded pool. Every
+  gate still runs under its existing timeout and failure semantics; no path
+  filter or cache bypass is added.
+- For a strictly source-only change report, the object-cache marker project
+  mtime walk ignores only the explicitly changed source paths, which are
+  compiled and freshness-checked separately. Any other newer source/header,
+  unsupported delta, header change, or stale changed object still falls back
+  to the full dependency scan.
+- Compile the generated `module-identity-provider` TU in the same bounded
+  compile batch as the changed-source preflight or stale dependency work, so
+  its startup/compile overlaps real work instead of serializing a second
+  compiler start. Its actual TU duration is recorded as an overlapped
+  subphase.
+- Start the admission CPU/RAM sample on a background thread at worker entry
+  so its 0.4 s measurement window overlaps manifest read and source coherence.
+  Share a fresh host-resource sample for clustered capacity decisions for up
+  to 1 s; live compile-batch capacity resampling every 5 s is unchanged.
+- Cache pinned RocketSim/RocketGPU source-tree hashes and tool probe results
+  (`version`, `dumpmachine`) by exact file set, size, mtime, pinned revision,
+  and executable stat. The git clean/revision check still runs every build; a
+  mismatch, missing file, 24 h age limit, or
+  `MIMITA_DEPENDENCY_FORCE_REHASH=1` forces a full content rehash. Cache files
+  are derived data under `build/dependencies/`.
+- When the source-only marker proves exact size/mtime for every unchanged
+  published object, verify COFF link inputs only for new/changed objects plus
+  the generated identity object; otherwise run the full verification.
+- Compute the manifest change report against the last published generation
+  snapshot/revision, falling back to the manifest sidecar only when no
+  published snapshot is available. A failed attempt must not poison the diff
+  base and force a full scan on the next retry.
+- On source-only marker reuse, still emit explicit skipped translation-unit
+  timing rows for every unchanged source so the attempt JSONL preserves
+  per-TU reasons and the canonical dependency graph mapping.
+
+Rejected: disabling or skipping gates or link verification (correctness),
+path filters (can miss network/schema coupling), unbounded async telemetry
+(terminal durability), persistent workers (lifecycle/isolation risk), and
+toolchain/profile/link-flag changes (owner decision).
+
+Falsifiable check: an approved single-gameplay-cpp attempt records
+`scan.source_only_cache_marker` outcome `reused`, overlapped
+`compile.module_identity_provider`, admission phase without the 0.4 s serial
+window, dependency `cache_hit` subphases without full content rehash on the
+second attempt, `link.input_verify` mode `marker_verified_unchanged` with only
+changed/generated objects opened, all four gates passing, and a runtime
+journal proof after `game.generation.activated`.
+
+Measured 2026-12-27: generation 1622 baseline
+(`game-dll-20261226T234404136301Z-3303bc`, `player-render.cpp`) had object scan
+1.252 s (marker fallback), admission 0.404 s, generation/cache setup 0.222 s,
+identity-provider compile 0.434 s serialized, sequential gates 0.756 s, and
+dependency setup 0.610 s idle. Generation 1623
+(`game-dll-20261227T005913114470Z-429946`, `physics-friction.cpp`, host mean
+CPU 55.98%, peak 80.9%, min free RAM 2.68 GB) recorded marker `reused`, object
+scan 0.011 s, overlapping gates 0.538 s wall, identity provider overlapped
+inside the 13.49 s preflight (1.99 s), admission 1.8 ms, generation/cache
+setup 10.9 ms, link input verify 0.620 s (still full), live client/server
+activation, but dependency hashing rose to 4.50 s under load and the
+one-shot probe was placed in an unused legacy friction function. Generation
+1624 (`game-dll-20261227T010734894303Z-874c47`, `actor-pair-collision.cpp`,
+host mean CPU 87.13%, peak 99.3%, min free RAM 2.03 GB, and an unrelated
+background analysis process competing for CPU) recorded marker `reused`
+(0.158 s), link input verify 14.3 ms (`marker_verified_unchanged`, 3 checked /
+794 reused), overlapping gates 0.675 s wall, dependency first-run cache fill
+rocketsim 0.912 s / rocketgpu 0.591 s, and live proof
+`diagnostic.cpp.reload_probe` (`actor-pair-reload-probe-v1`) in server-01,
+client-01, and server-gui journals after `game.generation.activated` for
+generation 1624. Generation 1626
+(`game-dll-20261227T012254220048Z-0d0af3`) measured the failed-attempt diff
+base defect: after failed attempt `cdc209` wrote a stale manifest sidecar, the
+retry diffed against itself (empty changed set), ran a 12.6 s full scan and
+7.6 s full link verify. Pinning the diff base to the published snapshot fixed
+this; generation 1627 (`game-dll-20261227T012751224904Z-7f1f55`, private
+header `npckillfeed-log.h`, fanout 1) recorded `diff_base_source:
+published_snapshot`, `changed_header_count: 1`, a 4.43 s header full scan and
+one owner TU compile (13.16 s) under 91% host CPU / 767 MB free RAM. Total
+wall time is still dominated by TU compile and monolithic link under host
+load, not the removed fixed stages; a widely shared header rebuild was not
+executed under that unsafe resource pressure. Generation 1629
+(`game-dll-20261227T013733726041Z-4bf357`, pure game source-only
+`npckillfeed-log.cpp`) recorded marker `reused` (0.280 s including explicit
+skip-row emission), object scan 0.055 s, 797 completed TU rows (2 compiled /
+795 skipped), marker-aware link verify 13.6 ms (2 checked / 795 reused),
+published-snapshot diff base, and live activation in client/server; total
+24.217 s with compile 7.663 s and monolithic link 6.722 s under 88% host CPU.
+
 ### R-BUILD-LINK-DEADLINE-01 — Bound linker execution
 
 The game DLL worker bounds the linker subprocess tree independently of the

@@ -260,3 +260,38 @@ Daily read-only review 2026-12-22 01:29 UTC: C: free 4,203,937,792 bytes (3.92 G
 Reviewer: daily-review-20261224
 
 Read-only review 2026-12-24 01:29 UTC: C: free 6,317,764,608 bytes (5.88 GiB), down from 18,967,146,496 bytes at the prior review on Dec 23. Previously removed old rollback copies freed about 18 GB, yet free space has since fallen by about 11.8 GiB. Cause of this interval's growth remains unknown. No files removed or processes changed. Current DLL generation 1548 published successfully in 24.418 s.
+
+## Review (evidence)
+
+### 2026-12-27T01:30:23.090Z — daily-review-20261227
+
+Reviewer: daily-review-20261227
+
+Read-only review 2026-12-27 01:30 UTC: C: free 8,490,262,528 bytes (7.91 GiB), down from 20,628,905,984 bytes (19.21 GiB) at the Dec 25 local review. Drop is about 11.30 GiB. Cause unknown. No cleanup or process changes performed.
+
+## Agent suggestion
+
+### 2026-12-27T05:31:59.820Z — codex-glb-delete
+
+Build request d016b3dd5b5f failed at preflight with 1739 MB free vs 2048 MB required, despite auto-prune. 2026-12-27T05:31:17Z sample 2.875 s, 12 logical CPUs, 1669 MB free. PID 24564 client 117.9% one CPU / 9.83% machine, PID 2428 dashboard 99.5% / 8.29%, PID 2204 separate server 50.0% / 4.17%; PID 20496 is the paired NPC Dev server. Run 20261227_050609 journals under logs/2026-12-27/20261227_050609, launch sandbox funworld3; live mode and player/NPC counts unconfirmed. One client frame slice previously measured ~3.32 ms. No compile was active in failed attempt. Generation 1628 is still loaded by PID 2204, so retained it. Prune dry runs found no obsolete object caches or old log dates. Source of disk growth remains unknown. Postmortem .dev/build-timings/game-dll-20261227T052913094081Z-ed36c4.json. Related feature issue-4199383d09ad.
+
+## User context
+
+### 2026-12-27T05:57:04.177Z — codex-disk-cleanup
+
+<!-- user-context:ctx-57005aa25fe9 -->
+Context: `ctx-57005aa25fe9`
+Source reference: `codex-disk-cleanup-20261227-turn1`
+
+```text
+can u make a pthon script that deletes logs/*  like off the disk  its ok i approve liek the 2026-12-27 one i just got rid of liek 6gb 
+and then run that if no build psace 
+
+C:\mimita-v9\.dev\hotswap-rollback and this keep under 2.5gb and delete oldestt each time u wan tto
+```
+
+## Agent suggestion
+
+### 2026-12-27T05:57:43.381Z — codex-disk-cleanup
+
+User authorized inactive log deletion and oldest-first .dev/hotswap-rollback retention at 2.5 GB. Implemented devscripts/disk_cleanup.py and build preflight integration. Actual execution freed 8.972 GB, retained 2.413 GB logical rollback, preserved current run and recent unclassified logs. Report .dev/disk-cleanup-last.json. Dev-loop daemon reloaded with client handoff; old PID 32252, new PID 4252, script hash matches disk, game PIDs 20496 and 24564 preserved.

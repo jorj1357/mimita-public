@@ -20,7 +20,7 @@
 #include "network/game-transport.h"
 #include "network/disagreement-rate-limit.h"
 #include "network/ice/ice-agent.h"
-#include "network/movement-validation.h"
+#include "network/movement-validation-types.h"
 #include "network/simulation-constants.h"
 #include "entities/avatar-rig.h"
 #include "entities/actor-body.h"

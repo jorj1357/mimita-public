@@ -1,9 +1,10 @@
+#include "map/map-mesh-types.h"
+#include "entities/player-geometry.h"
 #include "cosmetic-system.h"
 #include "game/gl-resource-bridge-module.h"
 #include "avatar.h"
 #include "entities/player.h"
 #include "map/map_loader.h"
-#include "map/map-mesh-types.h"
 #include "renderer/renderer.h"
 #include "gui/ui-system.h"
 #include "world/texture-store.h"
@@ -222,12 +223,12 @@ void CosmeticSystem::renderCosmetics(const Player& player,
     // interpolated pose function as the body so cosmetics cannot follow a
     // different (raw fixed-tick) path and visibly split from the actor.
     auto findNodeTransform = [&](const std::string& name) -> glm::mat4 {
-        for (const auto& part : player.physicalBody.parts)
+        for (const auto& part : player.geometry().physicalBody.parts)
         {
             if (part.name == name)
                 return playerRenderPartTransform(player, part);
         }
-        for (const auto& node : player.perfectPoseSkeleton.nodes)
+        for (const auto& node : player.geometry().perfectPoseSkeleton.nodes)
         {
             if (node.name == name)
                 return node.worldTransform;

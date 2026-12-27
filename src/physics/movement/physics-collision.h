@@ -18,13 +18,21 @@
 
 #pragma once
 
-#include "physics/collision-primitives.h"
 #include <string>
 #include <vector>
 #include <cstdint>
 
-#include "physics/movement/movement-types.h"
+#include <glm/glm.hpp>
 
+struct AABB;
+struct CollisionTriangle;
+struct SweepHit;
+struct MovementContact;
+struct MovementLifecycleIdentity;
+enum class MovementContactKind : uint8_t;
+enum class MovementContactSource : uint8_t;
+enum class MovementShapeKind : uint8_t;
+enum class MovementSubshape : uint8_t;
 class Block;
 class Player;
 class World;

@@ -13,11 +13,10 @@ export default function Layout({ children }) {
     try {
       fetch("/api/game/analytics/events", {
         method: "POST",
-        credentials: "include",
+        credentials: "omit",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          event_name: "page_visit",
-          event_data: { page_url: location.pathname }
+          event_name: "page_visit"
         })
       }).catch(() => {})
     }

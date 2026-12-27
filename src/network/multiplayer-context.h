@@ -9,6 +9,7 @@
 */
 
 #pragma once
+#include "physics/spring-state.h"
 
 #include "vip/vip-appearance.h"
 #include "network/net_common.h"
@@ -19,7 +20,6 @@
 #include "network/schema/packet-player.h"
 #include "network/schema/packet-snapshot.h"
 #include "network/projectile-terminal-dedupe.h"
-#include "network/movement-validation.h"
 #include "network/remote-entity-lifecycle.h"
 #include "network/connection-state.h"
 #include "network/local-gameplay-readiness.h"
@@ -378,6 +378,16 @@ struct MultiplayerContext
     uint64_t lastSnapshotTick = 0;
     uint64_t lastSnapshotReceivedMs = 0;
     uint64_t connectStartMs = 0;
+    std::string joinRequestId;
+    std::string joinNoticeId;
+    std::string joinSource;
+    uint64_t joinActivatedMs = 0;
+    uint64_t joinRequestedMs = 0;
+    uint64_t joinAcceptedMs = 0;
+    uint64_t mapReadySentMs = 0;
+    uint64_t spawnAppliedMs = 0;
+    uint64_t spawnAppliedSnapshotBaseline = 0;
+    bool playableEmitted = false;
     uint64_t packetsSent = 0;
     uint64_t packetsReceived = 0;
     uint64_t snapshotsReceived = 0;

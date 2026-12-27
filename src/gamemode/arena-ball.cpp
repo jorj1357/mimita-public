@@ -1,3 +1,4 @@
+#include "physics/collision-primitives.h"
 #include "gamemode/arena-ball.h"
 #include "vehicles/rocketsim-backend.h"
 

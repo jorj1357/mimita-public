@@ -8,7 +8,6 @@
 
 #include "combat/weapon-runtime-types.h"
 #include "combat/weapon-definition.h"
-#include "physics/collision-primitives.h"
 #include <unordered_map>
 
 
@@ -17,6 +16,7 @@ class Player;
 class Npc;
 class NpcSystem;
 struct World;
+struct CollisionTriangle;
 
 struct DamageContext;
 struct WeaponRuntime;

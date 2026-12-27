@@ -5,7 +5,6 @@
 
 #include "camera.h"
 #include "physics/config.h"
-#include "world/world.h"
 #include "renderer/renderer.h"
 #include "replay/replay.h"
 

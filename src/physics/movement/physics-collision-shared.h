@@ -11,6 +11,7 @@
 #pragma once
 
 #include "physics/collision-primitives.h"
+#include "physics/collision-contact.h"
 #include "physics/collision-mesh-types.h"
 #include <vector>
 #include <cstring>
@@ -23,7 +24,7 @@
 #include "entities/player.h"
 #include "config/collision-config.h"
 #include "physics/movement/physics-collision.h"
-#include "physics/movement/movement-types.h"
+#include "physics/movement/movement-contact-types.h"
 #include "physics/movement/actor-collision-mesh.h"
 
 class Player;

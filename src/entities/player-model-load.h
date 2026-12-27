@@ -12,7 +12,7 @@
 #include <nlohmann/json.hpp>
 #include <tinygltf/tiny_gltf.h>
 
-#include "entities/player.h"
+#include "entities/player-geometry.h"
 
 struct PendingPlayerModel {
     std::atomic<bool> ready{false};

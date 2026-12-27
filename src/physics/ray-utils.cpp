@@ -1,9 +1,11 @@
+#include "physics/collision-primitives.h"
 #include "physics/ray-utils.h"
 #include <glm/glm.hpp>
 #include <glm/gtx/norm.hpp>
 #include <limits>
 #include "world/world.h"
 
+#include "world/world-collision.h"
 bool rayTriangle(glm::vec3 origin, glm::vec3 direction,
                  const CollisionTriangle& tri, float& distance)
 {
@@ -27,7 +29,7 @@ glm::vec3 castWorldRay(const World& world, glm::vec3 origin, glm::vec3 direction
 {
     direction = glm::normalize(direction);
     float nearest = 200.0f;
-    for (const CollisionTriangle& tri : world.collisionMesh.triangles) {
+    for (const CollisionTriangle& tri : world.collision().collisionMesh.triangles) {
         float distance = 0.0f;
         if (rayTriangle(origin, direction, tri, distance) && distance < nearest)
             nearest = distance;
@@ -40,9 +42,9 @@ int selectWorldTriangle(const World& world, glm::vec3 origin, glm::vec3 directio
     direction = glm::normalize(direction);
     float nearest = std::numeric_limits<float>::max();
     int selected = -1;
-    for (int i = 0; i < (int)world.collisionMesh.triangles.size(); ++i) {
+    for (int i = 0; i < (int)world.collision().collisionMesh.triangles.size(); ++i) {
         float distance = 0.0f;
-        if (rayTriangle(origin, direction, world.collisionMesh.triangles[i], distance) && distance < nearest) {
+        if (rayTriangle(origin, direction, world.collision().collisionMesh.triangles[i], distance) && distance < nearest) {
             nearest = distance;
             selected = i;
         }

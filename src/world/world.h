@@ -21,23 +21,64 @@
 
 #pragma once
 
-#include "physics/collision-mesh-types.h"
+#include <memory>
 #include <vector>
 #include <unordered_map>
 #include <array>
 #include <glm/glm.hpp>
 #include <glm/gtc/matrix_transform.hpp>
-#include "map/map_common.h"
-#include "map/map-mesh-types.h"
-
-#include "physics/chunk-size.h"
-#include "physics/movement/collision-aabb-tree.h"
 
 #include <string>
 #include <cstdint>
 #include <glm/gtc/quaternion.hpp>
 
 struct Triangle;
+struct WorldCollisionState;
+struct WorldRenderState;
+
+// Opaque deep-copying aspect handles. Definitions live in world-render.h and
+// world-collision.h so those heavy types are included only by their readers.
+class WorldRenderHandle {
+public:
+    WorldRenderHandle();
+    ~WorldRenderHandle();
+    WorldRenderHandle(const WorldRenderHandle& other);
+    WorldRenderHandle& operator=(const WorldRenderHandle& other);
+    WorldRenderHandle(WorldRenderHandle&& other) noexcept;
+    WorldRenderHandle& operator=(WorldRenderHandle&& other) noexcept;
+
+    WorldRenderState& get() { return mImpl ? *mImpl : ensure(); }
+    const WorldRenderState& get() const
+    {
+        return mImpl ? static_cast<const WorldRenderState&>(*mImpl) : emptyState();
+    }
+
+private:
+    std::unique_ptr<WorldRenderState> mImpl;
+    WorldRenderState& ensure();
+    const WorldRenderState& emptyState() const;
+};
+
+class WorldCollisionHandle {
+public:
+    WorldCollisionHandle();
+    ~WorldCollisionHandle();
+    WorldCollisionHandle(const WorldCollisionHandle& other);
+    WorldCollisionHandle& operator=(const WorldCollisionHandle& other);
+    WorldCollisionHandle(WorldCollisionHandle&& other) noexcept;
+    WorldCollisionHandle& operator=(WorldCollisionHandle&& other) noexcept;
+
+    WorldCollisionState& get() { return mImpl ? *mImpl : ensure(); }
+    const WorldCollisionState& get() const
+    {
+        return mImpl ? static_cast<const WorldCollisionState&>(*mImpl) : emptyState();
+    }
+
+private:
+    std::unique_ptr<WorldCollisionState> mImpl;
+    WorldCollisionState& ensure();
+    const WorldCollisionState& emptyState() const;
+};
 
 // todo for jorj figure out what  this does 
 // and how to make cross platform happy for entire whole big fat repo 
@@ -109,15 +150,6 @@ struct IVec3Hash {
     }
 };
 
-// Second-level uniform sub-grid built inside each collision chunk so broadphase
-// queries only touch sub-cells overlapping their AABB (dense Blender objects that
-// pack thousands of triangles into one 6-unit chunk no longer cost thousands of
-// triangle tests per query).
-struct CollisionSubGrid {
-    float subSize = 0.0f;
-    std::unordered_map<glm::ivec3, std::vector<int>, IVec3Hash> cells;
-};
-
 struct Plane {
     glm::vec3 point;
     glm::vec3 normal;
@@ -151,47 +183,23 @@ struct SpawnPoint {
 // --------------------
 
 struct World {
-    float chunkSize = CHUNK_SIZE;
+    World();
+    float chunkSize;
 
     std::vector<Block> blocks;
     std::vector<Sphere> spheres;
     std::unordered_map<glm::ivec3, Chunk, IVec3Hash> chunks;
 
-    Mesh mesh;
-    Mesh skyMesh;
-    // Asset path of the loaded GLB, used as collision owner provenance source.
-    std::string mapAssetPath;
-    CollisionMeshCache collisionMesh;
-    float collisionChunkSize = 6.0f;
-    std::unordered_map<glm::ivec3, std::vector<int>, IVec3Hash> collisionChunks;
-    std::vector<int> collisionLargeTriangles;
-    std::unordered_map<glm::ivec3, CollisionSubGrid, IVec3Hash> collisionSubGrids;
-
-    // Coarse grid for triangles that span too many normal chunks to be indexed in
-    // collisionChunks. Keeps large ground/floor triangles location-filtered so a
-    // broadphase query only tests the ones near it instead of re-scanning every
-    // large triangle every query.
-    std::unordered_map<glm::ivec3, std::vector<int>, IVec3Hash> collisionLargeChunks;
-
-    // Persistent static broadphase: one AABB tree over every collision triangle
-    // (including very large ones). Built by buildCollisionChunks and queried as
-    // the primary path of appendChunkTrianglesForAABB. The chunk/sub-grid
-    // structures remain a fallback for worlds whose tree is not ready.
-    AabbTree collisionTree;
-    AabbTree streamedCollisionTree;
-
     std::vector<SpawnPoint> spawnPoints;
     int selectedSpawnIndex = -1;
-    std::uint64_t renderRevision = 0;
 
-    // Derived authored-map geometry appended after the GLB base. The counts
-    // capture the base so an editor rebuild removes only its own tail.
-    bool authoredGeometryApplied = false;
-    std::vector<MapGLBObject> authoredObjects;
-    // Keyed by stable GLB object id; persists across hot generation swaps.
-    std::unordered_map<std::string, AuthoredGLBBase> authoredGLBBases;
-    size_t authoredBaseVertexCount = 0;
-    size_t authoredBaseBatchCount = 0;
+    WorldRenderHandle renderState;
+    WorldCollisionHandle collisionState;
+
+    WorldRenderState& render() { return renderState.get(); }
+    const WorldRenderState& render() const { return renderState.get(); }
+    WorldCollisionState& collision() { return collisionState.get(); }
+    const WorldCollisionState& collision() const { return collisionState.get(); }
 
     void clear();
     void rebuildChunks();

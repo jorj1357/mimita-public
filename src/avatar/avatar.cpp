@@ -1,3 +1,4 @@
+#include "entities/player-geometry.h"
 #include "avatar.h"
 #include <cstdint>
 #include "game/resident-state-module.h"
@@ -960,7 +961,7 @@ void AvatarSystem::setBodypartOverride(Player& player, const std::string& part,
     local = glm::rotate(local, glm::radians(rotation.x), glm::vec3(1, 0, 0));
     local = glm::scale(local, scale);
 
-    for (auto& node : player.perfectPoseSkeleton.nodes) {
+    for (auto& node : player.geometry().perfectPoseSkeleton.nodes) {
         if (playerBodyPartBaseName(node.name) == part)
             node.localTransform = local;
     }
@@ -1122,11 +1123,11 @@ static bool validatePlayerBodyParts(const Player& player) {
     bool allFound = true;
     std::string missing;
     bool rootFound = false;
-    for (const auto& node : player.perfectPoseSkeleton.nodes)
+    for (const auto& node : player.geometry().perfectPoseSkeleton.nodes)
         if (isAuthoredRootNode(node.name)) { rootFound = true; break; }
     for (const char* name : required) {
         bool found = false;
-        for (const auto& part : player.physicalBody.parts) {
+        for (const auto& part : player.geometry().physicalBody.parts) {
             if (part.name == name) { found = true; break; }
         }
         if (!found) {
@@ -1145,7 +1146,7 @@ static bool validatePlayerBodyParts(const Player& player) {
         printf("  missing required node%s: %s\n",
                missing.find(',') != std::string::npos ? "s" : "", missing.c_str());
         printf("  actual node names:");
-        for (const auto& part : player.physicalBody.parts)
+        for (const auto& part : player.geometry().physicalBody.parts)
             printf(" %s", part.name.c_str());
         printf("\n");
         Terminal::instance().addLog("[AVATAR] Model validation failed: missing " + missing);
@@ -1191,7 +1192,7 @@ bool AvatarSystem::applyToPlayer(Player& player, bool reloadTextures) {
     // example a stale/failed cache entry or an avatar that references a
     // broken model). Fall back to the canonical default body once so a player
     // never remains a collision capsule for the whole session.
-    if (player.physicalBody.parts.empty())
+    if (player.geometry().physicalBody.parts.empty())
     {
         StructuredLogger::instance().writeEvent(
             StructuredCategory::Avatar, StructuredLevel::Important,
@@ -1208,7 +1209,7 @@ bool AvatarSystem::applyToPlayer(Player& player, bool reloadTextures) {
         gAvatarBodypartOverrides = nullptr;
         gAvatarRigExtraNodes.clear();
         player.loadModel("assets/entity/player/default/mimita-char-no-animations-v4.glb");
-        if (player.physicalBody.parts.empty())
+        if (player.geometry().physicalBody.parts.empty())
         {
             StructuredLogger::instance().writeEvent(
                 StructuredCategory::Avatar, StructuredLevel::Important,
@@ -1432,8 +1433,8 @@ bool AvatarSystem::applySingleTexture(Player& player, const std::string& texture
     std::uint32_t texture = gTextures.getPath(texturePath, reloadTexture);
     if (!texture) return false;
 
-    for (size_t partIndex = 0; partIndex < player.physicalBody.partMeshes.size(); ++partIndex) {
-        auto& mesh = player.physicalBody.partMeshes[partIndex];
+    for (size_t partIndex = 0; partIndex < player.geometry().physicalBody.partMeshes.size(); ++partIndex) {
+        auto& mesh = player.geometry().physicalBody.partMeshes[partIndex];
         if (mesh.verts.empty()) continue;
 
         glm::vec3 mn = mesh.verts[0].pos, mx = mesh.verts[0].pos;
@@ -1463,6 +1464,6 @@ bool AvatarSystem::applySingleTexture(Player& player, const std::string& texture
         for (auto& batch : mesh.batches)
             batch.texture = texture;
     }
-    player.bodyPartMeshes = player.physicalBody.partMeshes;
+    player.geometry().bodyPartMeshes = player.geometry().physicalBody.partMeshes;
     return true;
 }

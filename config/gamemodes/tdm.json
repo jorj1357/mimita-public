@@ -39,6 +39,7 @@
       "id": "red",
       "display_name": "RED",
       "capacity": 5,
+      // "capacity": 50,
       "respawn_seconds": null,
       "kill_heal_percent": null,
       "role": "elite_fighter",

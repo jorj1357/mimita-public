@@ -6,6 +6,7 @@
 * Does NOT own server NPC simulation (see src/network/server-npcs.cpp).
 */
 
+#include "combat/player-weapon-runtime.h"
 #include "npc.h"
 #include "npc/npc-internal.h"
 #include "npc/npc-difficulty-config.h"
@@ -89,8 +90,8 @@ static bool equipNpcWeapon(Npc& npc, const std::string& weaponId, int slot = 1)
     npc.body.equippedWeaponId = weaponId;
     npc.body.equippedSlot = slot;
     npc.body.hasValidWeapon = true;
-    npc.body.weaponRuntimes[weaponId] = WeaponRuntime{};
-    WeaponRuntimeHelper::initRuntime(npc.body.weaponRuntimes[weaponId], *def);
+    npc.body.weaponRuntimeState().runtimes[weaponId] = WeaponRuntime{};
+    WeaponRuntimeHelper::initRuntime(npc.body.weaponRuntimeState().runtimes[weaponId], *def);
     resetAllWeaponRuntimesForSpawn(npc.body, "Npc equipWeapon");
     Debug::log(Debug::Category::NpcCombat,
         "[NPC WEAPON] npc=%u equipped weapon=%s slot=%d type=%d\n",
@@ -119,14 +120,14 @@ void npcInitLoadout(Npc& npc)
                 npc.id, wid.c_str());
             continue;
         }
-        if (npc.body.weaponRuntimes.find(wid) == npc.body.weaponRuntimes.end()) {
-            npc.body.weaponRuntimes[wid] = WeaponRuntime{};
-            WeaponRuntimeHelper::initRuntime(npc.body.weaponRuntimes[wid], *def);
+        if (npc.body.weaponRuntimeState().runtimes.find(wid) == npc.body.weaponRuntimeState().runtimes.end()) {
+            npc.body.weaponRuntimeState().runtimes[wid] = WeaponRuntime{};
+            WeaponRuntimeHelper::initRuntime(npc.body.weaponRuntimeState().runtimes[wid], *def);
             Debug::log(Debug::Category::NpcCombat,
                 "[NPC LOADOUT] npc=%u pre-loaded weapon=%s ammo=%d reserve=%d\n",
                 npc.id, wid.c_str(),
-                npc.body.weaponRuntimes[wid].currentAmmo,
-                npc.body.weaponRuntimes[wid].reserveAmmo);
+                npc.body.weaponRuntimeState().runtimes[wid].currentAmmo,
+                npc.body.weaponRuntimeState().runtimes[wid].reserveAmmo);
         }
     }
 
@@ -161,7 +162,7 @@ void npcApplyLoadout(Npc& npc, const std::vector<std::string>& weaponIds,
 
     // Replace the runtime inventory with exactly the role weapons so the AI
     // cannot switch to a weapon outside the role loadout.
-    npc.body.weaponRuntimes.clear();
+    npc.body.weaponRuntimeState().runtimes.clear();
     std::vector<std::string> valid;
     for (const auto& wid : weaponIds) {
         const WeaponDefinition* def = WeaponRegistry::instance().get(wid);
@@ -171,8 +172,8 @@ void npcApplyLoadout(Npc& npc, const std::vector<std::string>& weaponIds,
                 npc.id, wid.c_str());
             continue;
         }
-        npc.body.weaponRuntimes[wid] = WeaponRuntime{};
-        WeaponRuntimeHelper::initRuntime(npc.body.weaponRuntimes[wid], *def);
+        npc.body.weaponRuntimeState().runtimes[wid] = WeaponRuntime{};
+        WeaponRuntimeHelper::initRuntime(npc.body.weaponRuntimeState().runtimes[wid], *def);
         valid.push_back(wid);
     }
     if (valid.empty()) {
@@ -186,7 +187,7 @@ void npcApplyLoadout(Npc& npc, const std::vector<std::string>& weaponIds,
 
     std::string equip = startingWeapon;
     if (equip.empty() ||
-        npc.body.weaponRuntimes.find(equip) == npc.body.weaponRuntimes.end())
+        npc.body.weaponRuntimeState().runtimes.find(equip) == npc.body.weaponRuntimeState().runtimes.end())
         equip = valid.front();
     const WeaponDefinition* def = WeaponRegistry::instance().get(equip);
     if (def) {
@@ -210,8 +211,8 @@ bool npcSwitchWeapon(Npc& npc, const std::string& weaponId)
     const WeaponDefinition* oldDef = WeaponRegistry::instance().get(npc.body.equippedWeaponId);
     if (oldDef) {
         // Start background reload on the weapon we're switching away from
-        auto it = npc.body.weaponRuntimes.find(npc.body.equippedWeaponId);
-        if (it != npc.body.weaponRuntimes.end() && !it->second.isReloading) {
+        auto it = npc.body.weaponRuntimeState().runtimes.find(npc.body.equippedWeaponId);
+        if (it != npc.body.weaponRuntimeState().runtimes.end() && !it->second.isReloading) {
             WeaponRuntimeHelper::startReload(it->second, *oldDef);
             Debug::log(Debug::Category::NpcCombat,
                 "[NPC SWITCH] npc=%u background reload started for %s\n",

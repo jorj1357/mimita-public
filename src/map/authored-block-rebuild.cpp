@@ -22,6 +22,8 @@
 #include "physics/movement/physics-collision-shared.h"
 #include "world/world.h"
 
+#include "world/world-collision.h"
+#include "world/world-render.h"
 namespace {
 
 // Coalesce drag/edit bursts. The authoritative world may trail the editor by at
@@ -137,14 +139,14 @@ bool sameTriangle(const CollisionTriangle& a, const CollisionTriangle& b)
 
 void ensureHiddenSized(World& world)
 {
-    auto& mesh = world.collisionMesh;
+    auto& mesh = world.collision().collisionMesh;
     if (mesh.hidden.size() != mesh.triangles.size())
         mesh.hidden.assign(mesh.triangles.size(), 0);
 }
 
 void hideNpcRange(World& world, size_t first, size_t count)
 {
-    auto& mesh = world.collisionMesh;
+    auto& mesh = world.collision().collisionMesh;
     ensureHiddenSized(world);
     for (size_t i = first; i < first + count && i < mesh.hidden.size(); ++i)
         mesh.hidden[i] = 1;
@@ -154,22 +156,22 @@ void hideNpcRange(World& world, size_t first, size_t count)
 
 void addTriangleToChunks(World& world, size_t index, const AABB& bounds)
 {
-    const float chunkSize = world.collisionChunkSize > 0.001f
-        ? world.collisionChunkSize : 6.0f;
-    world.collisionChunkSize = chunkSize;
+    const float chunkSize = world.collision().collisionChunkSize > 0.001f
+        ? world.collision().collisionChunkSize : 6.0f;
+    world.collision().collisionChunkSize = chunkSize;
     const glm::ivec3 c0 = collisionChunkCoord(bounds.min, chunkSize);
     const glm::ivec3 c1 = collisionChunkCoord(bounds.max, chunkSize);
     const int64_t cells = static_cast<int64_t>(c1.x - c0.x + 1) *
                           static_cast<int64_t>(c1.y - c0.y + 1) *
                           static_cast<int64_t>(c1.z - c0.z + 1);
     if (cells > kMaxChunksPerTriangle) {
-        world.collisionLargeTriangles.push_back(static_cast<int>(index));
+        world.collision().collisionLargeTriangles.push_back(static_cast<int>(index));
         return;
     }
     for (int x = c0.x; x <= c1.x; ++x)
     for (int y = c0.y; y <= c1.y; ++y)
     for (int z = c0.z; z <= c1.z; ++z)
-        world.collisionChunks[glm::ivec3(x, y, z)].push_back(
+        world.collision().collisionChunks[glm::ivec3(x, y, z)].push_back(
             static_cast<int>(index));
 }
 
@@ -178,7 +180,7 @@ void appendHeadlessRange(World& world, const MimitaNet::HeadlessWorld& headless,
                          glm::vec3& dirtyMin, glm::vec3& dirtyMax,
                          bool& dirtyAny)
 {
-    auto& mesh = world.collisionMesh;
+    auto& mesh = world.collision().collisionMesh;
     const size_t first = mesh.triangles.size();
     mesh.triangles.reserve(first + count);
     mesh.solidIds.reserve(first + count);
@@ -210,20 +212,20 @@ void appendHeadlessRange(World& world, const MimitaNet::HeadlessWorld& headless,
 
 void rebuildNpcBaseTree(World& world)
 {
-    auto& mesh = world.collisionMesh;
-    world.collisionTree.clear();
+    auto& mesh = world.collision().collisionMesh;
+    world.collision().collisionTree.clear();
     if (mesh.triangles.empty() ||
         mesh.triangleAABBs.size() != mesh.triangles.size())
         return;
     std::vector<int> ids(mesh.triangles.size());
     for (size_t i = 0; i < ids.size(); ++i)
         ids[i] = static_cast<int>(i);
-    world.collisionTree.build(ids, mesh.triangleAABBs);
+    world.collision().collisionTree.build(ids, mesh.triangleAABBs);
 }
 
 void clearSmoothTopology(World& world)
 {
-    auto& mesh = world.collisionMesh;
+    auto& mesh = world.collision().collisionMesh;
     mesh.smoothEdgeIndex.clear();
     mesh.smoothVertexIndex.clear();
     mesh.smoothEdges.clear();
@@ -318,16 +320,16 @@ void authoredNpcBlockStateCapture(
         const size_t count = authoredBlockTriangleCount(block);
         if (count == 0)
             continue;
-        if (npcCursor + count > npcWorld.collisionMesh.triangles.size() ||
+        if (npcCursor + count > npcWorld.collision().collisionMesh.triangles.size() ||
             headlessCursor + count > headless.triangles.size()) {
             npcFailure() = "capture-range npc=" +
-                std::to_string(npcWorld.collisionMesh.triangles.size()) +
+                std::to_string(npcWorld.collision().collisionMesh.triangles.size()) +
                 " npc_cursor=" + std::to_string(npcCursor) +
                 " count=" + std::to_string(count);
             npcState() = NpcBlockState{};
             return;
         }
-        if (!sameTriangle(npcWorld.collisionMesh.triangles[npcCursor],
+        if (!sameTriangle(npcWorld.collision().collisionMesh.triangles[npcCursor],
                           headless.triangles[headlessCursor])) {
             npcFailure() = "capture-triangle-mismatch cursor=" +
                 std::to_string(npcCursor);
@@ -357,7 +359,7 @@ bool authoredNpcBlockDeltaApply(
         npcFailure() = failure;
         return false;
     }
-    auto& mesh = npcWorld.collisionMesh;
+    auto& mesh = npcWorld.collision().collisionMesh;
     if (mesh.triangles.size() != mesh.solidIds.size()) {
         failure = "solid-id-mismatch";
         npcFailure() = failure;
@@ -476,7 +478,7 @@ bool authoredNpcBlockDeltaApply(
         rebuildCollisionSolidBounds(mesh);
         rebuildNpcBaseTree(npcWorld);
         clearSmoothTopology(npcWorld);
-        ++npcWorld.renderRevision;
+        ++npcWorld.render().renderRevision;
     } else {
         current.dirtyValid = false;
     }
@@ -503,6 +505,6 @@ bool authoredNpcBlockNeedsCompaction(const World& npcWorld)
         return false;
     if (current.hiddenTriangles >= 1024)
         return true;
-    const size_t total = npcWorld.collisionMesh.triangles.size();
+    const size_t total = npcWorld.collision().collisionMesh.triangles.size();
     return total > 0 && current.hiddenTriangles * 4 > total;
 }

@@ -1,4 +1,5 @@
 #include "world/world.h"
+#include "world/world-collision.h"
 #include <cstdio>
 #include <string>
 #include <vector>
@@ -37,7 +38,7 @@ void registerEditorCommands()
                 return;
             }
             SELECTED_EDITOR_OBJ = std::stoi(args[0]);
-            size_t count = THE_WORLD.blocks.empty() ? THE_WORLD.collisionMesh.triangles.size() : THE_WORLD.blocks.size();
+            size_t count = THE_WORLD.blocks.empty() ? THE_WORLD.collision().collisionMesh.triangles.size() : THE_WORLD.blocks.size();
             if (SELECTED_EDITOR_OBJ < 0 || SELECTED_EDITOR_OBJ >= (int)count) {
                 SELECTED_EDITOR_OBJ = -1;
                 Terminal::instance().addLog("[ERROR] object id out of range");

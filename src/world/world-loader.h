@@ -7,7 +7,7 @@
 
 #pragma once
 
-#include "world/world.h"
+struct World;
 
 // jan 5 2026 fix
 class TextureManager;

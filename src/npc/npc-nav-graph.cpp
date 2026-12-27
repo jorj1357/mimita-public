@@ -18,6 +18,7 @@
 #include <queue>
 
 #include "world/world.h"
+#include "world/world-collision.h"
 #include "map/map-loader-collision.h"
 #include "physics/movement/physics-collision.h"
 #include "debug/structured-log.h"
@@ -56,12 +57,12 @@ bool anyHit(const glm::vec3& origin, const glm::vec3& dir, float maxT,
     bool hit = false;
     glm::vec3 nml{0.0f};
     for (int ti : tris) {
-        if (ti < 0 || ti >= (int)world.collisionMesh.triangles.size()) continue;
+        if (ti < 0 || ti >= (int)world.collision().collisionMesh.triangles.size()) continue;
         float t = 0.0f;
-        if (rayTriangle(origin, dir, world.collisionMesh.triangles[(size_t)ti], maxT, t)) {
+        if (rayTriangle(origin, dir, world.collision().collisionMesh.triangles[(size_t)ti], maxT, t)) {
             if (t < nearest) {
                 nearest = t;
-                const CollisionTriangle& tri = world.collisionMesh.triangles[(size_t)ti];
+                const CollisionTriangle& tri = world.collision().collisionMesh.triangles[(size_t)ti];
                 nml = glm::normalize(glm::cross(tri.b - tri.a, tri.c - tri.a));
                 hit = true;
             }
@@ -180,7 +181,7 @@ NpcNavGraph::GraphChunk* NpcNavGraph::buildChunk(const World& world,
     // chunk. Conservative: a triangle is added to every cell its XY bounds
     // overlap, so a large floor slab still reaches every column it supports.
     // Intra-chunk and chunk-link clearance keeps the full chunk list.
-    const std::vector<CollisionTriangle>& worldTris = world.collisionMesh.triangles;
+    const std::vector<CollisionTriangle>& worldTris = world.collision().collisionMesh.triangles;
     std::vector<std::vector<int>> cellTris((size_t)(N * N));
     const auto cellIndexFor = [&](float v, float origin, int n) {
         const int i = (int)std::floor((v - origin) / cs);
@@ -439,15 +440,15 @@ std::vector<NpcNavRoute> NpcNavGraph::findRoutes(const World& world,
     }
 
     const auto geometryStart = std::chrono::steady_clock::now();
-    const std::uint64_t sig = (std::uint64_t)world.collisionMesh.triangles.size() * 1315423911ull +
-                              (std::uint64_t)world.collisionChunks.size() * 2654435761ull;
+    const std::uint64_t sig = (std::uint64_t)world.collision().collisionMesh.triangles.size() * 1315423911ull +
+                              (std::uint64_t)world.collision().collisionChunks.size() * 2654435761ull;
     if (sig != mGeometrySignature) {
         invalidate();
         mGeometrySignature = sig;
         // Recompute mesh Z bounds once per geometry revision.
         gMeshMinZ = 1e9f;
         gMeshMaxZ = -1e9f;
-        for (const auto& tri : world.collisionMesh.triangles) {
+        for (const auto& tri : world.collision().collisionMesh.triangles) {
             gMeshMinZ = std::min({gMeshMinZ, tri.a.z, tri.b.z, tri.c.z});
             gMeshMaxZ = std::max({gMeshMaxZ, tri.a.z, tri.b.z, tri.c.z});
         }
@@ -921,7 +922,7 @@ bool npcNavGraphSelfTest(std::string& report)
         const glm::vec3 n = glm::cross(b - a, c - a);
         const float len = glm::length(n);
         t.normal = len > 1e-6f ? n / len : glm::vec3(0, 0, 1);
-        world.collisionMesh.triangles.push_back(t);
+        world.collision().collisionMesh.triangles.push_back(t);
     };
     // 120 x 120 floor at z=0.
     addTri({60, 60, 0}, {-60, 60, 0}, {-60, -60, 0});

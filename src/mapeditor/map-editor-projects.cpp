@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <cstring>
 #include <filesystem>
+#include <fstream>
 #include <new>
 #include <string>
 #include <utility>
@@ -431,12 +432,48 @@ bool openWorldProjectScript(const std::string& projectId, const std::string& scr
         log("[WORLDPROJECT] open the map editor before opening a script");
         return false;
     }
+    // R-EDITOR-SCRIPT-FILE-01: opening before Play Test must see the
+    // external working file even when its stored blob has not been updated.
+    const fs::path workingFile = fs::path(store.root()) / projectId / "working"
+        / fs::path(found->path);
+    std::string workingSource;
+    std::error_code fileError;
+    const bool hasWorkingFile = fs::is_regular_file(workingFile, fileError);
+    if (hasWorkingFile) {
+        const auto size = fs::file_size(workingFile, fileError);
+        if (fileError || size > MimitaWorldProject::kWorldProjectMaxScriptBytes) {
+            log("[WORLDPROJECT] working script exceeds the editor limit");
+            return false;
+        }
+        std::ifstream input(workingFile, std::ios::binary);
+        workingSource.resize(static_cast<std::size_t>(size));
+        if (!input || (size && !input.read(workingSource.data(), size)) ||
+            input.peek() != std::char_traits<char>::eof() ||
+            workingSource.find('\0') != std::string::npos) {
+            log("[WORLDPROJECT] could not read a stable working script");
+            return false;
+        }
+        try {
+            (void)nlohmann::json(workingSource).dump();
+        } catch (const std::exception&) {
+            log("[WORLDPROJECT] working script is not valid UTF-8");
+            return false;
+        }
+    }
+    const std::string workingHash = hasWorkingFile
+        ? MimitaWorldProject::sha256Hex(workingSource) : found->sourceSha256;
     if (!LuauCodeEditor::openProjectDocument(
             MapEditor::instance().mapId(), projectId, found->scriptId,
-            found->path, found->source, found->sourceSha256,
+            found->path, hasWorkingFile ? workingSource : found->source, found->sourceSha256,
             manifest.head)) {
         log("[WORLDPROJECT] script could not be opened in the editor");
         return false;
+    }
+    if (hasWorkingFile && workingHash != found->sourceSha256) {
+        event("code_editor.script.external_buffer.loaded", projectId,
+              {{"world_id", projectId}, {"script_id", found->scriptId},
+               {"working_hash", workingHash}, {"stored_hash", found->sourceSha256},
+               {"buffer_hash", workingHash}});
     }
     log("[WORLDPROJECT] opened script " + found->scriptId +
         " in the Luau editor");

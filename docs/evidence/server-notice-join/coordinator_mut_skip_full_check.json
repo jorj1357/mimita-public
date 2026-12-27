@@ -1,0 +1,32 @@
+{
+  "ok": false,
+  "mutation": "skip_full_check",
+  "checks": [
+    {
+      "check": "ready_not_listed",
+      "ok": true
+    },
+    {
+      "check": "unready_begin_join_rejected",
+      "ok": true
+    },
+    {
+      "check": "no_discord_before_ready",
+      "ok": true
+    },
+    {
+      "check": "ready_listed",
+      "ok": true
+    },
+    {
+      "check": "discord_once_with_optin_role",
+      "ok": true
+    },
+    {
+      "check": "discord_deduped",
+      "ok": true
+    }
+  ],
+  "error": "full room accepted begin-join: {'ok': True, 'request_id': 'b8d2df36ab5263e500e17a0d', 'join_token': '1e3e95098554807cfd2f4f89ac0cc2dc1ad97df68143cce7', 'host_ice_description': ''}",
+  "posts": 1
+}

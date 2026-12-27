@@ -705,6 +705,12 @@ collision disabled. Keep the original asset unchanged. A deleted row may be
 shown in a filterable history view and restored by undo. Verify that render and
 collision owners both honor the override after save and reload.
 
+For a built-in GLB used by an open world project, these overrides belong to
+the project's working map and saved versions. Editing or deleting a node never
+rewrites the shared GLB or changes another project using it. Inherited spawn
+deletions are disabled project-local manifest entries. Decision 2026-12-27,
+issue-4199383d09ad, context ctx-5eab745bb7b9.
+
 ### Change propagation and history
 
 Use one validation and persistence owner for GUI, scripts and external saves.

@@ -1,3 +1,4 @@
+// Owner rule R-ANALYTICS-PRIVACY-01
 #include "analytics/analytics-config.h"
 
 #include <filesystem>
@@ -30,7 +31,7 @@ bool AnalyticsConfigStore::load(AnalyticsConfig& config)
         json root;
         input >> root;
         readValue(root, "analytics_enabled", config.analyticsEnabled);
-        readValue(root, "consent_shown", config.consentShown);
+        readValue(root, "crash_discord_consent_shown", config.consentShown);
         readValue(root, "permanently_disabled", config.permanentlyDisabled);
         readValue(root, "first_launch_sent", config.firstLaunchSent);
         readValue(root, "day_1_return_sent", config.day1ReturnSent);
@@ -59,6 +60,7 @@ bool AnalyticsConfigStore::save(const AnalyticsConfig& config)
     json root;
     root["analytics_enabled"] = config.analyticsEnabled;
     root["consent_shown"] = config.consentShown;
+    root["crash_discord_consent_shown"] = config.consentShown;
     root["permanently_disabled"] = config.permanentlyDisabled;
     root["first_launch_sent"] = config.firstLaunchSent;
     root["day_1_return_sent"] = config.day1ReturnSent;

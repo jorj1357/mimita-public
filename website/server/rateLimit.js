@@ -6,7 +6,8 @@ export function createRateLimit(options = {}) {
     const {
         windowMs = 60 * 1000,
         max = 20,
-        name = "default"
+        name = "default",
+        persist = true
     } = options
 
     if (!stores.has(name)) {
@@ -53,7 +54,7 @@ export function createRateLimit(options = {}) {
             })
         }
 
-        persistRateLimit(key, now, windowMs)
+        if (persist) persistRateLimit(key, now, windowMs)
         next()
     }
 }

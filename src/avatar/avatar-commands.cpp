@@ -1,3 +1,4 @@
+#include "entities/player-geometry.h"
 #include "avatar-commands.h"
 #include "combat/actor-preset-weapons.h"
 #include "avatar.h"
@@ -205,11 +206,11 @@ void registerAvatarCommands(Player& player) {
                 Terminal::instance().addLog("[AVATAR] player_model: " + pm);
 
             Terminal::instance().addLog("[AVATAR] Loaded GLB body parts:");
-            for (const auto& part : player.physicalBody.parts)
+            for (const auto& part : player.geometry().physicalBody.parts)
                 Terminal::instance().addLog("  " + part.name);
 
             Terminal::instance().addLog("[AVATAR] All skeleton nodes:");
-            for (const auto& node : player.nodes)
+            for (const auto& node : player.geometry().nodes)
                 Terminal::instance().addLog("  " + node.name);
         },
         std::string(),
@@ -349,12 +350,12 @@ void registerAvatarCommands(Player& player) {
         [&player](const std::vector<std::string>&) {
             printf("\n[AVATAR RENDER INFO]\n");
             printf("  modelLoaded=%d\n", (int)player.modelLoaded);
-            printf("  bodyParts=%zu\n", player.physicalBody.parts.size());
-            printf("  partMeshes=%zu\n", player.physicalBody.partMeshes.size());
+            printf("  bodyParts=%zu\n", player.geometry().physicalBody.parts.size());
+            printf("  partMeshes=%zu\n", player.geometry().physicalBody.partMeshes.size());
 
-            for (size_t pi = 0; pi < player.physicalBody.parts.size() && pi < player.physicalBody.partMeshes.size(); ++pi) {
-                const auto& part = player.physicalBody.parts[pi];
-                const auto& mesh = player.physicalBody.partMeshes[pi];
+            for (size_t pi = 0; pi < player.geometry().physicalBody.parts.size() && pi < player.geometry().physicalBody.partMeshes.size(); ++pi) {
+                const auto& part = player.geometry().physicalBody.parts[pi];
+                const auto& mesh = player.geometry().physicalBody.partMeshes[pi];
                 printf("  part[%zu]: name=%s nodeIndex=%d verts=%zu batches=%zu\n",
                        pi, part.name.c_str(), part.nodeIndex,
                        mesh.verts.size(), mesh.batches.size());

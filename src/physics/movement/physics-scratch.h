@@ -1,6 +1,6 @@
 #pragma once
 
-#include "physics/collision-primitives.h"
+#include "physics/collision-sweep-hit.h"
 #include <vector>
 #include <cstdint>
 #include <glm/glm.hpp>

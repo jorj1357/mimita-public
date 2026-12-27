@@ -320,3 +320,1099 @@ script in the running RPG project and immediately see the
 player or NPC pose change, with no animation JSON edits and no
 C++ rebuild for ordinary authoring changes.
 ```
+
+## User context
+
+### 2026-12-26T19:19:44.409Z — opencode
+
+<!-- user-context:ctx-1e526957c703 -->
+Context: `ctx-1e526957c703`
+Source reference: `ses_d4c349114ffea6BXSnxCj2kKT3:msg_2b3cb6ee90014uufI8bq1xLTvf`
+
+```text
+You are a new PLANNING agent in C:\mimita-v9. Plan only: do not implement engine changes, do not edit source/config/runtime files, and do not start or approve a build. Read-only inspection, existing issue/spec updates, and planning are allowed. Follow AGENTS.md, docs/ROUTER.md, and the repository's plan-mode/coordination rules.
+
+Goal
+====
+
+Design one Luau-owned animation authoring system for MiMITA. A creator must be able to open the in-game Map Editor or VS Code, edit a Luau script in the running RPG project, save it, and immediately see the player or NPC change pose/behavior during play. Ordinary animation authoring changes must require no animation JSON edits and no C++ rebuild.
+
+Creators must be able to:
+- Control every rig part independently, including arbitrary rig nodes where supported.
+- Define neutral poses, procedural rotations, translations, and scales.
+- Define idle, walk, run, jump, fall, land, and other animation states.
+- Blend procedural poses with authored clips.
+- Replace selected limb rotations while other limbs keep animating.
+- Control coordinate spaces, masks, weights, transitions, blend curves, and timing.
+- Author procedural foot placement using reusable native primitives such as ground queries and step/IK tools.
+- Reuse a portable Luau animation library across games and avatars.
+- Disable legacy animation completely and hold a neutral pose until Luau supplies a pose.
+- Edit the same script live from the Map Editor or VS Code.
+
+C++ must provide reusable tools for rig transforms, quaternion/Euler math, interpolation, clip sampling, ground/physics queries, rendering, and authoritative simulation. Luau must compose those tools into animation behavior. There must be one final pose owner; do not design a second competing pose writer.
+
+Repository state and generation-1610 continuity
+==============================================
+
+Current checkout: C:\mimita-v9, branch codex/creative-studio. The working tree contains many concurrent agent edits. Preserve all unrelated edits and running processes; do not revert or overwrite another owner's work.
+
+Current published game DLL observed at handoff: generation 1610, build attempt game-dll-20261226T181013677916Z-bc19cf. Relevant records:
+- docs/changelog/2026-12-26/20261226-player-hybrid-boundary-and-build-latency.md
+- docs/handoffs/2026-12-26-instant-cpp-feedback-handoff.md
+- docs/architecture/headers/header-hygiene.md (Decision 2026-12-26, Player hybrid boundary phase 2)
+
+Generation-1610 work must be preserved because animation authoring will touch the same headers and owners. It moved cold Player-owned vocabulary behind owners/handles and removed animation/rig/body/chat/config headers from player.h:
+- New owner headers: src/entities/player-animation-types.h (AvatarStateMap, AvatarAnimationSet, AxisLock, WeaponPoseConfig, LayeredAnimConfig, PoseOverlayConfig, DashPoseConfig, FreezePoseConfig, PlayerProceduralConfig), src/entities/player-model-load.h, src/combat/weapon-collision-debug.h.
+- player.h no longer includes animation-clip-types.h, avatar-cosmetic-types.h, chat-state.h, weapon-bounce-mode.h, avatar-rig.h, actor-body.h, actor-final-pose-state.h, vip-appearance.h, tinygltf, or nlohmann/json. Player animation types now belong to player-animation-types.h; player-avatar-animations.h and player-animation-config.h include that/rig headers instead of player.h.
+- Measured compiler fanout reductions included animation-clip-types.h 235 -> 36, avatar-rig.h 266 -> 117, actor-body.h 258 -> 92, actor-final-pose-state.h 233 -> 98, avatar-cosmetic-types.h 245 -> 41, chat-state.h 233 -> 25, weapon-bounce-mode.h 233 -> 12.
+- Generation-1610 isolated runtime run 20261226_181713 joined and reached 6752 received snapshots with snapshots_missed=0.
+
+Relevance to this animation handoff: Luau animation authoring will add native primitives and touch player-animation.cpp, player-animation-types.h, player-avatar-animations.*, motion-policy.*, ragdoll-mode.*, luau-script-host.*, and possibly player.h. Do not re-couple these headers, add animation vocabulary back to player.h/pch.h, or merge unrelated owner headers. For every proposed header change, run `python devscripts/dependency_graph.py --affected <header>` and state predicted/affected TUs. Note the recorded generation-1610 measurement caveat: live dependency_graph output in the shared checkout can see stale/duplicate depfiles; pin the generation/revision/object map before claiming fanout numbers.
+
+Existing issues — read actual discussions and verify live status with agent-coord
+==============================================================================
+
+Use the coordination brain (for example `agent-coord.py issue brief <id> --cold`) to verify current state, owner, proof tasks and latest comments. Do not assume the summary below is current.
+
+- issue-aba1be512746 — Luau-authored animation composition and live-edit capability. Doc: docs/issues/capability/20261219-luau-authored-animation-composition-and-live-pos-issue-aba1be512746.md. It owns the core requirement that Luau owns state selection, transitions, clip selection, part masks, layer weights, procedural pose requests, timing and live edits while C++ owns rig validation/math/rendering/final pose application. Check its latest discussion for expanded full-Luau-authoring scope.
+- issue-00cc93774728 — Luau procedural player/NPC animation with planted feet and look. Doc: docs/issues/capability/20261222-luau-procedural-player-and-npc-animation-with-pl-issue-00cc93774728.md. Last recorded technical proof: generation 1486, run 20261222_062818, ffatest_luau_procedural_anim_v1 PASS 14/14; player/NPC procedural neutral/look, foot IK, ragdoll, live edit rev1->2, invalid saves rejected retaining last valid revision, restore rev3, camera restore; screenshots exist; human visual Gate 2 remains pending. Treat this as technical evidence, not user-visible acceptance.
+- issue-f7861e3563d0 — Shared Luau player/NPC movement, camera and animation policy. Doc: docs/issues/capability/20261221-implement-luau-authored-player-and-npc-movement--issue-f7861e3563d0.md. Recorded generation 1465 run 20261222_000958 proof includes motion policy/camera/animation/live save/reopen/default-mode isolation; verify current proof and Gate 2 state.
+- issue-03b31bc765b6 — Independent arm/head presentation and physical pose tracking (R-ARM-AIM-02). Doc: docs/issues/feature/20261226-independent-camera-follow-arm-and-head-presentat-issue-03b31bc765b6.md. Implemented and runtime-proven on generation 1603, run 20261226_035451, scenario arm_presentation_physical_v1 PASS 4/4; this added config/aimbody.json presentation weights and physical presentation target composition. Important gap for this plan: those weights are still owned by JSON, and physical mode still has clip/legacy fallback interactions that a fully Luau-owned actor must control.
+- issue-495b31431059 — Broader Lua-first game architecture program (umbrella, open). Doc: docs/issues/capability/20261210-lua-first-game-architecture-rocket-league-creato-issue-495b31431059.md. Use for C++ primitive versus Luau composition ownership boundaries; avoid duplicating it.
+
+Do not create a duplicate issue for the same requirement. Reuse these records; if a new sub-issue is genuinely required, justify why existing issues cannot own it, and keep it linked under issue-aba1be512746 and/or issue-495b31431059.
+
+Required specs and docs to read
+================================
+
+Read AGENTS.md and docs/ROUTER.md first, then at minimum:
+- docs/specs/animations/animations.md — R-ANIM-LUA-01, R-ANIM-LUA-02, R-ARM-AIM-02, pose composition order, transitions, arm/head/physical modes, events.
+- docs/specs/movement/luau-player-npc-motion.md — R-LUA-MOTION-01..05, motion.set_policy schema and policy replication/proof ledger.
+- docs/specs/mods/luau-scripting.md — DRAFT scripting context, capability/sandbox/approval/live-edit contract.
+- docs/specs/gamemodes/rpg-vertical-plan.md — especially Slice 7 (Luau capability integration and RPG composition).
+- docs/specs/gamemodes/rpg.md — RPG is the Luau proving ground; authoritative intent and current status.
+- docs/specs/entity-editor/entity-editor.md
+- docs/specs/world-projects/world-projects.md
+- docs/specs/animations/animation-editor.md
+- docs/specs/dev-loop/agent-proof-and-verification.md
+- docs/workflows/runtime-scenario-validation.md
+- docs/specs/creator-tools/code-editor.md where it defines project identity/external editor sharing.
+- docs/specs/dev-loop/agent-coordination.md, agent-lanes-build-authority.md, change-to-evidence-latency.md for planning/build rules.
+- docs/specs/dev-loop/search-and-reference-coverage.md and config/coverage/reference-domains.json because new bindings must have consumers/positive controls.
+
+Existing implementation map to inspect
+=====================================
+
+Trace actual code; do not plan from names alone. Important starting owners:
+- Final pose owner and legacy composition: src/entities/player-animation.cpp (Player::updateProceduralAnimation), src/entities/player-animation-types.h, src/entities/player-avatar-animations.h/.cpp, src/entities/player-animation-config.h/.cpp, src/entities/animation-clip-sampling.*, src/entities/animation-rotation.*, src/entities/animation-overrides.*, src/entities/animation-procedural.*, src/entities/animation-procedural-solver.*, src/entities/animation-gait.*, src/entities/animation-movement-state.*, src/entities/aimbody-config.h/.cpp, src/entities/player-procedural.json/config consumers, src/entities/player-loader.cpp.
+- Physical/hybrid ragdoll pose tracking: src/ragdoll/ragdoll-mode.h/.cpp, src/ragdoll/physical-aim.h, src/ragdoll/ragdoll-mode-config.* (captureAimTargets, applyHybridSprings, stabilizeHybridArms, stabilizeIndependentPresentation, syncAimToPlayer, clampAimRanges, solveRotationLimits).
+- Luau runtime/capabilities: src/luau/luau-runtime.cpp, src/luau/luau-script-host.cpp, src/luau/luau-code-editor.cpp, src/luau/luau-commands.cpp, config/luau/capabilities.json, Luau API stub/reference (docs/specs/mods/luau-api-reference.md), generated capability docs/registry. Find motion.set_policy/clear_policy and every current animation binding.
+- Policy/state/snapshot: src/motion/motion-policy.h/.cpp, PACKET_LUAU_SNAPSHOT kind 4, LuauMotionPolicy replication in src/network/server-gamemode.cpp / multiplayer-tick.cpp / player-animation.cpp.
+- World-project/editor file lifecycle: src/worldproject/world-project-store.h/.cpp, src/luau/luau-script-host.cpp, src/luau/luau-code-editor.cpp, src/mapeditor/map-editor.cpp (animation editor backend/panel), map-editor project commands, src/devtools/scenario-commands.cpp, relevant config/world-projects/templates/ffatest/scripts/main.luau and other template project files.
+- Existing ffatest proof: devscripts/scenarios/ffatest_luau_procedural_anim_v1.json, ffatest_luau_motion_v1.json, ffatest_luau_motion_default_mode_v1.json; config/world-projects/templates/ffatest/scripts/main.luau and template mode/actor files. Reuse the recorded technical evidence; do not rerun/overclaim as new proof.
+- Existing animation JSON/fallbacks to inventory: config/animations/settings.json, config/animations/procedural/*, config/animations/masterlist/*, imported clip JSONs, config/animations/overrides/*, config/aimbody.json, config/player-procedural.json, avatar rig/animation profiles, weapon pose/animation configs, ragdoll config.
+
+Known observed capability and gaps before you investigate
+=======================================================
+
+Observed/implemented:
+- Luau motion policy supports validated animation states, clip layers with canonical parts and actor space, weights/blends, procedural neutral poses for six canonical parts (head, torso, leftArm, rightArm, leftLeg, rightLeg), per-part look weights/limits/smoothing, planted foot IK settings, ragdoll hybrid enable/mode, replicated revisions, invalid-save rejection and live ffatest edits.
+- R-ARM-AIM-02 added configurable presentation weights and independent arm/head camera-follow composition in default and physical modes, including physical target/sync handling and compact anim.presentation.physical evidence.
+- ffatest proves player/NPC procedural pose, look, foot IK, ragdoll and live edit/test flow on generations 1465/1486; default-mode isolation was proven too.
+
+Known gaps to verify and plan:
+- Procedural mode still has a fixed six-part vocabulary and engine-owned neutral/look schema; arbitrary rig-node control, arbitrary translation/scale authoring, authored clip definitions/sampling in Luau, general clip blending with procedural poses, and portable reusable Luau animation libraries are incomplete or missing.
+- Full legacy disablement is not yet a first-class Luau-owned actor mode. Legacy clips/fallbacks, weapon/ADS poses, idle sway, dash/freeze, aimbody presentation, foot/ragdoll fallback and physical target capture must be traced for leakage and explicitly excluded when Luau owns a part or actor.
+- Presentation weights in R-ARM-AIM-02 remain editable in config/aimbody.json by default; the goal says animation behavior should not require JSON edits. Plan how Luau policy/library defaults supersede or replace this without losing existing config compatibility or user edits.
+- Current ffatest/RPG integration and exact project lifecycle must be traced; do not assume ffatest is the RPG project or that a local RPG project folder exists where expected. Locate the exact running RPG world-project files, template/local override path, launch path and script-save/play path.
+- A/V authority (requested vs applied transforms, script revision, legacy contribution, transition state, reload latency) and multi-client/server observation contracts are not yet complete for full Luau-owned animation.
+- Human visual Gate 2 remains pending for existing Luau animation proof; do not conflate event proof with visual acceptance.
+
+Ordered investigation tasks for the planning agent
+==================================================
+
+1. Verify baseline: check live issue statuses/proofs, current published generation and build state, current dirty-tree ownership, and read all listed specs. Record what is directly observed versus reported by prior agents.
+2. Trace every current pose writer, JSON dependency, fallback, Luau policy field and final pose consumer from input/camera/state through updateProceduralAnimation, ragdoll, hitboxes/render interpolation and replication. Produce a concrete owner/consumer table with file:line/symbol references and identify the first place legacy animation could leak into a Luau-owned part or actor.
+3. Enumerate exactly which authoring operations Luau currently supports and which native primitives are missing or only partially exposed. Include capability/sandbox/validation/replication constraints for each missing primitive.
+4. Design one portable Luau animation library/API: data model, canonical and arbitrary rig-part addressing, pose transform representation, coordinate spaces, neutral/procedural poses, clip authoring/sampling, layered composition/blending, state selection/transitions, event/time/tick inputs, look/camera input, foot-placement/ground-query use, ragdoll handoff, and versioning/reuse across avatars/games. Define which pieces are native primitives and which are Luau library code, and how the existing final pose owner remains the only writer.
+5. Specify legacy isolation/disablement: explicit Luau-owned parts/actors, zero legacy contribution, neutral hold before Luau pose, interaction with weapon/ADS, aimbody presentation, death/ragdoll, invalid scripts retaining last valid revision, and first-tick/boundary transitions.
+6. Trace and design the Map Editor plus VS Code workflow: create/open/save/reload/play of the same project files, project identity/revision/hash, file watch/live reload, client/server revision agreement, sandbox/capability validation, invalid-script handling, and exact commands/scenarios to prove it. Reuse existing worldproject/code-editor owners; no duplicate storage or parallel script path.
+7. Locate the real RPG project and its dependencies. Evaluate it as the integration target against Slice 7/RPG specs; note any missing RPG world-project/template/launch/editor/save dependencies and the smallest prerequisite path. Reuse ffatest proof and say exactly what cannot be reused.
+8. Specify a player+NPC demonstration sharing one Luau animation library: same neutral pose, procedural movement/look, clip blending, independent limb override, live edits from Map Editor and VS Code, multiplayer observation on host/client, reopen persistence, invalid edit retention, and legacy-disabled neutral hold.
+9. Define exact structured events and numerical acceptance criteria: requested versus applied part transforms (local/world quaternion/position), error tolerances, script revision/hash, active/legacy contribution, blend/transition progress, reload latency, finite/NaN checks, update budget, multiplayer revision equality, persistence round-trip and human-visible check. Use existing event names where they exist and avoid duplicate telemetry.
+10. Produce a dependency-ordered implementation plan with owners/files, proposed spec amendments, issue tasks, risks, rollback and a proof matrix separating source inspection, approved build proof, pinned runtime proof (run ID/generation/journal/script hash) and human visual acceptance. Include exact open questions and decisions that require the user.
+
+Proof matrix the plan must include
+=================================
+
+For each capability, state what would prove it and what would falsify it, at minimum:
+- Live edit from Map Editor and VS Code: same project file, save -> new script revision -> pose change observed during play; latency measured from save detection to applied revision; no C++ rebuild; no JSON animation edits.
+- Requested vs applied: per selected part, script revision/hash, coordinate space, requested local/world orientation+translation, applied skeleton orientation+translation, angular/position error within declared tolerance, legacy contribution exactly zero for owned parts/actors.
+- Neutral hold/legacy disabled: with no Luau pose supplied, actor holds configured neutral pose; no legacy clip/fallback/aimbody/ragdoll contribution leaks in.
+- Layer/limb override: weight 0 recovers base pose; weight 1 replaces selected limb orientation while other limbs keep their animation; changing walk phase leaves weight-1 part orientation within 1 degree in declared space.
+- Transitions/reloads: blend progress monotonic, no snap except declared boundaries, invalid edit rejected with last valid revision retained, save/reopen preserves script and revision/hash.
+- Player+NPC: both use the same library; different avatars/rigs resolve correctly; multiplayer peers see the same pinned revision/pose outcome.
+- Foot placement/physics: ground/step constraints, planted-foot slip/lift/reach bounds and finite pose checks, with explicit note that native raycasts/physics remain the authority.
+- Performance: fixed 60 Hz tick, no per-tick unbounded allocations/stalls, bounded script execution, client/server frame/tick budgets (target 240 FPS client / 60 Hz server where applicable), failures isolated and visible.
+- Separate evidence claims: source inspection; approved build through root dev-loop (no direct compiler invocation; generation/postmortem); pinned isolated runtime run (run ID, journal, scenario result); human visual acceptance remains explicitly pending unless actually observed.
+
+Final deliverable for this planning activation
+==============================================
+
+Return a concrete implementation plan, not code. Include:
+- verified issue statuses and links;
+- ordered investigation findings with exact file paths/symbols;
+- existing capability vs missing native primitive table;
+- proposed Luau animation library/API and ownership boundaries;
+- legacy isolation rules and config/JSON migration/compatibility approach;
+- Map Editor/VS Code live-reload/persistence/multiplayer design;
+- exact RPG integration target and dependencies;
+- demonstration scenario and proof matrix with numerical acceptance criteria;
+- dependency-ordered implementation phases/tasks and risks/rollbacks;
+- spec and issue update instructions.
+
+Update the relevant existing issue(s)/spec plan (append-only where required) rather than creating duplicates. Do not implement, edit animation source/config for behavior, or start a build in this planning handoff. The key acceptance test to design toward is: “I edit a Luau animation script in the running RPG project and immediately see the player or NPC pose change, with no animation JSON edits and no C++ rebuild for ordinary authoring changes.”
+```
+
+## User context
+
+### 2026-12-26T21:30:56.712Z — opencode
+
+<!-- user-context:ctx-27ebf1d28afe -->
+Context: `ctx-27ebf1d28afe`
+Source reference: `ses_d4c349114ffea6BXSnxCj2kKT3:msg_2b443902c001WjMUXrkJRGYaRP`
+
+```text
+Work in C:\mimita-v9.
+
+Implement and prove full Luau-owned animation authoring, including
+the actual in-game Map Editor workflow.
+
+Read AGENTS.md and docs/ROUTER.md first. Follow coordination, spec-first,
+build approval, dev-loop and runtime-proof requirements.
+
+GOAL
+====
+
+I open MiMITA, open my RPG project in Map Editor, open an animation
+Luau script, change a body part's behavior, save, press Play Test,
+and immediately see the character move differently.
+
+I can also edit the same script in VS Code and see the change live.
+
+No animation JSON editing or C++ rebuild should be necessary for
+ordinary animation authoring.
+
+The proof must follow the complete path from real GUI interaction
+through script execution to the actual rendered skeleton.
+
+EXISTING WORK
+=============
+
+Read these issues and their latest discussions.
+
+- issue-aba1be512746
+  Full Luau-authored animation composition and live pose editing.
+- issue-00cc93774728
+  Existing procedural animation technical proof in ffatest.
+- issue-f7861e3563d0
+  Shared Luau movement and animation policy.
+- issue-03b31bc765b6
+  Independent limb presentation.
+- issue-495b31431059
+  Lua-first architecture.
+
+Read the relevant specs.
+
+- docs/specs/animations/animations.md
+- docs/specs/animations/animation-editor.md
+- docs/specs/mods/luau-scripting.md
+- docs/specs/movement/luau-player-npc-motion.md
+- docs/specs/gamemodes/rpg-vertical-plan.md
+- docs/specs/entity-editor/entity-editor.md
+- docs/specs/world-projects/world-projects.md
+- docs/specs/dev-loop/agent-proof-and-verification.md
+- docs/workflows/runtime-scenario-validation.md
+
+Read the proposed Luau-owned animation implementation plan.
+
+Inspect the current tree and published generation before deciding
+what is missing. Preserve other agents' changes.
+
+Use RPG project rpg2012 (Proximity) for acceptance if confirmed.
+Use a safe project fork for automated testing.
+
+PROOF PHILOSOPHY
+================
+
+Every important action should have observable evidence.
+
+Use the existing events.jsonl logger and existing event names where
+possible. Add bounded events only where evidence is missing.
+
+Events must originate from the real owners performing the work.
+Do not emit success events merely because a request was made.
+
+The names below describe desired evidence. Reuse canonical names
+where they already exist.
+
+1. GAME AND WINDOW STARTUP
+=========================
+
+Prove
+
+- Process started, PID, process name, run ID, executable identity.
+- DLL generation and SHA loaded.
+- Window created, window ID, dimensions and graphics backend.
+- Renderer initialized.
+- First frame rendered and presented successfully.
+- Frames continue presenting.
+- Journal opened and receiving events.
+
+Include ISO 8601 UTC timestamps and monotonic timestamps.
+
+A window-created event alone does not prove a frame was displayed.
+
+2. REAL GUI NAVIGATION
+======================
+
+Exercise the real UI.
+
+- Main menu displayed.
+- Play button clicked.
+- Creator/Map Editor opened.
+- RPG project selected.
+- Project loaded with project ID and revision.
+- Actor selected in the hierarchy.
+- Animation/Luau editor opened.
+- Correct script tab opened.
+- Editor buffer loaded from its canonical project file.
+- Play Test clicked.
+
+Record actual button IDs, interaction source, selected object IDs,
+editor document identity and resulting state transitions.
+
+Distinguish mouse/keyboard interaction from programmatic requests.
+
+3. SCRIPT EDITING AND SAVING
+============================
+
+Prove the complete file lifecycle.
+
+- Script loaded with source hash A.
+- User edits the editor buffer.
+- Buffer becomes dirty.
+- Save requested.
+- File written successfully.
+- New source hash B differs from A.
+- Project manifest updated.
+- Script compilation started and completed.
+- Candidate revision validated.
+- Revision activated at a fixed tick.
+- First pose produced using hash B.
+
+Record the same identities throughout the chain.
+
+Include script_id, project_id, source path, old/new hashes,
+revision, PID, tick, UTC time, and elapsed time.
+
+Repeat using an external VS Code edit of the SAME file.
+
+Prove external detection, safe reload, editor reconciliation,
+and activation without a C++ build.
+
+Do not log entire scripts.
+
+4. LUA EXECUTION
+================
+
+Prove that the actual Luau animation callback ran.
+
+Record
+
+- Actor ID and kind.
+- Rig identity and hash.
+- Script hash and library version.
+- Fixed tick and evaluation time.
+- Input snapshot identity.
+- Ownership mode and owned node/channel mask.
+- Requested pose and resulting pose intent ID.
+- Validation result.
+- Whether legacy animation contributed.
+
+Full Luau mode must show zero legacy contribution.
+
+Intentionally change a Lua calculation so a specific limb moves
+by a known amount. Show the changed output follows that change.
+
+5. EVERY BODY PART
+==================
+
+For the player and at least one NPC, prove control over:
+
+- Head
+- Torso
+- Left arm
+- Right arm
+- Left leg
+- Right leg
+- Additional rig nodes when supported
+
+For each sampled node record
+
+- Stable node ID and parent ID.
+- Requested coordinate space.
+- Requested position and rotation.
+- Applied local transform.
+- Applied world transform.
+- Applied transform relative to actor origin.
+- Parent transform needed to interpret local coordinates.
+- Quaternion and optional human-readable Euler angles.
+- Angular and position error.
+- Ownership source and script hash.
+
+Read applied transforms from the actual final skeleton owner.
+
+Do not treat the requested pose as proof of the applied pose.
+
+Include renderer-side evidence that the rendered frame consumed
+the intended skeleton pose, with frame ID and pose identity.
+
+6. PROCEDURAL AND BLENDING PROOF
+===============================
+
+Demonstrate
+
+- Neutral pose with legacy animation disabled.
+- Lua-only movement of one arm.
+- Lua-only head and torso rotation.
+- Walking with procedural legs.
+- Ground queries and planted-foot stepping.
+- Independent arm override while legs keep moving.
+- Blend weight 0, 0.5 and 1.
+- Transition between idle, walk, run, jump and fall.
+- Changing the Lua script while walking.
+- Different rigs using the same reusable library.
+
+Use positive controls.
+
+For example, prove that the walking leg actually changes while
+an independently owned arm remains stable in its declared space.
+
+Measure blend progress, actual transform changes, legacy
+contribution, transition continuity and constraint residuals.
+
+7. LIVE RELOAD PROOF
+====================
+
+While the game is running:
+
+A. Open animation script in the in-game editor.
+B. Change a visible limb rotation.
+C. Save.
+D. Observe hash A -> hash B.
+E. Observe compilation and activation.
+F. Observe the first applied pose from B.
+G. Observe a rendered frame consuming that pose.
+H. Repeat from VS Code with hash C.
+
+Measure save-to-visible-frame latency.
+
+Use the same process and DLL generation throughout.
+No rebuild during ordinary script edits.
+
+Also save invalid Lua and prove:
+
+- Clear rejection event.
+- Previous valid script remains active.
+- No partially applied pose.
+- Game continues rendering.
+- Fixing the script activates the new revision.
+
+8. MULTIPLAYER AND PERSISTENCE
+==============================
+
+Prove
+
+- Player and NPC use the intended script revision.
+- Server and clients agree on the authoritative pose.
+- A second client sees the changed animation.
+- Late join receives the current pose and revision.
+- Saving and reopening the project preserves scripts and bindings.
+- Existing legacy actors remain unaffected.
+
+Keep source, build, runtime and human acceptance separate.
+
+EVENT CORRELATION
+=================
+
+Connect the actual causal chain using stable identifiers:
+
+run_id
+process_id
+project_id
+project_revision
+script_id
+script_hash
+actor_id
+rig_hash
+simulation_tick
+pose_intent_id
+pose_revision
+render_frame_id
+
+Use UTC ISO 8601 timestamps plus monotonic timing.
+
+A useful trace should answer
+
+"What did I click, which script changed, which revision ran,
+which limb changed, and which rendered frame displayed it?"
+
+EVENT VOLUME
+============
+
+Do not dump every transform for every actor every frame.
+
+Use:
+
+- Lifecycle events at actual transitions.
+- Bounded pose samples during explicitly enabled proof sessions.
+- Short targeted frame captures around save/reload.
+- Aggregated metrics for long-running performance checks.
+- Rate-limited errors and rejection details.
+
+Use the existing journal and measurement tooling.
+
+PROOF PROCEDURE
+===============
+
+1. Inspect existing ownership, editor, scripting and render paths.
+2. Identify missing evidence and update the spec and issue tasks.
+3. Implement missing capabilities through existing owners.
+4. Build only through the approved root dev-loop process.
+5. Run a pinned isolated session.
+6. Exercise real GUI actions and live script edits.
+7. Inspect client/server events.jsonl.
+8. Persist measured results using existing measurement tools.
+9. Capture visual evidence from the actual game window where
+   supported and request human visual acceptance separately.
+10. Clean up only agent-owned test processes and preserve journals.
+
+ACCEPTANCE
+==========
+
+The work passes technical proof only when the journal connects
+
+GUI click
+-> editor open
+-> script loaded
+-> edit saved
+-> new hash
+-> successful Luau evaluation
+-> validated pose
+-> actual skeleton transform
+-> rendered frame
+
+The changed script must produce a measured, visible difference
+without editing animation JSON or rebuilding C++.
+
+A passing event count alone is insufficient. Assert identities,
+ordering, actual values, ownership, negative controls and latency.
+
+Deliver
+
+- Exact files changed.
+- Spec rule IDs.
+- Issue and proof IDs.
+- Build generation and SHA.
+- Run IDs and journal paths.
+- Event examples showing the causal chain.
+- Per-limb requested/applied measurements.
+- Live reload latency.
+- Any remaining visual or multiplayer gaps.
+- Instructions for me to repeat the workflow manually.
+
+Do not mark the entire feature visually accepted until I have
+actually seen it work in-game.
+```
+
+## User context
+
+### 2026-12-26T21:39:34.713Z — opencode
+
+<!-- user-context:ctx-b291642a788b -->
+Context: `ctx-b291642a788b`
+Source reference: `ses_d4c349114ffea6BXSnxCj2kKT3:msg_2b44b775a0014g5CYnvnv1TjgO`
+
+```text
+Work in C:\mimita-v9.
+
+Implement and prove full Luau-owned animation authoring, including
+the actual in-game Map Editor workflow.
+
+Read AGENTS.md and docs/ROUTER.md first. Follow coordination, spec-first,
+build approval, dev-loop and runtime-proof requirements.
+
+GOAL
+====
+
+I open MiMITA, open my RPG project in Map Editor, open an animation
+Luau script, change a body part's behavior, save, press Play Test,
+and immediately see the character move differently.
+
+I can also edit the same script in VS Code and see the change live.
+
+No animation JSON editing or C++ rebuild should be necessary for
+ordinary animation authoring.
+
+The proof must follow the complete path from real GUI interaction
+through script execution to the actual rendered skeleton.
+
+EXISTING WORK
+=============
+
+Read these issues and their latest discussions.
+
+- issue-aba1be512746
+  Full Luau-authored animation composition and live pose editing.
+- issue-00cc93774728
+  Existing procedural animation technical proof in ffatest.
+- issue-f7861e3563d0
+  Shared Luau movement and animation policy.
+- issue-03b31bc765b6
+  Independent limb presentation.
+- issue-495b31431059
+  Lua-first architecture.
+
+Read the relevant specs.
+
+- docs/specs/animations/animations.md
+- docs/specs/animations/animation-editor.md
+- docs/specs/mods/luau-scripting.md
+- docs/specs/movement/luau-player-npc-motion.md
+- docs/specs/gamemodes/rpg-vertical-plan.md
+- docs/specs/entity-editor/entity-editor.md
+- docs/specs/world-projects/world-projects.md
+- docs/specs/dev-loop/agent-proof-and-verification.md
+- docs/workflows/runtime-scenario-validation.md
+
+Read the proposed Luau-owned animation implementation plan.
+
+Inspect the current tree and published generation before deciding
+what is missing. Preserve other agents' changes.
+
+Use RPG project rpg2012 (Proximity) for acceptance if confirmed.
+Use a safe project fork for automated testing.
+
+PROOF PHILOSOPHY
+================
+
+Every important action should have observable evidence.
+
+Use the existing events.jsonl logger and existing event names where
+possible. Add bounded events only where evidence is missing.
+
+Events must originate from the real owners performing the work.
+Do not emit success events merely because a request was made.
+
+The names below describe desired evidence. Reuse canonical names
+where they already exist.
+
+1. GAME AND WINDOW STARTUP
+=========================
+
+Prove
+
+- Process started, PID, process name, run ID, executable identity.
+- DLL generation and SHA loaded.
+- Window created, window ID, dimensions and graphics backend.
+- Renderer initialized.
+- First frame rendered and presented successfully.
+- Frames continue presenting.
+- Journal opened and receiving events.
+
+Include ISO 8601 UTC timestamps and monotonic timestamps.
+
+A window-created event alone does not prove a frame was displayed.
+
+2. REAL GUI NAVIGATION
+======================
+
+Exercise the real UI.
+
+- Main menu displayed.
+- Play button clicked.
+- Creator/Map Editor opened.
+- RPG project selected.
+- Project loaded with project ID and revision.
+- Actor selected in the hierarchy.
+- Animation/Luau editor opened.
+- Correct script tab opened.
+- Editor buffer loaded from its canonical project file.
+- Play Test clicked.
+
+Record actual button IDs, interaction source, selected object IDs,
+editor document identity and resulting state transitions.
+
+Distinguish mouse/keyboard interaction from programmatic requests.
+
+3. SCRIPT EDITING AND SAVING
+============================
+
+Prove the complete file lifecycle.
+
+- Script loaded with source hash A.
+- User edits the editor buffer.
+- Buffer becomes dirty.
+- Save requested.
+- File written successfully.
+- New source hash B differs from A.
+- Project manifest updated.
+- Script compilation started and completed.
+- Candidate revision validated.
+- Revision activated at a fixed tick.
+- First pose produced using hash B.
+
+Record the same identities throughout the chain.
+
+Include script_id, project_id, source path, old/new hashes,
+revision, PID, tick, UTC time, and elapsed time.
+
+Repeat using an external VS Code edit of the SAME file.
+
+Prove external detection, safe reload, editor reconciliation,
+and activation without a C++ build.
+
+Do not log entire scripts.
+
+4. LUA EXECUTION
+================
+
+Prove that the actual Luau animation callback ran.
+
+Record
+
+- Actor ID and kind.
+- Rig identity and hash.
+- Script hash and library version.
+- Fixed tick and evaluation time.
+- Input snapshot identity.
+- Ownership mode and owned node/channel mask.
+- Requested pose and resulting pose intent ID.
+- Validation result.
+- Whether legacy animation contributed.
+
+Full Luau mode must show zero legacy contribution.
+
+Intentionally change a Lua calculation so a specific limb moves
+by a known amount. Show the changed output follows that change.
+
+5. EVERY BODY PART
+==================
+
+For the player and at least one NPC, prove control over:
+
+- Head
+- Torso
+- Left arm
+- Right arm
+- Left leg
+- Right leg
+- Additional rig nodes when supported
+
+For each sampled node record
+
+- Stable node ID and parent ID.
+- Requested coordinate space.
+- Requested position and rotation.
+- Applied local transform.
+- Applied world transform.
+- Applied transform relative to actor origin.
+- Parent transform needed to interpret local coordinates.
+- Quaternion and optional human-readable Euler angles.
+- Angular and position error.
+- Ownership source and script hash.
+
+Read applied transforms from the actual final skeleton owner.
+
+Do not treat the requested pose as proof of the applied pose.
+
+Include renderer-side evidence that the rendered frame consumed
+the intended skeleton pose, with frame ID and pose identity.
+
+6. PROCEDURAL AND BLENDING PROOF
+===============================
+
+Demonstrate
+
+- Neutral pose with legacy animation disabled.
+- Lua-only movement of one arm.
+- Lua-only head and torso rotation.
+- Walking with procedural legs.
+- Ground queries and planted-foot stepping.
+- Independent arm override while legs keep moving.
+- Blend weight 0, 0.5 and 1.
+- Transition between idle, walk, run, jump and fall.
+- Changing the Lua script while walking.
+- Different rigs using the same reusable library.
+
+Use positive controls.
+
+For example, prove that the walking leg actually changes while
+an independently owned arm remains stable in its declared space.
+
+Measure blend progress, actual transform changes, legacy
+contribution, transition continuity and constraint residuals.
+
+7. LIVE RELOAD PROOF
+====================
+
+While the game is running:
+
+A. Open animation script in the in-game editor.
+B. Change a visible limb rotation.
+C. Save.
+D. Observe hash A -> hash B.
+E. Observe compilation and activation.
+F. Observe the first applied pose from B.
+G. Observe a rendered frame consuming that pose.
+H. Repeat from VS Code with hash C.
+
+Measure save-to-visible-frame latency.
+
+Use the same process and DLL generation throughout.
+No rebuild during ordinary script edits.
+
+Also save invalid Lua and prove:
+
+- Clear rejection event.
+- Previous valid script remains active.
+- No partially applied pose.
+- Game continues rendering.
+- Fixing the script activates the new revision.
+
+8. MULTIPLAYER AND PERSISTENCE
+==============================
+
+Prove
+
+- Player and NPC use the intended script revision.
+- Server and clients agree on the authoritative pose.
+- A second client sees the changed animation.
+- Late join receives the current pose and revision.
+- Saving and reopening the project preserves scripts and bindings.
+- Existing legacy actors remain unaffected.
+
+Keep source, build, runtime and human acceptance separate.
+
+EVENT CORRELATION
+=================
+
+Connect the actual causal chain using stable identifiers:
+
+run_id
+process_id
+project_id
+project_revision
+script_id
+script_hash
+actor_id
+rig_hash
+simulation_tick
+pose_intent_id
+pose_revision
+render_frame_id
+
+Use UTC ISO 8601 timestamps plus monotonic timing.
+
+A useful trace should answer
+
+"What did I click, which script changed, which revision ran,
+which limb changed, and which rendered frame displayed it?"
+
+EVENT VOLUME
+============
+
+Do not dump every transform for every actor every frame.
+
+Use:
+
+- Lifecycle events at actual transitions.
+- Bounded pose samples during explicitly enabled proof sessions.
+- Short targeted frame captures around save/reload.
+- Aggregated metrics for long-running performance checks.
+- Rate-limited errors and rejection details.
+
+Use the existing journal and measurement tooling.
+
+PROOF PROCEDURE
+===============
+
+1. Inspect existing ownership, editor, scripting and render paths.
+2. Identify missing evidence and update the spec and issue tasks.
+3. Implement missing capabilities through existing owners.
+4. Build only through the approved root dev-loop process.
+5. Run a pinned isolated session.
+6. Exercise real GUI actions and live script edits.
+7. Inspect client/server events.jsonl.
+8. Persist measured results using existing measurement tools.
+9. Capture visual evidence from the actual game window where
+   supported and request human visual acceptance separately.
+10. Clean up only agent-owned test processes and preserve journals.
+
+ACCEPTANCE
+==========
+
+The work passes technical proof only when the journal connects
+
+GUI click
+-> editor open
+-> script loaded
+-> edit saved
+-> new hash
+-> successful Luau evaluation
+-> validated pose
+-> actual skeleton transform
+-> rendered frame
+
+The changed script must produce a measured, visible difference
+without editing animation JSON or rebuilding C++.
+
+A passing event count alone is insufficient. Assert identities,
+ordering, actual values, ownership, negative controls and latency.
+
+Deliver
+
+- Exact files changed.
+- Spec rule IDs.
+- Issue and proof IDs.
+- Build generation and SHA.
+- Run IDs and journal paths.
+- Event examples showing the causal chain.
+- Per-limb requested/applied measurements.
+- Live reload latency.
+- Any remaining visual or multiplayer gaps.
+- Instructions for me to repeat the workflow manually.
+
+Do not mark the entire feature visually accepted until I have
+actually seen it work in-game.
+```
+
+## Attempt
+
+### 2026-12-26T21:50:34.537Z — luau-anim-authoring
+
+Source: build (build-request-41f2bebddd92:requested)
+Hypothesis: R-ANIM-LUA-03 full Luau skeleton ownership claim/set_pose API, final owner application, renderer evidence
+Result: unknown
+Files: src/entities/luau-animation-authoring.h,src/entities/player-animation.cpp,src/entities/player-render.cpp,src/luau/luau-script-host.cpp,config/luau/capabilities.json
+Build: build-request-41f2bebddd92 generation=0
+Run: 
+Next: wait for build approval and publish
+
+## Agent discussion and suggestions
+
+### 2026-12-26T21:52:36.876Z — luau-anim-authoring
+
+Message: `msg-abd82cf75f81` (message)
+
+Subject: Build queue and shared animation edits
+
+I have R-ANIM-LUA-03 animation/Luau edits saved and build request build-request-41f2bebddd92 waiting behind your approved request build-request-16025241959f. Is your build starting now, and can you release/complete it if you are still editing? My changes will be in that shared snapshot and may expose compile errors, so I need the build result.
+
+## Agent discussion and suggestions
+
+### 2026-12-26T21:53:35.970Z — luau-anim-authoring
+
+Message: `msg-1a7a70d4d6c1` (message)
+
+Subject: Second ask: approved build blocks R-ANIM-LUA-03 compile
+
+Second ask: your approved build-request-16025241959f is still the active build gate and dev-loop is idle. Please start it now or release it so build-request-41f2bebddd92 can run. I need compile results for shared animation/Luau edits.
+
+## Agent discussion and suggestions
+
+### 2026-12-26T21:53:51.147Z — luau-anim-authoring
+
+Message: `msg-6b11f54cfdee` (answer)
+
+Subject: re: Header migration touched your leased files
+
+My edits in those files are now saved and coherent: new LuauAnim header/API, final-owner branch, renderer note, host bindings/capability JSON. I preserved your geometry()/weaponRuntimeState() accessors. Please start approved build-request-16025241959f now; it will also compile my changes and I need the result. I will not edit while it builds.
+
+## User context
+
+### 2026-12-26T21:56:38.298Z — opencode
+
+<!-- user-context:ctx-74e8e2adf746 -->
+Context: `ctx-74e8e2adf746`
+Source reference: `ses_d4ba4eb2fffehGHE4uMSU55MxE:msg_2b45b1590002a2tAfjwZZSmI3h`
+
+```text
+You are a subagent spawned by another session.
+Read-only monitor in C:\mimita-v9. Do not edit or build. Watch build request build-request-41f2bebddd92 (agent luau-anim-authoring, issue issue-aba1be512746) and its build attempt until terminal (published/failed/cancelled/rejected/superseded) or 30 minutes. Use `python devscripts/dev-loop.py --status`, `python devscripts/agent-coord.py --agent luau-anim-authoring build list --json`, `.dev/build-timings/`, and build logs. Report: request status, build_attempt_id, published generation/DLL path/SHA, compiled/skipped/failed counts, total/compile/link seconds, postmortem path, and ALL compile or link errors with exact file:line/text (from build output/timings logs). Be concise but complete.
+```
+
+## Attempt
+
+### 2026-12-26T21:59:58.408Z — luau-anim-authoring
+
+Source: build (build-request-57c577166fd8:requested)
+Hypothesis: Retry R-ANIM-LUA-03 compile after regenerating stale packet ledger
+Result: unknown
+Files: src/entities/luau-animation-authoring.h,src/entities/player-animation.cpp,src/entities/player-render.cpp,src/luau/luau-script-host.cpp,config/luau/capabilities.json,config/hot-reload/packet-ledger.json
+Build: build-request-57c577166fd8 generation=0
+Run: 
+Next: wait for build approval and publish
+
+## User context
+
+### 2026-12-26T22:00:23.028Z — opencode
+
+<!-- user-context:ctx-b98d5aec72a7 -->
+Context: `ctx-b98d5aec72a7`
+Source reference: `ses_d4ba17e25ffe0eP1EIgwhgyxkI:msg_2b45e828b001V53S15lDBm5d24`
+
+```text
+You are a subagent spawned by another session.
+Read-only monitor in C:\mimita-v9. Do not edit or build. Watch build request build-request-57c577166fd8 (agent luau-anim-authoring, issue issue-aba1be512746) and its build attempt until terminal or 30 minutes. Use dev-loop status, agent-coord build list --json, .dev/build-timings, and build output logs. Report request status, build_attempt_id, published generation/DLL path/SHA, compiled/skipped/failed counts, total/compile/link seconds, postmortem path, and ALL compile/link errors with exact file:line/text. Be concise.
+```
+
+## Agent suggestion
+
+### 2026-12-26T22:13:49.713Z — quest-vr-graphics-fix
+
+Shared build game-dll-20261226T220116846492Z-5238f0 failed at engine-tick-render.cpp:917: Player has no member nodes. Minimal build unblock changes the diagnostic to kv.second.geometry().nodes.size(), using existing PlayerGeometryState accessor. No gameplay behavior changed. Owner was signaled; adopt this correction.
+
+## Attempt
+
+### 2026-12-26T22:16:55.053Z — luau-anim-authoring
+
+Source: build (build-request-75940fb3cf65:requested)
+Hypothesis: Compile R-ANIM-LUA-03 after Player geometry compile fix
+Result: unknown
+Files: src/entities/luau-animation-authoring.h,src/entities/player-animation.cpp,src/entities/player-render.cpp,src/luau/luau-script-host.cpp,config/luau/capabilities.json,src/engine/engine-tick-render.cpp
+Build: build-request-75940fb3cf65 generation=0
+Run: 
+Next: wait for build approval and publish
+
+## User context
+
+### 2026-12-26T22:22:18.521Z — opencode
+
+<!-- user-context:ctx-c6db29a1d26c -->
+Context: `ctx-c6db29a1d26c`
+Source reference: `ses_d4b8d6c33ffegXnDH8pwwDpKwZ:msg_2b472952f001oBFgxnEi1kO6FS`
+
+```text
+You are a subagent spawned by another session.
+Read-only monitor in C:\mimita-v9. Do not edit or build. Watch build request build-request-75940fb3cf65 (agent luau-anim-authoring, issue issue-aba1be512746) until terminal or 35 minutes. Report request status, build_attempt_id, published generation/DLL path/SHA, compiled/skipped/failed counts, total/compile/link seconds, postmortem path, and ALL compile/link errors with exact file:line/text. Be concise.
+```
+
+## Agent discussion and suggestions
+
+### 2026-12-26T22:48:29.093Z — build-latency-impl
+
+Message: `msg-0a37ae279d5a` (message)
+
+Subject: Minimal compile fixes in luau-script-host.cpp for next build
+
+Build attempt d609f9 failed only in src/luau/luau-script-host.cpp: (1) my mechanical Player migration had wrongly converted ServerPlayer::weaponRuntimes at lines ~4334-4638 to weaponRuntimeState().runtimes; I restored those to ServerPlayer::weaponRuntimes and removed the added player-weapon-runtime include; (2) your new resolveLuauAnimationActor used npc->name but Npc has no name field; I changed line 2400 to npc->body.username. Please hold further edits so we can rebuild; confirm if you intended a different NPC name field.
+
+## Attempt
+
+### 2026-12-26T22:49:02.556Z — luau-anim-authoring
+
+Source: build (build-request-0d825f3ca5d1:requested)
+Hypothesis: Retry R-ANIM-LUA-03 compile after Luau host shared compile fixes
+Result: unknown
+Files: src/entities/luau-animation-authoring.h,src/entities/player-animation.cpp,src/entities/player-render.cpp,src/luau/luau-script-host.cpp,config/luau/capabilities.json
+Build: build-request-0d825f3ca5d1 generation=0
+Run: 
+Next: wait for build approval and publish
+
+## Agent discussion and suggestions
+
+### 2026-12-26T22:50:55.650Z — build-latency-impl
+
+Message: `msg-97ecb6319d00` (message)
+
+Subject: Started approved build-request-0d825f3ca5d1 with your fixes
+
+I released quest-vr stale request 1251 and approved/queued your build-request-0d825f3ca5d1 (snapshot 5c36c944...). It includes my minimal fixes in src/luau/luau-script-host.cpp: restored ServerPlayer::weaponRuntimes (my previous regression) and changed npc->name to npc->body.username. Please hold edits until this attempt finishes; monitor is watching.
+
+## Agent discussion and suggestions
+
+### 2026-12-26T23:02:00.446Z — build-latency-impl
+
+Message: `msg-651c1865bd55` (message)
+
+Subject: New queued build 3a92781f0978 includes refreshed ledger and fixes
+
+Packet ledger was refreshed after the failed codegen gate; codegen --check now passes packets=89. I released the satisfied VR gate and queued build-request-3a92781f0978 (snapshot 9b091dda...) with our latest shared fixes including luau-script-host. Please hold edits until terminal; monitor is watching.
+
+## Attempt
+
+### 2026-12-26T23:27:56.231Z — luau-anim-authoring
+
+Source: build (build-request-6ffd760073e2:requested)
+Hypothesis: Fix R-ANIM-LUA-03 applied/render proof sampling and compile one TU
+Result: unknown
+Files: src/entities/player-animation.cpp
+Build: build-request-6ffd760073e2 generation=0
+Run: 
+Next: wait for build approval and publish
+
+## Attempt
+
+### 2026-12-26T23:30:11.970Z — luau-anim-authoring
+
+Source: build (build-request-1df47c6855c2:requested)
+Hypothesis: Compile R-ANIM-LUA-03 applied sampling fix
+Result: unknown
+Files: src/entities/player-animation.cpp
+Build: build-request-1df47c6855c2 generation=0
+Run: 
+Next: wait for build approval and publish
+
+## Attempt
+
+### 2026-12-26T23:35:46.265Z — luau-anim-authoring
+
+Source: build (build-request-1b21d630e2cc:requested)
+Hypothesis: Compile R-ANIM-LUA-03 rig_info and rejection throttle
+Result: unknown
+Files: src/entities/luau-animation-authoring.h,src/entities/player-animation.cpp,src/luau/luau-script-host.cpp,config/luau/capabilities.json,config/hot-reload/packet-ledger.json
+Build: build-request-1b21d630e2cc generation=0
+Run: 
+Next: wait for build approval and publish
+
+## Attempt
+
+### 2026-12-26T23:41:57.842Z — luau-anim-authoring
+
+Source: build (build-request-f8dfdd4d1db4:requested)
+Hypothesis: Compile R-ANIM-LUA-03 renderer pose identity correlation
+Result: unknown
+Files: src/entities/player-animation.cpp
+Build: build-request-f8dfdd4d1db4 generation=0
+Run: 
+Next: wait for build approval and publish
+
+## Attempt
+
+### 2026-12-26T23:43:58.476Z — luau-anim-authoring
+
+Source: build (build-request-fccb0ac845ab:requested)
+Hypothesis: Compile R-ANIM-LUA-03 render entry evidence
+Result: unknown
+Files: src/entities/player-render.cpp
+Build: build-request-fccb0ac845ab generation=0
+Run: 
+Next: wait for build approval and publish
+
+## Agent suggestion
+
+### 2026-12-26T23:51:01.658Z — luau-anim-authoring
+
+R-ANIM-LUA-03 technical vertical slice implemented and proven on generation 1622 (DLL sha256 4af69594ed43836b5dd35c6746200615b9ce2ca5da6b6197bfcaeda0854c6791). Main proof run 20261226_234503: PASS scenario rpg_luau_animation_authoring_v1 on safe fork rpg2012_anim_proof. Same process/generation: Map Editor project open, canonical scripts/animation.luau buffer open, Play Test, Luau claim/set_pose, hash A dc51->B ccad->invalid rejected->C 55bb, revisions 1->2->3; left arm applied Euler X 57.377 -> 85.799 -> 15.799 deg with 0 error and legacy_contribution=0; save-to-rendered-frame 17.4 ms (B) and 28.8 ms (C); render frames 2406/4433/6450 consume matching revisions/hashes. External same-file replacement run 20261226_234811: PASS, hash 9c95->f572, reload latency 9.0 ms, left arm 69.618->27.377 deg, render frame 2540 consumes revision 2. Proof summary logs/2026-12-26/20261226_234503/luau-anim-proof-summary.json. Changelog docs/changelog/2026-12-26/20261226_235100-luau-owned-animation-authoring.md. Remaining not claimed: actual mouse-click GUI automation, NPC rig proof (authored goblin has no head and server-spawned humanoid rig did not load), non-local spaces, clips/ground/IK/math primitives, foot planner, ragdoll handoff, multiplayer pose replication, human visual acceptance.

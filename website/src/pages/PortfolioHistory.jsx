@@ -1,4 +1,5 @@
 import { Link } from "react-router-dom"
+import { useEffect } from "react"
 import "../styles/portfolio.css"
 
 const chapters = [
@@ -47,6 +48,7 @@ const chapters = [
 ]
 
 export default function PortfolioHistory() {
+  useEffect(() => { window.scrollTo(0, 0) }, [])
   return (
     <main className="portfolioPage history-page" id="top">
       <header className="portfolio-header">

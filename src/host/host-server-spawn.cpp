@@ -5,6 +5,7 @@
 // game-owned collision helpers; spawn selection is rare, so a bounded linear
 // scan is acceptable.
 
+#include "physics/collision-primitives.h"
 #include "physics/collision-constants.h"
 #include "host/host-server-spawn.h"
 

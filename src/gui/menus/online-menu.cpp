@@ -243,6 +243,7 @@ static void drawServerBrowser(GLFWwindow* win, OnlineMenuResult& r, const GuiLay
             r.connectToServer = true;
             r.passwordProtected = e.passwordProtected;
             r.serverName = e.serverName;
+            r.mapName = e.map;
         }
     }
 
@@ -567,6 +568,7 @@ OnlineMenuResult drawOnlineMenu(GLFWwindow* win)
                     r.connectToServer = true;
                     r.passwordProtected = lookup.passwordProtected;
                     r.serverName = lookup.serverName;
+                    r.mapName = lookup.map;
                     printf("[ONLINE MENU] found room code=%s private=%d\n", code.c_str(), (int)lookup.passwordProtected);
                 }
                 else if (!lookup.reachable)
@@ -613,6 +615,7 @@ OnlineMenuResult drawOnlineMenu(GLFWwindow* win)
                 r.connectToServer = true;
                 r.passwordProtected = lookup.passwordProtected;
                 r.serverName = lookup.serverName;
+                r.mapName = lookup.map;
                 printf("[ONLINE MENU] enter found room code=%s private=%d\n", code.c_str(), (int)lookup.passwordProtected);
             }
             else if (!lookup.reachable)

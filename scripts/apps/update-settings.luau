@@ -1,0 +1,120 @@
+-- @context client
+-- @state_schema 1
+-- @capabilities app.register, gui.begin, gui.window, gui.label, gui.button, update.get_snapshot, update.set_preferences, update.request
+--
+-- In-game updater status and settings presentation. All trust, network,
+-- verification, staging and activation remain in the trusted launcher. This
+-- script only reads the launcher snapshot and sends bounded preference/action
+-- requests through mimita.update.*; the native game safety guard still gates
+-- restart requests.
+
+local APP = "update-settings"
+
+mimita.app.register({
+  id = APP,
+  title = "Update & Settings",
+  width = 620,
+  height = 460,
+})
+
+local function channel_label(channel)
+  return channel == "unstable" and "Unstable" or "Stable"
+end
+
+local function state_text(snapshot)
+  local state = snapshot.state or "idle"
+  if state == "staging" or state == "downloading" then
+    local pct = tonumber(snapshot.percent) or 0
+    return "Downloading and verifying update (" .. tostring(pct) .. "%)"
+  elseif state == "staged" then
+    if snapshot.restart_behavior == "next_launch" then
+      return "Update ready — installs automatically on next launch."
+    elseif snapshot.restart_behavior == "auto_safe_menu" then
+      return "Update ready — restarts automatically at a safe main menu."
+    end
+    return "Update ready — restart when safe (multiplayer and unsaved editing are protected)."
+  elseif state == "available" then
+    return "New " .. channel_label(snapshot.channel) .. " version available."
+  elseif state == "offline" then
+    return "Offline — the last working installation remains playable."
+  elseif state == "failed" then
+    return "Update failed: " .. tostring(snapshot.reason_code or "unknown") ..
+      ". The current installation is unchanged."
+  end
+  return "Up to date."
+end
+
+function onFrame()
+  local snap = mimita.update.get_snapshot()
+  if not snap then
+    return
+  end
+  mimita.gui.begin({ app = APP })
+  local win = mimita.gui.window({
+    id = "updateWindow",
+    title = "MiMITA Update & Settings",
+    x = 40, y = 40, w = 620, h = 460,
+  })
+  if win and win.closed then
+    return
+  end
+
+  mimita.gui.label({ id = "installed", x = 24, y = 70,
+    text = "Installed: " .. tostring(snap.active_build_id or "none") ..
+           "   Channel: " .. channel_label(snap.channel) })
+  mimita.gui.label({ id = "status", x = 24, y = 104, text = state_text(snap) })
+  if snap.candidate_build_id and #snap.candidate_build_id > 0 then
+    mimita.gui.label({ id = "candidate", x = 24, y = 136,
+      text = "Available build: " .. tostring(snap.candidate_build_id) })
+  end
+
+  local next_channel = snap.channel == "unstable" and "stable" or "unstable"
+  local channel_btn = mimita.gui.button({ id = "channelButton", x = 24, y = 184, w = 260, h = 38,
+    text = "Switch to " .. channel_label(next_channel) .. " channel" })
+  if channel_btn and channel_btn.clicked then
+    mimita.update.set_preferences({ channel = next_channel })
+  end
+
+  local auto_btn = mimita.gui.button({ id = "autoDownloadButton", x = 300, y = 184, w = 296, h = 38,
+    text = "Auto-download: " .. (snap.auto_download and "ON" or "OFF") })
+  if auto_btn and auto_btn.clicked then
+    mimita.update.set_preferences({ auto_download = not snap.auto_download })
+  end
+
+  local next_restart = snap.restart_behavior == "ask" and "next_launch"
+    or (snap.restart_behavior == "next_launch" and "auto_safe_menu" or "ask")
+  local restart_btn = mimita.gui.button({ id = "restartBehaviorButton", x = 24, y = 232, w = 572, h = 38,
+    text = "Restart behavior: " .. string.upper(tostring(snap.restart_behavior)) .. " (click to change)" })
+  if restart_btn and restart_btn.clicked then
+    mimita.update.set_preferences({ restart_behavior = next_restart })
+  end
+
+  local check_btn = mimita.gui.button({ id = "checkNowButton", x = 24, y = 292, w = 180, h = 36,
+    text = "Check now" })
+  if check_btn and check_btn.clicked then
+    mimita.update.request("check_now")
+  end
+
+  local prompt = snap.prompt_active and snap.state
+  if prompt == "available" or prompt == "failed" then
+    local get_btn = mimita.gui.button({ id = "downloadButton", x = 216, y = 292, w = 190, h = 36,
+      text = "Download update" })
+    if get_btn and get_btn.clicked then
+      mimita.update.request("accept")
+    end
+  elseif prompt == "staged" and snap.restart_behavior ~= "next_launch" then
+    local restart_now = mimita.gui.button({ id = "restartNowButton", x = 216, y = 292, w = 190, h = 36,
+      text = "Restart to update" })
+    if restart_now and restart_now.clicked then
+      mimita.update.request("restart_now")
+    end
+  end
+
+  if prompt then
+    local dismiss_btn = mimita.gui.button({ id = "dismissButton", x = 418, y = 292, w = 178, h = 36,
+      text = "Dismiss this build" })
+    if dismiss_btn and dismiss_btn.clicked then
+      mimita.update.request("dismiss")
+    end
+  end
+end

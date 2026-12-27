@@ -2268,3 +2268,9 @@ Wait-issue occurrence: issue-1bd0abd897aa, wait game-dll-build:2026-12-16T05:10:
 - Stale/incomplete build identity. issue.evidence.build_id=2026-12-15T15:49:16.422206Z is the prior runtime EXE artifact id (.dev/dev-loop-console.log lines 1657563, 1657632) and issue.evidence.generation=null. The waited-on attempt identity exists only inside the 240-char truncated reason: game-dll-20261216T051024192551Z-b785a9, source_generation 30, target generation 1323, revision ecde8d16b9a5c5b8ba12c244af54888902274cb835fc1a1f32be79cd665c74ce. No structured build_attempt_id or run_id in evidence.
 - Flat 60s budget during a failing compile: wait start 05:10:23.795Z; budget fired at ~05:11:23.863Z (elapsed 60.068s), creating issue at 05:11:24.230Z and wake at 05:11:25.525Z while request build-request-feda19bcca42 (expected_seconds 300) was still compiling; it ended failed at 05:13:18.183Z with "compile failed: 1 file(s) in 140.351s". No live progress rows survive for 2026-12-16T05:10 (logs/2026-12-16 absent), so progressing-vs-stalled is unknown; the build did not publish and generation 1323 was not reached.
 - Reason NOT readable on this occurrence (defect recurred): evidence.reason is raw truncated worker output; occurrence appended to issue-6e08d89b55e3.
+
+## Agent suggestion
+
+### 2026-12-27T16:58:12.681Z — codex-privacy-ops
+
+Build request f24d88870628 recorded 773.438 s seal-to-start while another shared build was active, then compiled in 33.832 s (budget 90 s). Postmortem .dev/build-timings/game-dll-20261227T165218610497Z-b79569.json. The policy correctly prevented a second build; the long queue wait needs separate visible wait attribution and an over-budget signal. Preserve the shared build gate.

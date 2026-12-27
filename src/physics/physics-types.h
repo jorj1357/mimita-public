@@ -5,9 +5,11 @@
 * they actually name; no duplicate definitions live here.
 */
 #pragma once
+#include "physics/physics-body-types.h"
+#include "physics/collision-primitives.h"
+#include "physics/collision-sweep-hit.h"
+#include "physics/collision-contact.h"
 
 #include "physics/collision-constants.h"
-#include "physics/collision-primitives.h"
 #include "physics/collision-owner-kind.h"
 #include "physics/collision-mesh-types.h"
-#include "physics/physics-body-types.h"

@@ -1,6 +1,6 @@
 #pragma once
-
 #include "combat/weapon-runtime-types.h"
+
 #include "combat/weapon-definition.h"
 #include <string>
 #include <vector>

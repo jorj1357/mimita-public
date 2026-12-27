@@ -1,3 +1,4 @@
+#include "combat/weapon-runtime-types.h"
 #include "weapon-fire.h"
 
 #include <algorithm>

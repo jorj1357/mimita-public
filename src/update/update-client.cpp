@@ -15,6 +15,9 @@
 #include <initializer_list>
 #include <string>
 #include <vector>
+#ifdef _WIN32
+#include <windows.h>
+#endif
 
 namespace UpdateClient {
 namespace {
@@ -182,8 +185,25 @@ UpdateState parseUpdateStateDocument(const nlohmann::json& doc)
     state.valid = true;
     state.state = lowerCopy(jsonStringOr(doc, "state"));
     state.buildId = jsonStringOr(doc, "build_id");
+    state.installedBuildId = jsonStringOr(doc, "installed_build_id");
+    state.candidateBuildId = jsonStringOr(doc, "candidate_build_id");
+    if (state.candidateBuildId.empty()) state.candidateBuildId = state.buildId;
     state.channel = jsonStringOr(doc, "channel");
     state.message = jsonStringOr(doc, "message");
+    state.reasonCode = jsonStringOr(doc, "reason_code");
+    state.transferId = jsonStringOr(doc, "transfer_id");
+    std::string restart = lowerCopy(jsonStringOr(doc, "restart_behavior", "ask"));
+    if (restart == "ask" || restart == "next_launch" || restart == "auto_safe_menu")
+        state.restartBehavior = restart;
+    if (doc.is_object() && doc.contains("auto_download") && doc["auto_download"].is_boolean())
+        state.autoDownload = doc["auto_download"].get<bool>();
+    long long integer = 0;
+    if (jsonInteger(doc, "percent", integer))
+        state.percent = static_cast<int>(integer);
+    if (jsonInteger(doc, "bytes_done", integer))
+        state.bytesDone = integer;
+    if (jsonInteger(doc, "bytes_total", integer))
+        state.bytesTotal = integer;
     parseNotes(doc, "notes", state.notes);
     return state;
 }
@@ -199,7 +219,9 @@ std::string gDismissedBuildId;
 std::string gAcceptedBuildId;
 std::string gExitSentBuildId;
 std::string gPromptedLoggedBuildId;
-std::string gDeferredLoggedBuildId;
+std::string gDeferredLoggedKey;
+std::string gRestartOfferedBuildId;
+std::string gUnsafeReasons;
 bool gSafeToRestart = false;
 bool gStartupReadyWritten = false;
 int gStartupReadyAttempts = 0;
@@ -210,12 +232,22 @@ void logDistributionEvent(const char* eventName, const std::string& reason,
                           const nlohmann::json& extra = nlohmann::json::object())
 {
     nlohmann::json fields = extra;
+    const std::string launcherSession = getEnvString("MIMITA_LAUNCHER_SESSION");
+    if (!launcherSession.empty() && !fields.contains("launcher_session_id"))
+        fields["launcher_session_id"] = launcherSession;
     if (gState.valid) {
         if (!gState.channel.empty() && !fields.contains("channel"))
             fields["channel"] = gState.channel;
         if (!gState.buildId.empty() && !fields.contains("build_id"))
             fields["build_id"] = gState.buildId;
+        if (!gState.installedBuildId.empty() && !fields.contains("installed_build_id"))
+            fields["installed_build_id"] = gState.installedBuildId;
+        if (!gState.candidateBuildId.empty() && !fields.contains("candidate_build_id"))
+            fields["candidate_build_id"] = gState.candidateBuildId;
     }
+    if (!fields.contains("owner")) fields["owner"] = "game";
+    if (!fields.contains("process_role")) fields["process_role"] = "game";
+    if (!fields.contains("pid")) fields["pid"] = static_cast<unsigned long>(GetCurrentProcessId());
     if (!fields.contains("client_tick"))
         fields["client_tick"] = gClientTick;
     StructuredLogger::instance().writeEvent(
@@ -303,6 +335,17 @@ void writeStartupReadyIfNeeded()
         __FILE__, __LINE__, __func__);
 }
 
+void requestRestart(const char* reason)
+{
+    if (gExitSentBuildId == gState.buildId) return;
+    if (writeCommand("exit", gState.buildId)) {
+        gExitSentBuildId = gState.buildId;
+        logDistributionEvent("distribution.update.restart_requested",
+                             "staged update requested a normal safe restart",
+                             nlohmann::json{{"reason", reason}, {"safe", true}});
+    }
+}
+
 void evaluateStagedRestart()
 {
     if (!isPromptActive()) return;
@@ -311,24 +354,36 @@ void evaluateStagedRestart()
         if (gPromptedLoggedBuildId != gState.buildId) {
             gPromptedLoggedBuildId = gState.buildId;
             logDistributionEvent("distribution.update.prompted",
-                                 "a newer published build is available");
+                                 "a newer published build is available",
+                                 nlohmann::json{{"auto_download", gState.autoDownload},
+                                                {"restart_behavior", gState.restartBehavior}});
         }
     }
     if (effective != "staged") return;
     if (gSafeToRestart) {
-        if (gExitSentBuildId == gState.buildId) return;
-        if (writeCommand("exit", gState.buildId)) {
-            gExitSentBuildId = gState.buildId;
-            logDistributionEvent("distribution.update.restart_requested",
-                                 "staged update safe to activate after normal exit");
+        if (gState.restartBehavior == "next_launch") return;
+        if (gRestartOfferedBuildId != gState.buildId) {
+            gRestartOfferedBuildId = gState.buildId;
+            logDistributionEvent("distribution.update.restart_offered",
+                                 "verified update ready; safe restart available",
+                                 nlohmann::json{{"safe", true},
+                                                {"restart_behavior", gState.restartBehavior}});
         }
+        // Default ASK never closes the game by itself; J / the Luau restart
+        // button sends the request. Only explicit auto_safe_menu opts in.
+        if (gState.restartBehavior == "auto_safe_menu")
+            requestRestart("safe_menu_auto");
         return;
     }
-    if (gDeferredLoggedBuildId != gState.buildId) {
-        gDeferredLoggedBuildId = gState.buildId;
+    const std::string reasons = gUnsafeReasons.empty() ? "main_menu_not_safe" : gUnsafeReasons;
+    const std::string key = gState.buildId + "|" + reasons;
+    if (gDeferredLoggedKey != key) {
+        gDeferredLoggedKey = key;
         logDistributionEvent("distribution.update.restart_deferred",
-                             "staged update deferred while not on the main menu",
-                             nlohmann::json{{"reason", "main_menu_not_safe"}});
+                             "staged update deferred while not safe to restart",
+                             nlohmann::json{{"reason", "unsafe_state"},
+                                            {"safe", false},
+                                            {"safety_reasons", reasons}});
     }
 }
 
@@ -354,7 +409,8 @@ void pollState()
     if (next.buildId != previousBuildId) {
         gExitSentBuildId.clear();
         gPromptedLoggedBuildId.clear();
-        gDeferredLoggedBuildId.clear();
+        gDeferredLoggedKey.clear();
+        gRestartOfferedBuildId.clear();
         gAcceptedBuildId.clear();
     }
     if (next.state == "failed" && previousState != "failed")
@@ -418,9 +474,10 @@ const UpdateState& state()
     return gState;
 }
 
-void setMainMenuSafe(bool safe)
+void setMainMenuSafe(bool safe, const std::string& unsafeReasons)
 {
     gSafeToRestart = safe;
+    gUnsafeReasons = safe ? std::string() : unsafeReasons;
 }
 
 bool isPromptActive()
@@ -467,6 +524,32 @@ bool writeCommand(const std::string& action, const std::string& buildId)
     return true;
 }
 
+bool writeSettingsCommand(const std::string& channel, bool autoDownload,
+                          const std::string& restartBehavior)
+{
+    const std::string path = getEnvString("MIMITA_UPDATE_COMMAND");
+    if (path.empty()) return false;
+    nlohmann::json command = {
+        {"action", "set_settings"},
+        {"channel", channel},
+        {"auto_download", autoDownload},
+        {"restart_behavior", restartBehavior}
+    };
+    std::string text = command.dump();
+    text.push_back('\n');
+    std::string error;
+    if (!MimitaPaths::writeTextAtomic(path, text, &error)) {
+        StructuredLogger::instance().writeEvent(
+            StructuredCategory::General, StructuredLevel::Errors,
+            "distribution.update.command_write_failed", "updater",
+            "could not write settings command file", 0,
+            nlohmann::json{{"action", "set_settings"}, {"path", path}, {"error", error}},
+            __FILE__, __LINE__, __func__);
+        return false;
+    }
+    return true;
+}
+
 bool handlePromptKey(int key, int action)
 {
     if (action != GLFW_PRESS) return false;
@@ -483,8 +566,9 @@ bool handlePromptKey(int key, int action)
             return true;
         }
         if (effective == "staged") {
-            if (gSafeToRestart && gExitSentBuildId != gState.buildId)
-                evaluateStagedRestart();
+            if (gSafeToRestart && gExitSentBuildId != gState.buildId &&
+                gState.restartBehavior != "next_launch")
+                requestRestart("user_restart_button");
             return true;
         }
         // staging: consume J while the prompt owns the keys.
@@ -512,33 +596,49 @@ void renderPrompt()
     std::string title;
     std::string detail;
     std::string controls;
+    const std::string channelLabel = lowerCopy(gState.channel) == "unstable" ? "Unstable" : "Stable";
     if (effective == "available") {
-        title = "Update available: " + buildId;
+        title = "New " + channelLabel + " version available: " + buildId;
         detail = !gState.message.empty()
             ? sanitizePromptText(gState.message, 92)
-            : "A newer published build is available.";
+            : (gState.autoDownload ? "Preparing update in the background."
+                                   : "Auto-download is off. J downloads this update.");
         controls = "J: Download and update    K: Dismiss";
     } else if (effective == "staging") {
-        title = "Update staging: " + buildId;
-        detail = !gState.message.empty()
-            ? sanitizePromptText(gState.message, 92)
-            : "Downloading and verifying update...";
-        controls = "Please wait...    K: Dismiss";
+        title = "Downloading " + channelLabel + " update: " + buildId;
+        const int pct = gState.percent >= 0 ? std::max(0, std::min(100, gState.percent)) : -1;
+        if (gState.bytesTotal > 0 && gState.bytesDone > 0) {
+            const long long mbDone = gState.bytesDone / (1024 * 1024);
+            const long long mbTotal = gState.bytesTotal / (1024 * 1024);
+            detail = "Downloading and verifying " + std::to_string(mbDone) + " / " +
+                     std::to_string(mbTotal) + " MB (" + std::to_string(pct < 0 ? 0 : pct) + "%)";
+        } else {
+            detail = pct >= 0 ? "Downloading and verifying update (" + std::to_string(pct) + "%)"
+                              : "Downloading and verifying update...";
+        }
+        controls = "Gameplay continues normally.    K: Dismiss";
     } else if (effective == "staged") {
         title = "Update ready: " + buildId;
-        if (gSafeToRestart) {
-            detail = "Restarting to update...";
-            controls = "The game will restart to finish updating.";
-        } else {
-            detail = "Restart deferred while in game or editor. Return to the main menu to update.";
+        if (!gSafeToRestart) {
+            detail = "Restart deferred until multiplayer and unsaved editing are closed.";
             controls = "K: Dismiss";
+        } else if (gState.restartBehavior == "next_launch") {
+            detail = "Verified update will be installed automatically on next launch.";
+            controls = "K: Dismiss";
+        } else if (gState.restartBehavior == "auto_safe_menu") {
+            detail = "Safe to restart. Restarting to finish updating...";
+            controls = "The game will restart automatically.";
+        } else {
+            detail = "Safe to restart at the main menu.";
+            controls = "J: Restart now    K: Dismiss";
         }
     } else {
         title = "Update failed: " + buildId;
+        const std::string reason = gState.reasonCode.empty() ? std::string("stage_failed") : gState.reasonCode;
         detail = !gState.message.empty()
-            ? sanitizePromptText(gState.message, 92)
-            : "The update could not be staged.";
-        controls = "J: Download and update    K: Dismiss";
+            ? sanitizePromptText(gState.message, 80) + " [" + sanitizePromptText(reason, 32) + "]"
+            : "The update could not be staged (" + sanitizePromptText(reason, 40) + ").";
+        controls = "J: Retry download    K: Dismiss";
     }
 
     const float screenW = uiScreenW();

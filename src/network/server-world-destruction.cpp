@@ -8,6 +8,7 @@
 * damage path exists.
 */
 
+#include "physics/collision-primitives.h"
 #include "world/world.h"
 #include "physics/collision-constants.h"
 #include "network/server.h"

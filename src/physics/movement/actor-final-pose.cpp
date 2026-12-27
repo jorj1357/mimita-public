@@ -1,3 +1,5 @@
+#include "combat/player-weapon-collision-state.h"
+#include "entities/player-geometry.h"
 #include "physics/collision-constants.h"
 #include "physics/movement/actor-final-pose.h"
 #include "config/collision-config.h"
@@ -18,6 +20,7 @@
 #include "physics/movement/physics-collision.h"
 #include "physics/ray-utils.h"
 #include "world/world.h"
+#include "world/world-collision.h"
 #include "debug/structured-log.h"
 #include "hot-reload/module-host.h"
 #include "modules/api/actor-contact-policy-api.h"
@@ -61,7 +64,7 @@ bool pointInsideSolidId(const World& world, const glm::vec3& point,
 {
     if (solidId == 0 || solidId == kRemovedCollisionSolidId)
         return false;
-    const auto& mesh = world.collisionMesh;
+    const auto& mesh = world.collision().collisionMesh;
     auto interior = mesh.solidInteriorSolid.find(solidId);
     if (interior != mesh.solidInteriorSolid.end() && !interior->second)
         return false;
@@ -105,7 +108,7 @@ void collectContainingSolidCandidates(const World& world,
                                       const glm::vec3& point,
                                       std::vector<std::uint32_t>& out)
 {
-    const auto& mesh = world.collisionMesh;
+    const auto& mesh = world.collision().collisionMesh;
     out.clear();
     if (!mesh.solidBounds.empty()) {
         for (const auto& entry : mesh.solidBounds) {
@@ -141,7 +144,7 @@ void collectContainingSolidCandidates(const World& world,
 
 bool actorRootInsideClosedSolid(const World& world, const glm::vec3& point)
 {
-    const auto& mesh = world.collisionMesh;
+    const auto& mesh = world.collision().collisionMesh;
     if (mesh.triangles.empty() || mesh.solidIds.size() != mesh.triangles.size())
         return false;
     static thread_local std::vector<std::uint32_t> candidates;
@@ -166,7 +169,7 @@ bool findSolidPushOut(const World& world, const glm::vec3& point,
                       float standoff, glm::vec3& outDelta,
                       std::uint32_t& outSolidId)
 {
-    const auto& mesh = world.collisionMesh;
+    const auto& mesh = world.collision().collisionMesh;
     if (mesh.triangles.empty() || mesh.solidIds.size() != mesh.triangles.size())
         return false;
     static thread_local std::vector<std::uint32_t> candidates;
@@ -225,7 +228,7 @@ struct PoseSample
 PoseSample sampleFinalPose(Player& actor, const World& world, float standoff)
 {
     PoseSample sample;
-    if (world.collisionMesh.triangles.empty())
+    if (world.collision().collisionMesh.triangles.empty())
         return sample;
 
     std::vector<ActorCollisionMesh> meshes = collectActorCollisionMeshes(actor);
@@ -290,13 +293,13 @@ void copyContacts(const std::vector<RecoveryContact>& source,
         copy.penetration = contact.penetration;
         copy.worldTriangle = contact.triangleIndex;
         copy.solidId = contact.triangleIndex >= 0 &&
-            static_cast<size_t>(contact.triangleIndex) < world.collisionMesh.solidIds.size()
-                ? world.collisionMesh.solidIds[static_cast<size_t>(contact.triangleIndex)]
+            static_cast<size_t>(contact.triangleIndex) < world.collision().collisionMesh.solidIds.size()
+                ? world.collision().collisionMesh.solidIds[static_cast<size_t>(contact.triangleIndex)]
                 : 0u;
         if (contact.triangleIndex >= 0)
         {
             const CollisionTriangleOwnerInfo owner =
-                world.collisionMesh.ownerInfoForTriangle(
+                world.collision().collisionMesh.ownerInfoForTriangle(
                     static_cast<size_t>(contact.triangleIndex));
             copy.ownerKind = owner.kind;
             copy.ownerStableId = owner.stableId;
@@ -333,9 +336,9 @@ glm::vec3 deepestNormal(const PoseSample& sample)
 void translateRoot(Player& actor, const glm::vec3& delta)
 {
     actor.pos += delta;
-    if (!actor.weaponColliderMesh.empty())
-        actor.weaponModelTransform =
-            glm::translate(glm::mat4(1.0f), delta) * actor.weaponModelTransform;
+    if (!actor.weaponCollisionState().weaponColliderMesh.empty())
+        actor.weaponCollisionState().weaponModelTransform =
+            glm::translate(glm::mat4(1.0f), delta) * actor.weaponCollisionState().weaponModelTransform;
     actor.updateModelWorldTransforms();
 }
 
@@ -467,9 +470,9 @@ bool containActorFinalPose(Player& actor,
 {
     result = ActorFinalPoseResult{};
     result.stage = stage ? stage : "final";
-    result.partCount = static_cast<int>(actor.physicalBody.parts.size());
+    result.partCount = static_cast<int>(actor.geometry().physicalBody.parts.size());
     result.extraPartCount =
-        static_cast<int>(actor.physicalBody.extraParts.size());
+        static_cast<int>(actor.geometry().physicalBody.extraParts.size());
 
     // Arcade mode's collision contract is root capsule versus static world.
     // Letting animated body/weapon meshes translate the root here reintroduces
@@ -504,14 +507,14 @@ bool containActorFinalPose(Player& actor,
 
     const mimita_collision_policy::FinalPosePolicyV1 limits = finalPosePolicy();
     standoff = std::max(standoff, 0.0f);
-    if (world.collisionMesh.triangles.empty())
+    if (world.collision().collisionMesh.triangles.empty())
     {
         result.skipReason = "no_world";
         acceptClearPose(actor, state);
         return true;
     }
-    if (actor.physicalBody.parts.empty() &&
-        actor.physicalBody.extraParts.empty())
+    if (actor.geometry().physicalBody.parts.empty() &&
+        actor.geometry().physicalBody.extraParts.empty())
     {
         result.skipReason = "no_parts";
         acceptClearPose(actor, state);
@@ -666,7 +669,7 @@ void addQuad(World& world, glm::vec3 a, glm::vec3 b, glm::vec3 c, glm::vec3 d)
         triangle.b = p1;
         triangle.c = p2;
         triangle.normal = n / length;
-        world.collisionMesh.triangles.push_back(triangle);
+        world.collision().collisionMesh.triangles.push_back(triangle);
     };
     add(a, b, c);
     add(a, c, d);
@@ -723,15 +726,15 @@ void setupBoxActor(Player& actor, glm::vec3 center, float halfXY)
     part.collider.localMax = glm::vec3(halfXY, halfXY, halfXY);
     buildBoxTriangles(part.collider.triangles, glm::vec3(0.0f),
                       glm::vec3(halfXY));
-    actor.physicalBody.parts.clear();
-    actor.physicalBody.parts.push_back(part);
-    actor.nodes.resize(1);
-    actor.restLocalTransforms.assign(1, glm::mat4(1.0f));
-    actor.perfectPoseSkeleton.nodes.resize(1);
-    actor.perfectPoseSkeleton.nodes[0].name = "root";
-    actor.perfectPoseSkeleton.nodes[0].parent = -1;
-    actor.perfectPoseSkeleton.nodes[0].localTransform = glm::mat4(1.0f);
-    actor.perfectPoseSkeleton.restLocalTransforms.assign(1, glm::mat4(1.0f));
+    actor.geometry().physicalBody.parts.clear();
+    actor.geometry().physicalBody.parts.push_back(part);
+    actor.geometry().nodes.resize(1);
+    actor.geometry().restLocalTransforms.assign(1, glm::mat4(1.0f));
+    actor.geometry().perfectPoseSkeleton.nodes.resize(1);
+    actor.geometry().perfectPoseSkeleton.nodes[0].name = "root";
+    actor.geometry().perfectPoseSkeleton.nodes[0].parent = -1;
+    actor.geometry().perfectPoseSkeleton.nodes[0].localTransform = glm::mat4(1.0f);
+    actor.geometry().perfectPoseSkeleton.restLocalTransforms.assign(1, glm::mat4(1.0f));
     actor.updateModelWorldTransforms();
 }
 
@@ -779,8 +782,8 @@ bool actorFinalPoseSelfTest(std::string* outSummary)
 
         Player actor(false);
         setupBoxActor(actor, glm::vec3(0.4f, 0.0f, 3.0f), 0.4f);
-        actor.physicalBody.extraParts = std::move(actor.physicalBody.parts);
-        actor.physicalBody.parts.clear();
+        actor.geometry().physicalBody.extraParts = std::move(actor.geometry().physicalBody.parts);
+        actor.geometry().physicalBody.parts.clear();
         ActorFinalPoseState state;
         ActorFinalPoseResult result;
         const bool contained =

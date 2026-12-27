@@ -1,6 +1,7 @@
 import "../App.css"
 
 import Layout from "../components/Layout"
+import SpotifyEmbed from "../components/SpotifyEmbed"
 
 export default function ThreeCage() {
   return (
@@ -68,6 +69,14 @@ export default function ThreeCage() {
           </a>
 
         </div>
+
+        <div className="socialsLinks">
+          <a className="socialLink" href="https://open.spotify.com/track/2IONszCJQJUJBjQ8fxonLn" target="_blank" rel="noreferrer">
+            <img src="/spotify logo v1-optimized.webp" alt="" className="socialIcon" />
+            <span>3cage · OY OY OY on Spotify</span>
+          </a>
+        </div>
+        <SpotifyEmbed id="2IONszCJQJUJBjQ8fxonLn" title="OY OY OY" />
 
         {/* ROBLOX GAMES */}
 

@@ -1,3 +1,4 @@
+#include "combat/player-weapon-runtime.h"
 #include "world/world.h"
 #include "camera.h"
 #include "combat/weapon-manager.h"
@@ -32,8 +33,8 @@ void WeaponManager::update(const Camera& camera, Player& player, float dt)
         if (reloadTimer <= 0.0f && pendingReloadRounds > 0) {
             for (int i = 0; i < pendingReloadRounds; ++i)
                 AudioManager::instance().play({"revolverbulletadd", AudioCategory::Weapons, false, {}, 0.65f});
-            auto it = player.weaponRuntimes.find("revolver");
-            if (it != player.weaponRuntimes.end()) {
+            auto it = player.weaponRuntimeState().runtimes.find("revolver");
+            if (it != player.weaponRuntimeState().runtimes.end()) {
                 it->second.currentAmmo += pendingReloadRounds;
                 it->second.reserveAmmo -= pendingReloadRounds;
             }
@@ -61,8 +62,8 @@ RevolverShotResult WeaponManager::fire(const Camera& camera, Player& player, Npc
         AudioManager::instance().play({"ui/click", AudioCategory::Weapons, false, {}, 0.2f, 0.65f});
         return {};
     }
-    auto rtIt = player.weaponRuntimes.find("revolver");
-    int currentAmmo = (rtIt != player.weaponRuntimes.end()) ? rtIt->second.currentAmmo : 0;
+    auto rtIt = player.weaponRuntimeState().runtimes.find("revolver");
+    int currentAmmo = (rtIt != player.weaponRuntimeState().runtimes.end()) ? rtIt->second.currentAmmo : 0;
     if (reloadTimer > 0.0f || shotCooldown > 0.0f || currentAmmo <= 0) {
         Terminal::instance().addLog("[WEAPON] cannot fire - reload=" + std::to_string(reloadTimer) + " cooldown=" + std::to_string(shotCooldown) + " ammo=" + std::to_string(currentAmmo));
         AudioManager::instance().play({"ui/click", AudioCategory::Weapons, false, {}, 0.25f, 0.55f});
@@ -82,9 +83,9 @@ bool WeaponManager::reload(Player& player)
         return false;
     if (reloadTimer > 0.0f)
         return false;
-    auto rtIt = player.weaponRuntimes.find("revolver");
-    int currentAmmo = (rtIt != player.weaponRuntimes.end()) ? rtIt->second.currentAmmo : 0;
-    int reserveAmmo = (rtIt != player.weaponRuntimes.end()) ? rtIt->second.reserveAmmo : 0;
+    auto rtIt = player.weaponRuntimeState().runtimes.find("revolver");
+    int currentAmmo = (rtIt != player.weaponRuntimeState().runtimes.end()) ? rtIt->second.currentAmmo : 0;
+    int reserveAmmo = (rtIt != player.weaponRuntimeState().runtimes.end()) ? rtIt->second.reserveAmmo : 0;
     int needed = revolverDefinition.magazineSize - currentAmmo;
     int loaded = std::min(needed, reserveAmmo);
     if (loaded <= 0) {

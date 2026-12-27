@@ -1,0 +1,104 @@
+{
+  "schema_version": 1,
+  "id": "rpg_luau_animation_external_edit_v1",
+  "description": "Open RPG project and animation script buffer, Play Test, externally replace the canonical working script file with ARM_ANGLE_DEG 65 (VS Code-style save), and observe detection, editor reconciliation, reload, Luau evaluation, applied pose and rendered frame.",
+  "launch": {
+    "profile": "rpg-grasslands",
+    "launch_mode": "82",
+    "map": "grasslands",
+    "visibility": "visible",
+    "run_scope": "isolated",
+    "reuse_matching_run": false
+  },
+  "steps": [
+    {
+      "id": "open_project",
+      "command": "mapeditor",
+      "args": [
+        "open",
+        "rpg2012_anim_proof"
+      ],
+      "delay_ms_after": 4000
+    },
+    {
+      "id": "open_script",
+      "command": "worldproject",
+      "args": [
+        "script-open",
+        "rpg2012_anim_proof",
+        "animation"
+      ],
+      "delay_ms_after": 1000
+    },
+    {
+      "id": "playtest",
+      "command": "mapeditor",
+      "args": [
+        "playtest"
+      ],
+      "delay_ms_after": 4000
+    },
+    {
+      "id": "third_person",
+      "command": "thirdp",
+      "args": [
+        "1"
+      ],
+      "delay_ms_after": 1000
+    },
+    {
+      "id": "await_render",
+      "wait_for_event": "anim.script.render_consumed",
+      "timeout_seconds": 20
+    },
+    {
+      "id": "wait_external",
+      "wait_seconds": 8
+    },
+    {
+      "id": "screenshot_d",
+      "command": "screenshot_at_tick",
+      "args": [
+        "now",
+        "luau_anim_hash_d_external"
+      ],
+      "delay_ms_after": 1000
+    },
+    {
+      "id": "return",
+      "command": "mapeditor",
+      "args": [
+        "return"
+      ],
+      "delay_ms_after": 1000
+    }
+  ],
+  "assertions": [
+    {
+      "id": "A-EXTERNAL-DETECTED",
+      "type": "event_present",
+      "event": "luau.script.reloaded"
+    },
+    {
+      "id": "A-EXTERNAL-APPLIED",
+      "type": "event_present",
+      "event": "code_editor.live_reload.applied"
+    },
+    {
+      "id": "A-RELOADED",
+      "type": "event_present",
+      "event": "luau.script.reloaded"
+    },
+    {
+      "id": "A-RENDERED",
+      "type": "event_present",
+      "event": "anim.script.render_consumed"
+    },
+    {
+      "id": "A-NO-CRASH",
+      "type": "event_absent",
+      "event": "process.crash"
+    }
+  ],
+  "timeout_seconds": 120
+}

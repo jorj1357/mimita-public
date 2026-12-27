@@ -14,6 +14,9 @@
 #include <process.h>
 #include <random>
 #include <GLFW/glfw3.h>
+#include "world/world.h"
+#include "world/world-render.h"
+#include "network/server-browser.h"
 #include "world/world-gltf-loader.h"
 #include "audio/audio.h"
 #include "audio/music-manager.h"
@@ -260,7 +263,7 @@ void engineTickState(Engine& engine, float dt)
                     // TODO-DELETE (single-player): remove the offline DuelManager start.
                     gDuelManager.start(cfg, player, npcSystem, world);
                     activeMapPath = cfg.mapPath;
-                    worldLoaded = !world.mesh.verts.empty();
+                    worldLoaded = !world.render().mesh.verts.empty();
                     clearPendingDuelConfig();
                     gGamemodeManager.stop();
                 }
@@ -411,6 +414,16 @@ void engineTickState(Engine& engine, float dt)
     {
             MultiplayerConnectInfo mci = getPendingMultiplayerConnect();
             if (mci.shouldConnect) {
+                const uint64_t dispatchNowMs = MimitaNet::nowMs();
+                const uint64_t dispatchDelayMs = mci.activatedMs && dispatchNowMs >= mci.activatedMs
+                    ? dispatchNowMs - mci.activatedMs : 0;
+                mpContext.joinRequestId = mci.joinRequestId;
+                mpContext.joinNoticeId = mci.noticeId;
+                mpContext.joinSource = mci.source;
+                mpContext.joinActivatedMs = mci.activatedMs;
+                mpContext.joinRequestedMs = dispatchNowMs;
+                mpContext.playableEmitted = false;
+                mpContext.spawnAppliedSnapshotBaseline = 0;
                 {
                     using namespace MimitaNet;
                     NetworkEvents::Context context;
@@ -424,24 +437,35 @@ void engineTickState(Engine& engine, float dt)
                         context, "network.client.connect.requested", "requested",
                         "ok", "queued_connect", "network.client.connect.preflight",
                         0,
-                        nlohmann::json{{"map", mci.mapName},
+                        nlohmann::json{{"join_request_id", mci.joinRequestId},
+                                       {"notice_id", mci.noticeId},
+                                       {"source", mci.source},
+                                       {"server_name", mci.serverName},
+                                       {"map", mci.mapName},
                                        {"player_name", mci.playerName},
-                                       {"password_protected", mci.passwordProtected}},
+                                       {"password_protected", mci.passwordProtected},
+                                       {"dispatch_delay_ms", dispatchDelayMs}},
                         __FILE__, __LINE__, __func__);
                     NetworkEvents::emit(
                         context, "network.client.connect.preflight", "validated",
                         worldLoaded ? "ok" : "degraded",
                         worldLoaded ? "preflight_ready" : "map_not_loaded",
                         "network.client.transport.open", 0,
-                        nlohmann::json{{"map", mci.mapName},
+                        nlohmann::json{{"join_request_id", mci.joinRequestId},
+                                       {"notice_id", mci.noticeId},
+                                       {"map", mci.mapName},
                                        {"world_loaded", worldLoaded}},
                         __FILE__, __LINE__, __func__);
                 }
                 StructuredLogger::instance().writeEvent(
                     StructuredCategory::Network, StructuredLevel::Important,
-                    "network.client.pending-connect-dispatched", "",
+                    "network.client.pending-connect-dispatched", mci.joinRequestId,
                     "consuming queued multiplayer connection request", 0,
-                    {{"direct_address", mci.directAddress},
+                    {{"join_request_id", mci.joinRequestId},
+                     {"notice_id", mci.noticeId},
+                     {"source", mci.source},
+                     {"dispatch_delay_ms", dispatchDelayMs},
+                     {"direct_address", mci.directAddress},
                      {"room_code", mci.roomCode},
                      {"map", mci.mapName},
                      {"game_state", static_cast<int>(gameState)}},
@@ -479,7 +503,11 @@ void engineTickState(Engine& engine, float dt)
                             {{"requested_map", mci.mapName},
                              {"previous_map_path", oldMap},
                              {"loaded_map_path", requestedMapPath},
-                             {"duration_ms", mapLoadElapsedMs}},
+                             {"duration_ms", mapLoadElapsedMs},
+                             {"map_fetch_ms", 0},
+                             {"map_load_ms", mapLoadElapsedMs},
+                             {"join_request_id", mci.joinRequestId},
+                             {"notice_id", mci.noticeId}},
                             __FILE__, __LINE__, __func__);
                         Debug::log(Debug::Category::Networking,
                                    "[MAIN NET] loaded requested map for connecting path=%s\n",
@@ -599,6 +627,23 @@ void engineTickState(Engine& engine, float dt)
                     }
                 }
 
+                {
+                    NotificationSystem::Action cancelAction;
+                    cancelAction.type = NotificationSystem::ActionType::Callback;
+                    cancelAction.id = "cancel_join";
+                    cancelAction.noticeId = mci.noticeId;
+                    cancelAction.label = "CANCEL";
+                    cancelAction.payload = mci.roomCode;
+                    cancelAction.callback = [noticeId = mci.noticeId] {
+                        MimitaNet::serverBrowserDismissNotice(noticeId);
+                        cancelPendingServerJoin("user_cancel");
+                    };
+                    NotificationSystem::instance().pushImportantAction(
+                        "Server join",
+                        "Connecting to " +
+                            (mci.serverName.empty() ? mci.roomCode : mci.serverName) + "...",
+                        300, cancelAction, true);
+                }
                 clearPendingMultiplayerConnect();
                 }
     }

@@ -8,6 +8,7 @@
 * Does NOT load maps, player characters, or NPC models.
 */
 
+#include "map/map-mesh-types.h"
 #include "combat/weapon-model-cache.h"
 #include "game/gl-resource-bridge-module.h"
 #include "game/job-bridge-module.h"

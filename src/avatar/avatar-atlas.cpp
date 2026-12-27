@@ -1,3 +1,5 @@
+#include "map/map-mesh-types.h"
+#include "entities/player-geometry.h"
 #include "avatar.h"
 #include "game/gl-resource-bridge-module.h"
 #include "game/job-bridge-module.h"
@@ -41,7 +43,6 @@ static void fillAvatarRigExtraNodes(const AvatarRig& rig)
 #include "devtools/terminal.h"
 #include "debug/debug-log.h"
 #include "debug/structured-log.h"
-#include "map/map-mesh-types.h"
 #include "cosmetic-system.h"
 #include "stb_image.h"
 #include "stb_image_resize2.h"
@@ -547,7 +548,7 @@ void AvatarSystem::finalizeAtlasIfReady(Player& player) {
     }
 
     // Retry application every frame until model is ready
-    if (player.modelLoaded && !player.physicalBody.parts.empty()) {
+    if (player.modelLoaded && !player.geometry().physicalBody.parts.empty()) {
         applyAtlasToPlayer(player);
         mPendingAtlas.reset();
     }
@@ -555,25 +556,25 @@ void AvatarSystem::finalizeAtlasIfReady(Player& player) {
 
 bool AvatarSystem::applyAtlasToPlayer(Player& player) {
     printf("[AVATAR ATLAS] applyAtlasToPlayer: mAtlasTexture=%u parts=%zu partMeshes=%zu\n",
-           mAtlasTexture, player.physicalBody.parts.size(), player.physicalBody.partMeshes.size());
+           mAtlasTexture, player.geometry().physicalBody.parts.size(), player.geometry().physicalBody.partMeshes.size());
     if (!mAtlasTexture) {
         printf("[AVATAR ATLAS] No atlas texture to apply!\n");
         return false;
     }
 
-    for (size_t partIndex = 0; partIndex < player.physicalBody.parts.size(); ++partIndex) {
-        if (partIndex >= player.physicalBody.partMeshes.size())
+    for (size_t partIndex = 0; partIndex < player.geometry().physicalBody.parts.size(); ++partIndex) {
+        if (partIndex >= player.geometry().physicalBody.partMeshes.size())
             break;
-        const std::string& name = player.physicalBody.parts[partIndex].name;
+        const std::string& name = player.geometry().physicalBody.parts[partIndex].name;
         const int row = partRow(name);
         printf("[AVATAR ATLAS]  part[%zu] name='%s' row=%d verts=%zu\n",
-               partIndex, name.c_str(), row, player.physicalBody.partMeshes[partIndex].verts.size());
+               partIndex, name.c_str(), row, player.geometry().physicalBody.partMeshes[partIndex].verts.size());
         if (row < 0) {
             printf("[AVATAR ATLAS]  SKIP: unknown part name\n");
             continue;
         }
 
-        Mesh& mesh = player.physicalBody.partMeshes[partIndex];
+        Mesh& mesh = player.geometry().physicalBody.partMeshes[partIndex];
         if (mesh.verts.empty()) continue;
 
         glm::vec3 mn = mesh.verts[0].pos;
@@ -600,8 +601,8 @@ bool AvatarSystem::applyAtlasToPlayer(Player& player) {
             batch.texture = mAtlasTexture;
     }
 
-    printf("[AVATAR ATLAS] bodyPartMeshes copied (%zu parts)\n", player.physicalBody.partMeshes.size());
-    player.bodyPartMeshes = player.physicalBody.partMeshes;
+    printf("[AVATAR ATLAS] bodyPartMeshes copied (%zu parts)\n", player.geometry().physicalBody.partMeshes.size());
+    player.geometry().bodyPartMeshes = player.geometry().physicalBody.partMeshes;
     player.markAvatarAtlasUvsApplied();
     Terminal::instance().addLog("[AVATAR] Applied atlas to player");
     return true;
@@ -957,13 +958,13 @@ bool AvatarSystem::buildAtlasForInstance(AvatarInstance& inst, bool reloadTextur
 bool AvatarSystem::applyAtlasFromInstance(AvatarInstance& inst, Player& player) {
     if (!inst.atlasTexture) return false;
 
-    for (size_t partIndex = 0; partIndex < player.physicalBody.parts.size(); ++partIndex) {
-        if (partIndex >= player.physicalBody.partMeshes.size()) break;
-        const std::string& name = player.physicalBody.parts[partIndex].name;
+    for (size_t partIndex = 0; partIndex < player.geometry().physicalBody.parts.size(); ++partIndex) {
+        if (partIndex >= player.geometry().physicalBody.partMeshes.size()) break;
+        const std::string& name = player.geometry().physicalBody.parts[partIndex].name;
         const int row = partRow(name);
         if (row < 0) continue;
 
-        Mesh& mesh = player.physicalBody.partMeshes[partIndex];
+        Mesh& mesh = player.geometry().physicalBody.partMeshes[partIndex];
         if (mesh.verts.empty()) continue;
 
         glm::vec3 mn = mesh.verts[0].pos;
@@ -988,7 +989,7 @@ bool AvatarSystem::applyAtlasFromInstance(AvatarInstance& inst, Player& player) 
             batch.texture = inst.atlasTexture;
     }
 
-    player.bodyPartMeshes = player.physicalBody.partMeshes;
+    player.geometry().bodyPartMeshes = player.geometry().physicalBody.partMeshes;
     player.markAvatarAtlasUvsApplied();
     return true;
 }

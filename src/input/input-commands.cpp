@@ -1,3 +1,4 @@
+#include "gui/ui-scroll-navigation.h"
 #include "input-commands.h"
 #include "input/controller-curve.h"
 #include "input/gamepad-input.h"
@@ -104,12 +105,16 @@ void InputCommandSystem::keyCallback(GLFWwindow* window, int key, int scancode, 
 
         if (!Terminal::instance().isOpen() && !gChatWindowState.open &&
             GuiBindings::instance().focusedId().empty() &&
-            !MapEditor::instance().wantsTextInput() &&
-            UpdateClient::handlePromptKey(key, action))
-            return;
-
-        if (key == GLFW_KEY_K && NotificationSystem::instance().activateLatestJoinAction())
-            return;
+            !MapEditor::instance().wantsTextInput())
+        {
+            // A visibly rendered JOIN action owns K before the update prompt;
+            // chat, terminal, GUI text and map-editor text never reach here.
+            if (key == GLFW_KEY_K &&
+                NotificationSystem::instance().activateLatestJoinAction())
+                return;
+            if (UpdateClient::handlePromptKey(key, action))
+                return;
+        }
 
         // If terminal is open, it owns keyboard input exclusively
         if (Terminal::instance().isOpen()) {
@@ -137,6 +142,9 @@ void InputCommandSystem::keyCallback(GLFWwindow* window, int key, int scancode, 
         // The map editor owns its shortcuts while active. Terminal, chat, and
         // text fields above keep priority so typing never triggers editing.
         if (MapEditor::instance().handleTextKey(key, mods, action))
+            return;
+        if (!MapEditor::instance().wantsTextInput() &&
+            uiQueueScrollNavigation(window, key, mods))
             return;
         if (MapEditor::instance().handleKey(key, mods, action))
             return;

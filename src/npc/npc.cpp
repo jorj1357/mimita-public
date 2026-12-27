@@ -7,6 +7,9 @@
 * Does NOT render NPCs or manage NPC spawning.
 */
 
+#include "physics/collision-primitives.h"
+#include "physics/movement/player-movement-state.h"
+#include "combat/player-weapon-runtime.h"
 #include "camera.h"
 #include "config.h"
 #include "npc.h"
@@ -41,6 +44,7 @@
 #include "ragdoll/ragdoll-mode.h"
 #include "render/render-player.h"
 #include "world/world.h"
+#include "world/world-collision.h"
 #include "audio/audio.h"
 #include "effects/effect-part.h"
 #include "devtools/dev-npc-selection.h"
@@ -189,8 +193,8 @@ float targetCanSeeNpc(const Npc& npc, const World& world)
 
     for (int ti : candidates)
     {
-        if (ti < 0 || ti >= (int)world.collisionMesh.triangles.size()) continue;
-        const CollisionTriangle& tri = world.collisionMesh.triangles[ti];
+        if (ti < 0 || ti >= (int)world.collision().collisionMesh.triangles.size()) continue;
+        const CollisionTriangle& tri = world.collision().collisionMesh.triangles[ti];
         glm::vec3 e1 = tri.b - tri.a;
         glm::vec3 e2 = tri.c - tri.a;
         glm::vec3 pVec = glm::cross(toNpc, e2);
@@ -683,8 +687,8 @@ void senseWorld(Npc& npc, const World& world, const Player& player, float dt,
     uctx.healthFraction = npc.body.maxHp > 0
         ? (float)npc.body.currentHp / (float)npc.body.maxHp : 1.0f;
     {
-        const auto& rt = npc.body.weaponRuntimes.find(npc.body.equippedWeaponId);
-        uctx.weaponReady = rt == npc.body.weaponRuntimes.end()
+        const auto& rt = npc.body.weaponRuntimeState().runtimes.find(npc.body.equippedWeaponId);
+        uctx.weaponReady = rt == npc.body.weaponRuntimeState().runtimes.end()
             || (!rt->second.isReloading && rt->second.currentAmmo > 0);
     }
     // Grenade hazard context (fire/frag/darkbang). Smoke is handled by the LOS
@@ -2363,8 +2367,8 @@ void NpcSystem::updateOneNpc(Npc& npc, const World& world,
         nlohmann::json entries = nlohmann::json::array();
         for (const std::string& wid : loadout) {
             const WeaponDefinition* def = WeaponRegistry::instance().get(wid);
-            auto it = npc.body.weaponRuntimes.find(wid);
-            const bool runtimeExists = it != npc.body.weaponRuntimes.end();
+            auto it = npc.body.weaponRuntimeState().runtimes.find(wid);
+            const bool runtimeExists = it != npc.body.weaponRuntimeState().runtimes.end();
             entries.push_back(nlohmann::json{
                 {"weapon", wid},
                 {"definition_found", def != nullptr},
@@ -2391,8 +2395,8 @@ void NpcSystem::updateOneNpc(Npc& npc, const World& world,
         const std::vector<std::string>& loadout =
             npc.loadoutOverride.empty() ? cfg.weaponLoadout : npc.loadoutOverride;
         for (const auto& wid : loadout) {
-            auto it = npc.body.weaponRuntimes.find(wid);
-            if (it == npc.body.weaponRuntimes.end()) continue;
+            auto it = npc.body.weaponRuntimeState().runtimes.find(wid);
+            if (it == npc.body.weaponRuntimeState().runtimes.end()) continue;
             auto& rt = it->second;
             if (!rt.isReloading) continue;
             const WeaponDefinition* wdef = WeaponRegistry::instance().get(wid);
@@ -2559,8 +2563,8 @@ void NpcSystem::updateOneNpc(Npc& npc, const World& world,
             const WeaponDefinition* def = defFor(wid);
             if (def && def->behaviorType == WeaponBehaviorType::Swordsword)
                 return true; // continuous-contact melee has no magazine gate
-            auto it = npc.body.weaponRuntimes.find(wid);
-            return it != npc.body.weaponRuntimes.end() && it->second.currentAmmo > 0;
+            auto it = npc.body.weaponRuntimeState().runtimes.find(wid);
+            return it != npc.body.weaponRuntimeState().runtimes.end() && it->second.currentAmmo > 0;
         };
         auto visitCountFor = [&](const WeaponDefinition& def) {
             auto it = npc.behavior.weaponVisitShots.find(def.id);
@@ -2696,12 +2700,12 @@ void NpcSystem::updateOneNpc(Npc& npc, const World& world,
                 c.id[sizeof(c.id) - 1] = '\0';
                 c.behaviorType = static_cast<std::uint32_t>(d->behaviorType);
                 c.magazineSize = (std::uint32_t)std::max(0, d->magazineSize);
-                auto it = npc.body.weaponRuntimes.find(wid);
-                const int ammo = it != npc.body.weaponRuntimes.end()
+                auto it = npc.body.weaponRuntimeState().runtimes.find(wid);
+                const int ammo = it != npc.body.weaponRuntimeState().runtimes.end()
                     ? it->second.currentAmmo : 0;
-                const int reserve = it != npc.body.weaponRuntimes.end()
+                const int reserve = it != npc.body.weaponRuntimeState().runtimes.end()
                     ? it->second.reserveAmmo : 0;
-                const bool reloading = it != npc.body.weaponRuntimes.end() &&
+                const bool reloading = it != npc.body.weaponRuntimeState().runtimes.end() &&
                     it->second.isReloading;
                 c.currentAmmo = (std::uint32_t)std::max(0, ammo);
                 c.reserveAmmo = (std::uint32_t)std::max(0, reserve);
@@ -2839,12 +2843,12 @@ void NpcSystem::updateOneNpc(Npc& npc, const World& world,
                 c.id[sizeof(c.id) - 1] = '\0';
                 c.behaviorType = static_cast<std::uint32_t>(d->behaviorType);
                 c.magazineSize = (std::uint32_t)std::max(0, d->magazineSize);
-                auto it = npc.body.weaponRuntimes.find(loadout[i]);
-                const int ammo = it != npc.body.weaponRuntimes.end()
+                auto it = npc.body.weaponRuntimeState().runtimes.find(loadout[i]);
+                const int ammo = it != npc.body.weaponRuntimeState().runtimes.end()
                     ? it->second.currentAmmo : 0;
-                const int reserve = it != npc.body.weaponRuntimes.end()
+                const int reserve = it != npc.body.weaponRuntimeState().runtimes.end()
                     ? it->second.reserveAmmo : 0;
-                const bool reloading = it != npc.body.weaponRuntimes.end() &&
+                const bool reloading = it != npc.body.weaponRuntimeState().runtimes.end() &&
                     it->second.isReloading;
                 c.currentAmmo = (std::uint32_t)std::max(0, ammo);
                 c.reserveAmmo = (std::uint32_t)std::max(0, reserve);
@@ -2910,8 +2914,8 @@ void NpcSystem::updateOneNpc(Npc& npc, const World& world,
                      + safety * b.weaponSafetyBias;
             };
             auto usable = [&](const std::string& wid) {
-                auto it = npc.body.weaponRuntimes.find(wid);
-                if (it == npc.body.weaponRuntimes.end()) return false;
+                auto it = npc.body.weaponRuntimeState().runtimes.find(wid);
+                if (it == npc.body.weaponRuntimeState().runtimes.end()) return false;
                 const auto& rt = it->second;
                 return rt.currentAmmo > 0 || rt.reserveAmmo > 0 || rt.isReloading;
             };
@@ -2936,14 +2940,14 @@ void NpcSystem::updateOneNpc(Npc& npc, const World& world,
         } else {
             // Legacy distance-based switching (unchanged without a profile).
             // Check ammo: if current weapon is empty, force a switch
-            auto curIt = npc.body.weaponRuntimes.find(npc.body.equippedWeaponId);
-            bool currentEmpty = curIt != npc.body.weaponRuntimes.end()
+            auto curIt = npc.body.weaponRuntimeState().runtimes.find(npc.body.equippedWeaponId);
+            bool currentEmpty = curIt != npc.body.weaponRuntimeState().runtimes.end()
                 && curIt->second.currentAmmo <= 0 && !curIt->second.isReloading;
 
             if (currentEmpty) {
                 for (const auto& wid : loadout) {
-                    auto wit = npc.body.weaponRuntimes.find(wid);
-                    if (wit != npc.body.weaponRuntimes.end() && wit->second.currentAmmo > 0) {
+                    auto wit = npc.body.weaponRuntimeState().runtimes.find(wid);
+                    if (wit != npc.body.weaponRuntimeState().runtimes.end() && wit->second.currentAmmo > 0) {
                         bestWeapon = wid;
                         break;
                     }
@@ -2951,8 +2955,8 @@ void NpcSystem::updateOneNpc(Npc& npc, const World& world,
             } else if (dist < cfg.closeSwitchDist) {
                 for (const auto& wid : loadout) {
                     if (wid == "shotgun") {
-                        auto it = npc.body.weaponRuntimes.find(wid);
-                        if (it != npc.body.weaponRuntimes.end() && it->second.currentAmmo > 0)
+                        auto it = npc.body.weaponRuntimeState().runtimes.find(wid);
+                        if (it != npc.body.weaponRuntimeState().runtimes.end() && it->second.currentAmmo > 0)
                             bestWeapon = wid;
                         break;
                     }
@@ -2960,8 +2964,8 @@ void NpcSystem::updateOneNpc(Npc& npc, const World& world,
             } else if (dist > cfg.farSwitchDist) {
                 for (const auto& wid : loadout) {
                     if (wid == "rocket_launcher" || wid == "grenade_launcher") {
-                        auto it = npc.body.weaponRuntimes.find(wid);
-                        if (it != npc.body.weaponRuntimes.end() && it->second.currentAmmo > 0) {
+                        auto it = npc.body.weaponRuntimeState().runtimes.find(wid);
+                        if (it != npc.body.weaponRuntimeState().runtimes.end() && it->second.currentAmmo > 0) {
                             bestWeapon = wid;
                             break;
                         }
@@ -2970,8 +2974,8 @@ void NpcSystem::updateOneNpc(Npc& npc, const World& world,
             } else {
                 for (const auto& wid : loadout) {
                     if (wid == "revolver") {
-                        auto it = npc.body.weaponRuntimes.find(wid);
-                        if (it != npc.body.weaponRuntimes.end() && it->second.currentAmmo > 0)
+                        auto it = npc.body.weaponRuntimeState().runtimes.find(wid);
+                        if (it != npc.body.weaponRuntimeState().runtimes.end() && it->second.currentAmmo > 0)
                             bestWeapon = wid;
                         break;
                     }
@@ -3777,8 +3781,8 @@ void NpcSystem::updateOneNpc(Npc& npc, const World& world,
                 {
                     if (npc.body.equippedWeaponId != rocketId)
                         npcSwitchWeapon(npc, rocketId);
-                    auto rt = npc.body.weaponRuntimes.find(rocketId);
-                    if (rt != npc.body.weaponRuntimes.end())
+                    auto rt = npc.body.weaponRuntimeState().runtimes.find(rocketId);
+                    if (rt != npc.body.weaponRuntimeState().runtimes.end())
                         rt->second.isReloading = false;
                     npc.rocketJumpRequested = true;
                 }
@@ -3955,8 +3959,8 @@ void NpcSystem::updateOneNpc(Npc& npc, const World& world,
         }
         if (!wantsCover)
         {
-            const auto& rt = npc.body.weaponRuntimes.find(npc.body.equippedWeaponId);
-            wantsCover = rt != npc.body.weaponRuntimes.end() && rt->second.isReloading;
+            const auto& rt = npc.body.weaponRuntimeState().runtimes.find(npc.body.equippedWeaponId);
+            wantsCover = rt != npc.body.weaponRuntimeState().runtimes.end() && rt->second.isReloading;
         }
 
         if (wantsCover)
@@ -4156,8 +4160,8 @@ void NpcSystem::updateOneNpc(Npc& npc, const World& world,
         // static side-world contact is present; once started, keep the existing
         // timer/recovery continuity until it clears.
         bool staticWallContact = false;
-        for (uint8_t ci = 0; ci < npc.body.movementContacts.count; ++ci) {
-            const MovementContact& contact = npc.body.movementContacts.items[ci];
+        for (uint8_t ci = 0; ci < npc.body.movementState().movementContacts.count; ++ci) {
+            const MovementContact& contact = npc.body.movementState().movementContacts.items[ci];
             if (contact.source != MovementContactSource::StaticWorld)
                 continue;
             if (std::fabs(contact.normal.z) >= 0.5f)
@@ -4219,7 +4223,7 @@ void NpcSystem::updateOneNpc(Npc& npc, const World& world,
                 const char* recoveryStrategy = "random_open_direction";
                 glm::vec3 contactEscapeDirection{0.0f};
                 if (objectiveRecovery && objectiveDistance > 0.1f) {
-                    for (const MovementContact& contact : npc.body.movementContacts) {
+                    for (const MovementContact& contact : npc.body.movementState().movementContacts) {
                         if (contact.source != MovementContactSource::StaticWorld ||
                             std::fabs(contact.normal.z) > 0.5f)
                             continue;
@@ -4273,7 +4277,7 @@ void NpcSystem::updateOneNpc(Npc& npc, const World& world,
                 {
                     ++npc.movementStuckRecoveryCount;
                     nlohmann::json contactEvidence = nlohmann::json::array();
-                    for (const MovementContact& contact : npc.body.movementContacts) {
+                    for (const MovementContact& contact : npc.body.movementState().movementContacts) {
                         if (contactEvidence.size() >= 4) break;
                         contactEvidence.push_back({
                             {"source", static_cast<int>(contact.source)},
@@ -4687,8 +4691,8 @@ void NpcSystem::updateOneNpc(Npc& npc, const World& world,
             if (npcFindRocketJumpWeapon(npc, rocketId)) {
                 if (npc.body.equippedWeaponId != rocketId)
                     npcSwitchWeapon(npc, rocketId);
-                auto rt = npc.body.weaponRuntimes.find(rocketId);
-                if (rt != npc.body.weaponRuntimes.end())
+                auto rt = npc.body.weaponRuntimeState().runtimes.find(rocketId);
+                if (rt != npc.body.weaponRuntimeState().runtimes.end())
                     rt->second.isReloading = false;
                 npc.rocketJumpRequested = true;
             }
@@ -5430,8 +5434,8 @@ void NpcSystem::updateOneNpc(Npc& npc, const World& world,
             const WeaponDefinition* def = WeaponRegistry::instance().get(wid);
             if (!def || def->behaviorType != WeaponBehaviorType::GrenadeLauncher)
                 continue;
-            auto rtIt = npc.body.weaponRuntimes.find(wid);
-            if (rtIt == npc.body.weaponRuntimes.end()) continue;
+            auto rtIt = npc.body.weaponRuntimeState().runtimes.find(wid);
+            if (rtIt == npc.body.weaponRuntimeState().runtimes.end()) continue;
             const WeaponRuntime& rt = rtIt->second;
             if (rt.currentAmmo <= 0 || rt.isReloading) continue;
             const float radius = def->grenadeEffect.radius > 0.0f
@@ -5795,8 +5799,8 @@ void NpcSystem::drawDebug(const Camera& camera) const
         const WeaponDefinition* wDef = WeaponRegistry::instance().get(npc.body.equippedWeaponId);
         if (wDef)
         {
-            auto it = npc.body.weaponRuntimes.find(wDef->id);
-            if (it != npc.body.weaponRuntimes.end())
+            auto it = npc.body.weaponRuntimeState().runtimes.find(wDef->id);
+            if (it != npc.body.weaponRuntimeState().runtimes.end())
             {
                 snprintf(label + n, sizeof(label) - n,
                     " ammo=%d%s cd=%.3f",

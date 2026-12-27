@@ -5,19 +5,25 @@
 #include "gui/gui-layout.h"
 #include "gui/gui-coord.h"
 #include "gui/ui-system.h"
+#include "gui/ui-system-internal.h"
+#include "input/input-router.h"
+#include "gui/ui-input-ownership.h"
 #include "luau/luau-runtime.h"
 #include "mapeditor/map-editor.h"
 #include "mapeditor/map-editor-projects.h"
+#include "notifications/notifications.h"
 #include "input/mouse-lock.h"
 #include "worldproject/world-project-store.h"
 #include "worldproject/world-project-sha256.h"
 
 #include <GLFW/glfw3.h>
+#include <nlohmann/json.hpp>
 
 #include <algorithm>
 #include <cstdio>
 #include <cstdlib>
 #include <chrono>
+#include <cmath>
 #include <cctype>
 #include <filesystem>
 #include <fstream>
@@ -41,6 +47,11 @@ struct Snapshot {
 };
 
 bool gOpen = false;
+bool gLuaAutoReload = false;
+std::string gExternalConflictHash;
+std::string gLastObservedExternalHash;
+std::string gExternalRejection;
+std::string gPendingExternalRenderHash;
 bool gFocused = false;
 bool gPlaytestCursorOwned = false;
 bool gPreviousMouseLock = false;
@@ -57,7 +68,23 @@ std::string gBufferId = "scratch-1";
 std::uint64_t gBufferRevision = 0;
 int gCursor = static_cast<int>(gSource.size());
 int gSelection = -1;
-int gTopLine = 0;
+bool gMouseSelecting = false;
+bool gMouseWasDown = false;
+int gMouseAnchor = 0;
+bool gMouseLineSelecting = false;
+int gLineAnchorStart = 0;
+int gLineAnchorEnd = 0;
+double gLastClickTime = -1.0;
+double gLastClickX = 0.0;
+double gLastClickY = 0.0;
+UIScrollState gSourceScroll;
+float gTextZoom = 1.0f;
+int gVisibleLines = 1;
+float gLineHeight = 1.0f;
+bool gRevealCaret = true;
+int gNavigationKey = 0;
+int gNavigationCursorBefore = 0;
+float gNavigationScrollBefore = 0.0f;
 int gDesiredColumn = -1;
 unsigned int gRunSequence = 0;
 bool gRenderSubmitted = false;
@@ -235,6 +262,15 @@ int nextCharacter(const std::string& text, int position)
     return result;
 }
 
+void reportSelection(const char* action)
+{
+    const int start = gSelection < 0 ? gCursor : std::min(gSelection, gCursor);
+    const int end = gSelection < 0 ? gCursor : std::max(gSelection, gCursor);
+    emit("code_editor.view.selection", "R-EDITOR-TEXT-01",
+         {{"buffer_id", gBufferId}, {"action", action}, {"start", start},
+          {"end", end}, {"source_bytes", gSource.size()}});
+}
+
 void beginSelection(bool shift)
 {
     if (shift) {
@@ -299,6 +335,7 @@ bool insertText(std::string text)
     }
     pushUndo();
     deleteSelection();
+    gRevealCaret = true;
     gSource.insert(static_cast<std::size_t>(gCursor), normalized);
     ++gBufferRevision;
     gCursor += static_cast<int>(normalized.size());
@@ -312,13 +349,106 @@ bool insertText(std::string text)
 std::pair<int, int> lineBounds(int position)
 {
     position = std::clamp(position, 0, static_cast<int>(gSource.size()));
-    const std::size_t lineStart = position == 0 ? 0 :
+    const std::size_t lineStart = position == 0 ? std::string::npos :
         gSource.rfind('\n', static_cast<std::size_t>(position - 1));
     const int start = lineStart == std::string::npos
         ? 0 : static_cast<int>(lineStart + 1);
     const std::size_t lineEnd = gSource.find('\n', static_cast<std::size_t>(position));
     return {start, lineEnd == std::string::npos
         ? static_cast<int>(gSource.size()) : static_cast<int>(lineEnd)};
+}
+
+// R-EDITOR-LINE-01: include the line ending in whole-line selections.
+std::pair<int, int> wholeLineBounds(int position)
+{
+    const auto bounds = lineBounds(position);
+    const int end = bounds.second < static_cast<int>(gSource.size())
+        ? bounds.second + 1 : bounds.second;
+    return {bounds.first, end};
+}
+
+bool toggleLineComments()
+{
+    const bool selected = hasSelection();
+    const auto selection = selected ? selectionBounds() : std::pair<int, int>{gCursor, gCursor};
+    const bool backward = selected && gCursor < gSelection;
+    const int first = lineBounds(selection.first).first;
+    const int last = lineBounds(selected ? selection.second - 1 : gCursor).first;
+    struct Edit { int position; int remove; std::string insert; };
+    struct Line { int indent; bool commented; bool blank; };
+    std::vector<Line> lines;
+    bool allCommented = true;
+    for (int start = first; start <= last;) {
+        const auto bounds = lineBounds(start);
+        int indent = start;
+        while (indent < bounds.second && (gSource[indent] == ' ' || gSource[indent] == '	')) ++indent;
+        const bool blank = indent == bounds.second;
+        bool commented = indent + 1 < bounds.second && gSource.compare(indent, 2, "--") == 0;
+        if (commented && indent + 2 < bounds.second && gSource[indent + 2] == '[') {
+            int bracket = indent + 3;
+            while (bracket < bounds.second && gSource[bracket] == '=') ++bracket;
+            if (bracket < bounds.second && gSource[bracket] == '[') commented = false;
+        }
+        lines.push_back({indent, commented, blank});
+        if (!blank && !commented) allCommented = false;
+        if (bounds.second >= static_cast<int>(gSource.size())) break;
+        start = bounds.second + 1;
+    }
+    const bool singleBlank = lines.size() == 1 && lines.front().blank;
+    if (singleBlank) allCommented = false;
+    std::vector<Edit> edits;
+    int delta = 0;
+    for (const auto& line : lines) {
+        if (line.blank && !singleBlank) continue;
+        if (allCommented) {
+            if (!line.commented) continue;
+            const int count = line.indent + 2 < static_cast<int>(gSource.size()) &&
+                gSource[line.indent + 2] == ' ' ? 3 : 2;
+            edits.push_back({line.indent, count, ""});
+            delta -= count;
+        } else if (!line.commented) {
+            edits.push_back({line.indent, 0, "-- "});
+            delta += 3;
+        }
+    }
+    if (edits.empty()) return false;
+    if (static_cast<long long>(gSource.size()) + delta > static_cast<long long>(kSourceLimit)) {
+        gStatus = "Source limit reached (256 KiB).";
+        return false;
+    }
+    const int rangeEnd = wholeLineBounds(last).second;
+    int nextCursor = gCursor;
+    if (!selected) {
+        int shift = 0;
+        for (const auto& edit : edits) {
+            if (gCursor >= edit.position + edit.remove) {
+                shift += static_cast<int>(edit.insert.size()) - edit.remove;
+            } else if (gCursor >= edit.position) {
+                nextCursor = edit.position + static_cast<int>(edit.insert.size());
+                break;
+            }
+        }
+        nextCursor += shift;
+    }
+    pushUndo();
+    for (auto it = edits.rbegin(); it != edits.rend(); ++it)
+        gSource.replace(static_cast<std::size_t>(it->position), static_cast<std::size_t>(it->remove), it->insert);
+    if (selected) {
+        gSelection = backward ? rangeEnd + delta : first;
+        gCursor = backward ? first : rangeEnd + delta;
+    } else {
+        gCursor = std::clamp(nextCursor, 0, static_cast<int>(gSource.size()));
+        gSelection = -1;
+    }
+    ++gBufferRevision;
+    gDesiredColumn = -1;
+    gRevealCaret = true;
+    gStatus = gProjectId.empty() ? "Unsaved scratch buffer." : "Unsaved project script " + gScriptId + ".";
+    emit("code_editor.view.comment", "R-EDITOR-LINE-01",
+         {{"buffer_id", gBufferId}, {"action", allCommented ? "uncomment" : "comment"},
+          {"line_count", lines.size()}, {"before_bytes", static_cast<long long>(gSource.size()) - delta},
+          {"after_bytes", gSource.size()}});
+    return true;
 }
 
 int currentLine()
@@ -344,30 +474,46 @@ int lineCount()
     return 1 + static_cast<int>(std::count(gSource.begin(), gSource.end(), '\n'));
 }
 
-void ensureCursorVisible(int visibleLines)
+void ensureCursorVisible(float lineHeight, float viewportHeight, float padding)
 {
-    const int line = currentLine();
-    if (line < gTopLine) gTopLine = line;
-    else if (line >= gTopLine + visibleLines)
-        gTopLine = line - visibleLines + 1;
-    gTopLine = std::clamp(gTopLine, 0, std::max(0, lineCount() - 1));
+    if (!gRevealCaret) return;
+    if (gCursor == 0) {
+        gSourceScroll.scrollY = 0.0f;
+        gRevealCaret = false;
+        return;
+    }
+    if (gCursor == static_cast<int>(gSource.size())) {
+        gSourceScroll.scrollY = std::max(0.0f, lineCount() * lineHeight + 2 * padding - viewportHeight);
+        gRevealCaret = false;
+        return;
+    }
+    const float top = padding + currentLine() * lineHeight;
+    if (top < gSourceScroll.scrollY)
+        gSourceScroll.scrollY = top;
+    else if (top + lineHeight > gSourceScroll.scrollY + viewportHeight)
+        gSourceScroll.scrollY = top + lineHeight - viewportHeight;
+    gRevealCaret = false;
 }
 
 void moveCursor(int destination, bool shift)
 {
     beginSelection(shift);
     gCursor = std::clamp(destination, 0, static_cast<int>(gSource.size()));
+    gRevealCaret = true;
 }
 
 void moveVertical(int delta, bool shift)
 {
     const auto bounds = lineBounds(gCursor);
     if (gDesiredColumn < 0) gDesiredColumn = gCursor - bounds.first;
-    const int line = currentLine() + delta;
-    if (line < 0 || line >= lineCount()) return;
+    const int line = std::clamp(currentLine() + delta, 0, lineCount() - 1);
     const int start = lineStartAt(line);
     const auto targetBounds = lineBounds(start);
-    moveCursor(std::min(start + gDesiredColumn, targetBounds.second), shift);
+    int destination = std::min(start + gDesiredColumn, targetBounds.second);
+    while (destination > start && destination < static_cast<int>(gSource.size()) &&
+           (static_cast<unsigned char>(gSource[destination]) & 0xC0) == 0x80)
+        --destination;
+    moveCursor(destination, shift);
 }
 
 void runSource()
@@ -477,6 +623,9 @@ void open(const std::string& mapId)
 {
     if (gOpen) return;
     gOpen = true;
+    gPendingExternalRenderHash.clear();
+    gExternalConflictHash.clear();
+    gExternalRejection.clear();
     gFocused = true;
     gMapId = mapId;
     gRenderSubmitted = false;
@@ -502,6 +651,8 @@ bool openProjectDocument(const std::string& mapId,
               {"reason", "current editor buffer has unsaved changes"},
               {"active_revision", gProjectRevision}});
         gStatus = "Current buffer has unsaved edits; undo them before opening another script.";
+        NotificationSystem::instance().pushHotReloadFailure(
+            "Script open blocked", "Save or undo the current in-game edits first.", 180);
         return false;
     }
     if (source.size() > kSourceLimit) {
@@ -515,6 +666,10 @@ bool openProjectDocument(const std::string& mapId,
     }
 
     gOpen = true;
+    gPendingExternalRenderHash.clear();
+    gExternalConflictHash.clear();
+    gLastObservedExternalHash = MimitaWorldProject::sha256Hex(source);
+    gExternalRejection.clear();
     gFocused = true;
     gMapId = mapId;
     gProjectId = projectId;
@@ -528,7 +683,8 @@ bool openProjectDocument(const std::string& mapId,
     gBufferRevision = 0;
     gCursor = static_cast<int>(gSource.size());
     gSelection = -1;
-    gTopLine = 0;
+    gSourceScroll = {};
+    gRevealCaret = true;
     gDesiredColumn = -1;
     gUndo.clear();
     gRedo.clear();
@@ -543,7 +699,8 @@ bool openProjectDocument(const std::string& mapId,
     emit("code_editor.script.document.opened", "opened",
          {{"world_id", gProjectId}, {"script_id", gScriptId},
           {"revision", gScriptSourceHash},
-          {"source_hash", gScriptSourceHash},
+          {"source_hash", gLastObservedExternalHash},
+          {"stored_source_hash", gScriptSourceHash},
           {"project_revision", gProjectRevision}});
     return true;
 }
@@ -595,6 +752,141 @@ BufferState bufferState()
     state.cursor = gCursor;
     state.selection = gSelection;
     return state;
+}
+
+bool luaAutoReloadEnabled()
+{
+    return gLuaAutoReload;
+}
+
+void setLuaAutoReloadEnabled(bool enabled)
+{
+    if (gLuaAutoReload == enabled) return;
+    gLuaAutoReload = enabled;
+    gExternalConflictHash.clear();
+    gExternalRejection.clear();
+    emit("code_editor.lua_auto_reload.toggled", "R-EDITOR-SCRIPT-FILE-01",
+         {{"enabled", enabled}, {"rule_id", "R-EDITOR-SCRIPT-FILE-01"}});
+}
+
+// R-EDITOR-SCRIPT-FILE-01: the config scheduler calls this for the open
+// document only. The script host still owns validation and runtime activation.
+void pollOpenProjectScript()
+{
+    namespace fs = std::filesystem;
+    if (!gLuaAutoReload || !gOpen || gProjectId.empty() || gScriptId.empty() ||
+        !MapEditor::instance().active()) return;
+
+    const fs::path relative(gScriptPath);
+    if (relative.is_absolute()) return;
+    for (const auto& part : relative)
+        if (part == "..") return;
+    const fs::path file = fs::path(
+        MimitaWorldProject::WorldProjectStore::instance().root()) /
+        gProjectId / "working" / relative;
+    auto reject = [&](const char* reason) {
+        const std::string key = gBufferId + "/" + reason;
+        if (gExternalRejection == key) return;
+        gExternalRejection = key;
+        emit("code_editor.script.external_buffer.rejected", reason,
+             {{"project_id", gProjectId}, {"script_id", gScriptId},
+              {"path", gScriptPath}, {"reason", reason}});
+    };
+    std::error_code ec;
+    const auto stamp = fs::last_write_time(file, ec);
+    if (ec) { reject("file_unavailable"); return; }
+    const auto size = fs::file_size(file, ec);
+    if (ec || size > kSourceLimit) { reject("source_limit_or_size"); return; }
+    std::ifstream input(file, std::ios::binary);
+    std::string source(static_cast<std::size_t>(size), '\0');
+    if (!input || (size && !input.read(source.data(), static_cast<std::streamsize>(size))) ||
+        input.peek() != std::char_traits<char>::eof() ||
+        fs::last_write_time(file, ec) != stamp || ec) {
+        reject("unstable_read");
+        return;
+    }
+    if (source.find('\0') != std::string::npos) { reject("invalid_text"); return; }
+    try {
+        (void)nlohmann::json(source).dump(); // Validate UTF-8 before displaying it.
+    } catch (const std::exception&) {
+        reject("invalid_utf8");
+        return;
+    }
+    gExternalRejection.clear();
+    const std::string hash = MimitaWorldProject::sha256Hex(source);
+    if (gLastObservedExternalHash.empty() &&
+        (source == gSource || source == gBaselineSource))
+        gLastObservedExternalHash = hash;
+    const std::string bufferHash = MimitaWorldProject::sha256Hex(gSource);
+    const bool locallyEdited = gLastObservedExternalHash.empty()
+        ? gSource != gBaselineSource : bufferHash != gLastObservedExternalHash;
+    if (source != gSource && hash == gLastObservedExternalHash) {
+        gExternalConflictHash.clear();
+        return;
+    }
+    if (source != gSource && locallyEdited) {
+        if (gExternalConflictHash != hash) {
+            gExternalConflictHash = hash;
+            emit("code_editor.script.external_buffer.conflict", "unsaved_local_edits",
+                 {{"project_id", gProjectId}, {"script_id", gScriptId},
+                  {"path", gScriptPath}, {"buffer_hash", bufferHash},
+                  {"disk_hash", hash}, {"reason", "unsaved_local_edits"}});
+            NotificationSystem::instance().pushHotReloadFailure(
+                "Lua reload paused", "Unsaved in-game edits: " + gScriptPath, 180);
+        }
+        return;
+    }
+    gExternalConflictHash.clear();
+    if (source != gSource) {
+        const std::string previousHash = MimitaWorldProject::sha256Hex(gSource);
+        pushUndo();
+        gSource = source;
+        gBaselineSource = source;
+        gCursor = std::clamp(gCursor, 0, static_cast<int>(gSource.size()));
+        while (gCursor > 0 && gCursor < static_cast<int>(gSource.size()) &&
+               (static_cast<unsigned char>(gSource[gCursor]) & 0xC0) == 0x80)
+            --gCursor;
+        gSelection = -1;
+        gDesiredColumn = -1;
+        ++gBufferRevision;
+        gStatus = "External file refreshed: " + gScriptPath;
+        gPendingExternalRenderHash = hash;
+        emit("code_editor.script.external_buffer.refreshed", "external_save",
+             {{"project_id", gProjectId}, {"script_id", gScriptId},
+              {"path", gScriptPath}, {"previous_hash", previousHash},
+              {"source_hash", hash}, {"buffer_revision", gBufferRevision}});
+        NotificationSystem::instance().pushHotReload(
+            "Lua file refreshed", gScriptPath, 180);
+    }
+    gLastObservedExternalHash = hash;
+    // The server may reconcile the working file after the editor sees it.
+    // Advance the save base only when the stored document actually matches.
+    if (source == gSource && hash != gScriptSourceHash) {
+        // Avoid rereading every script until the project index changes.
+        const fs::path index = file.parent_path().parent_path() / "scripts.json";
+        const auto indexStamp = fs::last_write_time(index, ec);
+        static std::string lastSyncKey;
+        static fs::file_time_type lastSyncStamp{};
+        const std::string syncKey = gBufferId + "/" + hash;
+        if (ec || (lastSyncKey == syncKey && lastSyncStamp == indexStamp)) return;
+        lastSyncKey = syncKey;
+        lastSyncStamp = indexStamp;
+        std::vector<MimitaWorldProject::WorldProjectScriptDocument> scripts;
+        MimitaWorldProject::WorldProjectManifest manifest;
+        auto& store = MimitaWorldProject::WorldProjectStore::instance();
+        if (store.readWorkingScripts(gProjectId, scripts, nullptr) &&
+            store.readManifest(gProjectId, manifest, nullptr)) {
+            const auto found = std::find_if(scripts.begin(), scripts.end(),
+                [&](const auto& script) {
+                    return script.scriptId == gScriptId && script.sourceSha256 == hash;
+                });
+            if (found != scripts.end()) {
+                gScriptSourceHash = hash;
+                gProjectRevision = manifest.head;
+                gBaselineSource = gSource;
+            }
+        }
+    }
 }
 
 BufferEditResult replaceBufferText(const std::string& expectedRevision,
@@ -669,7 +961,8 @@ BufferEditResult replaceBufferText(const std::string& expectedRevision,
     gCursor = start + static_cast<int>(normalized.size());
     gSelection = -1;
     gDesiredColumn = -1;
-    gTopLine = 0;
+    gSourceScroll = {};
+    gRevealCaret = true;
     ++gBufferRevision;
     gStatus = "Agent edit applied to " + (gProjectId.empty()
         ? std::string("scratch buffer") : gProjectId + "/" + gScriptPath) + ".";
@@ -717,12 +1010,18 @@ BufferEditResult restoreBufferHistory(bool redoAction)
 
 void close()
 {
+    gMouseSelecting = false;
+    gMouseWasDown = false;
+    gMouseLineSelecting = false;
+    gLastClickTime = -1.0;
+    UiInputOwnership::instance().endPointerCapture("code-editor.source");
     if (gPlaytestCursorOwned) {
         if (MapEditor::instance().playtestActive())
             MouseLock::set(nullptr, gPreviousMouseLock);
         gPlaytestCursorOwned = false;
     }
     gOpen = false;
+    gPendingExternalRenderHash.clear();
     gFocused = false;
     gRenderSubmitted = false;
     gLayoutFailureReported = false;
@@ -787,7 +1086,15 @@ bool handleKey(int key, int mods, int action)
 {
     if (!wantsTextInput() || (action != GLFW_PRESS && action != GLFW_REPEAT))
         return false;
-    const bool ctrl = (mods & GLFW_MOD_CONTROL) != 0;
+    if (key == GLFW_KEY_PAGE_UP || key == GLFW_KEY_PAGE_DOWN ||
+        key == GLFW_KEY_HOME || key == GLFW_KEY_END) {
+        gNavigationKey = key;
+        gNavigationCursorBefore = gCursor;
+        gNavigationScrollBefore = gSourceScroll.scrollY;
+    }
+    gRevealCaret = true;
+    const bool ctrl = (mods & GLFW_MOD_CONTROL) != 0 ||
+        InputRouter::keyDown(GLFW_KEY_LEFT_CONTROL) || InputRouter::keyDown(GLFW_KEY_RIGHT_CONTROL);
     const bool shift = (mods & GLFW_MOD_SHIFT) != 0;
     if (key == GLFW_KEY_ESCAPE && action == GLFW_PRESS) {
         close();
@@ -803,12 +1110,17 @@ bool handleKey(int key, int mods, int action)
         case GLFW_KEY_KP_ENTER:
             run();
             return true;
+        case GLFW_KEY_SLASH:
+            toggleLineComments();
+            return true;
         case GLFW_KEY_A:
             gSelection = 0;
             gCursor = static_cast<int>(gSource.size());
+            reportSelection("select_all");
             return true;
         case GLFW_KEY_C:
             if (hasSelection()) {
+                reportSelection("copy");
                 const auto bounds = selectionBounds();
                 mimita::game::hostClipboardSet(gSource.substr(
                     static_cast<std::size_t>(bounds.first),
@@ -817,12 +1129,14 @@ bool handleKey(int key, int mods, int action)
             return true;
         case GLFW_KEY_X:
             if (hasSelection()) {
+                reportSelection("cut");
                 const auto bounds = selectionBounds();
                 mimita::game::hostClipboardSet(gSource.substr(
                     static_cast<std::size_t>(bounds.first),
                     static_cast<std::size_t>(bounds.second - bounds.first)));
                 pushUndo();
                 deleteSelection();
+                reportSelection("cut_complete");
             }
             return true;
         case GLFW_KEY_V:
@@ -896,12 +1210,24 @@ bool handleKey(int key, int mods, int action)
     case GLFW_KEY_DOWN:
         moveVertical(1, shift);
         return true;
+    case GLFW_KEY_PAGE_UP:
+    case GLFW_KEY_PAGE_DOWN: {
+        const int direction = key == GLFW_KEY_PAGE_UP ? -1 : 1;
+        const int first = std::max(0, static_cast<int>(gSourceScroll.scrollY / gLineHeight));
+        const int row = std::clamp(currentLine() - first, 0, gVisibleLines - 1);
+        const int nextFirst = std::clamp(first + direction * gVisibleLines,
+                                         0, std::max(0, lineCount() - gVisibleLines));
+        moveVertical(std::min(nextFirst + row, lineCount() - 1) - currentLine(), shift);
+        gSourceScroll.scrollY = nextFirst * gLineHeight;
+        gRevealCaret = false;
+        return true;
+    }
     case GLFW_KEY_HOME:
-        moveCursor(lineBounds(gCursor).first, shift);
+        moveCursor(0, shift);
         gDesiredColumn = -1;
         return true;
     case GLFW_KEY_END:
-        moveCursor(lineBounds(gCursor).second, shift);
+        moveCursor(static_cast<int>(gSource.size()), shift);
         gDesiredColumn = -1;
         return true;
     default:
@@ -921,7 +1247,7 @@ void render(GLFWwindow* window, const std::string& mapId)
         "code-editor.panel", "code-editor.title", "code-editor.source",
         "code-editor.line-number", "code-editor.source-text",
         "code-editor.caret", "code-editor.status", "code-editor.run",
-        "code-editor.close", "code-editor.help",
+        "code-editor.close", "code-editor.help", "code-editor.zoom-in", "code-editor.zoom-out",
     };
     std::vector<std::string> missingElements;
     for (const std::string& id : requiredElements) {
@@ -935,13 +1261,13 @@ void render(GLFWwindow* window, const std::string& mapId)
     for (const char* id : {"code-editor.title", "code-editor.line-number",
                            "code-editor.source-text", "code-editor.status",
                            "code-editor.run", "code-editor.close",
-                           "code-editor.help"}) {
+                           "code-editor.help", "code-editor.zoom-in", "code-editor.zoom-out"}) {
         if (fontOf(layout, id) <= 0.0f)
             missingElements.emplace_back(std::string(id) + ".fontSize");
     }
     for (const char* id : {"code-editor.title", "code-editor.status",
                            "code-editor.run", "code-editor.close",
-                           "code-editor.help"}) {
+                           "code-editor.help", "code-editor.zoom-in", "code-editor.zoom-out"}) {
         if (textOf(layout, id).empty())
             missingElements.emplace_back(std::string(id) + ".text");
     }
@@ -965,8 +1291,10 @@ void render(GLFWwindow* window, const std::string& mapId)
     const UIRect sourceTextRect = scaledRect(layout, "code-editor.source-text");
     const UIRect caretRect = scaledRect(layout, "code-editor.caret");
     const float scaleY = uiScreenH() / kDesignHeight;
-    const float lineHeight = sourceTextElement->lineHeight * scaleY;
-    const float sourceFont = fontOf(layout, "code-editor.source-text");
+    const float lineHeight = sourceTextElement->lineHeight * scaleY * gTextZoom;
+    gLineHeight = lineHeight;
+    const float sourceFont = fontOf(layout, "code-editor.source-text") * gTextZoom;
+    UiInputOwnership::instance().registerRegion("code-editor.panel", panel);
     uiDrawRect(panel, colorOf(layout, "code-editor.panel", false),
         "code-editor-panel");
     uiDrawRect(sourceRect, colorOf(layout, "code-editor.source", false),
@@ -980,28 +1308,144 @@ void render(GLFWwindow* window, const std::string& mapId)
         title.y, fontOf(layout, "code-editor.title"),
         colorOf(layout, "code-editor.title", true));
 
-    const int visibleLines = std::max(1,
-        static_cast<int>((sourceRect.y + sourceRect.h - sourceTextRect.y) /
-                         lineHeight));
-    ensureCursorVisible(visibleLines);
+    // R-EDITOR-SCROLL-01: the shared scroll widget owns the viewport.
+    const float padding = std::max(0.0f, sourceTextRect.y - sourceRect.y);
+    gVisibleLines = std::max(1, static_cast<int>((sourceRect.h - 2 * padding) / lineHeight));
+    const int totalLines = lineCount();
+    const float contentHeight = totalLines * lineHeight + 2 * padding;
+    ensureCursorVisible(lineHeight, sourceRect.h, padding);
+    uiBeginScreenScrollArea(window, sourceRect, contentHeight, gSourceScroll);
+    // R-EDITOR-TEXT-01: the scrollbar keeps the rightmost 12 pixels.
+    UIRect sourceHit = sourceRect;
+    sourceHit.w = std::max(0.0f, sourceHit.w - 12.0f);
+    UiInputOwnership::instance().registerRegion("ui.text:code-editor.source", sourceHit, 1);
+    double mouseX = 0.0, mouseY = 0.0;
+    InputRouter::cursorPos(window, &mouseX, &mouseY);
+    double screenX = mouseX, screenY = mouseY;
+    GuiCoordinateSystem::instance().cursorWindowToScreen(mouseX, mouseY, screenX, screenY);
+    const bool sourceHovered = UiInputOwnership::instance().pointerOwner(window)
+        == "ui.text:code-editor.source";
+    auto indexAtPointer = [&]() {
+        const float y = std::clamp(static_cast<float>(screenY), sourceRect.y,
+                                   sourceRect.y + sourceRect.h);
+        const int line = std::clamp(static_cast<int>(std::floor(
+            (y - sourceTextRect.y + gSourceScroll.scrollY) / lineHeight)), 0, totalLines - 1);
+        const auto bounds = lineBounds(lineStartAt(line));
+        int index = bounds.first;
+        float previousWidth = 0.0f;
+        while (index < bounds.second) {
+            const int next = nextCharacter(gSource, index);
+            const std::string prefix = gSource.substr(static_cast<std::size_t>(bounds.first),
+                static_cast<std::size_t>(next - bounds.first));
+            const float width = uiMeasureText(prefix.c_str(), sourceFont);
+            if (screenX - sourceTextRect.x < (previousWidth + width) * 0.5f) break;
+            index = next;
+            previousWidth = width;
+        }
+        return index;
+    };
+    const bool mouseDown = InputRouter::mouseDown(GLFW_MOUSE_BUTTON_LEFT);
+    const bool mousePressed = mouseDown && !gMouseWasDown;
+    gMouseWasDown = mouseDown;
+    if (sourceHovered && mousePressed && !UISys::gDropdownModalActive) {
+        UISys::gMouseClickEdge = false;
+        UISys::gMouseClickEdgeFramesRemaining = 0;
+        const double now = glfwGetTime();
+        const double dx = screenX - gLastClickX;
+        const double dy = screenY - gLastClickY;
+        const bool doubleClick = gLastClickTime >= 0.0 && now - gLastClickTime <= 0.35 &&
+            dx * dx + dy * dy <= 25.0;
+        gCursor = indexAtPointer();
+        gMouseAnchor = gCursor;
+        gSelection = -1;
+        gMouseLineSelecting = doubleClick;
+        if (doubleClick) {
+            const auto line = wholeLineBounds(gCursor);
+            gLineAnchorStart = line.first;
+            gLineAnchorEnd = line.second;
+            gSelection = line.first;
+            gCursor = line.second;
+            gLastClickTime = -1.0;
+        } else {
+            gLastClickTime = now;
+            gLastClickX = screenX;
+            gLastClickY = screenY;
+        }
+        gMouseSelecting = true;
+        gFocused = true;
+        gRevealCaret = false;
+        gDesiredColumn = -1;
+        UiInputOwnership::instance().beginPointerCapture("code-editor.source");
+        reportSelection(doubleClick ? "line_select" : "click");
+    } else if (gMouseSelecting && mouseDown) {
+        const int index = indexAtPointer();
+        if (gMouseLineSelecting) {
+            const auto line = wholeLineBounds(index);
+            const int anchor = line.first < gLineAnchorStart ? gLineAnchorEnd : gLineAnchorStart;
+            const int cursor = line.first < gLineAnchorStart ? line.first : line.second;
+            if (gSelection != anchor || gCursor != cursor) {
+                gSelection = anchor;
+                gCursor = cursor;
+                gRevealCaret = false;
+                reportSelection("line_drag");
+            }
+        } else if (index != gCursor) {
+            gCursor = index;
+            gSelection = gMouseAnchor;
+            gRevealCaret = false;
+            reportSelection("drag");
+        }
+    }
+    if (gMouseSelecting && !mouseDown) {
+        gMouseSelecting = false;
+        gMouseLineSelecting = false;
+        UiInputOwnership::instance().endPointerCapture("code-editor.source");
+    }
+    if (gNavigationKey) {
+        emit("code_editor.view.navigate", "R-EDITOR-SCROLL-01",
+             {{"buffer_id", gBufferId}, {"key", gNavigationKey},
+              {"cursor_before", gNavigationCursorBefore}, {"cursor_after", gCursor},
+              {"scroll_before", gNavigationScrollBefore}, {"scroll_after", gSourceScroll.scrollY}});
+        gNavigationKey = 0;
+    }
+    const int firstLine = std::max(0, static_cast<int>(gSourceScroll.scrollY / lineHeight));
+    const float remainder = gSourceScroll.scrollY - firstLine * lineHeight;
+    const int visibleLines = std::max(1, static_cast<int>(sourceRect.h / lineHeight) + 2);
     refreshSyntaxSpans();
     const glm::vec4 sourceColor = colorOf(layout, "code-editor.source-text", true);
     std::size_t coloredSpans = 0;
-    const int totalLines = lineCount();
-    for (int row = 0; row < visibleLines && gTopLine + row < totalLines; ++row) {
-        const int line = gTopLine + row;
+    int highlightedLines = 0;
+    for (int row = 0; row < visibleLines && firstLine + row < totalLines; ++row) {
+        const int line = firstLine + row;
         const int start = lineStartAt(line);
         const auto bounds = lineBounds(start);
         const std::string text = gSource.substr(static_cast<std::size_t>(start),
             static_cast<std::size_t>(bounds.second - start));
         char number[16];
         std::snprintf(number, sizeof(number), "%4d", line + 1);
-        const float y = sourceTextRect.y + row * lineHeight;
+        const float y = sourceTextRect.y + row * lineHeight - remainder;
         uiDrawText(number, lineNumberRect.x, y,
-            fontOf(layout, "code-editor.line-number"),
+            fontOf(layout, "code-editor.line-number") * gTextZoom,
             colorOf(layout, "code-editor.line-number", true));
         const auto lineStart = static_cast<std::size_t>(start);
         const auto lineEnd = static_cast<std::size_t>(bounds.second);
+        if (hasSelection()) {
+            const auto selected = selectionBounds();
+            const int from = std::max(start, selected.first);
+            const int to = std::min(bounds.second, selected.second);
+            const bool newlineSelected = bounds.second < static_cast<int>(gSource.size()) &&
+                selected.first <= bounds.second && selected.second > bounds.second;
+            if (from < to || newlineSelected) {
+                const std::string before = gSource.substr(lineStart, static_cast<std::size_t>(from - start));
+                const std::string through = gSource.substr(lineStart, static_cast<std::size_t>(std::max(from, to) - start));
+                const float x = uiMeasureText(before.c_str(), sourceFont);
+                const float endX = uiMeasureText(through.c_str(), sourceFont);
+                const float extra = newlineSelected ? uiMeasureText(" ", sourceFont) : 0.0f;
+                uiDrawRect({sourceTextRect.x + x, y, std::max(1.0f, endX - x + extra), lineHeight},
+                           {0.3f, 0.55f, 0.9f, 0.4f}, "code-editor-selection");
+                ++highlightedLines;
+            }
+        }
         auto span = std::lower_bound(gSyntaxSpans.begin(), gSyntaxSpans.end(), lineStart,
             [](const SyntaxSpan& item, std::size_t pos) { return item.end <= pos; });
         std::size_t drawn = lineStart;
@@ -1030,9 +1474,39 @@ void render(GLFWwindow* window, const std::string& mapId)
                 static_cast<std::size_t>(column));
             const float cursorX = sourceTextRect.x +
                 uiMeasureText(prefix.c_str(), sourceFont);
-            uiDrawRect({cursorX, y, caretRect.w, caretRect.h},
+            uiDrawRect({cursorX, y, caretRect.w, caretRect.h * gTextZoom},
                 colorOf(layout, "code-editor.caret", false),
                 "code-editor-caret");
+        }
+    }
+
+    static int lastHighlightedLines = 0;
+    static int lastHighlightCursor = -1;
+    static int lastHighlightAnchor = -1;
+    if (highlightedLines > 0 && (highlightedLines != lastHighlightedLines ||
+        gCursor != lastHighlightCursor || gSelection != lastHighlightAnchor)) {
+        emit("code_editor.view.selection", "R-EDITOR-TEXT-01",
+             {{"buffer_id", gBufferId}, {"action", "highlight"},
+              {"start", selectionBounds().first}, {"end", selectionBounds().second},
+              {"visible_lines", highlightedLines}, {"source_bytes", gSource.size()}});
+    }
+    lastHighlightedLines = highlightedLines;
+    lastHighlightCursor = gCursor;
+    lastHighlightAnchor = gSelection;
+    uiEndScreenScrollArea(sourceRect, contentHeight, gSourceScroll);
+
+    for (const char* id : {"code-editor.zoom-out", "code-editor.zoom-in"}) {
+        const UIRect rect = scaledRect(layout, id);
+        const std::string label = textOf(layout, id);
+        if (uiButton(window, label.c_str(), GuiCoordinateSystem::instance().screenToDesign(rect),
+                colorOf(layout, id, false), id, nullptr, nullptr, nullptr, nullptr,
+                fontOf(layout, id)).clicked) {
+            const float before = gTextZoom;
+            gTextZoom = std::clamp(gTextZoom + (std::string_view(id) == "code-editor.zoom-in"
+                ? 0.1f : -0.1f), 0.7f, 2.0f);
+            gSourceScroll.scrollY *= gTextZoom / before;
+            emit("code_editor.view.zoom", "R-EDITOR-SCROLL-01",
+                {{"buffer_id", gBufferId}, {"before", before}, {"after", gTextZoom}});
         }
     }
 
@@ -1091,6 +1565,15 @@ void render(GLFWwindow* window, const std::string& mapId)
     uiDrawText(textOf(layout, "code-editor.help").c_str(),
         helpRect.x, helpRect.y, fontOf(layout, "code-editor.help"),
         colorOf(layout, "code-editor.help", true));
+    if (!gPendingExternalRenderHash.empty()) {
+        const std::string visibleHash = MimitaWorldProject::sha256Hex(gSource);
+        if (visibleHash == gPendingExternalRenderHash)
+            emit("code_editor.script.external_buffer.rendered", "draw_submitted",
+                 {{"project_id", gProjectId}, {"script_id", gScriptId},
+                  {"source_hash", visibleHash}, {"buffer_revision", gBufferRevision},
+                  {"draw_submitted", true}});
+        gPendingExternalRenderHash.clear();
+    }
     if (!gRenderSubmitted) {
         emit("code_editor.scratchpad.rendered", "scratchpad UI commands submitted",
              {{"buffer_id", gBufferId}, {"map_id", mapId},

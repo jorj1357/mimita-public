@@ -28,6 +28,7 @@
 #include "game/resident-state-module.h"
 #include "world/world.h"
 
+#include "world/world-render.h"
 namespace EntityVisibility {
 namespace {
 
@@ -269,7 +270,7 @@ json materialOpacitySnapshot()
     if (!world)
         return json{{"batch_count", 0}, {"opacity_hash", "no_world"}};
     std::uint64_t hash = 1469598103934665603ull;
-    for (const auto& batch : world->mesh.batches) {
+    for (const auto& batch : world->render().mesh.batches) {
         const float values[2] = {batch.opacity, batch.tint.a};
         for (float value : values) {
             std::uint32_t bits = 0;
@@ -281,7 +282,7 @@ json materialOpacitySnapshot()
     char hex[32];
     std::snprintf(hex, sizeof(hex), "%016llx",
                   static_cast<unsigned long long>(hash));
-    return json{{"batch_count", world->mesh.batches.size()},
+    return json{{"batch_count", world->render().mesh.batches.size()},
                 {"opacity_hash", hex}};
 }
 

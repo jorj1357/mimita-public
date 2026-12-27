@@ -1,4 +1,5 @@
 #include "world/world.h"
+#include "world/world-render.h"
 #include "entities/player.h"
 #include <cstdio>
 #include "game/resident-state-module.h"
@@ -19,7 +20,7 @@ void registerDevOverlayCommands()
         "skybox_debug", "Show skybox source info", "skybox_debug",
         [](const std::vector<std::string>&) {
             auto& world = THE_WORLD;
-            bool hasSky = !world.skyMesh.verts.empty();
+            bool hasSky = !world.render().skyMesh.verts.empty();
             char buf[512];
             if (hasSky)
             {
@@ -28,7 +29,7 @@ void registerDevOverlayCommands()
                     "sky mesh found=1\n"
                     "sky verts=%zu\n"
                     "sky batches=%zu",
-                    world.skyMesh.verts.size(), world.skyMesh.batches.size());
+                    world.render().skyMesh.verts.size(), world.render().skyMesh.batches.size());
             }
             else
             {

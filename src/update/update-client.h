@@ -29,8 +29,17 @@ struct UpdateState {
     bool valid = false;
     std::string state;
     std::string buildId;
+    std::string installedBuildId;
+    std::string candidateBuildId;
     std::string channel;
     std::string message;
+    std::string reasonCode;
+    std::string restartBehavior = "ask";
+    std::string transferId;
+    bool autoDownload = true;
+    int percent = -1;
+    long long bytesDone = 0;
+    long long bytesTotal = 0;
     std::vector<std::string> notes;
 };
 
@@ -46,8 +55,8 @@ const UpdateState& state();
 void tick(uint64_t clientTick);
 
 // Caller tells the module whether restarting now is safe (main menu visible
-// and not in multiplayer or an editor).
-void setMainMenuSafe(bool safe);
+// and not in multiplayer or an editor), with bounded reason codes when not.
+void setMainMenuSafe(bool safe, const std::string& unsafeReasons = std::string());
 
 // True while a non-dismissed prompt should be shown/handled.
 bool isPromptActive();
@@ -67,5 +76,10 @@ void notifyStartupProgress(const std::string& stage, int percent = -1);
 
 // Atomically write an update command to MIMITA_UPDATE_COMMAND.
 bool writeCommand(const std::string& action, const std::string& buildId);
+
+// Request launcher-owned settings (channel, auto-download, restart behavior).
+// Presentation code never writes settings or install files directly.
+bool writeSettingsCommand(const std::string& channel, bool autoDownload,
+                          const std::string& restartBehavior);
 
 }  // namespace UpdateClient

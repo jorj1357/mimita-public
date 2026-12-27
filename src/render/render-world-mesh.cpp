@@ -22,6 +22,7 @@
 #include "renderer/renderer.h"
 #include "map/map_common.h"
 #include "world/world.h"
+#include "world/world-render.h"
 #include "map/map-glb-authored.h"
 #include "render/lighting-config.h"
 #include "render/environment-runtime.h"
@@ -87,12 +88,12 @@ void setMat4(r::WorldShader& shader, const char* name, const glm::mat4& m)
 
 void uploadMeshIfNeeded(const World& world)
 {
-    const Mesh& mesh = world.mesh;
+    const Mesh& mesh = world.render().mesh;
     if (mesh.verts.empty()) return;
 
     if (mesh.verts.size() == gBuiltVertCount &&
         mesh.batches.size() == gBuiltBatchCount &&
-        world.renderRevision == gBuiltRevision)
+        world.render().renderRevision == gBuiltRevision)
         return;
 
     MIMITA_PERF_SCOPE("Rendering::World::MeshUpload");
@@ -122,13 +123,13 @@ void uploadMeshIfNeeded(const World& world)
 
     gBuiltVertCount = mesh.verts.size();
     gBuiltBatchCount = mesh.batches.size();
-    gBuiltRevision = world.renderRevision;
+    gBuiltRevision = world.render().renderRevision;
 
     StructuredLogger::instance().writeEvent(
         StructuredCategory::Rendering, StructuredLevel::Important,
         "world-render.mesh-upload", "world",
         "world mesh uploaded to GPU after render revision change", 0,
-        nlohmann::json{{"render_revision", world.renderRevision},
+        nlohmann::json{{"render_revision", world.render().renderRevision},
                        {"vertex_count", mesh.verts.size()},
                        {"batch_count", mesh.batches.size()}},
         __FILE__, __LINE__, __FUNCTION__);
@@ -437,7 +438,7 @@ void renderWorldMeshBatches(const World& world, const Camera& cam)
 
     r::bindVertexArray(gVao);
 
-    const Mesh& mesh = world.mesh;
+    const Mesh& mesh = world.render().mesh;
     size_t drawCalls = 0;
     size_t skippedBatches = 0;
     size_t opaqueVisibleBatches = 0;
@@ -666,17 +667,17 @@ void renderWorldMeshBatches(const World& world, const Camera& cam)
     static int lastDrawSummaryEditorView = -1;
     const uint32_t cullingMode = gRenderBackfaces ? 0u : 1u;
     const int editorViewFlag = editorView ? 1 : 0;
-    if (world.renderRevision != lastDrawSummaryRevision ||
+    if (world.render().renderRevision != lastDrawSummaryRevision ||
         cullingMode != lastDrawSummaryCulling ||
         editorViewFlag != lastDrawSummaryEditorView) {
-        lastDrawSummaryRevision = world.renderRevision;
+        lastDrawSummaryRevision = world.render().renderRevision;
         lastDrawSummaryCulling = cullingMode;
         lastDrawSummaryEditorView = editorViewFlag;
         StructuredLogger::instance().writeEvent(
             StructuredCategory::Rendering, StructuredLevel::Important,
             "world-render.draw-summary", "world",
             "world mesh draw ranges and culling submitted after revision change", 0,
-            nlohmann::json{{"render_revision", world.renderRevision},
+            nlohmann::json{{"render_revision", world.render().renderRevision},
                            {"backface_culling_enabled", cullingMode != 0},
                            {"backface_toggle", gRenderBackfaces},
                            {"editor_view", editorView},

@@ -10,6 +10,7 @@
 * Does NOT add per-move C++ logic; every value comes from config/weapons.json.
 */
 
+#include "network/movement-validation-types.h"
 #include "network/schema/packet-snapshot.h"
 #include "network/schema/packet-ids.h"
 #include "physics/config.h"

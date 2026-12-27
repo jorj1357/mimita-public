@@ -6,6 +6,7 @@
 * module host, logger, infinite-collision global, or Recast singleton
 */
 #pragma once
+#include "physics/collision-primitives.h"
 
 #include <condition_variable>
 #include <cstdint>

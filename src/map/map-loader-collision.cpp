@@ -7,6 +7,8 @@
 #include "map/map-static-union.h"
 #include "gamemode/map-config.h"
 #include "world/world.h"
+#include "world/world-collision.h"
+#include "world/world-render.h"
 #include "map/map-glb-authored.h"
 #include "world/world-gltf-loader.h"
 #include "config/collision-lod-config.h"
@@ -41,9 +43,9 @@ glm::vec3 normalizedCollisionNormal(const CollisionTriangle& triangle)
 
 void buildCollisionMeshFromRenderMesh(World& world)
 {
-    world.collisionMesh.clear();
+    world.collision().collisionMesh.clear();
 
-    if (world.mesh.verts.size() < 3)
+    if (world.render().mesh.verts.size() < 3)
         return;
 
     // Collision decimation: cluster render vertices to a grid so dense objects
@@ -54,7 +56,7 @@ void buildCollisionMeshFromRenderMesh(World& world)
     const CollisionLodConfig& lod = CollisionLodConfig::instance();
     const float cellSize = lod.enabled() ? lod.cellSize() : 0.0f;
 
-    std::vector<uint8_t> vertexExactCollision(world.mesh.verts.size(), 0);
+    std::vector<uint8_t> vertexExactCollision(world.render().mesh.verts.size(), 0);
     const auto isBooleanAuthoredObject = [&](const MapGLBObject& object) {
         if (object.id.rfind("block:", 0) != 0)
             return false;
@@ -65,24 +67,24 @@ void buildCollisionMeshFromRenderMesh(World& world)
                 return true;
         return false;
     };
-    for (const MapGLBObject& object : world.authoredObjects)
+    for (const MapGLBObject& object : world.render().authoredObjects)
     {
         if (!isBooleanAuthoredObject(object))
             continue;
-        const size_t first = std::min(object.vertexFirst, world.mesh.verts.size());
+        const size_t first = std::min(object.vertexFirst, world.render().mesh.verts.size());
         const size_t last = std::min(object.vertexFirst + object.vertexCount,
-                                      world.mesh.verts.size());
+                                      world.render().mesh.verts.size());
         for (size_t vi = first; vi < last; ++vi)
             vertexExactCollision[vi] = 1;
     }
 
     std::vector<uint32_t> vertRep;
-    vertRep.resize(world.mesh.verts.size(), 0);
+    vertRep.resize(world.render().mesh.verts.size(), 0);
     if (cellSize > 0.001f)
     {
         std::unordered_map<glm::ivec3, uint32_t, IVec3Hash> clusterRep;
-        clusterRep.reserve(world.mesh.verts.size() / 2);
-        for (size_t vi = 0; vi < world.mesh.verts.size(); ++vi)
+        clusterRep.reserve(world.render().mesh.verts.size() / 2);
+        for (size_t vi = 0; vi < world.render().mesh.verts.size(); ++vi)
         {
             if (vertexExactCollision[vi])
             {
@@ -92,7 +94,7 @@ void buildCollisionMeshFromRenderMesh(World& world)
                 vertRep[vi] = (uint32_t)vi;
                 continue;
             }
-            const glm::vec3& p = world.mesh.verts[vi].pos;
+            const glm::vec3& p = world.render().mesh.verts[vi].pos;
             glm::ivec3 key(
                 (int)std::floor(p.x / cellSize + 0.5f),
                 (int)std::floor(p.y / cellSize + 0.5f),
@@ -111,7 +113,7 @@ void buildCollisionMeshFromRenderMesh(World& world)
     }
     else
     {
-        for (size_t vi = 0; vi < world.mesh.verts.size(); ++vi)
+        for (size_t vi = 0; vi < world.render().mesh.verts.size(); ++vi)
             vertRep[vi] = (uint32_t)vi;
     }
 
@@ -123,9 +125,9 @@ void buildCollisionMeshFromRenderMesh(World& world)
     constexpr float MAX_WORLD_EXTENT = kMaxWorldExtent;
     constexpr float MIN_TRI_AREA = 0.000001f;
 
-    std::vector<uint32_t> vertexSolidIds(world.mesh.verts.size(), 0);
-    std::vector<uint32_t> vertexOwner(world.mesh.verts.size(), 0);
-    std::vector<uint8_t> vertexNoCollision(world.mesh.verts.size(), 0);
+    std::vector<uint32_t> vertexSolidIds(world.render().mesh.verts.size(), 0);
+    std::vector<uint32_t> vertexOwner(world.render().mesh.verts.size(), 0);
+    std::vector<uint8_t> vertexNoCollision(world.render().mesh.verts.size(), 0);
     const MapGLBAuthoredState& authoredState = MapGLBAuthoredState::instance();
     // Effective collision rule: a GLB node whose authored state is deleted or
     // collision=false must not collide, whether its mesh is a closed solid or
@@ -136,16 +138,16 @@ void buildCollisionMeshFromRenderMesh(World& world)
         if (!object.collision)
             return false;
         const GLBObjectAuthoredV2* authored =
-            authoredState.find(&world.mesh, object.id);
+            authoredState.find(&world.render().mesh, object.id);
         if (authored && (authored->deleted || !authored->collision ||
                          authored->authoredCollisionHidden))
             return false;
         return true;
     };
     auto markNoCollision = [&](const MapGLBObject& object) {
-        const size_t first = std::min(object.vertexFirst, world.mesh.verts.size());
+        const size_t first = std::min(object.vertexFirst, world.render().mesh.verts.size());
         const size_t last = std::min(object.vertexFirst + object.vertexCount,
-                                      world.mesh.verts.size());
+                                      world.render().mesh.verts.size());
         for (size_t vi = first; vi < last; ++vi)
             vertexNoCollision[vi] = 1;
     };
@@ -156,14 +158,14 @@ void buildCollisionMeshFromRenderMesh(World& world)
         owner.stableId = object.id;
         owner.name = object.name;
         const GLBObjectAuthoredV2* authored =
-            authoredState.find(&world.mesh, object.id);
+            authoredState.find(&world.render().mesh, object.id);
         owner.visible = !object.hidden &&
             (!authored || !authored->authoredHidden);
         owner.collision = true;
         if (fromMeshObjects)
         {
             owner.kind = CollisionOwnerKind::GlbObject;
-            owner.source = world.mapAssetPath;
+            owner.source = world.render().mapAssetPath;
         }
         else if (object.id.rfind("block:chunk:", 0) == 0)
         {
@@ -178,12 +180,12 @@ void buildCollisionMeshFromRenderMesh(World& world)
         else if (authored && authored->clone)
         {
             owner.kind = CollisionOwnerKind::GlbClone;
-            owner.source = world.mapAssetPath;
+            owner.source = world.render().mapAssetPath;
         }
         else
         {
             owner.kind = CollisionOwnerKind::Other;
-            owner.source = world.mapAssetPath;
+            owner.source = world.render().mapAssetPath;
         }
         if ((owner.kind == CollisionOwnerKind::GlbObject ||
              owner.kind == CollisionOwnerKind::GlbClone) &&
@@ -194,24 +196,24 @@ void buildCollisionMeshFromRenderMesh(World& world)
     };
     const auto assignObjectOwner = [&](const MapGLBObject& object,
                                        bool fromMeshObjects) {
-        const size_t first = std::min(object.vertexFirst, world.mesh.verts.size());
+        const size_t first = std::min(object.vertexFirst, world.render().mesh.verts.size());
         const size_t last = std::min(object.vertexFirst + object.vertexCount,
-                                      world.mesh.verts.size());
+                                      world.render().mesh.verts.size());
         if (first >= last)
             return;
-        const uint32_t ownerIndex = world.collisionMesh.internOwner(
+        const uint32_t ownerIndex = world.collision().collisionMesh.internOwner(
             classifyOwner(object, fromMeshObjects));
         for (size_t vi = first; vi < last; ++vi)
             vertexOwner[vi] = ownerIndex;
     };
-    for (const MapGLBObject& object : world.mesh.objects)
+    for (const MapGLBObject& object : world.render().mesh.objects)
     {
         if (!effectiveCollision(object))
             markNoCollision(object);
         else
             assignObjectOwner(object, true);
     }
-    for (const MapGLBObject& object : world.authoredObjects)
+    for (const MapGLBObject& object : world.render().authoredObjects)
     {
         if (!effectiveCollision(object))
             markNoCollision(object);
@@ -225,9 +227,9 @@ void buildCollisionMeshFromRenderMesh(World& world)
         object.collisionSolidId = 0;
         if (!effectiveCollision(object))
             return;
-        const size_t first = std::min(object.vertexFirst, world.mesh.verts.size());
+        const size_t first = std::min(object.vertexFirst, world.render().mesh.verts.size());
         const size_t last = std::min(object.vertexFirst + object.vertexCount,
-                                      world.mesh.verts.size());
+                                      world.render().mesh.verts.size());
         if (first >= last || (last - first) % 3 != 0)
             return;
         std::vector<CollisionTriangle> objectTriangles;
@@ -235,9 +237,9 @@ void buildCollisionMeshFromRenderMesh(World& world)
         for (size_t ti = first; ti + 2 < last; ti += 3)
         {
             CollisionTriangle triangle;
-            triangle.a = world.mesh.verts[ti + 0].pos;
-            triangle.b = world.mesh.verts[ti + 1].pos;
-            triangle.c = world.mesh.verts[ti + 2].pos;
+            triangle.a = world.render().mesh.verts[ti + 0].pos;
+            triangle.b = world.render().mesh.verts[ti + 1].pos;
+            triangle.c = world.render().mesh.verts[ti + 2].pos;
             objectTriangles.push_back(triangle);
         }
         const bool booleanObject = isBooleanAuthoredObject(object);
@@ -251,12 +253,12 @@ void buildCollisionMeshFromRenderMesh(World& world)
         for (size_t vi = first; vi < last; ++vi)
             vertexSolidIds[vi] = solidId;
     };
-    for (MapGLBObject& object : world.mesh.objects)
+    for (MapGLBObject& object : world.render().mesh.objects)
         assignObjectRange(object);
-    for (MapGLBObject& object : world.authoredObjects)
+    for (MapGLBObject& object : world.render().authoredObjects)
         assignObjectRange(object);
 
-    for (size_t i = 0; i + 2 < world.mesh.verts.size(); i += 3)
+    for (size_t i = 0; i + 2 < world.render().mesh.verts.size(); i += 3)
     {
         if (vertexNoCollision[i] || vertexNoCollision[i + 1] ||
             vertexNoCollision[i + 2])
@@ -279,9 +281,9 @@ void buildCollisionMeshFromRenderMesh(World& world)
             continue;
         }
         CollisionTriangle tri;
-        tri.a = world.mesh.verts[ra].pos;
-        tri.b = world.mesh.verts[rb].pos;
-        tri.c = world.mesh.verts[rc].pos;
+        tri.a = world.render().mesh.verts[ra].pos;
+        tri.b = world.render().mesh.verts[rb].pos;
+        tri.c = world.render().mesh.verts[rc].pos;
 
         if (!std::isfinite(tri.a.x) || !std::isfinite(tri.a.y) || !std::isfinite(tri.a.z) ||
             !std::isfinite(tri.b.x) || !std::isfinite(tri.b.y) || !std::isfinite(tri.b.z) ||
@@ -322,37 +324,37 @@ void buildCollisionMeshFromRenderMesh(World& world)
                 : (vertexOwner[i + 1] != 0 ? vertexOwner[i + 1]
                                            : vertexOwner[i + 2]);
 
-        world.collisionMesh.triangles.push_back(tri);
-        world.collisionMesh.solidIds.push_back(solidId);
-        world.collisionMesh.triangleOwner.push_back(ownerIndex);
+        world.collision().collisionMesh.triangles.push_back(tri);
+        world.collision().collisionMesh.solidIds.push_back(solidId);
+        world.collision().collisionMesh.triangleOwner.push_back(ownerIndex);
 
         if (!boundsSet)
         {
-            world.collisionMesh.boundsMin = triMin;
-            world.collisionMesh.boundsMax = triMax;
+            world.collision().collisionMesh.boundsMin = triMin;
+            world.collision().collisionMesh.boundsMax = triMax;
             boundsSet = true;
         }
         else
         {
-            world.collisionMesh.boundsMin = glm::min(world.collisionMesh.boundsMin, triMin);
-            world.collisionMesh.boundsMax = glm::max(world.collisionMesh.boundsMax, triMax);
+            world.collision().collisionMesh.boundsMin = glm::min(world.collision().collisionMesh.boundsMin, triMin);
+            world.collision().collisionMesh.boundsMax = glm::max(world.collision().collisionMesh.boundsMax, triMax);
         }
     }
 
     printf(
         "[WORLD GLB COLLISION] triangles=%zu bounds min=(%.2f %.2f %.2f) max=(%.2f %.2f %.2f)"
         " skipped: degenerate=%d nonFinite=%d extreme=%d collapsed=%d cellSize=%.2f\n",
-        world.collisionMesh.triangles.size(),
-        world.collisionMesh.boundsMin.x,
-        world.collisionMesh.boundsMin.y,
-        world.collisionMesh.boundsMin.z,
-        world.collisionMesh.boundsMax.x,
-        world.collisionMesh.boundsMax.y,
-        world.collisionMesh.boundsMax.z,
+        world.collision().collisionMesh.triangles.size(),
+        world.collision().collisionMesh.boundsMin.x,
+        world.collision().collisionMesh.boundsMin.y,
+        world.collision().collisionMesh.boundsMin.z,
+        world.collision().collisionMesh.boundsMax.x,
+        world.collision().collisionMesh.boundsMax.y,
+        world.collision().collisionMesh.boundsMax.z,
         skippedDegenerate, skippedNonFinite, skippedExtreme, skippedCollapsed, cellSize
     );
 
-    glm::vec3 size = world.collisionMesh.boundsMax - world.collisionMesh.boundsMin;
+    glm::vec3 size = world.collision().collisionMesh.boundsMax - world.collision().collisionMesh.boundsMin;
     if (glm::any(glm::greaterThan(size, glm::vec3(MAX_WORLD_EXTENT * 0.5f))))
     {
         printf("[WORLD GLB WARNING] Suspiciously large collision bounds size=(%.1f %.1f %.1f) — "
@@ -362,17 +364,17 @@ void buildCollisionMeshFromRenderMesh(World& world)
 
     // A rebuild must preserve active map-node hiding. The render hidden flag is
     // the source of truth; the collision solid id maps it to the rebuilt mesh.
-    world.collisionMesh.hidden.assign(world.collisionMesh.triangles.size(), 0);
-    for (const MapGLBObject& object : world.mesh.objects)
+    world.collision().collisionMesh.hidden.assign(world.collision().collisionMesh.triangles.size(), 0);
+    for (const MapGLBObject& object : world.render().mesh.objects)
     {
         const GLBObjectAuthoredV2* authored =
-            MapGLBAuthoredState::instance().find(&world.mesh, object.id);
+            MapGLBAuthoredState::instance().find(&world.render().mesh, object.id);
         if ((!object.hidden && (!authored || !authored->authoredCollisionHidden)) ||
             object.collisionSolidId == 0)
             continue;
-        for (size_t i = 0; i < world.collisionMesh.solidIds.size(); ++i)
-            if (world.collisionMesh.solidIds[i] == object.collisionSolidId)
-                world.collisionMesh.hidden[i] = 1;
+        for (size_t i = 0; i < world.collision().collisionMesh.solidIds.size(); ++i)
+            if (world.collision().collisionMesh.solidIds[i] == object.collisionSolidId)
+                world.collision().collisionMesh.hidden[i] = 1;
     }
 }
 
@@ -380,14 +382,14 @@ namespace {
 
 void rebuildCollisionTriangleCaches(World& world)
 {
-    const size_t count = world.collisionMesh.triangles.size();
-    world.collisionMesh.triangleAABBs.resize(count);
-    world.collisionMesh.triangleOBBs.resize(count);
+    const size_t count = world.collision().collisionMesh.triangles.size();
+    world.collision().collisionMesh.triangleAABBs.resize(count);
+    world.collision().collisionMesh.triangleOBBs.resize(count);
     for (size_t i = 0; i < count; ++i) {
-        const CollisionTriangle& tri = world.collisionMesh.triangles[i];
+        const CollisionTriangle& tri = world.collision().collisionMesh.triangles[i];
         const glm::vec3 mn = glm::min(glm::min(tri.a, tri.b), tri.c);
         const glm::vec3 mx = glm::max(glm::max(tri.a, tri.b), tri.c);
-        world.collisionMesh.triangleAABBs[i] = AABB{mn, mx};
+        world.collision().collisionMesh.triangleAABBs[i] = AABB{mn, mx};
         CollisionTriangleOBB obb;
         obb.origin = tri.a;
         const glm::vec3 uRaw = tri.b - tri.a;
@@ -410,18 +412,18 @@ void rebuildCollisionTriangleCaches(World& world)
             }
             obb.valid = true;
         }
-        world.collisionMesh.triangleOBBs[i] = obb;
+        world.collision().collisionMesh.triangleOBBs[i] = obb;
     }
     if (count == 0) {
-        world.collisionMesh.boundsMin = glm::vec3(0.0f);
-        world.collisionMesh.boundsMax = glm::vec3(0.0f);
+        world.collision().collisionMesh.boundsMin = glm::vec3(0.0f);
+        world.collision().collisionMesh.boundsMax = glm::vec3(0.0f);
         return;
     }
-    world.collisionMesh.boundsMin = glm::vec3(std::numeric_limits<float>::max());
-    world.collisionMesh.boundsMax = glm::vec3(std::numeric_limits<float>::lowest());
-    for (const AABB& bounds : world.collisionMesh.triangleAABBs) {
-        world.collisionMesh.boundsMin = glm::min(world.collisionMesh.boundsMin, bounds.min);
-        world.collisionMesh.boundsMax = glm::max(world.collisionMesh.boundsMax, bounds.max);
+    world.collision().collisionMesh.boundsMin = glm::vec3(std::numeric_limits<float>::max());
+    world.collision().collisionMesh.boundsMax = glm::vec3(std::numeric_limits<float>::lowest());
+    for (const AABB& bounds : world.collision().collisionMesh.triangleAABBs) {
+        world.collision().collisionMesh.boundsMin = glm::min(world.collision().collisionMesh.boundsMin, bounds.min);
+        world.collision().collisionMesh.boundsMax = glm::max(world.collision().collisionMesh.boundsMax, bounds.max);
     }
 }
 
@@ -438,16 +440,16 @@ bool updateCollisionForMovedObject(World& world, const AABB& oldBounds,
                                    const AABB& newBounds)
 {
     const auto started = std::chrono::steady_clock::now();
-    const size_t previousTriangles = world.collisionMesh.triangles.size();
+    const size_t previousTriangles = world.collision().collisionMesh.triangles.size();
     buildCollisionMeshFromRenderMesh(world);
-    if (world.collisionMesh.triangles.empty() ||
-        world.collisionMesh.triangles.size() != previousTriangles) {
+    if (world.collision().collisionMesh.triangles.empty() ||
+        world.collision().collisionMesh.triangles.size() != previousTriangles) {
         StructuredLogger::instance().writeEvent(
             StructuredCategory::Performance, StructuredLevel::Important,
             "map-editor.collision-refresh", "map-editor",
             "collision refresh deferred after object move", 0,
             {{"incremental", false}, {"deferred", true},
-             {"triangles", world.collisionMesh.triangles.size()},
+             {"triangles", world.collision().collisionMesh.triangles.size()},
              {"duration_ms", std::chrono::duration<double, std::milli>(
                  std::chrono::steady_clock::now() - started).count()}});
         return false;
@@ -456,16 +458,16 @@ bool updateCollisionForMovedObject(World& world, const AABB& oldBounds,
 
     std::unordered_set<glm::ivec3, IVec3Hash> affected;
     auto addBoundsChunks = [&](const AABB& bounds) {
-        const glm::ivec3 c0 = collisionChunkCoord(bounds.min, world.collisionChunkSize);
-        const glm::ivec3 c1 = collisionChunkCoord(bounds.max, world.collisionChunkSize);
+        const glm::ivec3 c0 = collisionChunkCoord(bounds.min, world.collision().collisionChunkSize);
+        const glm::ivec3 c1 = collisionChunkCoord(bounds.max, world.collision().collisionChunkSize);
         for (int x = c0.x; x <= c1.x; ++x)
         for (int y = c0.y; y <= c1.y; ++y)
         for (int z = c0.z; z <= c1.z; ++z)
             affected.insert(glm::ivec3(x, y, z));
     };
     auto boundsChunkCount = [&](const AABB& bounds) {
-        const glm::ivec3 c0 = collisionChunkCoord(bounds.min, world.collisionChunkSize);
-        const glm::ivec3 c1 = collisionChunkCoord(bounds.max, world.collisionChunkSize);
+        const glm::ivec3 c0 = collisionChunkCoord(bounds.min, world.collision().collisionChunkSize);
+        const glm::ivec3 c1 = collisionChunkCoord(bounds.max, world.collision().collisionChunkSize);
         return (int64_t)(c1.x - c0.x + 1) * (c1.y - c0.y + 1) * (c1.z - c0.z + 1);
     };
     constexpr int64_t kMaxIncrementalCandidateChunks = 4096;
@@ -500,11 +502,11 @@ bool updateCollisionForMovedObject(World& world, const AABB& oldBounds,
         return false;
     }
 
-    if (!world.collisionLargeTriangles.empty()) {
-        for (int index : world.collisionLargeTriangles) {
-            if (index < 0 || index >= (int)world.collisionMesh.triangleAABBs.size())
+    if (!world.collision().collisionLargeTriangles.empty()) {
+        for (int index : world.collision().collisionLargeTriangles) {
+            if (index < 0 || index >= (int)world.collision().collisionMesh.triangleAABBs.size())
                 continue;
-            const AABB& bounds = world.collisionMesh.triangleAABBs[(size_t)index];
+            const AABB& bounds = world.collision().collisionMesh.triangleAABBs[(size_t)index];
             if (boxOverlaps(bounds, oldBounds) || boxOverlaps(bounds, newBounds)) {
                 StructuredLogger::instance().writeEvent(
                     StructuredCategory::Performance, StructuredLevel::Important,
@@ -519,12 +521,12 @@ bool updateCollisionForMovedObject(World& world, const AABB& oldBounds,
     }
 
     for (const glm::ivec3& coord : affected)
-        world.collisionChunks.erase(coord);
+        world.collision().collisionChunks.erase(coord);
 
-    for (size_t i = 0; i < world.collisionMesh.triangles.size(); ++i) {
-        const AABB& bounds = world.collisionMesh.triangleAABBs[i];
-        const glm::ivec3 c0 = collisionChunkCoord(bounds.min, world.collisionChunkSize);
-        const glm::ivec3 c1 = collisionChunkCoord(bounds.max, world.collisionChunkSize);
+    for (size_t i = 0; i < world.collision().collisionMesh.triangles.size(); ++i) {
+        const AABB& bounds = world.collision().collisionMesh.triangleAABBs[i];
+        const glm::ivec3 c0 = collisionChunkCoord(bounds.min, world.collision().collisionChunkSize);
+        const glm::ivec3 c1 = collisionChunkCoord(bounds.max, world.collision().collisionChunkSize);
         const int64_t touched = (int64_t)(c1.x - c0.x + 1) *
             (c1.y - c0.y + 1) * (c1.z - c0.z + 1);
         if (touched > kMaxChunksPerTriangle)
@@ -534,32 +536,32 @@ bool updateCollisionForMovedObject(World& world, const AABB& oldBounds,
         for (int z = c0.z; z <= c1.z; ++z) {
             const glm::ivec3 coord(x, y, z);
             if (affected.count(coord) != 0)
-                world.collisionChunks[coord].push_back((int)i);
+                world.collision().collisionChunks[coord].push_back((int)i);
         }
     }
 
-    world.collisionTree.clear();
-    std::vector<int> allTriangleIds(world.collisionMesh.triangles.size());
+    world.collision().collisionTree.clear();
+    std::vector<int> allTriangleIds(world.collision().collisionMesh.triangles.size());
     for (size_t i = 0; i < allTriangleIds.size(); ++i)
         allTriangleIds[i] = (int)i;
-    world.collisionTree.build(allTriangleIds, world.collisionMesh.triangleAABBs);
+    world.collision().collisionTree.build(allTriangleIds, world.collision().collisionMesh.triangleAABBs);
     // Sub-grids are an optional second-level optimization; invalidate them
     // rather than rebuilding every chunk on a single-object edit.
-    world.collisionSubGrids.clear();
+    world.collision().collisionSubGrids.clear();
     StructuredLogger::instance().writeEvent(
         StructuredCategory::Performance, StructuredLevel::Important,
         "map-editor.collision-refresh", "map-editor",
         "incremental collision refresh after object move", 0,
         {{"incremental", true},
          {"affected_chunks", affected.size()},
-         {"triangles", world.collisionMesh.triangles.size()},
+         {"triangles", world.collision().collisionMesh.triangles.size()},
          {"duration_ms", std::chrono::duration<double, std::milli>(
              std::chrono::steady_clock::now() - started).count()}});
     return true;
 }
 void buildSmoothSeamTopology(World& world)
 {
-    CollisionMeshCache& mesh = world.collisionMesh;
+    CollisionMeshCache& mesh = world.collision().collisionMesh;
     const size_t triangleCount = mesh.triangles.size();
     mesh.smoothEdgeIndex.assign(triangleCount * 3, -1);
     mesh.smoothVertexIndex.assign(triangleCount * 3, -1);
@@ -804,40 +806,40 @@ void buildCollisionTrianglePrimitive(const CollisionTriangle& triangle,
 void buildCollisionChunks(World& world, MapLoadMetrics* metrics)
 {
     buildSmoothSeamTopology(world);
-    rebuildCollisionSolidBounds(world.collisionMesh);
-    world.collisionMesh.normalizeOwnerMetadata(
-        world.collisionMesh.triangles.size());
-    world.collisionChunks.clear();
-    world.collisionLargeTriangles.clear();
-    world.streamedCollisionTree.clear();
-    world.collisionMesh.streamedTailTriangles = 0;
-    world.collisionMesh.streamedTailSolidIds = 0;
-    world.collisionMesh.streamedChunkCount = 0;
-    world.collisionMesh.streamedRevision = 0;
+    rebuildCollisionSolidBounds(world.collision().collisionMesh);
+    world.collision().collisionMesh.normalizeOwnerMetadata(
+        world.collision().collisionMesh.triangles.size());
+    world.collision().collisionChunks.clear();
+    world.collision().collisionLargeTriangles.clear();
+    world.collision().streamedCollisionTree.clear();
+    world.collision().collisionMesh.streamedTailTriangles = 0;
+    world.collision().collisionMesh.streamedTailSolidIds = 0;
+    world.collision().collisionMesh.streamedChunkCount = 0;
+    world.collision().collisionMesh.streamedRevision = 0;
 
     // Cache per-triangle bounds once. The actor narrowphase and broadphase
     // overlap filters read these instead of recomputing makeTriangleAABB for
     // every candidate/actor-triangle pair.
-    world.collisionMesh.triangleAABBs.resize(world.collisionMesh.triangles.size());
-    world.collisionMesh.triangleOBBs.resize(world.collisionMesh.triangles.size());
+    world.collision().collisionMesh.triangleAABBs.resize(world.collision().collisionMesh.triangles.size());
+    world.collision().collisionMesh.triangleOBBs.resize(world.collision().collisionMesh.triangles.size());
 
     uint64_t totalRefs = 0;
     uint64_t maxChunks = 0;
     double maxBounds = 0;
     int largeTriCount = 0;
 
-    for (int i = 0; i < (int)world.collisionMesh.triangles.size(); ++i)
+    for (int i = 0; i < (int)world.collision().collisionMesh.triangles.size(); ++i)
     {
-        const CollisionTriangle& tri = world.collisionMesh.triangles[i];
+        const CollisionTriangle& tri = world.collision().collisionMesh.triangles[i];
         AABB triBounds;
         CollisionTriangleOBB obb;
         buildCollisionTrianglePrimitive(tri, triBounds, obb);
-        world.collisionMesh.triangleAABBs[i] = triBounds;
-        world.collisionMesh.triangleOBBs[i] = obb;
+        world.collision().collisionMesh.triangleAABBs[i] = triBounds;
+        world.collision().collisionMesh.triangleOBBs[i] = obb;
         const glm::vec3 mn = triBounds.min;
         const glm::vec3 mx = triBounds.max;
-        glm::ivec3 c0 = collisionChunkCoord(mn, world.collisionChunkSize);
-        glm::ivec3 c1 = collisionChunkCoord(mx, world.collisionChunkSize);
+        glm::ivec3 c0 = collisionChunkCoord(mn, world.collision().collisionChunkSize);
+        glm::ivec3 c1 = collisionChunkCoord(mx, world.collision().collisionChunkSize);
 
         int chunksX = c1.x - c0.x + 1;
         int chunksY = c1.y - c0.y + 1;
@@ -850,7 +852,7 @@ void buildCollisionChunks(World& world, MapLoadMetrics* metrics)
 
         if (chunksTouched > kMaxChunksPerTriangle)
         {
-            world.collisionLargeTriangles.push_back(i);
+            world.collision().collisionLargeTriangles.push_back(i);
             ++largeTriCount;
             continue;
         }
@@ -861,7 +863,7 @@ void buildCollisionChunks(World& world, MapLoadMetrics* metrics)
         for (int x = c0.x; x <= c1.x; ++x)
         for (int y = c0.y; y <= c1.y; ++y)
         for (int z = c0.z; z <= c1.z; ++z)
-            world.collisionChunks[glm::ivec3(x, y, z)].push_back(i);
+            world.collision().collisionChunks[glm::ivec3(x, y, z)].push_back(i);
     }
 
     if (largeTriCount > 0)
@@ -873,14 +875,14 @@ void buildCollisionChunks(World& world, MapLoadMetrics* metrics)
     // query. Triangles whose span exceeds the coarse cap are not indexed here;
     // they are covered by the persistent collisionTree, which is the primary
     // broadphase path.
-    world.collisionLargeChunks.clear();
-    if (!world.collisionLargeTriangles.empty())
+    world.collision().collisionLargeChunks.clear();
+    if (!world.collision().collisionLargeTriangles.empty())
     {
-        const float coarseSize = world.collisionChunkSize * 4.0f;
+        const float coarseSize = world.collision().collisionChunkSize * 4.0f;
         constexpr int MAX_COARSE_CHUNKS_PER_TRIANGLE = 1024;
-        for (int triIndex : world.collisionLargeTriangles)
+        for (int triIndex : world.collision().collisionLargeTriangles)
         {
-            const CollisionTriangle& tri = world.collisionMesh.triangles[triIndex];
+            const CollisionTriangle& tri = world.collision().collisionMesh.triangles[triIndex];
             glm::vec3 mn = glm::min(glm::min(tri.a, tri.b), tri.c);
             glm::vec3 mx = glm::max(glm::max(tri.a, tri.b), tri.c);
             glm::ivec3 c0((int)std::floor(mn.x / coarseSize),
@@ -896,42 +898,42 @@ void buildCollisionChunks(World& world, MapLoadMetrics* metrics)
             for (int x = c0.x; x <= c1.x; ++x)
             for (int y = c0.y; y <= c1.y; ++y)
             for (int z = c0.z; z <= c1.z; ++z)
-                world.collisionLargeChunks[glm::ivec3(x, y, z)].push_back(triIndex);
+                world.collision().collisionLargeChunks[glm::ivec3(x, y, z)].push_back(triIndex);
         }
         printf("[WORLD GLB COLLISION] large-tri grid: coarseSize=%.1f cells=%zu\n",
-               coarseSize, world.collisionLargeChunks.size());
+               coarseSize, world.collision().collisionLargeChunks.size());
     }
 
     // Persistent static broadphase over EVERY collision triangle. This replaces
     // the old always-large scan: very large triangles live in the tree and are
     // only returned when their own AABB overlaps the query.
-    world.collisionTree.clear();
-    if (!world.collisionMesh.triangles.empty() &&
-        world.collisionMesh.triangleAABBs.size() == world.collisionMesh.triangles.size())
+    world.collision().collisionTree.clear();
+    if (!world.collision().collisionMesh.triangles.empty() &&
+        world.collision().collisionMesh.triangleAABBs.size() == world.collision().collisionMesh.triangles.size())
     {
-        std::vector<int> allTriangleIds(world.collisionMesh.triangles.size());
+        std::vector<int> allTriangleIds(world.collision().collisionMesh.triangles.size());
         for (size_t i = 0; i < allTriangleIds.size(); ++i)
             allTriangleIds[i] = (int)i;
-        world.collisionTree.build(allTriangleIds, world.collisionMesh.triangleAABBs);
+        world.collision().collisionTree.build(allTriangleIds, world.collision().collisionMesh.triangleAABBs);
     }
 
-    world.collisionMesh.boundsMin = glm::vec3(0.0f);
-    world.collisionMesh.boundsMax = glm::vec3(0.0f);
-    if (!world.collisionMesh.triangleAABBs.empty())
+    world.collision().collisionMesh.boundsMin = glm::vec3(0.0f);
+    world.collision().collisionMesh.boundsMax = glm::vec3(0.0f);
+    if (!world.collision().collisionMesh.triangleAABBs.empty())
     {
-        world.collisionMesh.boundsMin = glm::vec3(std::numeric_limits<float>::max());
-        world.collisionMesh.boundsMax = glm::vec3(std::numeric_limits<float>::lowest());
-        for (const AABB& bounds : world.collisionMesh.triangleAABBs)
+        world.collision().collisionMesh.boundsMin = glm::vec3(std::numeric_limits<float>::max());
+        world.collision().collisionMesh.boundsMax = glm::vec3(std::numeric_limits<float>::lowest());
+        for (const AABB& bounds : world.collision().collisionMesh.triangleAABBs)
         {
-            world.collisionMesh.boundsMin = glm::min(world.collisionMesh.boundsMin, bounds.min);
-            world.collisionMesh.boundsMax = glm::max(world.collisionMesh.boundsMax, bounds.max);
+            world.collision().collisionMesh.boundsMin = glm::min(world.collision().collisionMesh.boundsMin, bounds.min);
+            world.collision().collisionMesh.boundsMax = glm::max(world.collision().collisionMesh.boundsMax, bounds.max);
         }
     }
 
     printf("[WORLD GLB COLLISION] chunks=%zu chunkSize=%.2f totalRefs=%llu maxChunksPerTri=%llu maxBounds=%.1f largeTris=%d treeNodes=%zu\n",
-           world.collisionChunks.size(), world.collisionChunkSize,
+           world.collision().collisionChunks.size(), world.collision().collisionChunkSize,
            (unsigned long long)totalRefs, (unsigned long long)maxChunks, maxBounds, largeTriCount,
-           world.collisionTree.nodes.size());
+           world.collision().collisionTree.nodes.size());
 
     buildCollisionSubGrids(world);
 
@@ -947,24 +949,24 @@ void buildCollisionChunks(World& world, MapLoadMetrics* metrics)
 // their AABB touches instead of every triangle in the whole 6-unit chunk.
 void buildCollisionSubGrids(World& world)
 {
-    world.collisionSubGrids.clear();
+    world.collision().collisionSubGrids.clear();
     constexpr int SUBDIV = 4;
-    if (world.collisionChunkSize <= 0.001f || world.collisionChunks.empty())
+    if (world.collision().collisionChunkSize <= 0.001f || world.collision().collisionChunks.empty())
         return;
 
-    const float subSize = world.collisionChunkSize / (float)SUBDIV;
+    const float subSize = world.collision().collisionChunkSize / (float)SUBDIV;
     uint64_t totalSubRefs = 0;
-    for (const auto& kv : world.collisionChunks)
+    for (const auto& kv : world.collision().collisionChunks)
     {
         const glm::ivec3 chunkCoord = kv.first;
-        const glm::vec3 chunkMin = glm::vec3(chunkCoord) * world.collisionChunkSize;
+        const glm::vec3 chunkMin = glm::vec3(chunkCoord) * world.collision().collisionChunkSize;
         CollisionSubGrid sub;
         sub.subSize = subSize;
         for (int triIndex : kv.second)
         {
-            if (triIndex < 0 || triIndex >= (int)world.collisionMesh.triangles.size())
+            if (triIndex < 0 || triIndex >= (int)world.collision().collisionMesh.triangles.size())
                 continue;
-            const CollisionTriangle& tri = world.collisionMesh.triangles[triIndex];
+            const CollisionTriangle& tri = world.collision().collisionMesh.triangles[triIndex];
             glm::vec3 mn = glm::min(glm::min(tri.a, tri.b), tri.c);
             glm::vec3 mx = glm::max(glm::max(tri.a, tri.b), tri.c);
             glm::ivec3 s0((int)std::floor((mn.x - chunkMin.x) / subSize),
@@ -983,10 +985,10 @@ void buildCollisionSubGrids(World& world)
                 ++totalSubRefs;
             }
         }
-        world.collisionSubGrids[chunkCoord] = std::move(sub);
+        world.collision().collisionSubGrids[chunkCoord] = std::move(sub);
     }
     printf("[WORLD GLB COLLISION] subgrids=%zu subdiv=%d subSize=%.2f totalSubRefs=%llu\n",
-           world.collisionSubGrids.size(), SUBDIV, subSize,
+           world.collision().collisionSubGrids.size(), SUBDIV, subSize,
            (unsigned long long)totalSubRefs);
 }
 
@@ -995,27 +997,27 @@ void buildCollisionSubGrids(World& world)
 // so the cell size can change in-game without restarting.
 void redecimateCollision(World& world)
 {
-    if (world.mesh.verts.empty())
+    if (world.render().mesh.verts.empty())
         return;
 
     buildCollisionMeshFromRenderMesh(world);
     if (CollisionLodConfig::instance().staticSolidUnion())
         unionStaticSolidGroups(
-            world.collisionMesh.triangles, world.collisionMesh.solidIds,
+            world.collision().collisionMesh.triangles, world.collision().collisionMesh.solidIds,
             CollisionLodConfig::instance().staticSolidUnionMaxTriangles(),
             nullptr,
             CollisionLodConfig::instance().staticSolidUnionMaxSolids(),
-            &world.collisionMesh.triangleOwner);
+            &world.collision().collisionMesh.triangleOwner);
     if (CollisionLodConfig::instance().staticFaceRemoval())
         removeFullyCoveredStaticTriangles(
-            world.collisionMesh.triangles, world.collisionMesh.solidIds,
-            nullptr, &world.collisionMesh.triangleOwner);
+            world.collision().collisionMesh.triangles, world.collision().collisionMesh.solidIds,
+            nullptr, &world.collision().collisionMesh.triangleOwner);
     buildCollisionChunks(world, nullptr);
 
     printf("[COLLISION LOD] re-decimated collision revision=%u cellSize=%.2f tris=%zu\n",
            CollisionLodConfig::instance().revision(),
            CollisionLodConfig::instance().cellSize(),
-           world.collisionMesh.triangles.size());
+           world.collision().collisionMesh.triangles.size());
 }
 
 // Decimate a triangle list by vertex clustering (in place). Mirrors the render-mesh

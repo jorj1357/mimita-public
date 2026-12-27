@@ -8,6 +8,7 @@
 */
 
 #include "entities/player.h"
+#include "physics/movement/player-movement-state.h"
 #include "terminal/movement-commands.h"
 
 #include <cstdio>
@@ -238,7 +239,7 @@ void registerMovementCommands()
         "movement_air",
         [](const std::vector<std::string>&) {
             Player& player = THE_PLAYER;
-            const MovementAirDebug& a = player.airDebug;
+            const MovementAirDebug& a = player.movementState().airDebug;
             const auto& cfg = MovementJsonConfig::instance().config();
             const char* branch =
                 a.branch == MovementAirDebug::Branch::Ground ? "ground" :

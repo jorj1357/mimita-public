@@ -1,0 +1,7 @@
+{
+  "ok": false,
+  "mutation": "premature_advertise",
+  "checks": [],
+  "error": "unready room must not be listed",
+  "posts": 0
+}

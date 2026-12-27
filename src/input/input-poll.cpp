@@ -11,7 +11,6 @@
 */
 
 #include "physics/config.h"
-#include "world/world.h"
 #include "entities/player.h"
 #include "input/input-state.h"
 #include "input/input-poll.h"

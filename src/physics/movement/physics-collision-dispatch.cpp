@@ -8,6 +8,7 @@
 * Does NOT replace the specialized GLB collision implementation files.
 */
 
+#include "physics/collision-primitives.h"
 #include <algorithm>
 #include <chrono>
 #include <cstdio>
@@ -21,6 +22,7 @@
 
 #include "physics/config.h"
 #include "world/world.h"
+#include "world/world-collision.h"
 #include "entities/player.h"
 #include "../../config.h"
 #include "debug/debug-log.h"
@@ -183,7 +185,7 @@ void doCollisions(
     recoverInvalidPlayerCollisionState(p, frameStart, "start");
 
     p.collision.bounceCooldown = std::max(0.0f, p.collision.bounceCooldown - dt);
-    if (!world.collisionMesh.empty())
+    if (!world.collision().collisionMesh.empty())
     {
         doGLBTriangleCollisions(
             p, world, groundedThisFrame, dt,

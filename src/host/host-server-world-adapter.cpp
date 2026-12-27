@@ -1,6 +1,7 @@
 // 2026-11-13
 // Resident read-only world adapter implementation.
 
+#include "physics/collision-primitives.h"
 #include "host/host-server-world-adapter.h"
 
 #include <cmath>

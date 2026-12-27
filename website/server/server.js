@@ -1,3 +1,5 @@
+import { startYoutubeAnnouncements } from "./youtube-announcements.js"
+import { mirrorBugReport } from "./bug-report-mirror.js"
 import dotenv from "dotenv"
 dotenv.config()
 
@@ -101,7 +103,7 @@ const upload = multer({
 const authRateLimit = createRateLimit({ windowMs: 60 * 1000, max: 10, name: "auth" })
 const adminRateLimit = createRateLimit({ windowMs: 60 * 1000, max: 20, name: "admin" })
 const newsletterRateLimit = createRateLimit({ windowMs: 60 * 1000, max: 5, name: "newsletter" })
-const gameAnalyticsRateLimit = createRateLimit({ windowMs: 60 * 1000, max: 120, name: "game_analytics" })
+const gameAnalyticsRateLimit = createRateLimit({ windowMs: 60 * 1000, max: 120, name: "game_analytics", persist: false })
 const avatarRateLimit = createRateLimit({ windowMs: 60 * 1000, max: 3, name: "avatar" })
 const feedbackRateLimit = createRateLimit({ windowMs: 60 * 1000, max: 5, name: "feedback" })
 const passwordChangeRateLimit = createRateLimit({ windowMs: 60 * 60 * 1000, max: 5, name: "password_change" })
@@ -1232,6 +1234,16 @@ app.get("/news.generated.json", (req, res) => {
   }
 })
 
+app.post("/api/game/bug-reports", feedbackRateLimit, (req, res) => {
+    const category = req.body?.category
+    if (!["download-failed", "verification-failed", "extract-failed", "manual-bug"].includes(category)) {
+        return res.status(400).json({ success: false })
+    }
+    if (!process.env.MIMITA_BUG_DISCORD_WEBHOOK_URL) return res.status(503).json({ success: false })
+    void mirrorBugReport(category)
+    res.status(202).json({ success: true })
+})
+
 app.post("/api/admin/feedback", feedbackRateLimit, async (req, res, next) => {
     try {
         const { submitFeedback } = await import("./feedback.js")
@@ -1242,6 +1254,9 @@ app.post("/api/admin/feedback", feedbackRateLimit, async (req, res, next) => {
             pageUrl: req.body.pageUrl,
             userId: req.body.userId
         })
+        if (Array.isArray(req.body.selectedPresets) && req.body.selectedPresets.includes("Found A Bug")) {
+            void mirrorBugReport("website-bug")
+        }
         res.status(201).json({ success: true, message: "feedback submitted" })
     }
     catch (error) {
@@ -1634,6 +1649,8 @@ async function start() {
     setTimeout(() => {
         reconcileVip("startup")
     }, 7000)
+
+    startYoutubeAnnouncements()
 
     app.listen(port, () => {
         const elapsed = Date.now() - startTime

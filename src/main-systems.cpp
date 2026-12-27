@@ -1,4 +1,5 @@
 // 08 16 2026, 01 35
+#include "entities/player-geometry.h"
 #ifndef NOMINMAX
 #define NOMINMAX
 #endif
@@ -501,7 +502,7 @@ void registerAgentCommands()
         [](const std::vector<std::string>& args) {
             const std::string label = args.empty() ? "unnamed" : args[0];
             nlohmann::json parts = nlohmann::json::array();
-            for (const auto& part : gpPlayer->physicalBody.parts) {
+            for (const auto& part : gpPlayer->geometry().physicalBody.parts) {
                 nlohmann::json item = {
                     {"name", part.name}, {"node_index", part.nodeIndex},
                     {"world_matrix", nlohmann::json::array()}};

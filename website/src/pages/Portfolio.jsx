@@ -1,61 +1,137 @@
-import { useEffect, useRef, useState } from "react"
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react"
 import { Link } from "react-router-dom"
+import SpotifyEmbed from "../components/SpotifyEmbed"
+import { makePortfolioOrnaments, portfolioMotion } from "../data/portfolio-motion"
 import "../styles/portfolio.css"
 
 const EMAIL = "ta999003@gmail.com"
 const GAMEPLAY_VIDEO = "/portfolio-multiplayer-20261226.mp4"
+const DUST2_VIDEO = "/portfolio-dust2-lucki.mp4"
 
-function SilentVideo({ src, poster, label }) {
-  const video = useRef(null)
-  const [playing, setPlaying] = useState(false)
-  const [autoplay] = useState(() => typeof window !== "undefined" && !window.matchMedia("(prefers-reduced-motion: reduce)").matches)
-  useEffect(() => {
-    const element = video.current
-    const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)")
-    function start() {
-      if (!reducedMotion.matches && !document.hidden) element.play().catch(() => {})
+// R-PORTFOLIO-ART-04. Keep each panel's artwork fixed while Mode 4 is open.
+const PANEL_ART_SELECTOR = [
+  ".portfolio-header", ".portfolio-title", ".portfolio-block h2",
+  ".portfolio-block > p", ".featured-projects article",
+  ".featured-projects details > p", ".portfolio-feature", ".silent-video",
+  "figure figcaption",
+].join(", ")
+
+function useStaticPanelArtwork(root, mode) {
+  useLayoutEffect(() => {
+    if (mode !== 4 || !root.current) return
+    const panels = [...root.current.querySelectorAll(PANEL_ART_SELECTOR)]
+    const pairs = []
+    for (let a = 0; a < 7; a++) {
+      for (let b = a + 1; b < 7; b++) pairs.push([a, b])
     }
-    start()
-    document.addEventListener("visibilitychange", start)
-    return () => document.removeEventListener("visibilitychange", start)
-  }, [])
-  function toggle() {
-    if (video.current.paused) video.current.play().catch(() => {})
-    else video.current.pause()
-  }
+    for (let i = pairs.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1))
+      ;[pairs[i], pairs[j]] = [pairs[j], pairs[i]]
+    }
+    panels.forEach((panel, index) => {
+      const pair = pairs[index % pairs.length]
+      panel.dataset.panelArt = pair.join(",")
+      pair.forEach((asset, layer) => {
+        const prefix = `--panel-art-${layer}`
+        panel.style.setProperty(`${prefix}-image`, `url("/portfolio-ornaments/ornament-${asset}.webp")`)
+        panel.style.setProperty(`${prefix}-x`, `${15 + Math.random() * 70}%`)
+        panel.style.setProperty(`${prefix}-y`, `${20 + Math.random() * 60}%`)
+        panel.style.setProperty(`${prefix}-angle`, `${Math.random() * 360}deg`)
+        panel.style.setProperty(`${prefix}-width`, `${70 * (0.5 + Math.random())}%`)
+      })
+    })
+    return () => panels.forEach(panel => {
+      delete panel.dataset.panelArt
+      for (let layer = 0; layer < 2; layer++) {
+        for (const key of ["image", "x", "y", "angle", "width"]) {
+          panel.style.removeProperty(`--panel-art-${layer}-${key}`)
+        }
+      }
+    })
+  }, [root, mode])
+}
+
+function PortfolioOrnaments({ motionEnabled, mode }) {
+  const [count, setCount] = useState(portfolioMotion.lowPowerImages)
+  const ornaments = useMemo(() => makePortfolioOrnaments(
+    mode === 3 ? Math.ceil(portfolioMotion.maxImages / portfolioMotion.mode3.countDivisor) : portfolioMotion.maxImages,
+    Math.random, mode
+  ), [mode])
+  useEffect(() => {
+    const small = window.matchMedia("(max-width: 720px)")
+    function update() {
+      const lowPower = navigator.hardwareConcurrency && navigator.hardwareConcurrency <= 4
+      const divisor = mode === 3 ? portfolioMotion.mode3.countDivisor : 1
+      const limit = !motionEnabled ? portfolioMotion.reducedMotionImages
+        : small.matches ? (lowPower ? portfolioMotion.lowPowerImages : portfolioMotion.mobileImages)
+        : portfolioMotion.maxImages
+      setCount(Math.ceil(limit / divisor))
+    }
+    update()
+    small.addEventListener("change", update)
+    return () => {
+      small.removeEventListener("change", update)
+    }
+  }, [motionEnabled, mode])
   return (
-    <figure className="portfolio-preview silent-video">
-      <video ref={video} src={src} poster={poster} playsInline muted loop autoPlay={autoplay} preload="auto"
-        aria-label={label} onPlay={() => setPlaying(true)} onPause={() => setPlaying(false)} />
-      <figcaption>{label} · <button type="button" onClick={toggle}>{playing ? "Pause video" : "Play video"}</button></figcaption>
-    </figure>
+    <div className={`portfolio-ornaments${motionEnabled ? "" : " motion-paused"}${mode === 2 ? " overlay-mode" : ""}`} aria-hidden="true" style={{ "--ornament-opacity": portfolioMotion.opacity }}>
+      {ornaments.slice(0, count).map((o, i) => (
+        <span className="portfolio-fall" key={i} style={{
+          "--x": o.x + "%", "--still-y": o.y + "%", "--size": o.size + "vmin",
+          "--drift": o.drift + "vw", "--duration": o.duration + "s", "--delay": o.delay + "s",
+          "--angle": o.angle + "deg", "--spin-duration": o.spinDuration + "s",
+          "--spin-direction": o.spinDirection
+        }}>
+          <img className={o.asset === 1 || o.asset === 3 ? "" : "invert-ornament"}
+            src={`/portfolio-ornaments/ornament-${o.asset}.webp`} alt="" loading="lazy" decoding="async" />
+        </span>
+      ))}
+    </div>
   )
 }
 
-function Networking() {
+function SilentVideo({ src, poster, label, motionEnabled, controls = false }) {
+  const video = useRef(null)
+  const userPaused = useRef(false)
+  const [playing, setPlaying] = useState(false)
+  useEffect(() => {
+    const element = video.current
+    let inView = false
+    function update() {
+      if (inView && motionEnabled && !userPaused.current) {
+        element.play().catch(() => {})
+      } else {
+        element.pause()
+      }
+    }
+    const observer = new IntersectionObserver(([entry]) => {
+      inView = entry.isIntersecting
+      update()
+    }, { threshold: 0.15 })
+    observer.observe(element)
+    document.addEventListener("visibilitychange", update)
+    return () => {
+      observer.disconnect()
+      document.removeEventListener("visibilitychange", update)
+      element.pause()
+    }
+  }, [motionEnabled])
+  function toggle() {
+    const element = video.current
+    if (element.paused) {
+      userPaused.current = false
+      element.play().catch(() => {})
+    } else {
+      userPaused.current = true
+      element.pause()
+    }
+  }
   return (
-    <details>
-      <summary>Networking</summary>
-      <p>Libjuice helps establish a UDP connection using ICE. MiMITA sends player input to the server and receives authoritative world snapshots.</p>
-      <p>Local prediction makes your own movement feel immediate. Other players can be drawn between older snapshots so motion stays smooth when packets arrive unevenly.</p>
-      <p>Rewind means looking up an earlier world state for a time-sensitive interaction. The server owns the result. The displayed state and the latest server state can differ in time.</p>
-      <h3>Example timeline</h3>
-      <p>These times illustrate one possible connection. Actual delay varies.</p>
-      <dl className="network-timeline">
-        <div><dt>0 ms</dt><dd>Alice sends an interaction and sees local feedback.</dd></div>
-        <div><dt>50 ms</dt><dd>The server receives the input, uses its recorded state and publishes the authoritative result.</dd></div>
-        <div><dt>100 ms</dt><dd>Bob receives the result. Clients reconcile their display with server state.</dd></div>
-      </dl>
-      <p>A roughly 100 ms interpolation buffer is an example, not a fixed MiMITA guarantee. It trades some visual delay for smoother motion.</p>
-      <h3>References and code</h3>
-      <ul>
-        <li><a href="https://github.com/paullouisageneau/libjuice">libjuice repository</a></li>
-        <li><a href="https://www.rfc-editor.org/rfc/rfc8445">ICE protocol, RFC 8445</a></li>
-        <li><a href="https://github.com/ValveSoftware/source-sdk-2013">Valve Source SDK 2013</a></li>
-        <li><a href="https://github.com/jorj1357/mimita-public/tree/HEAD/src/network">MiMITA networking source</a></li>
-      </ul>
-      <p className="metric-note">Local source owners include <code>src/network/ice/ice-agent.cpp</code> and <code>src/network/multiplayer-interpolation.cpp</code>. Valve is a comparison reference.</p>
-    </details>
+    <figure className="portfolio-preview silent-video">
+      <video ref={video} src={src} poster={poster} controls={controls} playsInline muted loop autoPlay={motionEnabled} preload="metadata"
+        aria-label={label} onPlay={() => setPlaying(true)} onPause={() => setPlaying(false)} />
+      <figcaption>{label} ;; <button type="button" onClick={toggle}>{playing ? "Pause video" : "Play video"}</button></figcaption>
+    </figure>
   )
 }
 
@@ -65,13 +141,35 @@ function RocketProject() {
       <summary>How I did it</summary>
       <p>I spent about two weeks comparing the simulation against recorded Rocket League replays.</p>
       <p>The pinned D01 v5 report recorded 2,428,246 of 2,459,970 exact fields and 357 of 398 exact segments.</p>
-      <p>Some comparisons still differed. Targeted segments and tick-zero restoration had separate checks.</p>
+      <p>Some comparisons still differed. Targeted segments and tick-zero restoration had separate checks. Also the fps is buns because I was compiling C++ during the footage. And because my code sucks but hey. Awareness is the first step to recovery.</p>
       <p><a href="https://www.youtube.com/watch?v=34ySPE79eVc">Full recreation video ↗</a></p>
     </details>
   )
 }
 
 export default function Portfolio() {
+  const page = useRef(null)
+  const heroVideo = useRef(null)
+  const [mode, setMode] = useState(1)
+  useStaticPanelArtwork(page, mode)
+  const [motionEnabled, setMotionEnabled] = useState(() => {
+    try {
+      const saved = localStorage.getItem("portfolio-motion")
+      if (saved !== null) return saved === "on"
+    } catch { /* Storage may be unavailable. */ }
+    return !window.matchMedia("(prefers-reduced-motion: reduce)").matches
+  })
+  useEffect(() => {
+    const video = heroVideo.current
+    if (motionEnabled) video.play().catch(() => {})
+    else video.pause()
+  }, [motionEnabled])
+  function toggleMotion() {
+    const next = !motionEnabled
+    setMotionEnabled(next)
+    try { localStorage.setItem("portfolio-motion", next ? "on" : "off") } catch { /* Optional preference. */ }
+  }
+
   useEffect(() => {
     const previousTitle = document.title
     document.title = "Tyler Ali ≈ jorj1357 | Portfolio"
@@ -79,86 +177,115 @@ export default function Portfolio() {
   }, [])
 
   return (
-    <main className="portfolioPage" id="top">
+    <main ref={page} className={`portfolioPage portfolio-mode-${mode}`} id="top">
+      <PortfolioOrnaments motionEnabled={motionEnabled} mode={mode === 4 ? 3 : mode} />
       <div className="portfolio-screen">
         <header className="portfolio-header">
           <Link to="/">← Back to MiMITA.fun</Link>
+          <button type="button" className="portfolio-motion-toggle" aria-pressed={motionEnabled} onClick={toggleMotion}>
+            M-M-M-M-Motion {motionEnabled ? "on" : "off"}
+          </button>
+          <button type="button" className="portfolio-motion-toggle"
+            title="Cycle normal, full-page contrast, professional, and static artwork modes" onClick={() => setMode(current => current % 4 + 1)}>
+            Mode {mode}
+          </button>
           <Link to="/jorj1357/history">History ↗</Link>
         </header>
         <section className="portfolio-title" aria-labelledby="portfolio-name">
           <h1 id="portfolio-name">jorj1357 ≈ Tyler Ali</h1>
-          <p>C++ engineer · real-time systems maker</p>
+          <p>C++ engineer and real-time systems maker guy</p>
         </section>
         <figure className="portfolio-feature">
-          <video controls autoPlay={typeof window !== "undefined" && !window.matchMedia("(prefers-reduced-motion: reduce)").matches} muted loop playsInline preload="metadata"
-            src={GAMEPLAY_VIDEO} poster="/portfolio-gameplay-poster.jpg"
-            aria-label="MiMITA multiplayer gameplay" />
-          <figcaption>MiMITA · Multiplayer gameplay</figcaption>
+          <video ref={heroVideo} controls autoPlay={motionEnabled} muted loop playsInline preload="metadata"
+            src={DUST2_VIDEO} poster="/portfolio-dust2-lucki-poster.jpg"
+            aria-label="MiMITA Dust2 gameplay" />
+          <figcaption>This is MiMITA footage. It's Team Deathmatch mode, on the map "dust2cyberiav4". Sickest 180 no-look flick at 0:24 btw ;;;;;<a href="https://www.youtube.com/watch?v=YnvTKsPvc7E">Also here's the original video ↗</a></figcaption>
         </figure>
 
         <section className="portfolio-block">
-          <h2>Who are you</h2>
-          <p className="portfolio-statement">I'm Tyler Ali, also known as jorj1357.</p>
-          <p>I build real-time games and tools in C++, and I make music.</p>
+          <h2>So who are you #randomkid</h2>
+          <p className="portfolio-statement">My name is Tyler Ali.</p>
+          <p>I build real-time games and tools in C++ like MiMITA, and I make music under the alias jorj1357.</p>
         </section>
 
         <section className="portfolio-block featured-projects" id="projects">
-          <h2>What do you do</h2>
+          <h2>Sooooo like what do you do</h2>
           <article>
-            <h3>MiMITA</h3>
-            <p>A multiplayer game engine with custom collisions, networking and in-game creation tools.</p>
+            <h3>1. MiMITA</h3>
+            <p>A C++ multiplayer game engine with custom collisions, networking and freakin awesome in-game creation tools.</p>
             <details>
               <summary>How it works and who made what</summary>
-              <ul>
-                <li>Dust2 map and rocket launcher modeled in Blender.</li>
-                <li>Networking uses libjuice and ICE. The collision system is custom.</li>
-                <li>C++ GUI with live JSON editing, and an avatar editor in the game.</li>
-                <li>Other weapon models were sourced from Sketchfab.</li>
-                <li>Smoke uses PNG particles emitted at intervals on the client.</li>
-              </ul>
-              <Networking />
-              <p><a href="https://github.com/jorj1357/mimita-public">Public source ↗</a></p>
+              <h4>What I made</h4>
+              <p>I made a lot of maps, including dust2cyberiav4, funworld3, cramped, chainofjudgement, coolplace, zombietower6, mimita pipes, tdmtest3, etc. Several weapon models, (mace, chainsaw, rocket launcher, grenade launcher, large machine gun, swordsword, heavy shotgun), and the featured avatar (abusiveboy)'s hair in Blender. Some maps are still untextured. I also composed much of the game's music through my jorj1357 artist project.</p>
+              <p>Most of MiMITA is C++. Kinda all of it. I work on it with AI assistance, the JSON-editable GUI, in-game editors, and live development tools. Stuff like the C++ hot reload system.</p>
+              <h4>Networking</h4>
+              <p>A player can run the game with <code>"path/to/mimita.exe --server"</code> to host a session. Each player runs a client that connects to that host, even the host themselves. ICE and libjuice help establish connections.</p>
+              <p>I work on client-side prediction, server reconciliation and lag compensation, so movement and interactions feel responsive and don't suck, even across different connections.</p>
+              <SilentVideo motionEnabled={motionEnabled} src={GAMEPLAY_VIDEO} controls
+                label="MiMITA networking · Me vs KLEBNiKOV" />
+              <h4>Physics and p99 240fps net_graph 1 727fps donk 1v5 mirage clutch level performance</h4>
+              <p>The collision system uses broad-phase filtering to limit detailed checks. Continuous collision detection helps account for motion between simulation ticks, like if a bullet is traveling ~99,928.53 m/s at a 60hz tick rate, it comes out to be ~1665 meters in 1/60th of a second, which, without continuous collision detection, would result in tunneling, which sucks. Also NPC navigation uses Recast.</p>
+              <p>I investigate device-specific performance problems, trace runtime logs and profile work that may be taking too much time. I also work on the C++ hot reload system like every other day, and the development dashboard. For example, I added borders around the buttons recently, on December 24th, 2026.</p>
+              <h4>Art and sourced assets</h4>
+              <p>The revolver and shotgun models came from Sketchfab. Tons of images and textures I use are found through Pinterest as references or source material for avatars and other visuals. Smoke and other effects use PNG visuals emitted at 60hz, in client ticks, so regardless of FPS, players generally see the same visuals.</p>
+              <h4>Tools, and my super sick and cool AI workflow</h4>
+              <p>I use Blender, Visual Studio Code, FL Studio, ChatGPT, OpenCode and notes to develop and document work. I use AI to inspect code, investigate problems and propose changes, then review evidence and test the result. I want to make tools that let people solve more problems themselves.</p>
+              <p><a href="https://github.com/jorj1357/mimita-public">GitHub public source ↗</a></p>
             </details>
-            <figure className="portfolio-project-video">
-              <video controls playsInline preload="metadata" src="/portfolio-creator-tools.mp4" aria-label="MiMITA creator tools" />
-              <figcaption>Creator tools · Building inside MiMITA</figcaption>
-            </figure>
+            <SilentVideo motionEnabled={motionEnabled} src="/portfolio-creator-tools.mp4" label="Using creator tools inside MiMITA like a boss" />
           </article>
           <article>
-            <SilentVideo src="/portfolio-rocketgpu.mp4" label="RocketGPU physics recreation" />
-            <h3>Rocket League recreation</h3>
-            <p>I compared a physics recreation against recorded replays, tick by tick.</p>
+            <SilentVideo motionEnabled={motionEnabled} src="/portfolio-rocketgpu.mp4" label="RocketGPU physics recreation" />
+            <h4>1.1 Rocket League recreation</h4>
+            <p>If you can build MiMITA on your device, you can play this mode right now. I compared functions that help recreate physics against a recorded RL replay, tick by tick. The goal was to reproduce the replay's exact information, with 0 tolerances, using code.</p>
             <RocketProject />
           </article>
           <article>
-            <h3>jorj1357</h3>
-            <p>My music artist project, with tracks released on streaming platforms.</p>
-            <details><summary>Music and releases</summary>
-              <p><a href="https://open.spotify.com/artist/4Hdu6WV1G7zlNAs22Uv9Qn">Spotify ↗</a> · <Link to="/jorj1357">Artist page</Link></p>
+            <h3>2. jorj1357</h3>
+            <p>My main music artist project, with tracks released on streaming platforms.</p>
+            <details><summary>Listen to tracks</summary>
+              <SpotifyEmbed id="1Lcf1wNp5feZOvHIjjIvqq" title="sometimes im inconsistent" />
+              <SpotifyEmbed id="4C4wDfpBE98WeOaNimstF1" title="？？" />
+              <SpotifyEmbed id="2zU4FsPP1Hz5NJv4P4gDXk" title="MiMITA theme v1" />
+              <p><a href="https://open.spotify.com/artist/4Hdu6WV1G7zlNAs22Uv9Qn">Spotify artist ↗</a> ;; <Link to="/jorj1357">Artist page</Link></p>
+              <p><a href="https://osu.ppy.sh/beatmaps/artists/556">I can't believe I became an osu! Featured Artist ↗</a> ;; <a href="https://osu.ppy.sh/home/news/2026-08-09-new-featured-artist-jorj1357">Announcement ↗</a></p>
             </details>
           </article>
           <article>
-            <h3>3cage</h3>
-            <p>Another music project I released for a shorter time.</p>
-            <Link to="/3cage">Artist page ↗</Link>
-          </article>
-          <article>
-            <h3>Roblox games</h3>
-            <p>Early games I built, including Infinite Dungeon Slayer and multiplayer tag games.</p>
-            <details><summary>Games and links</summary>
-              <a href="https://www.roblox.com/games/126120811396387/INFINITE-DUNGEON-SLAYER">Infinite Dungeon Slayer ↗</a>
-              <p>Knife Tag and Bomb Tag with dashing are also part of my early work.</p>
+            <h4>2.1 3cage</h4>
+            <p>Another music project I worked on for a shorter time.</p>
+            <details><summary>Listen to 3cage</summary>
+              <p>3cage was an experiment; if I focus on a specific genre, and a more professional release style, and better promotion across social media, could I reach 1,000,000 monthly listeners on Spotify before the end of 2024? I didn't. I got to ~440 max. But that's huge evidence for the belief that, with skill/value, you can gain a following/do significant things, even from absolute 0.</p>
+              <SpotifyEmbed id="2IONszCJQJUJBjQ8fxonLn" title="OY OY OY" />
+              <Link to="/3cage">Artist page ↗</Link>
             </details>
           </article>
-          <p><Link to="/jorj1357/history">Explore the history and evidence →</Link></p>
+          <article>
+            <h4>2.2 Roblox games</h4>
+            <p>Early games I built, including Infinite Dungeon Slayer (best) and Knife Tag (second best).</p>
+            <details><summary>Games and links</summary> 
+              <ul>
+                <li><a href="https://www.roblox.com/games/126120811396387">Infinite Dungeon Slayer ↗</a></li>
+                <li><a href="https://www.roblox.com/games/90047383814688">Time Bomb but You Can Dash ↗</a></li>
+                <li><a href="https://www.roblox.com/games/86943475641569">IDS: PvP ↗</a></li>
+                <li><a href="https://www.roblox.com/games/131875330396600">Knife Tag ↗</a></li>
+                <li><a href="https://www.roblox.com/users/30964335/profile?friendshipSourceType=PlayerSearch#!/creations">spongebobhotrod ;; My first Roblox account ↗</a></li>
+              </ul>
+            </details>
+          </article>
+          <p><Link to="/jorj1357/history" onClick={() => window.scrollTo(0, 0)}>Explore the history and evidence →</Link></p>
         </section>
 
         <section className="portfolio-block" id="contact">
           <h2>How can I talk to you</h2>
-          <p>Personal · <a href={"mailto:" + EMAIL}>{EMAIL}</a></p>
-          <p>MiMITA · <a href="mailto:hello@mimita.fun">hello@mimita.fun</a></p>
-          <p><a href="https://github.com/jorj1357/mimita-public">GitHub ↗</a> · <Link to="/jorj1357/history">History</Link></p>
+          <p>Personal:: <a href={"mailto:" + EMAIL}>{EMAIL}</a></p>
+          <p>MiMITA:: <a href="mailto:hello@mimita.fun">hello@mimita.fun</a></p>
+
         </section>
+        <footer className="portfolio-header">
+          <Link to="/">← O.o Back to MiMITA.fun</Link>
+          <a href="#top">^_^ Back to top ↑</a>
+        </footer>
       </div>
     </main>
   )

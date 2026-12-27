@@ -1,3 +1,4 @@
+#include "entities/player-geometry.h"
 #include "replay.h"
 #include "replay-io.h"
 #include "replay/replay-capture.h"
@@ -48,7 +49,7 @@ BodyPartArray captureReplayBodyParts(const Player& player)
     const glm::vec3& rootPos = player.pos;
     const float rootYaw = player.yaw;
 
-    for (const PhysicalBodyPart& part : player.physicalBody.parts) {
+    for (const PhysicalBodyPart& part : player.geometry().physicalBody.parts) {
         MIMITA_PERF_SCOPE("Replay::CaptureBodyParts::Transform");
         if (result.count >= ReplayActorState::MAX_BODY_PARTS)
             break;
@@ -85,19 +86,19 @@ BodyPartArray captureReplayBodyParts(const Player& player)
         uint8_t parentPartId = 0xFF;
         glm::mat4 parentWorld = glm::translate(glm::mat4(1.0f), rootPos) *
             glm::rotate(glm::mat4(1.0f), glm::radians(rootYaw), glm::vec3(0, 0, 1));
-        int parentNode = part.nodeIndex >= 0 && part.nodeIndex < (int)player.perfectPoseSkeleton.nodes.size()
-            ? player.perfectPoseSkeleton.nodes[part.nodeIndex].parent : -1;
-        while (parentNode >= 0 && parentNode < (int)player.perfectPoseSkeleton.nodes.size()) {
-            const char* parentName = player.perfectPoseSkeleton.nodes[parentNode].name.c_str();
+        int parentNode = part.nodeIndex >= 0 && part.nodeIndex < (int)player.geometry().perfectPoseSkeleton.nodes.size()
+            ? player.geometry().perfectPoseSkeleton.nodes[part.nodeIndex].parent : -1;
+        while (parentNode >= 0 && parentNode < (int)player.geometry().perfectPoseSkeleton.nodes.size()) {
+            const char* parentName = player.geometry().perfectPoseSkeleton.nodes[parentNode].name.c_str();
             uint8_t candidate = partIdFromName(parentName);
             if (candidate != 0xFF) {
                 parentPartId = candidate;
-                for (const PhysicalBodyPart& parentPart : player.physicalBody.parts)
+                for (const PhysicalBodyPart& parentPart : player.geometry().physicalBody.parts)
                     if (partIdFromName(parentPart.name.c_str()) == candidate)
                         parentWorld = parentPart.worldTransform;
                 break;
             }
-            parentNode = player.perfectPoseSkeleton.nodes[parentNode].parent;
+            parentNode = player.geometry().perfectPoseSkeleton.nodes[parentNode].parent;
         }
 
         glm::mat4 localTransform = glm::inverse(parentWorld) * wt;

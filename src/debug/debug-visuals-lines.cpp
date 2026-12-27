@@ -1,3 +1,4 @@
+#include "entities/player-geometry.h"
 #include "debug/debug-visuals.h"
 #include "debug/entity-visibility.h"
 #include "game/gl-resource-bridge-module.h"
@@ -353,29 +354,29 @@ void drawPlayerArchitectureDebug(const Player& player, const Camera& camera)
     const glm::vec4 magenta{1.0f, 0.0f, 1.0f, 1.0f};
 
     glm::mat4 originTransform =
-        glm::translate(glm::mat4(1.0f), player.origin.position) *
-        glm::mat4_cast(player.origin.rotation);
-    drawWireSphere(camera, player.origin.position, 0.12f, green);
+        glm::translate(glm::mat4(1.0f), player.geometry().origin.position) *
+        glm::mat4_cast(player.geometry().origin.rotation);
+    drawWireSphere(camera, player.geometry().origin.position, 0.12f, green);
     drawTransformAxes(camera, originTransform, 0.55f);
-    drawWorldLabel(player.origin.position + glm::vec3(0.0f, 0.0f, 0.35f), "PlayerOrigin", green);
+    drawWorldLabel(player.geometry().origin.position + glm::vec3(0.0f, 0.0f, 0.35f), "PlayerOrigin", green);
 
     Capsule capsule = player.getCapsule();
     drawCapsuleWire(camera, capsule, cyan);
-    drawLine(camera, player.movementCapsule.position,
-             player.movementCapsule.position + player.movementCapsule.velocity * 0.25f,
+    drawLine(camera, player.geometry().movementCapsule.position,
+             player.geometry().movementCapsule.position + player.geometry().movementCapsule.velocity * 0.25f,
              {0.0f, 1.0f, 1.0f, 0.85f});
-    drawWorldLabel(player.movementCapsule.position + glm::vec3(0.0f, 0.0f, -0.35f), "MovementCapsule", cyan);
+    drawWorldLabel(player.geometry().movementCapsule.position + glm::vec3(0.0f, 0.0f, -0.35f), "MovementCapsule", cyan);
 
-    for (int i = 0; i < (int)player.perfectPoseSkeleton.nodes.size(); ++i)
+    for (int i = 0; i < (int)player.geometry().perfectPoseSkeleton.nodes.size(); ++i)
     {
-        const TransformNode& node = player.perfectPoseSkeleton.nodes[i];
+        const TransformNode& node = player.geometry().perfectPoseSkeleton.nodes[i];
         glm::vec3 nodePos = glm::vec3(node.worldTransform[3]);
         drawWireSphere(camera, nodePos, 0.055f, blue);
         drawTransformAxes(camera, node.worldTransform, 0.22f);
 
-        if (node.parent >= 0 && node.parent < (int)player.perfectPoseSkeleton.nodes.size())
+        if (node.parent >= 0 && node.parent < (int)player.geometry().perfectPoseSkeleton.nodes.size())
         {
-            glm::vec3 parentPos = glm::vec3(player.perfectPoseSkeleton.nodes[node.parent].worldTransform[3]);
+            glm::vec3 parentPos = glm::vec3(player.geometry().perfectPoseSkeleton.nodes[node.parent].worldTransform[3]);
             drawLine(camera, parentPos, nodePos, blue);
         }
 
@@ -383,7 +384,7 @@ void drawPlayerArchitectureDebug(const Player& player, const Camera& camera)
             drawWorldLabel(nodePos + glm::vec3(0.0f, 0.0f, 0.12f), node.name.c_str(), blue);
     }
 
-    for (const PhysicalBodyPart& part : player.physicalBody.parts)
+    for (const PhysicalBodyPart& part : player.geometry().physicalBody.parts)
     {
         glm::vec3 partOrigin = glm::vec3(part.worldTransform[3]);
         drawPointCross(camera, partOrigin, 0.08f, yellow);
@@ -391,15 +392,15 @@ void drawPlayerArchitectureDebug(const Player& player, const Camera& camera)
         drawOrientedBounds(camera, part.worldTransform, part.collider.localMin, part.collider.localMax, red);
         drawWorldLabel(partOrigin + glm::vec3(0.0f, 0.0f, 0.22f), part.name.c_str(), red);
 
-        if (part.nodeIndex >= 0 && part.nodeIndex < (int)player.perfectPoseSkeleton.nodes.size())
+        if (part.nodeIndex >= 0 && part.nodeIndex < (int)player.geometry().perfectPoseSkeleton.nodes.size())
         {
-            glm::vec3 target = glm::vec3(player.perfectPoseSkeleton.nodes[part.nodeIndex].worldTransform[3]);
+            glm::vec3 target = glm::vec3(player.geometry().perfectPoseSkeleton.nodes[part.nodeIndex].worldTransform[3]);
             if (glm::length(target - partOrigin) > 0.001f)
                 drawLine(camera, target, partOrigin, magenta);
         }
     }
 
-    drawLine(camera, player.origin.position, player.movementCapsule.position, white);
+    drawLine(camera, player.geometry().origin.position, player.geometry().movementCapsule.position, white);
 }
 
 // Live body-socket rig editor overlay (2026-11-27). Point = socket, line =
@@ -414,8 +415,8 @@ void drawRigEditorOverlay(const Player& player, const Camera& camera)
     const char* partNames[] = {"head", "leftArm", "rightArm", "leftLeg", "rightLeg"};
 
     auto findNode = [&](const char* base) {
-        for (int i = 0; i < (int)player.perfectPoseSkeleton.nodes.size(); ++i)
-            if (playerBodyPartBaseName(player.perfectPoseSkeleton.nodes[i].name) == base)
+        for (int i = 0; i < (int)player.geometry().perfectPoseSkeleton.nodes.size(); ++i)
+            if (playerBodyPartBaseName(player.geometry().perfectPoseSkeleton.nodes[i].name) == base)
                 return i;
         return -1;
     };
@@ -424,7 +425,7 @@ void drawRigEditorOverlay(const Player& player, const Camera& camera)
     if (torso < 0)
         return;
     const glm::vec3 torsoPos =
-        glm::vec3(player.perfectPoseSkeleton.nodes[torso].worldTransform[3]);
+        glm::vec3(player.geometry().perfectPoseSkeleton.nodes[torso].worldTransform[3]);
     drawPointCross(camera, torsoPos, 0.07f, socketColor);
     drawWireSphere(camera, torsoPos, 0.05f, socketColor);
     drawWorldLabel(torsoPos + glm::vec3(0.0f, 0.0f, 0.16f), "torso(socket root)",
@@ -435,7 +436,7 @@ void drawRigEditorOverlay(const Player& player, const Camera& camera)
         const int idx = findNode(partName);
         if (idx < 0)
             continue;
-        const glm::mat4& world = player.perfectPoseSkeleton.nodes[idx].worldTransform;
+        const glm::mat4& world = player.geometry().perfectPoseSkeleton.nodes[idx].worldTransform;
         const glm::vec3 p = glm::vec3(world[3]);
         const bool isSelected = selected == partName;
         const glm::vec4 color = isSelected ? selectedColor : socketColor;

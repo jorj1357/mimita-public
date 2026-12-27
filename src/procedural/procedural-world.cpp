@@ -6,6 +6,7 @@
 * Does NOT touch the network, physics worlds, or rendering.
 */
 
+#include "physics/collision-primitives.h"
 #include "procedural/procedural-world.h"
 
 #include <algorithm>
@@ -23,6 +24,7 @@
 #include "network/server-gamemode.h"
 #include "npc/npc.h"
 #include "physics/physical-entity.h"
+#include "world/world.h"
 #include "world/world-gltf-loader.h"
 
 using json = nlohmann::json;

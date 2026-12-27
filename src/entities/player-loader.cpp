@@ -1,3 +1,5 @@
+#include "map/map-mesh-types.h"
+#include "entities/player-geometry.h"
 #include "entities/player-model-load.h"
 #include "avatar/avatar.h"
 #include "player.h"
@@ -484,27 +486,27 @@ void clearPlayerModelCache()
 // spring, and world-transform state is never shared across replicas.
 void copyCachedModelIntoPlayer(const CachedPlayerModel& cached, Player& player)
 {
-    player.renderMesh = cached.renderMesh;
-    player.nodes = cached.nodes;
-    player.restLocalTransforms = cached.restLocalTransforms;
-    player.bodyColliders = cached.bodyColliders;
-    player.bodyParts = cached.bodyParts;
-    player.bodyPartMeshes = cached.bodyPartMeshes;
-    player.perfectPoseSkeleton = cached.perfectPose;
-    player.physicalBody.parts.clear();
-    player.physicalBody.partMeshes.clear();
+    player.geometry().renderMesh = cached.renderMesh;
+    player.geometry().nodes = cached.nodes;
+    player.geometry().restLocalTransforms = cached.restLocalTransforms;
+    player.geometry().bodyColliders = cached.bodyColliders;
+    player.geometry().bodyParts = cached.bodyParts;
+    player.geometry().bodyPartMeshes = cached.bodyPartMeshes;
+    player.geometry().perfectPoseSkeleton = cached.perfectPose;
+    player.geometry().physicalBody.parts.clear();
+    player.geometry().physicalBody.partMeshes.clear();
     for (const BodyPart& part : cached.bodyParts)
     {
         PhysicalBodyPart physicalPart;
         physicalPart.name = part.name;
         physicalPart.nodeIndex = part.nodeIndex;
         physicalPart.collider = part.collider;
-        player.physicalBody.parts.push_back(physicalPart);
+        player.geometry().physicalBody.parts.push_back(physicalPart);
     }
-    player.physicalBody.partMeshes = cached.bodyPartMeshes;
-    player.physicalBody.extraParts = cached.extraParts;
-    player.physicalBody.extraPartMeshes = cached.extraPartMeshes;
-    player.modelLoaded = !player.renderMesh.verts.empty();
+    player.geometry().physicalBody.partMeshes = cached.bodyPartMeshes;
+    player.geometry().physicalBody.extraParts = cached.extraParts;
+    player.geometry().physicalBody.extraPartMeshes = cached.extraPartMeshes;
+    player.modelLoaded = !player.geometry().renderMesh.verts.empty();
 }
 
 void appendNodeRenderMesh(const tinygltf::Model& model, int nodeIndex, Mesh& out);
@@ -979,20 +981,20 @@ static void buildPlayerPartLayerMeshes(Player& player)
         loadBodyLayerAsset("assets/entity/player/default/bodylayers/mimita-meat-v3.glb");
     const BodyLayerAsset& boneAsset =
         loadBodyLayerAsset("assets/entity/player/default/bodylayers/mimita-bone-v1.glb");
-    const size_t count = std::min(player.physicalBody.parts.size(),
-                                  player.physicalBody.partMeshes.size());
+    const size_t count = std::min(player.geometry().physicalBody.parts.size(),
+                                  player.geometry().physicalBody.partMeshes.size());
     int authoredMeat = 0;
     int authoredBone = 0;
     for (size_t i = 0; i < count; ++i)
     {
-        PhysicalBodyPart& part = player.physicalBody.parts[i];
-        const Mesh& source = player.physicalBody.partMeshes[i];
+        PhysicalBodyPart& part = player.geometry().physicalBody.parts[i];
+        const Mesh& source = player.geometry().physicalBody.partMeshes[i];
         if (source.verts.empty())
             continue;
 
         const glm::vec3 skinNodeTranslation = part.nodeIndex >= 0 &&
-            part.nodeIndex < (int)player.restLocalTransforms.size()
-                ? glm::vec3(player.restLocalTransforms[part.nodeIndex][3])
+            part.nodeIndex < (int)player.geometry().restLocalTransforms.size()
+                ? glm::vec3(player.geometry().restLocalTransforms[part.nodeIndex][3])
                 : glm::vec3(0.0f);
 
         const auto meatIt = meatAsset.parts.find(part.name);
@@ -1027,7 +1029,7 @@ static void buildPlayerPartLayerMeshes(Player& player)
     uint64_t dimensionsHash = 1469598103934665603ull;
     float massKg = 0.0f;
     for (size_t i = 0; i < count; ++i) {
-        const PhysicalBodyPart& part = player.physicalBody.parts[i];
+        const PhysicalBodyPart& part = player.geometry().physicalBody.parts[i];
         const glm::vec3 size = part.collider.localMax - part.collider.localMin;
         const float values[3] = {size.x, size.y, size.z};
         for (float value : values) {
@@ -1050,7 +1052,7 @@ static void buildPlayerPartLayerMeshes(Player& player)
             {"part_count", (int)count},
             {"authored_meat_layers", authoredMeat},
             {"authored_bone_layers", authoredBone},
-            {"joint_count", (int)player.perfectPoseSkeleton.nodes.size()},
+            {"joint_count", (int)player.geometry().perfectPoseSkeleton.nodes.size()},
             {"part_dimensions_hash", dimensionsHash},
             {"mass_kg", massKg},
             {"valid", count > 0}},
@@ -1063,42 +1065,42 @@ static void buildPlayerPartLayerMeshes(Player& player)
 // GL render mesh is loaded) and by Player::loadModelColliders (headless actors).
 static void buildNodeHierarchyFromModel(const tinygltf::Model& model, Player& player)
 {
-    player.nodes.clear();
-    player.nodes.resize(model.nodes.size());
-    player.restLocalTransforms.clear();
-    player.restLocalTransforms.resize(model.nodes.size(), glm::mat4(1.0f));
-    player.bodyColliders.clear();
-    player.bodyParts.clear();
-    player.bodyPartMeshes.clear();
-    player.perfectPoseSkeleton.nodes.clear();
-    player.perfectPoseSkeleton.nodes.resize(model.nodes.size());
-    player.perfectPoseSkeleton.restLocalTransforms.clear();
-    player.perfectPoseSkeleton.restLocalTransforms.resize(model.nodes.size(), glm::mat4(1.0f));
-    player.physicalBody.parts.clear();
-    player.physicalBody.partMeshes.clear();
+    player.geometry().nodes.clear();
+    player.geometry().nodes.resize(model.nodes.size());
+    player.geometry().restLocalTransforms.clear();
+    player.geometry().restLocalTransforms.resize(model.nodes.size(), glm::mat4(1.0f));
+    player.geometry().bodyColliders.clear();
+    player.geometry().bodyParts.clear();
+    player.geometry().bodyPartMeshes.clear();
+    player.geometry().perfectPoseSkeleton.nodes.clear();
+    player.geometry().perfectPoseSkeleton.nodes.resize(model.nodes.size());
+    player.geometry().perfectPoseSkeleton.restLocalTransforms.clear();
+    player.geometry().perfectPoseSkeleton.restLocalTransforms.resize(model.nodes.size(), glm::mat4(1.0f));
+    player.geometry().physicalBody.parts.clear();
+    player.geometry().physicalBody.partMeshes.clear();
 
     for (int i = 0; i < (int)model.nodes.size(); ++i)
     {
         const tinygltf::Node& gltfNode = model.nodes[i];
-        TransformNode& node = player.nodes[i];
+        TransformNode& node = player.geometry().nodes[i];
         node.name = gltfNode.name;
         node.localTransform = nodeMatrix(gltfNode);
-        player.restLocalTransforms[i] = node.localTransform;
+        player.geometry().restLocalTransforms[i] = node.localTransform;
         node.worldTransform = node.localTransform;
         node.children = gltfNode.children;
 
-        TransformNode& poseNode = player.perfectPoseSkeleton.nodes[i];
+        TransformNode& poseNode = player.geometry().perfectPoseSkeleton.nodes[i];
         poseNode.name = gltfNode.name;
         poseNode.localTransform = node.localTransform;
         poseNode.worldTransform = node.worldTransform;
         poseNode.children = node.children;
-        player.perfectPoseSkeleton.restLocalTransforms[i] = node.localTransform;
+        player.geometry().perfectPoseSkeleton.restLocalTransforms[i] = node.localTransform;
 
         for (int child : gltfNode.children)
-            if (child >= 0 && child < (int)player.nodes.size())
+            if (child >= 0 && child < (int)player.geometry().nodes.size())
             {
-                player.nodes[child].parent = i;
-                player.perfectPoseSkeleton.nodes[child].parent = i;
+                player.geometry().nodes[child].parent = i;
+                player.geometry().perfectPoseSkeleton.nodes[child].parent = i;
             }
     }
 }
@@ -1107,10 +1109,10 @@ static void buildNodeHierarchyFromModel(const tinygltf::Model& model, Player& pl
 // result into the pose skeleton and legacy nodes so world transforms match.
 static void syncPoseSkeletonFromRestLocal(Player& player)
 {
-    for (int i = 0; i < (int)player.restLocalTransforms.size(); ++i) {
-        player.perfectPoseSkeleton.restLocalTransforms[i] = player.restLocalTransforms[i];
-        player.nodes[i].localTransform = player.restLocalTransforms[i];
-        player.perfectPoseSkeleton.nodes[i].localTransform = player.restLocalTransforms[i];
+    for (int i = 0; i < (int)player.geometry().restLocalTransforms.size(); ++i) {
+        player.geometry().perfectPoseSkeleton.restLocalTransforms[i] = player.geometry().restLocalTransforms[i];
+        player.geometry().nodes[i].localTransform = player.geometry().restLocalTransforms[i];
+        player.geometry().perfectPoseSkeleton.nodes[i].localTransform = player.geometry().restLocalTransforms[i];
     }
 }
 
@@ -1156,7 +1158,7 @@ static bool rigPartNameValid(const Player& player, const std::string& name)
             return true;
     // R-RIG-JOINT-01: any named skeleton node is an editable rig joint/socket.
     if (name.empty()) return false;
-    for (const TransformNode& node : player.nodes)
+    for (const TransformNode& node : player.geometry().nodes)
         if (playerBodyPartBaseName(node.name) == name)
             return true;
     return false;
@@ -1256,12 +1258,12 @@ static RigSocketValue lookupRigSocket(const nlohmann::json& root,
 static int reparentBodyPartsToTorso(Player& player,
                                     std::vector<glm::mat4>& originalRest)
 {
-    originalRest = player.restLocalTransforms;
-    const int torso = findRigNode(player.nodes, "torso");
-    if (torso < 0 || torso >= (int)player.restLocalTransforms.size())
+    originalRest = player.geometry().restLocalTransforms;
+    const int torso = findRigNode(player.geometry().nodes, "torso");
+    if (torso < 0 || torso >= (int)player.geometry().restLocalTransforms.size())
         return 0;
-    const int torsoParent = player.nodes[torso].parent;
-    const glm::mat4 torsoRest = player.restLocalTransforms[torso];
+    const int torsoParent = player.geometry().nodes[torso].parent;
+    const glm::mat4 torsoRest = player.geometry().restLocalTransforms[torso];
     const float det = glm::determinant(glm::mat4(glm::mat3(torsoRest)));
     if (!(std::fabs(det) > 1e-8f))
         return 0;
@@ -1269,29 +1271,29 @@ static int reparentBodyPartsToTorso(Player& player,
 
     int converted = 0;
     for (const char* partName : kRigSocketPartNames) {
-        const int child = findRigNode(player.nodes, partName);
-        if (child < 0 || child >= (int)player.restLocalTransforms.size())
+        const int child = findRigNode(player.geometry().nodes, partName);
+        if (child < 0 || child >= (int)player.geometry().restLocalTransforms.size())
             continue;
-        if (child == torso || player.nodes[child].parent != torsoParent)
+        if (child == torso || player.geometry().nodes[child].parent != torsoParent)
             continue; // already socketed or belongs to another rig
-        const glm::mat4 socket = invTorso * player.restLocalTransforms[child];
-        player.restLocalTransforms[child] = socket;
-        player.perfectPoseSkeleton.restLocalTransforms[child] = socket;
+        const glm::mat4 socket = invTorso * player.geometry().restLocalTransforms[child];
+        player.geometry().restLocalTransforms[child] = socket;
+        player.geometry().perfectPoseSkeleton.restLocalTransforms[child] = socket;
 
-        if (torsoParent >= 0 && torsoParent < (int)player.nodes.size()) {
-            auto& siblings = player.nodes[torsoParent].children;
+        if (torsoParent >= 0 && torsoParent < (int)player.geometry().nodes.size()) {
+            auto& siblings = player.geometry().nodes[torsoParent].children;
             siblings.erase(std::remove(siblings.begin(), siblings.end(), child),
                            siblings.end());
         }
-        auto& torsoChildren = player.nodes[torso].children;
+        auto& torsoChildren = player.geometry().nodes[torso].children;
         if (std::find(torsoChildren.begin(), torsoChildren.end(), child) ==
             torsoChildren.end())
             torsoChildren.push_back(child);
-        player.nodes[child].parent = torso;
-        player.perfectPoseSkeleton.nodes[child].parent = torso;
+        player.geometry().nodes[child].parent = torso;
+        player.geometry().perfectPoseSkeleton.nodes[child].parent = torso;
         ++converted;
     }
-    player.perfectPoseSkeleton.nodes[torso].children = player.nodes[torso].children;
+    player.geometry().perfectPoseSkeleton.nodes[torso].children = player.geometry().nodes[torso].children;
     return converted;
 }
 
@@ -1302,21 +1304,21 @@ static void emitRigLayoutEvents(const Player& player,
                                 const nlohmann::json& socketConfig,
                                 const std::string& modelPath)
 {
-    const int torso = findRigNode(player.nodes, "torso");
+    const int torso = findRigNode(player.geometry().nodes, "torso");
     if (torso < 0)
         return;
     const std::string actor = player.username.empty() ? "local" : player.username;
-    const glm::mat4 torsoRest = player.restLocalTransforms[torso];
+    const glm::mat4 torsoRest = player.geometry().restLocalTransforms[torso];
 
     double attachmentMax = 0.0;
     int socketCount = 0;
     nlohmann::json sockets = nlohmann::json::array();
     for (const char* partName : kRigSocketPartNames) {
-        const int idx = findRigNode(player.nodes, partName);
-        if (idx < 0 || idx >= (int)player.restLocalTransforms.size())
+        const int idx = findRigNode(player.geometry().nodes, partName);
+        if (idx < 0 || idx >= (int)player.geometry().restLocalTransforms.size())
             continue;
         const RigSocketValue socket =
-            decomposeRigSocket(player.restLocalTransforms[idx]);
+            decomposeRigSocket(player.geometry().restLocalTransforms[idx]);
         // Does the part's rest world still match the authored model rest?
         if (idx < (int)originalRest.size() &&
             idx < (int)reparentedRest.size()) {
@@ -1347,10 +1349,10 @@ static void emitRigLayoutEvents(const Player& player,
         "rig.hierarchy", actor, "torso-relative body socket hierarchy", 0,
         nlohmann::json{
             {"actor", actor},
-            {"root", player.nodes[torso].parent >= 0
-                ? player.nodes[player.nodes[torso].parent].name : "root"},
+            {"root", player.geometry().nodes[torso].parent >= 0
+                ? player.geometry().nodes[player.geometry().nodes[torso].parent].name : "root"},
             {"torso", "torso"},
-            {"children", player.nodes[torso].children},
+            {"children", player.geometry().nodes[torso].children},
             {"converted", converted},
             {"socket_count", socketCount},
             {"avatar_key", gRigAvatarKey},
@@ -1358,18 +1360,18 @@ static void emitRigLayoutEvents(const Player& player,
             {"model_key", gRigModelKey}});
 
     // Child-follows-torso check: a 15 degree torso twist must carry the head.
-    const int head = findRigNode(player.nodes, "head");
+    const int head = findRigNode(player.geometry().nodes, "head");
     double followMeters = 0.0;
     double torsoScaleError = 0.0;
     int torsoScale = 1;
-    if (head >= 0 && head < (int)player.restLocalTransforms.size()) {
+    if (head >= 0 && head < (int)player.geometry().restLocalTransforms.size()) {
         const glm::mat4 twist =
             glm::rotate(glm::mat4(1.0f), glm::radians(15.0f), glm::vec3(0, 0, 1));
         const glm::vec3 before =
-            glm::vec3(torsoRest * player.restLocalTransforms[head] *
+            glm::vec3(torsoRest * player.geometry().restLocalTransforms[head] *
                       glm::vec4(0, 0, 0, 1));
         const glm::vec3 after =
-            glm::vec3(torsoRest * twist * player.restLocalTransforms[head] *
+            glm::vec3(torsoRest * twist * player.geometry().restLocalTransforms[head] *
                       glm::vec4(0, 0, 0, 1));
         followMeters = glm::length(after - before);
     }
@@ -1415,35 +1417,35 @@ static int ensureCustomRigJoint(Player& player, const std::string& name,
                                 const glm::vec3& rotationDeg)
 {
     if (name.empty() || parentName.empty()) return -1;
-    int parentIndex = findRigNode(player.nodes, parentName.c_str());
+    int parentIndex = findRigNode(player.geometry().nodes, parentName.c_str());
     if (parentIndex < 0) return -1;
     const glm::mat4 local =
         glm::translate(glm::mat4(1.0f), offset) *
         glm::mat4_cast(glm::quat(glm::radians(rotationDeg)));
-    const int existing = findRigNode(player.nodes, name.c_str());
-    if (existing >= 0 && existing < (int)player.restLocalTransforms.size()) {
-        player.restLocalTransforms[existing] = local;
-        player.perfectPoseSkeleton.restLocalTransforms[existing] = local;
-        player.nodes[existing].parent = parentIndex;
-        player.perfectPoseSkeleton.nodes[existing].parent = parentIndex;
+    const int existing = findRigNode(player.geometry().nodes, name.c_str());
+    if (existing >= 0 && existing < (int)player.geometry().restLocalTransforms.size()) {
+        player.geometry().restLocalTransforms[existing] = local;
+        player.geometry().perfectPoseSkeleton.restLocalTransforms[existing] = local;
+        player.geometry().nodes[existing].parent = parentIndex;
+        player.geometry().perfectPoseSkeleton.nodes[existing].parent = parentIndex;
         return existing;
     }
-    const int index = (int)player.nodes.size();
-    if ((int)player.perfectPoseSkeleton.nodes.size() != index ||
-        (int)player.restLocalTransforms.size() != index ||
-        (int)player.perfectPoseSkeleton.restLocalTransforms.size() != index)
+    const int index = (int)player.geometry().nodes.size();
+    if ((int)player.geometry().perfectPoseSkeleton.nodes.size() != index ||
+        (int)player.geometry().restLocalTransforms.size() != index ||
+        (int)player.geometry().perfectPoseSkeleton.restLocalTransforms.size() != index)
         return -1;
     TransformNode node;
     node.name = name;
     node.parent = parentIndex;
     node.localTransform = local;
     node.worldTransform = local;
-    player.nodes.push_back(node);
-    player.restLocalTransforms.push_back(local);
-    player.perfectPoseSkeleton.nodes.push_back(node);
-    player.perfectPoseSkeleton.restLocalTransforms.push_back(local);
-    player.nodes[parentIndex].children.push_back(index);
-    player.perfectPoseSkeleton.nodes[parentIndex].children.push_back(index);
+    player.geometry().nodes.push_back(node);
+    player.geometry().restLocalTransforms.push_back(local);
+    player.geometry().perfectPoseSkeleton.nodes.push_back(node);
+    player.geometry().perfectPoseSkeleton.restLocalTransforms.push_back(local);
+    player.geometry().nodes[parentIndex].children.push_back(index);
+    player.geometry().perfectPoseSkeleton.nodes[parentIndex].children.push_back(index);
     return index;
 }
 
@@ -1498,16 +1500,16 @@ static int ensureRigBoundMesh(
     const glm::vec3& size, const glm::vec3& offset,
     const std::vector<std::pair<std::string, float>>& weights = {})
 {
-    if (nodeIndex < 0 || nodeIndex >= (int)player.nodes.size()) return -1;
+    if (nodeIndex < 0 || nodeIndex >= (int)player.geometry().nodes.size()) return -1;
     const std::string& meshName = jointName;
     int boundIndex = -1;
-    for (size_t i = 0; i < player.physicalBody.extraParts.size(); ++i) {
-        if (player.physicalBody.extraParts[i].name != meshName) continue;
-        player.physicalBody.extraParts[i].nodeIndex = nodeIndex;
-        player.physicalBody.extraParts[i].collider = Collider{};
-        if (i >= player.physicalBody.extraPartMeshes.size())
-            player.physicalBody.extraPartMeshes.resize(i + 1);
-        player.physicalBody.extraPartMeshes[i] =
+    for (size_t i = 0; i < player.geometry().physicalBody.extraParts.size(); ++i) {
+        if (player.geometry().physicalBody.extraParts[i].name != meshName) continue;
+        player.geometry().physicalBody.extraParts[i].nodeIndex = nodeIndex;
+        player.geometry().physicalBody.extraParts[i].collider = Collider{};
+        if (i >= player.geometry().physicalBody.extraPartMeshes.size())
+            player.geometry().physicalBody.extraPartMeshes.resize(i + 1);
+        player.geometry().physicalBody.extraPartMeshes[i] =
             makeRigBindingBoxMesh(size, offset);
         boundIndex = (int)i;
         break;
@@ -1516,15 +1518,15 @@ static int ensureRigBoundMesh(
         PhysicalBodyPart part;
         part.name = meshName;
         part.nodeIndex = nodeIndex;
-        player.physicalBody.extraParts.push_back(part);
-        player.physicalBody.extraPartMeshes.push_back(
+        player.geometry().physicalBody.extraParts.push_back(part);
+        player.geometry().physicalBody.extraPartMeshes.push_back(
             makeRigBindingBoxMesh(size, offset));
-        boundIndex = (int)player.physicalBody.extraParts.size() - 1;
+        boundIndex = (int)player.geometry().physicalBody.extraParts.size() - 1;
     }
     std::vector<std::string> validBones;
     std::vector<float> validStrength;
     for (const auto& weight : weights) {
-        if (findRigNode(player.nodes, weight.first.c_str()) < 0) continue;
+        if (findRigNode(player.geometry().nodes, weight.first.c_str()) < 0) continue;
         if (!std::isfinite(weight.second) || weight.second <= 0.0f) continue;
         if (std::find(validBones.begin(), validBones.end(), weight.first) !=
             validBones.end())
@@ -1554,13 +1556,13 @@ static void removeRigBoundMesh(Player& player, const std::string& jointName)
 {
     const std::string& meshName = jointName;
     rigSkinClearMesh(&player, meshName);
-    for (size_t i = player.physicalBody.extraParts.size(); i-- > 0;) {
-        if (player.physicalBody.extraParts[i].name != meshName) continue;
-        player.physicalBody.extraParts.erase(
-            player.physicalBody.extraParts.begin() + (std::ptrdiff_t)i);
-        if (i < player.physicalBody.extraPartMeshes.size())
-            player.physicalBody.extraPartMeshes.erase(
-                player.physicalBody.extraPartMeshes.begin() +
+    for (size_t i = player.geometry().physicalBody.extraParts.size(); i-- > 0;) {
+        if (player.geometry().physicalBody.extraParts[i].name != meshName) continue;
+        player.geometry().physicalBody.extraParts.erase(
+            player.geometry().physicalBody.extraParts.begin() + (std::ptrdiff_t)i);
+        if (i < player.geometry().physicalBody.extraPartMeshes.size())
+            player.geometry().physicalBody.extraPartMeshes.erase(
+                player.geometry().physicalBody.extraPartMeshes.begin() +
                 (std::ptrdiff_t)i);
     }
 }
@@ -1592,7 +1594,7 @@ static void applyCustomRigJointsFromConfig(Player& player,
     for (auto it = entry["custom_joints"].begin();
          it != entry["custom_joints"].end(); ++it) {
         if (!it.value().is_object()) continue;
-        const int index = findRigNode(player.nodes, it.key().c_str());
+        const int index = findRigNode(player.geometry().nodes, it.key().c_str());
         if (index < 0) continue;
         if (!it.value().contains("mesh") || !it.value()["mesh"].is_object())
             continue;
@@ -1630,16 +1632,16 @@ void applyAvatarBodyRig(Player& player, const std::string& modelPath)
     gRigModelKey = player.renderModelKey();
     std::vector<glm::mat4> originalRest;
     const int converted = reparentBodyPartsToTorso(player, originalRest);
-    const std::vector<glm::mat4> reparentedRest = player.restLocalTransforms;
+    const std::vector<glm::mat4> reparentedRest = player.geometry().restLocalTransforms;
     const nlohmann::json socketConfig = loadRigSocketJson();
     auto& baseSockets = gRigBaseSockets[rigBaseKey()];
 
-    const int torso = findRigNode(player.nodes, "torso");
+    const int torso = findRigNode(player.geometry().nodes, "torso");
     if (torso >= 0) {
-        for (int idx = 0; idx < (int)player.restLocalTransforms.size(); ++idx) {
-            if (idx >= (int)player.nodes.size()) break;
-            const std::string base = playerBodyPartBaseName(player.nodes[idx].name);
-            if (!base.empty()) baseSockets[base] = player.restLocalTransforms[idx];
+        for (int idx = 0; idx < (int)player.geometry().restLocalTransforms.size(); ++idx) {
+            if (idx >= (int)player.geometry().nodes.size()) break;
+            const std::string base = playerBodyPartBaseName(player.geometry().nodes[idx].name);
+            if (!base.empty()) baseSockets[base] = player.geometry().restLocalTransforms[idx];
         }
         // Apply saved model-level first, then avatar-level sockets so avatar
         // entries win, matching lookupRigSocket precedence.
@@ -1652,8 +1654,8 @@ void applyAvatarBodyRig(Player& player, const std::string& modelPath)
             const auto& entry = socketConfig[section][key];
             for (auto it = entry.begin(); it != entry.end(); ++it) {
                 if (it.key() == "custom_joints") continue;
-                const int idx = findRigNode(player.nodes, it.key().c_str());
-                if (idx < 0 || idx >= (int)player.restLocalTransforms.size())
+                const int idx = findRigNode(player.geometry().nodes, it.key().c_str());
+                if (idx < 0 || idx >= (int)player.geometry().restLocalTransforms.size())
                     continue;
                 RigSocketValue v;
                 if (!it.value().is_object()) continue;
@@ -1670,9 +1672,9 @@ void applyAvatarBodyRig(Player& player, const std::string& modelPath)
                 }
                 if (readRigVec3(it.value(), "scale", v.scale)) v.present = true;
                 if (!v.present) continue;
-                player.restLocalTransforms[idx] = composeRigSocket(v);
-                player.perfectPoseSkeleton.restLocalTransforms[idx] =
-                    player.restLocalTransforms[idx];
+                player.geometry().restLocalTransforms[idx] = composeRigSocket(v);
+                player.geometry().perfectPoseSkeleton.restLocalTransforms[idx] =
+                    player.geometry().restLocalTransforms[idx];
             }
         };
         applySection("models", gRigModelKey);
@@ -1708,7 +1710,7 @@ void playerRigEditorToggle(Player& player)
 {
     syncRigEditorKeys(player);
     gRigEditorActive = !gRigEditorActive;
-    const int torso = findRigNode(player.nodes, "torso");
+    const int torso = findRigNode(player.geometry().nodes, "torso");
     StructuredLogger::instance().writeEvent(
         StructuredCategory::Avatar, StructuredLevel::Important,
         "rig.editor", player.username.empty() ? "local" : player.username,
@@ -1738,12 +1740,12 @@ void playerRigEditorSelect(Player& player, const std::string& part)
 void playerRigEditorNudge(Player& player, const glm::vec3& delta)
 {
     syncRigEditorKeys(player);
-    const int idx = findRigNode(player.nodes, gRigEditorSelected.c_str());
-    if (idx < 0 || idx >= (int)player.restLocalTransforms.size())
+    const int idx = findRigNode(player.geometry().nodes, gRigEditorSelected.c_str());
+    if (idx < 0 || idx >= (int)player.geometry().restLocalTransforms.size())
         return;
-    glm::mat4& socket = player.restLocalTransforms[idx];
+    glm::mat4& socket = player.geometry().restLocalTransforms[idx];
     socket[3] += glm::vec4(delta, 0.0f);
-    player.perfectPoseSkeleton.restLocalTransforms[idx] = socket;
+    player.geometry().perfectPoseSkeleton.restLocalTransforms[idx] = socket;
     player.updateModelWorldTransforms();
     StructuredLogger::instance().writeEvent(
         StructuredCategory::Avatar, StructuredLevel::Important,
@@ -1757,15 +1759,15 @@ void playerRigEditorNudge(Player& player, const glm::vec3& delta)
 void playerRigEditorRotate(Player& player, const glm::vec3& eulerDeg)
 {
     syncRigEditorKeys(player);
-    const int idx = findRigNode(player.nodes, gRigEditorSelected.c_str());
-    if (idx < 0 || idx >= (int)player.restLocalTransforms.size())
+    const int idx = findRigNode(player.geometry().nodes, gRigEditorSelected.c_str());
+    if (idx < 0 || idx >= (int)player.geometry().restLocalTransforms.size())
         return;
-    glm::mat4& socket = player.restLocalTransforms[idx];
+    glm::mat4& socket = player.geometry().restLocalTransforms[idx];
     const glm::vec3 pivot = glm::vec3(socket[3]);
     const glm::quat delta = glm::quat(glm::radians(eulerDeg));
     socket = glm::translate(glm::mat4(1.0f), pivot) * glm::mat4_cast(delta) *
              glm::translate(glm::mat4(1.0f), -pivot) * socket;
-    player.perfectPoseSkeleton.restLocalTransforms[idx] = socket;
+    player.geometry().perfectPoseSkeleton.restLocalTransforms[idx] = socket;
     player.updateModelWorldTransforms();
     const RigSocketValue value = decomposeRigSocket(socket);
     StructuredLogger::instance().writeEvent(
@@ -1799,10 +1801,10 @@ bool playerRigEditorSave(Player& player)
     int saved = 0;
     auto writePart = [&](const std::string& partName) {
         if (partName.empty()) return;
-        const int idx = findRigNode(player.nodes, partName.c_str());
-        if (idx < 0 || idx >= (int)player.restLocalTransforms.size())
+        const int idx = findRigNode(player.geometry().nodes, partName.c_str());
+        if (idx < 0 || idx >= (int)player.geometry().restLocalTransforms.size())
             return;
-        const RigSocketValue v = decomposeRigSocket(player.restLocalTransforms[idx]);
+        const RigSocketValue v = decomposeRigSocket(player.geometry().restLocalTransforms[idx]);
         entry[partName] = {
             {"offset", {v.offset.x, v.offset.y, v.offset.z}},
             {"quat", {v.rotation.x, v.rotation.y, v.rotation.z, v.rotation.w}},
@@ -1838,13 +1840,13 @@ void playerRigEditorReset(Player& player)
     const auto baseIt = gRigBaseSockets.find(rigBaseKey());
     if (baseIt != gRigBaseSockets.end()) {
         auto restorePart = [&](const std::string& partName) {
-            const int idx = findRigNode(player.nodes, partName.c_str());
-            if (idx < 0 || idx >= (int)player.restLocalTransforms.size())
+            const int idx = findRigNode(player.geometry().nodes, partName.c_str());
+            if (idx < 0 || idx >= (int)player.geometry().restLocalTransforms.size())
                 return;
             const auto it = baseIt->second.find(partName);
             if (it == baseIt->second.end()) return;
-            player.restLocalTransforms[idx] = it->second;
-            player.perfectPoseSkeleton.restLocalTransforms[idx] = it->second;
+            player.geometry().restLocalTransforms[idx] = it->second;
+            player.geometry().perfectPoseSkeleton.restLocalTransforms[idx] = it->second;
             ++restored;
         };
         for (const char* partName : kRigSocketPartNames)
@@ -1879,11 +1881,11 @@ bool playerRigEditorAddJoint(Player& player, const std::string& name,
         error = "invalid_joint_transform";
         return false;
     }
-    if (findRigNode(player.nodes, parent.c_str()) < 0) {
+    if (findRigNode(player.geometry().nodes, parent.c_str()) < 0) {
         error = "parent_not_found";
         return false;
     }
-    if (findRigNode(player.nodes, name.c_str()) >= 0) {
+    if (findRigNode(player.geometry().nodes, name.c_str()) >= 0) {
         error = "joint_exists";
         return false;
     }
@@ -1931,7 +1933,7 @@ bool playerRigEditorAddJoint(Player& player, const std::string& name,
                        {"rotation", {rotationDeg.x, rotationDeg.y,
                                      rotationDeg.z}},
                        {"node_index", index},
-                       {"total_nodes", player.nodes.size()},
+                       {"total_nodes", player.geometry().nodes.size()},
                        {"section", section}, {"key", key}});
     Terminal::instance().addLog(
         "[RIG] created joint " + name + " parent=" + parent +
@@ -1964,15 +1966,15 @@ static nlohmann::json& ensureCustomJointConfigEntry(
     auto& joints = entry["custom_joints"];
     if (!joints.contains(name) || !joints[name].is_object()) {
         const RigSocketValue v = nodeIndex >= 0 &&
-                nodeIndex < (int)player.restLocalTransforms.size()
-            ? decomposeRigSocket(player.restLocalTransforms[(size_t)nodeIndex])
+                nodeIndex < (int)player.geometry().restLocalTransforms.size()
+            ? decomposeRigSocket(player.geometry().restLocalTransforms[(size_t)nodeIndex])
             : RigSocketValue{};
         const int parentIndex = nodeIndex >= 0 &&
-                nodeIndex < (int)player.nodes.size()
-            ? player.nodes[(size_t)nodeIndex].parent : -1;
+                nodeIndex < (int)player.geometry().nodes.size()
+            ? player.geometry().nodes[(size_t)nodeIndex].parent : -1;
         const std::string parentName = parentIndex >= 0 &&
-                parentIndex < (int)player.nodes.size()
-            ? player.nodes[(size_t)parentIndex].name : std::string("torso");
+                parentIndex < (int)player.geometry().nodes.size()
+            ? player.geometry().nodes[(size_t)parentIndex].name : std::string("torso");
         joints[name] = {
             {"parent", parentName},
             {"offset", {v.offset.x, v.offset.y, v.offset.z}},
@@ -1986,22 +1988,22 @@ bool playerRigEditorReparentJoint(Player& player, const std::string& name,
                                   std::string& error)
 {
     syncRigEditorKeys(player);
-    const int childIndex = findRigNode(player.nodes, name.c_str());
-    const int parentIndex = findRigNode(player.nodes, parent.c_str());
+    const int childIndex = findRigNode(player.geometry().nodes, name.c_str());
+    const int parentIndex = findRigNode(player.geometry().nodes, parent.c_str());
     if (childIndex < 0) { error = "joint_not_found"; return false; }
     if (parentIndex < 0) { error = "parent_not_found"; return false; }
     if (parentIndex == childIndex) { error = "parent_is_self"; return false; }
     for (int walk = parentIndex, guard = 0; walk >= 0 && guard++ < 128;
-         walk = walk < (int)player.nodes.size() ? player.nodes[(size_t)walk].parent : -1) {
+         walk = walk < (int)player.geometry().nodes.size() ? player.geometry().nodes[(size_t)walk].parent : -1) {
         if (walk == childIndex) {
             error = "parent_cycle";
             return false;
         }
     }
-    const int oldParentIndex = player.nodes[(size_t)childIndex].parent;
+    const int oldParentIndex = player.geometry().nodes[(size_t)childIndex].parent;
     const std::string oldParent = oldParentIndex >= 0 &&
-            oldParentIndex < (int)player.nodes.size()
-        ? player.nodes[(size_t)oldParentIndex].name : std::string();
+            oldParentIndex < (int)player.geometry().nodes.size()
+        ? player.geometry().nodes[(size_t)oldParentIndex].name : std::string();
     auto reparentNodeList = [&](std::vector<TransformNode>& nodes) {
         if (oldParentIndex >= 0 && oldParentIndex < (int)nodes.size()) {
             auto& siblings = nodes[(size_t)oldParentIndex].children;
@@ -2014,8 +2016,8 @@ bool playerRigEditorReparentJoint(Player& player, const std::string& name,
             nextSiblings.end())
             nextSiblings.push_back(childIndex);
     };
-    reparentNodeList(player.nodes);
-    reparentNodeList(player.perfectPoseSkeleton.nodes);
+    reparentNodeList(player.geometry().nodes);
+    reparentNodeList(player.geometry().perfectPoseSkeleton.nodes);
     const bool useModelKey = gRigAvatarKey.empty();
     const std::string& key = useModelKey ? gRigModelKey : gRigAvatarKey;
     if (key.empty()) { error = "no_avatar_or_model_key"; return false; }
@@ -2049,7 +2051,7 @@ static bool bindJointMeshInternal(
     std::string& error)
 {
     syncRigEditorKeys(player);
-    const int index = findRigNode(player.nodes, name.c_str());
+    const int index = findRigNode(player.geometry().nodes, name.c_str());
     if (index < 0) { error = "joint_not_found"; return false; }
     if (shape != "box") { error = "unsupported_shape"; return false; }
     if (!std::isfinite(size.x) || !std::isfinite(size.y) ||
@@ -2061,7 +2063,7 @@ static bool bindJointMeshInternal(
     }
     std::vector<std::pair<std::string, float>> weights;
     for (const auto& item : requestedWeights) {
-        if (findRigNode(player.nodes, item.first.c_str()) < 0) {
+        if (findRigNode(player.geometry().nodes, item.first.c_str()) < 0) {
             error = "weight_bone_not_found:" + item.first;
             return false;
         }
@@ -2124,10 +2126,10 @@ static bool bindJointMeshInternal(
         {"weighted", weights.size() >= 2},
         {"bone_count", weights.empty() ? 1 : (int)weights.size()},
         {"weights", weightsJson},
-        {"mesh_vertices", player.physicalBody.extraPartMeshes.empty()
-             ? 0u : (unsigned)player.physicalBody.extraPartMeshes
+        {"mesh_vertices", player.geometry().physicalBody.extraPartMeshes.empty()
+             ? 0u : (unsigned)player.geometry().physicalBody.extraPartMeshes
                          [(size_t)boundIndex].verts.size()},
-        {"extra_part_count", player.physicalBody.extraParts.size()},
+        {"extra_part_count", player.geometry().physicalBody.extraParts.size()},
         {"section", useModelKey ? "models" : "avatars"},
         {"key", key}};
     if (weights.size() >= 2 && active != nullptr)
@@ -2168,7 +2170,7 @@ bool playerRigEditorClearJointMesh(Player& player, const std::string& name,
                                    std::string& error)
 {
     syncRigEditorKeys(player);
-    const int index = findRigNode(player.nodes, name.c_str());
+    const int index = findRigNode(player.geometry().nodes, name.c_str());
     if (index < 0) { error = "joint_not_found"; return false; }
     removeRigBoundMesh(player, name);
     const bool useModelKey = gRigAvatarKey.empty();
@@ -2197,30 +2199,30 @@ void playerRigEditorProbe(Player& player, const std::string& name)
 {
     syncRigEditorKeys(player);
     player.updateModelWorldTransforms();
-    const int index = findRigNode(player.nodes, name.c_str());
+    const int index = findRigNode(player.geometry().nodes, name.c_str());
     if (index < 0) {
         Terminal::instance().addLog("[RIG] probe unknown node " + name);
         return;
     }
-    const TransformNode& node = player.perfectPoseSkeleton.nodes[(size_t)index];
+    const TransformNode& node = player.geometry().perfectPoseSkeleton.nodes[(size_t)index];
     const int parentIndex = node.parent;
     const std::string parentName = parentIndex >= 0 &&
-            parentIndex < (int)player.nodes.size()
-        ? player.nodes[(size_t)parentIndex].name : std::string();
+            parentIndex < (int)player.geometry().nodes.size()
+        ? player.geometry().nodes[(size_t)parentIndex].name : std::string();
     const glm::vec3 worldPos = glm::vec3(node.worldTransform[3]);
-    const glm::vec3 localOffset = index < (int)player.restLocalTransforms.size()
-        ? glm::vec3(player.restLocalTransforms[(size_t)index][3]) : glm::vec3(0.0f);
+    const glm::vec3 localOffset = index < (int)player.geometry().restLocalTransforms.size()
+        ? glm::vec3(player.geometry().restLocalTransforms[(size_t)index][3]) : glm::vec3(0.0f);
     const std::string& meshName = name;
     bool hasMesh = false;
     int meshVerts = 0;
     glm::vec3 meshWorldCenter(0.0f);
     glm::vec3 meshWorldMin(0.0f), meshWorldMax(0.0f);
     const RigSkinBinding* skinBinding = rigSkinFind(&player, meshName);
-    for (size_t i = 0; i < player.physicalBody.extraParts.size(); ++i) {
-        if (player.physicalBody.extraParts[i].name != meshName) continue;
+    for (size_t i = 0; i < player.geometry().physicalBody.extraParts.size(); ++i) {
+        if (player.geometry().physicalBody.extraParts[i].name != meshName) continue;
         hasMesh = true;
-        if (i < player.physicalBody.extraPartMeshes.size()) {
-            const Mesh& mesh = player.physicalBody.extraPartMeshes[i];
+        if (i < player.geometry().physicalBody.extraPartMeshes.size()) {
+            const Mesh& mesh = player.geometry().physicalBody.extraPartMeshes[i];
             meshVerts = (int)mesh.verts.size();
             if (!mesh.verts.empty()) {
                 if (skinBinding) {
@@ -2245,12 +2247,12 @@ void playerRigEditorProbe(Player& player, const std::string& name)
                     for (const Vertex& v : mesh.verts) localCenter += v.pos;
                     localCenter /= (float)mesh.verts.size();
                     meshWorldCenter = glm::vec3(
-                        player.physicalBody.extraParts[i].worldTransform *
+                        player.geometry().physicalBody.extraParts[i].worldTransform *
                         glm::vec4(localCenter, 1.0f));
                     bool first = true;
                     for (const Vertex& v : mesh.verts) {
                         const glm::vec3 world = glm::vec3(
-                            player.physicalBody.extraParts[i].worldTransform *
+                            player.geometry().physicalBody.extraParts[i].worldTransform *
                             glm::vec4(v.pos, 1.0f));
                         if (first) {
                             meshWorldMin = meshWorldMax = world;
@@ -2306,21 +2308,21 @@ void playerRigEditorProbe(Player& player, const std::string& name)
 void playerRigEditorPrint(const Player& player)
 {
     syncRigEditorKeys(player);
-    const int torso = findRigNode(player.nodes, "torso");
+    const int torso = findRigNode(player.geometry().nodes, "torso");
     Terminal::instance().addLog(
         std::string("[RIG] active=") + (gRigEditorActive ? "1" : "0") +
         " avatar=" + (gRigAvatarKey.empty() ? "-" : gRigAvatarKey) +
         " model=" + (gRigModelKey.empty() ? "-" : gRigModelKey) +
         " selected=" + gRigEditorSelected);
     for (const char* partName : kRigSocketPartNames) {
-        const int idx = findRigNode(player.nodes, partName);
-        if (idx < 0 || idx >= (int)player.restLocalTransforms.size())
+        const int idx = findRigNode(player.geometry().nodes, partName);
+        if (idx < 0 || idx >= (int)player.geometry().restLocalTransforms.size())
             continue;
-        const RigSocketValue v = decomposeRigSocket(player.restLocalTransforms[idx]);
+        const RigSocketValue v = decomposeRigSocket(player.geometry().restLocalTransforms[idx]);
         char buf[256];
         snprintf(buf, sizeof(buf),
                  "  %-8s parent=%d offset=(%.3f %.3f %.3f) quat=(%.3f %.3f %.3f %.3f)%s",
-                 partName, player.nodes[idx].parent, v.offset.x, v.offset.y,
+                 partName, player.geometry().nodes[idx].parent, v.offset.x, v.offset.y,
                  v.offset.z, v.rotation.x, v.rotation.y, v.rotation.z,
                  v.rotation.w, (gRigEditorSelected == partName) ? "  <" : "");
         Terminal::instance().addLog(buf);
@@ -2328,7 +2330,7 @@ void playerRigEditorPrint(const Player& player)
     if (torso >= 0)
         Terminal::instance().addLog(
             "[RIG] torso children=" +
-            std::to_string(player.nodes[torso].children.size()) +
+            std::to_string(player.geometry().nodes[torso].children.size()) +
             " (expect 5)");
 }
 
@@ -2342,26 +2344,26 @@ static void buildBodyPartCollidersFromModel(const tinygltf::Model& model, Player
 {
     for (int i = 0; i < (int)model.nodes.size(); ++i)
     {
-        const std::string name = playerBodyPartBaseName(player.nodes[i].name);
+        const std::string name = playerBodyPartBaseName(player.geometry().nodes[i].name);
         if (!isPlayerBodyPart(name))
             continue;
 
         Collider collider;
         collider.name = name;
         appendNodeCollider(model, i, collider);
-        player.bodyColliders.push_back(collider);
+        player.geometry().bodyColliders.push_back(collider);
 
         BodyPart part;
         part.name = name;
         part.nodeIndex = i;
         part.collider = collider;
-        player.bodyParts.push_back(part);
+        player.geometry().bodyParts.push_back(part);
 
         PhysicalBodyPart physicalPart;
         physicalPart.name = name;
         physicalPart.nodeIndex = i;
         physicalPart.collider = collider;
-        player.physicalBody.parts.push_back(physicalPart);
+        player.geometry().physicalBody.parts.push_back(physicalPart);
 
         size_t renderVerts = 0;
         if (buildRenderMeshes)
@@ -2369,8 +2371,8 @@ static void buildBodyPartCollidersFromModel(const tinygltf::Model& model, Player
             Mesh bodyMesh;
             appendNodeRenderMesh(model, i, bodyMesh);
             renderVerts = bodyMesh.verts.size();
-            player.bodyPartMeshes.push_back(bodyMesh);
-            player.physicalBody.partMeshes.push_back(bodyMesh);
+            player.geometry().bodyPartMeshes.push_back(bodyMesh);
+            player.geometry().physicalBody.partMeshes.push_back(bodyMesh);
         }
 
         Debug::log(
@@ -2385,15 +2387,15 @@ static void buildBodyPartCollidersFromModel(const tinygltf::Model& model, Player
     }
 
     buildExtraRenderPartsFromModel(model, gAvatarRigExtraNodes,
-                                   player.physicalBody.extraParts,
-                                   player.physicalBody.extraPartMeshes,
-                                   player.nodes, buildRenderMeshes);
+                                   player.geometry().physicalBody.extraParts,
+                                   player.geometry().physicalBody.extraPartMeshes,
+                                   player.geometry().nodes, buildRenderMeshes);
     // Expose every remaining mesh node (arbitrary names, additional nested
     // parts, non-humanoid rigs) as a render/physical extra part so the editor
     // and owner-part binding can see actual GLB geometry, not only six names.
-    appendGenericRenderParts(model, player.nodes, player.physicalBody.parts,
-                             player.physicalBody.extraParts,
-                             player.physicalBody.extraPartMeshes,
+    appendGenericRenderParts(model, player.geometry().nodes, player.geometry().physicalBody.parts,
+                             player.geometry().physicalBody.extraParts,
+                             player.geometry().physicalBody.extraPartMeshes,
                              buildRenderMeshes);
 }
 
@@ -2418,11 +2420,11 @@ bool Player::loadModel(const char* path)
         setRenderModelKeyFromPath(cacheKey);
 
         // Apply body part config overrides from config/bodyparts.json + avatar overrides
-        applyBodypartConfigOverrides(restLocalTransforms, nodes, gAvatarUseModelTransforms);
-        for (int i = 0; i < (int)restLocalTransforms.size(); ++i) {
-            perfectPoseSkeleton.restLocalTransforms[i] = restLocalTransforms[i];
-            nodes[i].localTransform = restLocalTransforms[i];
-            perfectPoseSkeleton.nodes[i].localTransform = restLocalTransforms[i];
+        applyBodypartConfigOverrides(geometry().restLocalTransforms, geometry().nodes, gAvatarUseModelTransforms);
+        for (int i = 0; i < (int)geometry().restLocalTransforms.size(); ++i) {
+            geometry().perfectPoseSkeleton.restLocalTransforms[i] = geometry().restLocalTransforms[i];
+            geometry().nodes[i].localTransform = geometry().restLocalTransforms[i];
+            geometry().perfectPoseSkeleton.nodes[i].localTransform = geometry().restLocalTransforms[i];
         }
 
         updateModelWorldTransforms();
@@ -2432,8 +2434,8 @@ bool Player::loadModel(const char* path)
         return modelLoaded;
     }
 
-    renderMesh = loadGLB(path);
-    modelLoaded = !renderMesh.verts.empty();
+    geometry().renderMesh = loadGLB(path);
+    modelLoaded = !geometry().renderMesh.verts.empty();
 
     tinygltf::TinyGLTF loader;
     tinygltf::Model model;
@@ -2465,14 +2467,14 @@ bool Player::loadModel(const char* path)
     // Body-part overrides mutate restLocalTransforms/nodes per avatar, so
     // they must be re-applied on every load, not baked into the cache.
     CachedPlayerModel cached;
-    cached.renderMesh = renderMesh;
-    cached.nodes = nodes;
-    cached.restLocalTransforms = restLocalTransforms;
-    cached.perfectPose = perfectPoseSkeleton;
+    cached.renderMesh = geometry().renderMesh;
+    cached.nodes = geometry().nodes;
+    cached.restLocalTransforms = geometry().restLocalTransforms;
+    cached.perfectPose = geometry().perfectPoseSkeleton;
     cached.valid = true;
 
     // Apply body part config overrides from config/bodyparts.json + avatar overrides
-    applyBodypartConfigOverrides(restLocalTransforms, nodes, gAvatarUseModelTransforms);
+    applyBodypartConfigOverrides(geometry().restLocalTransforms, geometry().nodes, gAvatarUseModelTransforms);
     syncPoseSkeletonFromRestLocal(*this);
 
     buildBodyPartCollidersFromModel(model, *this, /*buildRenderMeshes=*/true);
@@ -2483,17 +2485,17 @@ bool Player::loadModel(const char* path)
     applyAvatarBodyRig(*this, resolvedPath);
 
     // Publish the full immutable parse result into the cache.
-    cached.bodyColliders = bodyColliders;
-    cached.bodyParts = bodyParts;
-    cached.bodyPartMeshes = bodyPartMeshes;
-    cached.extraParts = physicalBody.extraParts;
-    cached.extraPartMeshes = physicalBody.extraPartMeshes;
+    cached.bodyColliders = geometry().bodyColliders;
+    cached.bodyParts = geometry().bodyParts;
+    cached.bodyPartMeshes = geometry().bodyPartMeshes;
+    cached.extraParts = geometry().physicalBody.extraParts;
+    cached.extraPartMeshes = geometry().physicalBody.extraPartMeshes;
     cache[cacheKey] = std::move(cached);
     printf("[AVATAR CACHE] model=%s result=miss (skeleton)\n", resolvedPath.c_str());
 
     updateModelWorldTransforms();
     printf("[PLAYER GLB] hierarchy nodes=%zu bodyColliders=%zu root=plrOrigin expected\n",
-           nodes.size(), bodyColliders.size());
+           geometry().nodes.size(), geometry().bodyColliders.size());
     return modelLoaded;
 }
 
@@ -2510,10 +2512,10 @@ bool Player::loadModelColliders(const char* path)
     {
         copyCachedModelIntoPlayer(cacheIt->second, *this);
         setRenderModelKeyFromPath(cacheKey);
-        applyBodypartConfigOverrides(restLocalTransforms, nodes, gAvatarUseModelTransforms);
+        applyBodypartConfigOverrides(geometry().restLocalTransforms, geometry().nodes, gAvatarUseModelTransforms);
         syncPoseSkeletonFromRestLocal(*this);
         applyAvatarBodyRig(*this, resolvedPath);
-        return !physicalBody.parts.empty() || !physicalBody.extraParts.empty();
+        return !geometry().physicalBody.parts.empty() || !geometry().physicalBody.extraParts.empty();
     }
 
     tinygltf::TinyGLTF loader;
@@ -2539,7 +2541,7 @@ bool Player::loadModelColliders(const char* path)
     }
 
     buildNodeHierarchyFromModel(model, *this);
-    applyBodypartConfigOverrides(restLocalTransforms, nodes, gAvatarUseModelTransforms);
+    applyBodypartConfigOverrides(geometry().restLocalTransforms, geometry().nodes, gAvatarUseModelTransforms);
     syncPoseSkeletonFromRestLocal(*this);
     buildBodyPartCollidersFromModel(model, *this, /*buildRenderMeshes=*/false);
     setRenderModelKeyFromPath(cacheKey);
@@ -2547,7 +2549,7 @@ bool Player::loadModelColliders(const char* path)
 
     // Do not publish into the shared cache: this actor has no GL render mesh,
     // and a cache entry with an empty render mesh would break later client loads.
-    return !physicalBody.parts.empty() || !physicalBody.extraParts.empty();
+    return !geometry().physicalBody.parts.empty() || !geometry().physicalBody.extraParts.empty();
 }
 
 bool Player::loadCharacter(const std::string& characterName)
@@ -2859,20 +2861,20 @@ void Player::finalizeModelIfReady()
             }
             offset += bpm.verts.size();
         }
-        renderMesh = std::move(combined);
+        geometry().renderMesh = std::move(combined);
     }
 
     // Assign all data to Player
-    nodes = std::move(d->nodes);
-    restLocalTransforms = std::move(d->restLocalTransforms);
-    bodyColliders = std::move(d->bodyColliders);
-    bodyParts = std::move(d->bodyParts);
-    bodyPartMeshes = std::move(d->bodyPartMeshes);
-    perfectPoseSkeleton = std::move(d->perfectPose);
-    physicalBody = std::move(d->physicalBodyData);
+    geometry().nodes = std::move(d->nodes);
+    geometry().restLocalTransforms = std::move(d->restLocalTransforms);
+    geometry().bodyColliders = std::move(d->bodyColliders);
+    geometry().bodyParts = std::move(d->bodyParts);
+    geometry().bodyPartMeshes = std::move(d->bodyPartMeshes);
+    geometry().perfectPoseSkeleton = std::move(d->perfectPose);
+    geometry().physicalBody = std::move(d->physicalBodyData);
     buildPlayerPartLayerMeshes(*this);
 
-    if (physicalBody.parts.empty())
+    if (geometry().physicalBody.parts.empty())
     {
         static constexpr const char* kDefaultPlayerModel =
             "assets/entity/player/default/mimita-char-no-animations-v4.glb";
@@ -2893,21 +2895,21 @@ void Player::finalizeModelIfReady()
 
     // Assign texture IDs to body part mesh batches (overwrite any existing)
     int tidx = 0;
-    for (Mesh& bpm : bodyPartMeshes) {
+    for (Mesh& bpm : geometry().bodyPartMeshes) {
         for (auto& batch : bpm.batches) {
             if (tidx < (int)texIds.size()) {
                 batch.texture = texIds[tidx++];
             }
         }
     }
-    for (Mesh& bpm : physicalBody.partMeshes) {
+    for (Mesh& bpm : geometry().physicalBody.partMeshes) {
         for (auto& batch : bpm.batches) {
             if (tidx < (int)texIds.size()) {
                 batch.texture = texIds[tidx++];
             }
         }
     }
-    for (Mesh& bpm : physicalBody.extraPartMeshes) {
+    for (Mesh& bpm : geometry().physicalBody.extraPartMeshes) {
         for (auto& batch : bpm.batches) {
             if (tidx < (int)texIds.size()) {
                 batch.texture = texIds[tidx++];
@@ -2921,11 +2923,11 @@ void Player::finalizeModelIfReady()
     gAvatarUseModelTransforms = d->useModelTransforms;
 
     // Apply bodypart config overrides
-    applyBodypartConfigOverrides(restLocalTransforms, nodes, gAvatarUseModelTransforms);
-    for (int i = 0; i < (int)restLocalTransforms.size(); ++i) {
-        perfectPoseSkeleton.restLocalTransforms[i] = restLocalTransforms[i];
-        nodes[i].localTransform = restLocalTransforms[i];
-        perfectPoseSkeleton.nodes[i].localTransform = restLocalTransforms[i];
+    applyBodypartConfigOverrides(geometry().restLocalTransforms, geometry().nodes, gAvatarUseModelTransforms);
+    for (int i = 0; i < (int)geometry().restLocalTransforms.size(); ++i) {
+        geometry().perfectPoseSkeleton.restLocalTransforms[i] = geometry().restLocalTransforms[i];
+        geometry().nodes[i].localTransform = geometry().restLocalTransforms[i];
+        geometry().perfectPoseSkeleton.nodes[i].localTransform = geometry().restLocalTransforms[i];
     }
 
     updateModelWorldTransforms();
@@ -2941,6 +2943,6 @@ void Player::finalizeModelIfReady()
         AvatarSystem::instance().finalizeAvatarForPlayer(*this);
 
     printf("[PLAYER] async model loaded: path=%s nodes=%zu bodyParts=%zu textures=%d\n",
-           d->path.c_str(), nodes.size(), bodyParts.size(), (int)texIds.size());
+           d->path.c_str(), geometry().nodes.size(), geometry().bodyParts.size(), (int)texIds.size());
     mPendingModel.reset();
 }

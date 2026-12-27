@@ -1,3 +1,4 @@
+#include "entities/player-geometry.h"
 #include "network/multiplayer-context.h"
 #include "combat/death-system.h"
 #include "game/resident-state-module.h"
@@ -109,8 +110,8 @@ bool DeathSystem::kill(
           {"lethal_force", lethalForce},
           {"already_dead", victim.dead},
           {"network_death_presented", victim.networkDeathPresented},
-          {"physical_part_count", victim.physicalBody.parts.size()},
-          {"physical_mesh_count", victim.physicalBody.partMeshes.size()} },
+          {"physical_part_count", victim.geometry().physicalBody.parts.size()},
+          {"physical_mesh_count", victim.geometry().physicalBody.partMeshes.size()} },
         __FILE__, __LINE__, __FUNCTION__);
 
     if (victim.dead) {

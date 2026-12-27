@@ -10703,3 +10703,730 @@ New artifact facts from re-reading `.dev/build-timings/game-dll-20261226T0316163
 - Game-cpp reference `game-dll-20261226T035335122377Z-3d2f59`: total 25.021 s, seal-to-attempt-start 9.312 s (approval-to-queued 8.317 s), changed-source preflight 10.275 s, link 1.536 s.
 
 Handoff maps exact owners/functions for detection/batching, approval/queue, snapshot/codegen/tests, scan/startup/toolchain, compile/link/publish, activation/readiness; lists safe caching/test-selection and separate link/module-boundary research; and defines matched-workload success metrics. Next agent should expand this issue and issue-25f5d7eea1d8 with implementation-ready proposals and spec decisions before code changes. No proposed speedup is claimed achieved.
+
+## User context
+
+### 2026-12-26T19:20:16.163Z — opencode
+
+<!-- user-context:ctx-8ee3387e5948 -->
+Context: `ctx-8ee3387e5948`
+Source reference: `ses_d4c3414f9ffee629aOhvKwq5eJ:msg_2b3cbeb05001fkr4G76u3ODviz`
+
+```text
+Work in C:\mimita-v9 on the current branch.
+
+Read:
+docs/handoffs/2026-12-26-instant-cpp-feedback-handoff.md
+
+Follow the ready-to-copy prompt at line 387.
+
+Your goal is to make C++ save-to-running-game feedback as fast as possible.
+
+Investigate deeply:
+
+1. Build overhead
+   - Why do pre-build checks take 10–13 seconds?
+   - Which checks can safely be cached, selectively run or overlapped?
+   - Why do linking, object scanning and worker startup take so long?
+   - Can we reduce these costs using existing infrastructure?
+   - Trace every stage from saving a file to running the new code.
+
+2. Remaining header fanout
+   - Investigate Player, World, geometry, weapons and movement.
+   - Trace actual compiler dependencies and symbol ownership.
+   - Reuse existing owners where possible.
+   - Identify exact changes that would eliminate unnecessary rebuilds.
+   - Aim for 0–1 affected TUs for private headers where feasible.
+
+3. Expand the existing issues
+   - issue-136d4553ff92 for build latency.
+   - issue-25f5d7eea1d8 for header fanout.
+   - Read the repo's issue and specification rules.
+   - Include exact files, functions, proposed changes, evidence,
+     predicted savings, risks, validation and implementation order.
+   - Investigate alternatives thoroughly.
+
+Research first. Do not change source or build policy during this pass.
+
+Deliver implementation-ready issues with enough detail that another
+agent can implement the changes without repeating the investigation.
+
+Preserve correctness, network compatibility, hot reload and shared
+build authority. Identify any decisions that genuinely need human input.
+```
+
+## Research finding (current_code)
+
+### 2026-12-26T19:44:55.122Z — plan-instant-feedback
+
+Finding: `finding-dc332708d693` (observed)
+
+OBSERVED (2026-12-26, read-only): the 10-13 s pre-worker cost is dominated by synchronous dev-loop telemetry/state writes on the build thread, not by the validations themselves.
+
+Baselines re-read from the pinned artifacts:
+- game-dll-20261226T031616359001Z-785185 (generation 1595; changed resident src/host/vr-openxr.cpp): total 24.394 s, pre-worker build.started -> worker launch 12.717 s, worker 10.595 s, link 3.830 s, object scan 2.214 s, toolchain 1.459 s, compile 1.407 s (only generated identity provider).
+- game-dll-20261226T033552214513Z-042d2e (generation 1598; no-op): total 10.716 s, worker 1.464 s, compile/link/publish 0; unconditional network tests report 1.501 s + 2.256 s = 3.756 s; pre-worker to worker launch ~8.40 s.
+- game-dll-20261226T035335122377Z-3d2f59 (generation 1603; src/ragdoll/ragdoll-mode.cpp): total 25.021 s, changed_source_preflight 10.278 s, link 1.562 s, object scan 1.263 s, toolchain 0.931 s; request seal -> attempt start 9.312 s (approval -> queued 8.317 s).
+All cited JSON/JSONL live in .dev/build-timings/ under the exact attempt IDs.
+
+785185 pre-worker timeline (from the JSONL, not summary fields): build.started at 0; manifest stage starts at +1.473 s; manifest snapshot 0.521 s wall; validation 0.308 s wall; source snapshot 0.440 s; cache-hit resident codegen 0.474 s; packet codegen 1.264 s; network_trace 3.302 s; packet test 1.757 s; context write 0.370 s. Between stage timestamps there are repeated 0.28-0.42 s gaps (14 stage events, plus gaps after driver subphases), about 4.23 s outside named clocks; another ~0.79 s is inside stage wall but outside the old reported durations.
+
+Zero-work evidence for the cause: in no-op 042d2e, cache-hit codegen stages have no work yet stage.started -> stage.completed takes 0.230 s (resident) and 0.245 s (packet), and completed -> next stage.started takes 0.227-0.239 s. That is ~0.23 s per set_stage event with zero validation/compile work. In 785185 the same cache-hit resident stage pair takes 0.474 s + 0.326 s.
+
+Code path in current checkout:
+- devscripts/dev_loop/game_build.py:1552-1569 set_stage writes the entire progress.json via _write_json (line 50: indent=2/sort_keys, os.replace retry loop with 0.02-0.25 s sleeps on PermissionError) and calls on_output('[GAME_STAGE] ...').
+- devscripts/dev_loop/game_build.py:1710-1752 report_output passes every worker/child stdout line to on_output. Only known prefixes are parsed; plain unittest output lines are passed straight through to the dev-loop handler.
+- devscripts/dev-loop.py:3952-3988 _record_game_build_output calls record_runtime_event and save_state('game_building') (line 3988) for every line except file/scan events. In 785185 the two network test scripts emitted 5 stdout lines each (Ran 10/4 tests, separator, blank, OK), so each raw test line caused a full save_state; each [GAME_STAGE] line did too (14 stage events, 2 codegen cache-hit stages included).
+- devscripts/dev-loop.py:2846-2867 save_state() builds full self.state() (line 2574), whose _instance_records (line 2430) calls _journal_last/_tail_records (lines 2180/2148) and reads up to 1 MB from each active server/client journal (plus a second 1 MB tail scan for network.client.snapshot.applied per client), then writes .dev/state.json (~75 KB) through dev_loop/state.py:23 write_json (fsync at line 37, up to 8 replace retries).
+- Microbenchmark today (read-only): parsing the last 1 MB of each active journal takes ~19-24 ms per journal (5-6 reads in state() with 2 clients); writing/fsyncing the 75 KB state snapshot takes ~5-6 ms. So each save_state is ~0.15-0.25 s, and its cost grows with journal size/client count; replace-retry sleeps can add another 0.02-0.25 s per collision. The exact split between state() journal reads, fsync, progress _write_json, and replace retries inside each observed 0.23 s gap is not individually clocked yet: label the causal attribution INFERRED with high confidence, the timestamps/durations OBSERVED.
+
+Standalone measurements today (same checkout, Python startup ~0.23 s): python devscripts/quality/test_network_trace.py ~0.35 s; python devscripts/quality/test_packet_registry_codegen.py ~0.37 s. The built stages in 785185 were 3.302 s and 1.757 s; the difference is consistent with the raw output lines each invoking save_state, not test runtime.
+
+Pre-manifest 1.473 s in 785185 (0.702 s in no-op): currently before set_stage('manifest_snapshot') are _consume_build_notes (game_build.py:1265), _write_json(progress), _prune_logs (957), _prune_snapshots (859, marker reads and queuing background cleanup), _disk_free_bytes and timeout checks (1758-1780). Read-only marker scan for 19 snapshots took ~29 ms; snapshot.cleanup.completed events (42-1154 ms) show background deletions overlapping pre-worker/network-test windows. The remainder is unattributed; add microtimers before changing it.
+
+No source/C++/build tooling was changed and no build was started for this finding.
+
+Data: {
+  "collected_utc": "2026-12-26T19:44:55.043Z",
+  "commit": "4f04f81a4bf5f797a9b998c0992c434fdf8ae728",
+  "dirty": false,
+  "file_sha256": "53cf517795bde4258a9b7c043c60ad63e8c1d0cb42355915f5c5795d6f46a720",
+  "function": "_run_game_build / set_stage",
+  "line": 1552,
+  "line_sha256": "e9f6d8eb4b6c2d0c9ff76b6df8259b6f299790f0678aca99dab6fe16723ebcd3",
+  "line_text": "def set_stage(name: str, state: str, **fields) -> None:",
+  "path": "devscripts/dev_loop/game_build.py",
+  "purpose": "Stage progress/timing and on_output; causal path for synchronous save_state per stage/line",
+  "related_paths": [
+    "devscripts/dev-loop.py:3952",
+    "devscripts/dev-loop.py:2846",
+    "devscripts/dev-loop.py:2574",
+    "devscripts/dev_loop/game_build.py:50",
+    "devscripts/dev_loop/state.py:23"
+  ]
+}
+
+## Research finding (current_code)
+
+### 2026-12-26T19:44:55.528Z — plan-instant-feedback
+
+Finding: `finding-e93711a25b0e` (observed)
+
+OBSERVED baseline and remaining stage ownership (read-only; exact current lines):
+1. Save/detection/batching: devscripts/dev-loop.py watch (5351), DirectoryChangeNotifications, record_source_change (5192), queue_game_dll_request (3889). Windows directory notifications wake the watcher; main loop waits change_event.wait(0.20) and applies DEBOUNCE_SECONDS=0.20 before starting automatic builds (8319-8342). Mode 3 batch waits for an explicit seal by design. record_source_change itself calls save_state('source_changed') at 5245, so the watcher thread pays the telemetry cost above. Save -> first detection and seal -> start are not instrumented end-to-end yet (UNKNOWN); 785185 seal->start = 2.554 s (approval .364 s, approval->queued .431 s, queued->building 1.301 s, building->start .417 s); 3d2f59 was 9.312 s with approval->queued 8.317 s (shared contention/queue, not an idle single-agent baseline). reconcile_queued_builds runs at most every 2 s (line 8323-8325), and the daemon main loop polls control requests; these are the likely non-approval queue delays to instrument, not change blindly.
+2. Pre-worker checks (devscripts/dev_loop/game_build.py): manifest build/validate/diff (1780-1912), source snapshot/junction overlay (1916-2057), resident + packet codegen loop (2084-2120), unconditional network regressions (2125-2148), context/progress write (2173-2214). Packet outer fingerprint _codegen_validation_fingerprint (105-128) deliberately includes complete manifest revision because packet_registry_codegen scans all sources for PACKET_* references; packet_registry_codegen.py scan_source_references (135) already has a per-source token cache keyed by size/mtime/ctime (not content hash), and standalone --check is ~0.37 s. Do not remove the complete-input key without an equivalent content/input proof. test_network_trace.py imports only devscripts/network_trace.py and builds in-memory records; test_packet_registry_codegen.py imports devscripts.packet_registry_codegen and uses a temporary directory. They are pure Python tests, not live network tests (name is historical).
+3. Worker startup/toolchain (devscripts/game_build_worker.py build at 2254): process launch -> first phase.started is ~0.217 s (Python startup ~0.23 s measured; game_build_worker import ~113 ms). driver 'worker_launch_to_first_output' = 2.201 s in 785185 is misleading: phases write timing directly, and the first stdout [GAME BUILD] line (2888) is emitted only after toolchain dependency checks; it is not worker entry latency. Between initial_source_coherence completed and admission started there is an unaccounted ~0.40 s gap because host_admission_sample() (2202) sleeps for its 0.4 s native CPU window (2169-2198) before early_phase('admission') is timestamped. memory_aware_jobs (646-711) takes another 0.2-0.25 s (psutil.cpu_percent(interval=0.2) or _windows_host_resource) inside generation_and_cache_setup (2670). Combined synchronous CPU sampling is ~0.6 s that is currently serialized.
+4. External dependency identity (toolchain_setup 1.459 s in 785185; rocketsim 0.817 s + rocketgpu 0.291 s + rl_physics 0.024 s + rl_rocketgpu 0.010 s + setup 0.250 s): devscripts/rocketsim_dependency.py _source_identity (59-109) runs two git commands and hashes every RocketSim/Bullet source/header/license file every build; ensure_rocketsim_library (112-175) runs compiler --version, ar --version, compiler -dumpmachine (133-137) and hashes the archive (174); devscripts/rocketgpu_dependency.py _source_identity (61-103) and ensure_rocketgpu_runtime (117-170) repeat the same git hashes, tool-version subprocesses, compiler target probe and archive/worker hashes. Cache hits still do all of this. 785185 resource samples were not memory-starved (min 6.98 GB free, mean CPU 63%); 1613 at 19:35 ran under heavy contention (rocketsim 3.02 s, rocketgpu 1.04 s, scan 7.19 s, link 5.55 s) and must not be mixed with idle baselines.
+5. Object scan (2.236 s in 785185; 1.263 s in 3d2f59; 3.251 s in 580361): devscripts/game_build_worker.py scan_entries (3142) prepass (0.895 s: index load 0.130, parse 0.090, path/fanout 0.185, normalization 0.139, index save 0.104, other 0.386), unique stat prewarm 0.377 s, 795-object freshness checks 0.924 s. A source-only complete-marker fast path exists (source_only_cache_marker_valid 1686, path 3696-3766) but only 2 of 38 recorded marker events reused; 36 fell back to full scan (3d2f59 marker fallback 23.6 ms -> full scan 1.263 s; 1610 4.5 ms fallback -> full scan 2.209 s). Key cause observed in 3d2f59: change report old_revision comes from the previous attempted manifest, while the marker requires change_report.old_revision == published.revision; any failed/other attempt in between invalidates the marker. The same base mismatch also made source-only preflight compile main-systems.cpp serially for 13.65 s before a 2.209 s full scan in 1610 (source_only_preflight_eligible runs before scan). The marker/cache logic itself is conservative and correct; the diff base recorded by the driver is the issue.
+6. Compile: generated module-identity-provider.cpp is compiled every non-no-op generation (tiny 259-byte TU, no PCH, -O0 -g0; 1.180 s in 785185, 0.45 s in 3d2f59, 0.517 s in 1610, 0.614 s in 580361). It is the only compile in 785185 (changed resident source is not game-owned). Any change to remove it requires an ABI/module-identity spec decision; do not assume it is free/removable.
+7. Link (3.858 s in 785185; 1.536 s in 3d2f59; 5.479 s in 1610; 6.625 s in 580361): worker link lines 3937-4014 links every game object (797 current objects total including identity/vendor, 733 MB object bytes in 785185) plus Manifold/GLFW/import libs with g++ -fuse-ld=lld -shared and -Wl,-Map. Link is monolithic because the whole-game DLL is the swap boundary. verify_link_object_inputs (1538) is a sequential 795-file stat + 2-byte-open pass before link (0.565 s in 785185, 4.527 s in 1610, 6.699 s in 580361) and is nested in the compile phase in summary metrics. No incremental-link support is used or verified for this MinGW LLD COFF path; LLD incremental linking must not be assumed. Object breakdown: 68 src/network objects 92 MB, 60 luau 12 MB, 54 gui 31 MB, 50 game 13 MB, 49 combat 34 MB, 30 replay 46 MB; largest single objects map-editor 10.8 MB, server-gamemode 8.3 MB. Debug profile (-Og -g1) accounts for much of the 733 MB; fast profile in build-performance-budget.md is specified (-g0, section GC, optional strip) but worker CLI only accepts debug|release and implements -Og -g1 for debug (2581-2582, parser 4275).
+8. Publish (0.467 s in 785185; 0.374 s rename+hash of 345 MB): worker publish 4073-4095 writes current.json/generation.json then driver builds summary (game_build.py:2507), writes progress (2520), prunes old generations synchronously (2522), and only then writes ready.json (2563). [GAME_RESULT] handling in _run_checked took 535 ms in 785185, another save_state path; ready_utc 03:16:41.222 came 0.727 s after worker publish phase end 03:16:40.495. Pruning can become expensive on retention boundaries.
+9. Activation: src/host/host-runtime.cpp startReadyWatcher (1873-1916) sleeps 25 ms and polls ready.json only every 250 ms (worst-case ~250 ms, average ~125 ms); poll (3188) quiesces, loads, commits and emits game.generation.* including activated at 3473. Run 20261226_032041 journal shows server swap_begin 03:20:45.288 -> activated 03:20:45.374 (86 ms) and client swap_begin 03:20:49.768 -> activated 03:20:50.228 (460 ms), then client first_tick +102 ms and first_snapshot ~1.07 s later. That run was started separately after publish, so watcher delay and publish->activation latency are UNMEASURED for a live process already polling at publish time; build artifacts contain no activation timestamp. Capture ready-write -> watcher observation -> swap_begin -> activated -> first tick/snapshot/owner event in the running process before claiming end-to-end gains.
+
+Data: {
+  "collected_utc": "2026-12-26T19:44:55.460Z",
+  "commit": "4f04f81a4bf5f797a9b998c0992c434fdf8ae728",
+  "dirty": false,
+  "file_sha256": "76a4fa5b523cfcd444bbe2881a9a2b94ec9905c49fd15e871dd7a7e044257cae",
+  "function": "build / scan_entries / link / publish",
+  "line": 2254,
+  "line_sha256": "0a380e0e5c7205eb82f7b13f640ce1ef7486e0ac05998b53ff651211c6b72d10",
+  "line_text": "def build(args: argparse.Namespace) -> int:",
+  "path": "devscripts/game_build_worker.py",
+  "purpose": "Worker-side stage ownership and baseline timings for startup, dependency checks, scan, compile, link, publish",
+  "related_paths": [
+    "devscripts/rocketsim_dependency.py:59",
+    "devscripts/rocketgpu_dependency.py:61",
+    "src/host/host-runtime.cpp:1873",
+    "devscripts/dev-loop.py:8319"
+  ]
+}
+
+## Research finding (alternative)
+
+### 2026-12-26T19:45:48.940Z — plan-instant-feedback
+
+Finding: `finding-cdd65a497102` (disproved)
+
+Alternatives considered and why they are not first-choice or are rejected:
+1. Path-filter or skip the two unconditional network test scripts for non-network edits: rejected as stated. The scripts are cheap pure unit tests today, but a filename/path heuristic cannot prove that a new shared header or generated file did not alter devscripts/network_trace.py, devscripts/packet_registry_codegen.py, or their imports. If selection/caching is added, key it by exact content (test script + transitive imported modules + Python/tool version + any repo inputs) and keep full runs on tool/test/network/schema changes plus periodic full audits. Until then, run both tests in every attempt; after removing output-save overhead they cost ~0.35 s each and can run concurrently.
+2. Disable/shorten correctness gates or raise build budgets: rejected; acceptance requires preserving packet registry, codegen, network regressions, immutable snapshot/manifest coherence, source drift reporting, disk floor, and one root builder. Do not lower budgets or allowlist maxima.
+3. Make the driver skip writing progress/state or put telemetry on an unbounded background thread without a terminal barrier: rejected because dashboard/status must stay bounded and terminal failure/success must be durable. Chosen alternative is coalesced/throttled in-memory updates plus a synchronous flush at terminal boundaries, and state() should not re-tail large journals for build-only changes.
+4. Persistent warm worker process: would save Python startup (~0.23 s) and maybe imports, but introduces lifecycle, memory, stale-code, authority, and cleanup ambiguity across attempts. Defer until T1-T4 are measured; if adopted it needs a dev-loop/build spec decision, crash/timeout isolation, and fresh-attempt state reset.
+5. LLD/COFF incremental linking or per-file DLLs: per-file DLL by default is rejected by the whole-game hot-reload/ABI design and could multiply link/load/state-migration costs; MinGW LLD incremental-link behavior is unverified and LLD COFF is not a safe drop-in assumption. Coarse native modules (8-16) are already the build-budget direction and require architecture/ABI/rollback proof; do not promise it as a local fix.
+6. Lower compile flags/profile globally or strip symbols without measurement: rejected for this pass. Changing the default debug profile to -g0/O0/fast or stripping affects debugging, runtime crash/symbol observability, and official build policy; benchmark via an approved root-dev-loop experiment and record cache identity as a separate profile. The current worker does not even implement the spec fast profile yet.
+7. Remove the per-generation identity provider compile: tempting (0.45-1.4 s) but generation/revision symbols are part of the DLL identity contract and standalone module behavior. It requires an explicit module-identity/ABI decision (host-provided identity vs stable compiled shim); do not silently change symbol ownership.
+8. Disable or remove link input verification: rejected as a safety regression (it catches missing/empty/corrupt COFF inputs before a long link). Parallelize it and reuse metadata already gathered during scan/compile, or verify changed objects plus a validated marker with periodic full audit.
+9. Change build approval/queue authority or start a second builder to hide queue latency: rejected by AGENTS.md shared build authority. Approval/queue improvements must preserve durable request policy, one active build, resource admission, and module slot; instrument the 2 s reconcile cadence/resource wait instead of bypassing it.
+
+Correctness floor for every tranche: immutable manifest/snapshot revision, exact source hash/coherence checks, packet registry and resident codegen checks, both network regressions when relevant/full audit otherwise, compiler/flags/toolchain/header cache identity, disk floor, fail-closed publication/activation, hot-reload rollback and last-known-good, one root dev-loop builder, and no wire/ABI changes without separate approval.
+
+Data: {
+  "rejected_or_deferred": [
+    "path-filter skip",
+    "disable gates",
+    "unbounded async telemetry",
+    "persistent worker",
+    "LLD incremental/per-file DLL",
+    "unmeasured profile/strip change",
+    "remove identity provider",
+    "disable link verify",
+    "bypass approval/queue"
+  ],
+  "topic": "build-latency-alternatives"
+}
+
+## Research finding (implementation)
+
+### 2026-12-26T19:45:49.226Z — plan-instant-feedback
+
+Finding: `finding-d9b09b3ef794` (observed)
+
+Ranked implementation plan (each tranche is one behavior-neutral tooling change through the root dev-loop; keep T1 before claiming any timing from T2+; no source/C++ policy changes in this research pass):
+
+T0 - Measure the missing clocks first (low risk, no behavior change). Owners: devscripts/dev_loop/game_build.py (_run_game_build around 1758-1780, 2173-2214, 2507-2563; set_stage 1552; report_output 1710; _run_checked result handling 1447-1463), devscripts/game_build_worker.py (build 2254; host_admission_sample 2202; memory_aware_jobs 646; early_phase 2360; verify_link_object_inputs 3937), devscripts/dev-loop.py (_record_game_build_output 3952; save_state 2846), src/host/host-runtime.cpp (startReadyWatcher 1873; poll 3188). Add subphase timers specifically for: _consume_build_notes, _prune_logs, _prune_snapshots marker scan/queue, disk checks, progress _write_json/replace retries, on_output handler, state()/journal tail latency vs fsync, raw output line counts, worker process start -> first phase, host_admission_sample vs memory_aware_jobs, each dependency identity/hash subprocess, link input verify separate from compile, summary/prune/ready write, ready write -> activation poll -> swap_begin/activated -> first tick/snapshot. Acceptance: every interval in the next 785185/042d2e/3d2f59-class attempt is named or explicitly unknown with a measured residual; instrumentation overhead is reported and kept bounded.
+
+T1 - Remove synchronous state-save stalls from the build path (highest measured payoff; no validation policy change). Owners: devscripts/dev-loop.py _record_game_build_output (3952-3988), save_state/state (2846/2574), _instance_records (2430), run loop (8319-8342); devscripts/dev_loop/state.py write_json (23); devscripts/dev_loop/game_build.py set_stage/_write_json (1552/50).
+Design: (a) in _record_game_build_output, parse known prefixes and update in-memory game_build_detail/last_message; do not call save_state for every stage line or every raw stdout line. Mark state dirty and let the main loop/coalesced writer publish at a bounded cadence (e.g. 4-5 Hz) plus explicit synchronous flush on [GAME_RESULT]/terminal/ready/error. Keep the existing per-line event handler for [GAME_FILE]/[GAME_SCAN] (already non-blocking) and keep record_runtime_event for bounded stage/result events if required, without the full state rebuild. (b) Avoid building full state() and tail-reading all server/client journals for build-only updates: either maintain cached instance rows refreshed at the existing status cadence, or split a build-state update path that uses cached journal/last-event summaries; preserve dashboard freshness (<=1 s) and authoritative runtime events. (c) Keep terminal state fsync/atomic write and recovery counters; no loss of crash durability at terminal boundaries. (d) Do not block worker stdout consumption: output reader already has a bounded queue; ensure handler work stays below output rate and never sleeps in the worker-output callback.
+Expected: 785185 pre-worker 12.7 s -> roughly 4-5 s (saving ~7-8 s); no-op 042d2e 10.7 s -> roughly 4-5 s (saving ~6 s); raw test lines alone account for ~1-2 s each script in observed stage walls. Confidence high for direction/magnitude (zero-work stage evidence), exact residual TBD by T0. Risks: stale dashboard state during long stages if flush is too lazy; mitigate cadence + explicit flush and tests. Rollback: revert the handler/state coalescing only; state schema unchanged.
+
+T2 - Run pre-worker checks concurrently and remove duplicate work (no gate removal). Owners: devscripts/dev_loop/game_build.py 2084-2148 (_run_game_build codegen/tests loop), _codegen_validation_fingerprint 105, devscripts/packet_registry_codegen.py scan_source_references 135, devscripts/quality/test_network_trace.py, test_packet_registry_codegen.py.
+Design: after manifest validation/snapshot inputs are immutable, launch resident/packet codegen checks and both network regression subprocesses concurrently (or with bounded two-worker pool), collect all results and fail before worker launch/publication on any nonzero/timeout; keep all four gates unconditional initially. Overlap them with source snapshot creation only after verifying the checks' inputs correspond to the same manifest revision (current packet check scans live root; add an input-content guard/fingerprint or run against the immutable snapshot). Upgrade packet reference cache signature from size/mtime/ctime to content hash/schema (reuse manifest hashes where available) and keep outer fingerprint conservative; do not drop full-manifest input from the key until content equivalence is proven. Then add content-addressed caching for the two pure Python tests (key: exact test + transitive imported devscripts modules + Python version/platform; full run when any key changes, periodic audit; owner review required because this changes validation policy).
+Expected after T1: codegen + tests ~1.2-1.5 s sequential -> ~0.4-0.5 s concurrent (both tests ~0.7 s serial standalone; ~0.4 max parallel); cache can reduce to near 0 on unrelated source edits. Confidence high for concurrency, high for test input keys (scripts have tiny import sets), medium for packet content-cache change. Risks: test/codegen race with concurrent live edits; snapshot/manifest mismatch; mitigate immutable input fingerprint check before/after and fail closed. Rollback: restore sequential loop/cache keys.
+
+T3 - Worker startup, dependency identity, object scan (large fixed-cost reduction). Owners: devscripts/rocketsim_dependency.py (_source_identity 59, ensure_rocketsim_library 112-175), devscripts/rocketgpu_dependency.py (_source_identity 61, ensure_rocketgpu_runtime 117-170), devscripts/game_build_worker.py build 2254 (host_admission_sample 2202, memory_aware_jobs 646, toolchain 2502/2686, scan_entries 3142, source_only_cache_marker_valid 1686, preflight 3616/3696), devscripts/dev_loop/game_build.py manifest diff 1898-1912.
+Design: (a) cache dependency source-tree identity keyed by git revision + verified clean git status (still run git rev-parse/status each build, or cheaper one-shot; verify dirty/unpinned state every time), share compiler/ar version and compiler -dumpmachine once across RocketSim and RocketGPU instead of 6 subprocesses, and cache archive/worker sha256 by stat stamp in existing dependency.json with full rehash on stat change/periodic audit. (b) Start a single host CPU/RAM sample at worker entry, overlap its 0.4 s native CPU window with manifest/source coherence/toolchain work, join before admission and reuse its RAM/CPU numbers in memory_aware_jobs; preserve admission enforce thresholds and fresh-sample semantics. (c) Fix the change-report base: compute the change_report against the latest published generation's source snapshot/revision (from current.json/generation.json), while separately choosing the latest valid snapshot for junction overlay materialization. This makes source_only_cache_marker_valid's old_revision==published.revision requirement true for consecutive successful builds and makes source-only preflight truthful; if the published delta contains a header, do not preflight a source-only serial compile before header dependents are known. (d) For full scans, extend the existing dependency-index cache with per-entry cached relative fanout/external sets and a reverse header->TU index, avoid rewriting the index when only source hashes changed, and use the reverse index to stat/verify only objects whose headers changed while preserving source/object/PCH freshness checks; add cache schema version and full audit fallback. Keep canonical graph reporting unambiguous.
+Expected: dependency identity cache ~0.8-1.0 s idle (up to 3-4 s under load); overlapped CPU sampling ~0.5-0.6 s; source-only marker hit avoids full scan ~1.2-3.2 s and avoids serialized preflight on hidden headers (1610 ~13.6 s serialized before full scan); incremental full-scan cache ~0.5-1.5 s on header builds. Confidence high for (a)/(b)/(c), medium for (d) until cache invalidation tests/live builds. Risks: stale external dependency reuse if stamp cache misses changes; use git status+HEAD and stat stamp + periodic full hash, fail closed; marker preconditions must stay strict; write/read cache schema bump and migration. Rollback: restore per-build hashing/sampling/serial scan; caches are derived data and can be deleted/quarantined without touching published artfacts.
+
+T4 - Link, publish and activation critical path (after T0/T1). Owners: game_build_worker.py verify_link_object_inputs 1538/3937, live_source_drift 1347/4061, publish 4073-4095, cache marker 1742; devscripts/dev_loop/game_build.py summary/ready 2507-2563; src/host/host-runtime.cpp startReadyWatcher 1873.
+Design: parallelize link input verification (or reuse stat/COFF header check from scan/compile and verify changed objects plus a validated marker/periodic full pass); report it under link/pre-link, not compile; overlap live_source_drift and final verify_coherent stat passes with the linker (link reads immutable objects; join before publish); move synchronous _prune_generations out of the ready write path (background with protection, synchronous only under disk pressure); after worker success/current.json durability, write ready.json before expensive summary/progress/postmortem assembly and synchronous pruning (keep terminal summary durable before process exit; verify no driver failure can publish ready for an unaccepted artifact); reduce ready watcher cadence from 250 ms to 25-50 ms or use directory change notification with fallback (cheap stat/read only when ready.json changes). Consider parallel SHA256 hashing of the 345 MB DLL only after profiling; smaller artifact from profile is better. Also record activation timestamp correlation in postmortem/journal and add a ready-write -> first owner event metric.
+Expected: link input verify 0.5 s idle, several seconds under contention; overlap drift ~0.1-0.3 s; ready gap ~0.2-0.7 s (785185 had 0.727 s); watcher average ~0.1 s / worst ~0.2 s. Confidence high for parallel verify/ready ordering; medium for activation because no live publish-to-activation measurement exists yet. Risks: moving ready earlier must not race summary/current or expose unvalidated artifact; protect last-good/rollback; preserve hot-reload suspend/quiesce/commit contracts.
+
+T5 - Structural experiments requiring owner/human decision (do not implement as part of T1-T4): implement/benchmark the spec fast profile (-g0, section GC, optional strip with unstripped symbol copy) as a distinct flags identity; benchmark link with/without map and section GC on matched objects via root-dev-loop; evaluate coarse native module boundaries and identity-provider redesign (ABI/spec). Predicted large wins (object bytes/link 733 MB and 0.45-1.4 s identity compile) are HYPOTHESES until matched root builds show wins without tick/FPS/debuggability loss; changing defaults requires explicit owner/human approval per build-performance-budget.md and AGENTS.md.
+
+Ordering/dependencies: T0 -> T1 -> T2/T3 (parallel owners possible, separate files/leases); T4 after T0/T1; T5 gated by measurements and spec decisions. Every build uses build-note --why, approved request, root dev-loop only, postmortem review, and delegated wait per AGENTS.md. No change to approval policy, capacities, snapshot coherence, validation coverage, wire/ABI contracts, or build ownership is proposed by T1-T4.
+
+Data: {
+  "order": [
+    "T0",
+    "T1",
+    "T2",
+    "T3",
+    "T4",
+    "T5-gated"
+  ],
+  "paths": [
+    "devscripts/dev-loop.py",
+    "devscripts/dev_loop/game_build.py",
+    "devscripts/dev_loop/state.py",
+    "devscripts/game_build_worker.py",
+    "devscripts/rocketsim_dependency.py",
+    "devscripts/rocketgpu_dependency.py",
+    "src/host/host-runtime.cpp"
+  ]
+}
+
+## Research finding (test)
+
+### 2026-12-26T19:46:16.910Z — plan-instant-feedback
+
+Finding: `finding-b54dc5192f29` (hypothesized)
+
+Acceptance and proof plan for implementation agents (do not claim achieved until matched root-dev-loop evidence exists):
+1. Matched workload matrix, repeated enough to separate noise: (a) small game-owned .cpp edit (not resident vr-openxr); (b) private implementation header edit with 0-1 affected TUs; (c) widely shared header edit (e.g. player.h/world.h/player-geometry.h before/after); (d) no-op request. For each record build attempt ID, generation, revision, flags identity/cache state, exact source change, changed/compiled/skipped counts, object cache, resource samples, dev-loop journal and attempt JSON/JSONL paths, and runtime journal/run ID when live. Keep build proof separate from runtime proof and human review.
+2. Boundaries to record per attempt, with unknown explicitly labeled (not zero-filled): save -> watcher observation -> batch record/seal; seal -> approval -> queued -> building -> attempt start (actor/reason for waits); every pre-worker substep including housekeeping, manifest, snapshot, progress/state writes, on_output, codegen, both network tests; worker launch -> first phase -> first stdout -> admission/toolchain/setup; object scan components and cache hit/miss reasons; actual compiled TUs and compile wall (changed source + identity provider); link input count/bytes and verify/lld/map; publish rename/hash/metadata; ready write -> watcher poll -> swap_begin -> candidate_loaded -> old_shutdown -> swap_end/activated; first tick/first snapshot/owner behavior event.
+3. Falsifiable T0/T1 checks: after instrumentation, sum of attributed phases plus explicit unknown residual equals 785185 pre-worker 12.717 s and no-op 8.40 s within measurement tolerance; no-op stage cache-hit pair latency and raw-line save_state cost are visible. After T1: no per-line save_state in build output path; terminal state/result flush still durable; pre-worker no-op <=5 s p50 on idle host (target; measure before claiming), stage gaps no longer repeated ~0.23 s for zero-work events; dashboard/status remains fresh and build status/result/event records preserved. Tests: extend devscripts/quality/test_game_build_snapshot.py and add focused tests for output-line coalescing/terminal flush and state snapshot equivalence; run test_packet_registry_codegen, test_udp_transport_buffer, test_game_build_snapshot, test_header_rebuild_cost, test_dependency_graph_gate as relevant; check-reference-coverage/check-control-coverage for any renamed controls/caches.
+4. Falsifiable T2 checks (positive and negative controls): changing each test/imported module invalidates its cache key; changing unrelated source does not; changing a network/schema/codegen tool or generated file forces full validation; changing PACKET_* references in any source triggers packet check; failure/timeout in any concurrent gate still blocks worker launch/publish; overlapping snapshot/test work cannot validate a different revision (mutate a watched input during launch and prove fail-closed). Packet check still passes `python devscripts/packet_registry_codegen.py --check` (packets unchanged) and generated packet header/ledger bytes unchanged.
+5. Falsifiable T3 checks: dependency cache key invalidates on git revision change, dirty tracked/untracked source, stat change, compiler/ar version/target/flag change, archive/worker change; periodic audit catches a same-stat swapped archive (mutation test); fresh clean checkout gets exact same dependency hashes. Admission still observes a fresh CPU/RAM sample before object scan and enforce mode still blocks thresholds. Change-report base uses latest published snapshot revision; consecutive source-only edit hits source-only complete marker and skips full scan while still compiling changed .cpp; any header delta causes full scan and no serial preflight before stale dependents are known; failed build followed by source-only edit cannot skip published-base header fanout (mutation test). Missing/empty/corrupt object still fails before link.
+6. Falsifiable T4 checks: object verify catches missing/empty/COFF-invalid objects; no ready.json for failed/cancelled/coherence-rejected attempts; activation observes publish/ready timestamp and pinned runtime journal events (game.host.probe.started generation/DLL, game.generation.swap_begin/candidate_loaded/activated, first_tick/first_snapshot, expected owner event) in the same running PID; rollback/last-known-good unchanged; first try/failed activation leaves last-good active. Before/after runtime proof must pin EXE artifact and game DLL generation/SHA as in run 20261226_181713; do not use build success as runtime proof.
+7. Rollback and ownership: each tranche reversible alone (tooling-only changes; derived caches/data may be quarantined/cleared, never delete published artifacts or human data); edit leases for shared devscripts; build notes include why/expected/risk/proof and header fanout when headers touched; after each build read postmortem and append measured cause/suggestion to this issue; delegate long build waits per AGENTS.md 5b.
+8. Remaining unknowns / next discriminating checks: (i) exact split of the 1.473 s pre-manifest and 0.23 s/gap intervals (T0 microtimers); (ii) live publish->activation latency (start a pinned run, wait for next approved build, correlate ready.json write with host journal); (iii) cause of 3d2f59 8.317 s approval->queued (correlate dev-loop event journal with build/lease/resource state; likely contention not idle path); (iv) save->detection latency (watcher debounce/notification); (v) true idle toolchain/scan/link costs vs host contention (record per-attempt resource samples and avoid comparing 1613 to 785185); (vi) whether packet outer fingerprint can be narrowed safely after per-file cache content change (mutation proof).
+
+Data: {
+  "collected_utc": "2026-12-26T19:46:16.846Z",
+  "commit": "4f04f81a4bf5f797a9b998c0992c434fdf8ae728",
+  "dirty": false,
+  "file_sha256": "78f19dd4a875b81785ac6e79594df1885485b6a1d37a1da46983c06d423dd995",
+  "function": "existing focused test entry point",
+  "line": 1,
+  "line_sha256": "ba1af2f52ee6ec9a3dfc32ccca5180a374c5d544a17361da8e2787481e1ab3a2",
+  "line_text": "\"\"\"Focused tests for per-attempt hardlink source snapshots.\"\"\"",
+  "missing_observability": [
+    "live ready->activation span",
+    "pre-manifest microtimers"
+  ],
+  "path": "devscripts/quality/test_game_build_snapshot.py",
+  "planned": [
+    "output-line/state coalescing tests",
+    "cache-key negative-control mutation tests",
+    "activation timestamp correlation"
+  ]
+}
+
+## Research finding (related_issue)
+
+### 2026-12-26T19:46:17.234Z — plan-instant-feedback
+
+Finding: `finding-1669a0c94144` (observed)
+
+Related existing issues (do not duplicate; coordinate ownership):
+- issue-25f5d7eea1d8 owns Player/World/physics/weapon/movement header fan-out; T3 change-report/source-only marker and build latency intersect header work, so land build-tooling changes separately from header-only C++ builds.
+- issue-7d3dcfd7433b owns measuring every dev-loop wait stage; T0/T1 supply the missing build-owner and telemetry clocks.
+- issue-8358938e06c8 and issue-1bdac0adb9cf own fail-fast/preflight/admission; T3/T4 must keep the C0-C5 gate semantics and fail-fast behavior.
+- issue-a1ae485b0002 owns game DLL linker idle after incremental compile; link input verify, monolithic input count/bytes and LLD profile experiments should cross-link there rather than open a duplicate link issue.
+- issue-15e04a1c9d6e owns replacing main-agent build waiting with a first-class completion event; T0 ready/activation timestamps support end-to-end latency metrics.
+- issue-1198a47be544 owns disk gate/auto-prune failures; T0 housekeeping timers and T4 moving synchronous pruning off ready path must preserve that gate.
+- issue-196c3045b4cb owns earlier high-inclusion header/NPC tranche; this issue should not change header ownership policy.
+No new duplicate issue is created for these stages.
+
+Data: {
+  "issues": [
+    "issue-25f5d7eea1d8",
+    "issue-7d3dcfd7433b",
+    "issue-8358938e06c8",
+    "issue-1bdac0adb9cf",
+    "issue-a1ae485b0002",
+    "issue-15e04a1c9d6e",
+    "issue-1198a47be544",
+    "issue-196c3045b4cb"
+  ]
+}
+
+## Research check
+
+### 2026-12-26T19:49:35.826Z — plan-instant-feedback
+
+Checked 3 source finding(s): valid=3, stale=0, missing=0, moved=0.
+
+## Agent suggestion
+
+### 2026-12-26T19:49:59.452Z — plan-instant-feedback
+
+### 2026-12-26 — plan-instant-feedback — Build-latency research complete: synchronous telemetry is the hidden pre-worker cost
+
+Expanded structured findings in this issue (current_code x2, alternative, implementation, test, related_issue) give the implementation-ready packet. Key new facts, all read-only:
+
+1. The 10-13 s pre-worker block is mostly not validation. Every [GAME_STAGE] line and every raw child stdout line calls dev-loop _record_game_build_output -> save_state('game_building') (dev-loop.py:3952-3988). save_state rebuilds full state(), tails up to 1 MB per active journal (5-6 reads with 2 clients), fsyncs ~75 KB state JSON, and retries replaces. In no-op 042d2e zero-work cache-hit codegen stage pairs cost 0.230+0.227 s and 0.245+0.239 s; in 785185 the two network tests alone emit 5 raw lines each, so their reported 3.302/1.757 s combines ~0.35 s standalone test runtime with per-line save_state. This is the best first tranche: coalesce state persistence and stop per-line full state saves while keeping terminal durability; predicted ~7-8 s off 785185 pre-worker and ~6 s off no-op.
+2. Test scripts are cheap pure Python (standalone ~0.35-0.37 s each), not live network tests. Run them concurrently (and with codegen checks) without removing gates; any content-addressed cache needs exact test/import/tool keys and owner validation review.
+3. Worker launch is ~0.22 s, not 2.2 s: phases write timing directly; driver first-output waits for the first stdout [GAME BUILD] after toolchain checks. The ~0.40 s gap before admission is host_admission_sample's 0.4 s CPU window; memory_aware_jobs adds ~0.2 s. RocketSim/RocketGPU cache hits still re-hash all sources/headers, run duplicate compiler/ar/target subprocesses and hash archives every build (~1.1 s idle). Cache these identities with exact input stamps.
+4. Source-only object-cache marker exists but reused only 2/38 times; 3d2f59 and 1610 fell back because change_report.old_revision uses the last attempted manifest instead of the latest published snapshot/revision. Fixing the diff base restores source-only reuse (full scan 1.2-3.2 s -> ~0.05 s) and prevents the serialized 13.65 s preflight in 1610 when hidden header changes existed.
+5. Link is monolithic (797 objects/733 MB in 785185; LLD ~3.83 s) and link.input_verify separately costs 0.565 s idle but 4.5-6.7 s under contention, nested in compile metrics. Parallelize/reuse verification, overlap drift stat passes with link, write ready before summary/pruning, and lower the 250 ms ready-watcher poll. LLD incremental is unverified/not assumed; fast profile (-g0/section GC/strip) is spec'd but not implemented yet and needs owner/human approval and matched experiments.
+6. Activation is still unmeasured for a live polling process: watcher polls every 250 ms; observed swap work is 86 ms server / 460 ms client, first tick +102 ms. Add publish/ready -> activation timestamps and correlate with host journal before claiming end-to-end gains.
+
+Next action: implement T0 instrumentation then T1 coalesced state saves through the root dev-loop (no build started in this research pass). Do not change build authority, validation coverage, packet/wire contracts, or default compiler profile in T1-T4.
+
+## Research complete
+
+### 2026-12-26T19:50:08.377Z — plan-instant-feedback
+
+Summary: Build-stage research expanded with current_code(2), alternative, implementation, test, related_issue findings. Key: synchronous save_state per stage/raw line dominates 10-13s preworker; T1 coalesced telemetry first, then concurrent/cached gates, dependency/scan/marker fixes, link/publish/activation. Read-only; no build started.
+
+Structured findings: 6
+
+## User context
+
+### 2026-12-26T21:26:46.781Z — opencode
+
+<!-- user-context:ctx-fc41dabfbadb -->
+Context: `ctx-fc41dabfbadb`
+Source reference: `ses_d4c3414f9ffee629aOhvKwq5eJ:msg_2b43fbfb9001o67jKLLggaipyk`
+
+```text
+Work in C:\mimita-v9 on the current branch.
+
+Implement the evidence-backed improvements documented in:
+- issue-136d4553ff92 (build latency)
+- issue-25f5d7eea1d8 (header fanout)
+
+Read both complete issues and:
+docs/handoffs/2026-12-26-instant-cpp-feedback-handoff.md
+
+First implement build-latency T0/T1 where safe.
+
+Focus on:
+- Eliminating redundant synchronous state writes.
+- Keeping progress reporting responsive.
+- Preserving reliable final build state and failure reporting.
+- Measuring unexplained gaps between build stages.
+- Reusing existing caching and verification infrastructure.
+
+Do not disable validation or change test policy without the required approval.
+
+Measure matched before/after workloads:
+1. No-op build.
+2. One game .cpp edit.
+3. Private header edit.
+4. Shared header edit.
+
+Measure save-to-running time, not just compiler time.
+
+Then continue with safe header-fanout tranches from issue-25f5d7eea1d8.
+
+Start with Player geometry and weapon runtime.
+Follow spec-first rules for ownership changes.
+Preserve gameplay, copy semantics, ABI, networking and hot reload.
+
+Do not change hot movement ownership or public contracts
+without the required design decisions.
+
+Follow AGENTS.md, shared dev-loop build authority,
+coordination and approval gates.
+
+Report actual results, build IDs, timings, fanout changes,
+tests, runtime proof and remaining bottlenecks.
+
+Update the existing issues and create the required changelog.
+```
+
+## Attempt
+
+### 2026-12-26T21:32:05.287Z — build-latency-impl
+
+Source: build (build-request-75da2f3259b5:requested)
+Hypothesis: T1 one-game-cpp latency measurement after dev-loop state-save coalescing
+Result: unknown
+Files: src/effects/zombie-tower-effects.cpp
+Build: build-request-75da2f3259b5 generation=0
+Run: 
+Next: wait for build approval and publish
+
+## User context
+
+### 2026-12-26T21:32:21.138Z — opencode
+
+<!-- user-context:ctx-d1874f7f1cf8 -->
+Context: `ctx-d1874f7f1cf8`
+Source reference: `ses_d4bbb26baffe37nQq15h61L1bD:msg_2b444d9d7002zfCTBk1UR6hz1K`
+
+```text
+You are a subagent spawned by another session.
+Read-only monitor in C:\mimita-v9. Watch build request `build-request-75da2f3259b5` (agent build-latency-impl, issue-136d4553ff92) until it reaches a terminal state and its build attempt completes. Do not edit files, start/stop builds, or invoke compilers. Check `python devscripts/agent-coord.py --agent monitor-t1 build list` or read coordination DB / dev-loop status to get the build_attempt_id; monitor `python devscripts/dev-loop.py --status`, `build/game/progress.json`, `.dev/build-timings/<attempt>.json` and `.jsonl`, and the current dev-loop journal. Report request status, build_attempt_id, final status, published generation, compiled/skipped/failed counts, total/compile/link/object_scan seconds, phase/subphase timings (especially pre_manifest_* and stage.handler.completed events), failure errors, and postmortem path. Be concise but complete. Do not modify anything.
+```
+
+## Agent suggestion
+
+### 2026-12-26T23:26:12.360Z — build-latency-impl
+
+### 2026-12-26 - build-latency-impl - T0/T1 telemetry and matched measurement status
+
+T1 implementation: devscripts/dev-loop.py no longer calls save_state for every stage/raw stdout line; _record_game_build_output updates in-memory build detail/message plus bounded journal events, terminal completion still saves synchronously, and the worker starts before the admission state write. devscripts/dev_loop/game_build.py records pre_manifest_* subphase timings and stage.handler.completed progress_write_ms/on_output_ms. Spec decision recorded in docs/specs/dev-loop/build-time-observability.md. Validation/network gates remain enabled.
+
+Direct evidence from generation-1614 one-game-cpp measurement (attempt game-dll-20261226T213216686964Z-45f8a6, request build-request-75da2f3259b5, published generation 1614/ea8b66b1...): compiled 2, skipped 795, total 53.359 s (phase changed_source_preflight 10.765 s, compile 7.172 s, link 8.203 s, object scan 9.469 s, toolchain 5.093 s, publish 1.922 s). stage.handler.completed progress-write durations were 2-4 ms and on_output 0.04-0.12 ms, with no per-line save-state stalls; pre-manifest housekeeping measured prune logs 703 ms and prune snapshots 3625 ms under pressure. Host mean CPU 70.7%, peak 97.8%, min RAM 772 MB.
+
+Matched matrix status: 1) one game .cpp edit after T1 is measured as above; 2) shared header edit is observed in generation 1618 (attempt game-dll-20261226T230150723587Z-4fef84, request build-request-3a92781f0978): compiled 126, skipped 671, total 1054.919 s, compile 1005.624 s, link 6.268 s, object scan 13.718 s, publish 0.501 s; this includes concurrent Luau/VR changes and host pressure (CPU peak 100%, min free RAM 711 MB, max queue wait 986.401 s), so it is not a clean header-only comparison; 3) no-op after T1 was not run because an unchanged published snapshot is rejected as snapshot_already_published and a pure no-op needs an owner/human batch-build seal; 4) private-header matched after measurement was not run. Historical pre-T1 references remain 042d2e (no-op), 785185 (fixed overhead), 3d2f59 (game-cpp), and 1610 (shared header); do not claim a matched before/after total-latency improvement from these unmatched numbers.
+
+Tests/runtime: 45 focused Python tests and packet codegen --check passed; pinned isolated run 20261226_232223 loaded generation 1618, accepted join, applied 4347 snapshots with 0 tick gaps and completed agent.snapshot, but recorded 48 cumulative missed snapshots under concurrent host saturation; own run stopped. Remaining bottlenecks: compile wall/contention and per-TU queue starvation dominate (1005.6 s compile, 986.4 s max queue wait), monolithic link ~6.3 s, and validated pre-worker gates still run unconditionally.
+
+## User context
+
+### 2026-12-27T00:48:28.918Z — opencode
+
+<!-- user-context:ctx-cba7acfccc39 -->
+Context: `ctx-cba7acfccc39`
+Source reference: `ses_d4b07988effez5AKMrL6MINdPI:msg_2b4f8676e001j0BkjdbnVsqzio`
+
+```text
+Work in C:\mimita-v9 on the current checked-out branch.
+
+GOAL
+Get as close as possible to sub-1-second C++ save → running game reload.
+
+Your first task is to prove the fastest possible real gameplay-code reload.
+Investigate, implement safe improvements, and measure actual results.
+
+Read AGENTS.md, docs/ROUTER.md, and the complete existing issues:
+- issue-136d4553ff92 — build latency
+- issue-25f5d7eea1d8 — header fanout
+
+Read:
+docs/handoffs/2026-12-26-instant-cpp-feedback-handoff.md
+
+Use existing infrastructure and previous research.
+
+PHASE 1 — MEASURE THE REAL PATH
+
+Pick a small, real gameplay .cpp change.
+
+Trace:
+1. File saved
+2. Change detected
+3. Build requested
+4. Approval and queue
+5. Pre-build validation
+6. Worker startup
+7. Dependency/object scanning
+8. Compilation
+9. DLL linking
+10. Publishing
+11. Hot-reload activation
+12. Running game executes the changed code
+
+Measure every stage using timestamps.
+
+Use an observable, behavior-neutral diagnostic or existing event to prove
+the running game actually executed the new code.
+
+Record build IDs, generation IDs, source sets, journal paths and resource
+pressure. Identify missing timing evidence.
+
+PHASE 2 — REMOVE UNNECESSARY WORK
+
+Investigate the largest measured delays first.
+
+Especially:
+- Remaining dev-loop state and telemetry writes.
+- Repeated validation of unchanged inputs.
+- Dependency and object scans.
+- Worker and toolchain startup.
+- Whole-DLL linking.
+- Publish and activation delays.
+
+Reuse existing caches and owners where safe.
+
+Investigate content-based validation caching with correct invalidation.
+Preserve required checks and build authority.
+
+For linking, investigate the actual supported toolchain and existing
+hot-reload architecture.
+
+Determine whether smaller reloadable code units could avoid linking
+the whole game DLL.
+
+Evaluate ABI, state ownership, function pointers, lifetime, debugging,
+network compatibility and rollback before proposing new boundaries.
+
+Implement safe improvements within existing authority.
+Follow spec-first rules for cross-owner or architectural changes.
+Escalate genuine product or shared-policy decisions.
+
+PHASE 3 — PROVE THE IMPROVEMENT
+
+Measure matched before/after workloads:
+
+A. No-op build
+B. One gameplay .cpp edit
+C. Private header edit
+D. Widely shared header edit
+
+Use the approved root dev-loop workflow.
+
+Measure save → actual execution, including all overhead.
+
+Report:
+- Total wall time
+- Each stage's duration
+- Actual compiled TU count
+- Link input count and size
+- Cache state
+- Resource pressure
+- Loaded generation
+- Runtime proof
+
+Do not claim sub-second reload unless the running game proves it.
+
+If one second is not reached, identify the largest remaining blocker
+and continue safe improvements.
+
+PHASE 4 — HEADER FANOUT
+
+Continue targeted work from issue-25f5d7eea1d8 when measurements justify it.
+
+Investigate movement-types.h, Player, World and spring-state.h.
+
+Prefer keeping frequently edited implementation in .cpp files.
+Reduce unnecessary shared dependencies.
+
+Measure actual compiler .d dependency sets.
+
+Preserve hot-path performance, gameplay, ABI, packet layouts and
+copy/move semantics.
+
+Do not introduce expensive indirection merely to lower fanout counts.
+
+BUILD SAFETY
+
+Follow AGENTS.md coordination, build-note and approval gates.
+
+Use only the existing root dev-loop for builds and isolated runs.
+Preserve other agents' edits and user-owned running processes.
+
+Do not change validation policy, toolchain policy or public ABI without
+the required design review and authorization.
+
+DELIVER
+
+Update the existing issues with:
+- Exact bottlenecks and measured evidence.
+- Files and functions changed.
+- Before/after save-to-running timings.
+- Before/after fanout and compiled TU counts.
+- Tests and live runtime proof.
+- Remaining blockers and ranked next steps.
+
+Create and validate the required changelog.
+
+Continue autonomously through safe improvements.
+
+The target is that an ordinary gameplay edit feels instant while the
+running game retains its state.
+```
+
+## Attempt
+
+### 2026-12-27T00:59:01.095Z — instant-cpp-feedback
+
+Source: build (build-request-051f81db34ed:requested)
+Hypothesis: Validate build-latency improvements and prove one gameplay cpp reload through root dev-loop
+Result: unknown
+Files: src/physics/movement/physics-friction.cpp,devscripts/game_build_worker.py,devscripts/dev_loop/game_build.py
+Build: build-request-051f81db34ed generation=0
+Run: 
+Next: wait for build approval and publish
+
+## User context
+
+### 2026-12-27T00:59:16.577Z — opencode
+
+<!-- user-context:ctx-e7ed26ca7055 -->
+Context: `ctx-e7ed26ca7055`
+Source reference: `ses_d4afdb499ffeXoR5BG55z9G3SF:msg_2b5024be3002j5gfNPcoG2hTq1`
+
+```text
+You are a subagent spawned by another session.
+Read-only monitor in C:\mimita-v9. Watch build request `build-request-051f81db34ed` (agent instant-cpp-feedback, issue-136d4553ff92) until its attempt reaches a terminal state (published/failed/cancelled/superseded) and the build attempt completes. Do not edit files, start/stop builds, or invoke compilers. Check `python devscripts/agent-coord.py --agent monitor-051f build list` or read the coordination DB / `python devscripts/dev-loop.py --status`; find the build_attempt_id; monitor `.dev/build-timings/<attempt>.json` and `.jsonl` and `build/game/progress.json`. Report concisely: request status, build_attempt_id, final status, published generation/revision, compiled/skipped/failed counts, total/worker/compile/link/object_scan/publish seconds, phase_durations_ms and subphase_durations_ms (especially changed_source_preflight, scan.source_only_cache_marker outcome, compile.module_identity_provider, dependency/toolchain, link), pre-worker stage timings and stage.handler timings, build.started pre_manifest fields, any errors, postmortem path, and whether a live runtime emitted game.generation.activated / diagnostic.cpp.reload_probe. Use short polling intervals with sleeps up to 2s as needed; return when terminal.
+```
+
+## Attempt
+
+### 2026-12-27T01:07:24.715Z — instant-cpp-feedback
+
+Source: build (build-request-7e86fb422157:requested)
+Hypothesis: Measure dependency identity cache, marker-aware link input verification, and prove active actor-pair gameplay probe in live server journal
+Result: unknown
+Files: devscripts/rocketgpu_dependency.py
+Build: build-request-7e86fb422157 generation=0
+Run: 
+Next: wait for build approval and publish
+
+## User context
+
+### 2026-12-27T01:07:38.061Z — opencode
+
+<!-- user-context:ctx-4acdbd1f65b7 -->
+Context: `ctx-4acdbd1f65b7`
+Source reference: `ses_d4af60eb0ffevgjw0WOJ0y7BVr:msg_2b509f228001OdPKkEQh2fg9k0`
+
+```text
+You are a subagent spawned by another session.
+Read-only monitor in C:\mimita-v9. Watch build request `build-request-7e86fb422157` (agent instant-cpp-feedback, issue-136d4553ff92) until its attempt reaches terminal state and build completes. Do not edit files, start/stop builds, or invoke compilers. Find build_attempt_id via `python devscripts/agent-coord.py --agent monitor-7e86 build list` or `.dev/state.json`/`python devscripts/dev-loop.py --status`; monitor `.dev/build-timings/<attempt>.json` and `.jsonl`. Report concisely: request timestamps, build_attempt_id, status, generation, revision, compiled/skipped/failed counts, total/worker/compile/link/scan/publish seconds, phase_durations_ms, subphase_durations_ms (especially dependency.rocketsim_static, dependency.rocketgpu_cpu, link.input_verify with mode/reused/checked, scan.source_only_cache_marker outcome, compile.module_identity_provider, changed_source_preflight), pre-worker timings (pre_manifest_* including notes/initial write), gate job durations (packet_registry_codegen, test_network_trace, test_packet_registry_codegen), resource pressure, and whether runtime journals emitted game.generation.activated and diagnostic.cpp.reload_probe (search logs/2026-12-27 for new generation and event, include pid/process/wall_time/fields). Return when terminal.
+```
+
+## Attempt
+
+### 2026-12-27T01:14:56.034Z — instant-cpp-feedback
+
+Source: build (build-request-45d59422b5ae:requested)
+Hypothesis: No-op latency measurement of current published tree via root dev-loop
+Result: unknown
+Files: src/physics/movement/actor-pair-collision.cpp
+Build: build-request-45d59422b5ae generation=0
+Run: 
+Next: wait for build approval and publish
+
+## Attempt
+
+### 2026-12-27T01:18:10.923Z — instant-cpp-feedback
+
+Source: build (build-request-fd485e179e27:requested)
+Hypothesis: Matched after one-gameplay-cpp edit measurement (player-render.cpp comment-only) with warm dependency caches and marker skip rows
+Result: unknown
+Files: src/entities/player-render.cpp
+Build: build-request-fd485e179e27 generation=0
+Run: 
+Next: wait for build approval and publish
+
+## Attempt
+
+### 2026-12-27T01:22:46.698Z — instant-cpp-feedback
+
+Source: build (build-request-9a7afe85d60f:requested)
+Hypothesis: Retry matched after one-gameplay-cpp measurement after fixing preflight_recorded_paths tuple index bug
+Result: unknown
+Files: src/entities/player-render.cpp
+Build: build-request-9a7afe85d60f generation=0
+Run: 
+Next: wait for build approval and publish
+
+## Attempt
+
+### 2026-12-27T01:27:22.636Z — instant-cpp-feedback
+
+Source: build (build-request-cf48d039e9d0:requested)
+Hypothesis: Matched private-header edit measurement with published-snapshot diff base and marker skip-row worker
+Result: unknown
+Files: src/debug/npckillfeed-log.h
+Build: build-request-cf48d039e9d0 generation=0
+Run: 
+Next: wait for build approval and publish
+
+## Attempt
+
+### 2026-12-27T01:32:19.286Z — instant-cpp-feedback
+
+Source: build (build-request-c38a0d8a2ab3:requested)
+Hypothesis: Validate source-only marker reuse and explicit skipped TU rows on a single cpp edit
+Result: unknown
+Files: src/debug/npckillfeed-log.cpp
+Build: build-request-c38a0d8a2ab3 generation=0
+Run: 
+Next: wait for build approval and publish
+
+## Attempt
+
+### 2026-12-27T01:37:31.395Z — instant-cpp-feedback
+
+Source: build (build-request-46ae505d63ae:requested)
+Hypothesis: Validate pure source-only marker reuse and explicit skipped TU rows
+Result: unknown
+Files: src/debug/npckillfeed-log.cpp
+Build: build-request-46ae505d63ae generation=0
+Run: 
+Next: wait for build approval and publish
+
+## Agent suggestion
+
+### 2026-12-27T01:41:47.127Z — instant-cpp-feedback
+
+### 2026-12-27 — instant-cpp-feedback — measured real save→running path, fixed-cost removal, and live gameplay proof
+
+Implemented and measured safe build-latency work through the root dev-loop only. Published generations 1623/1624/1626/1627/1628/1629; changelog `docs/changelog/2026-12-27/20261227_0130-instant-cpp-save-to-running-reload.md`; spec Decision 2026-12-27 in `docs/specs/dev-loop/build-time-observability.md`.
+
+What changed (files/functions):
+- `devscripts/dev_loop/game_build.py::_run_game_build`: independent gates (`resident_state_codegen`, `packet_registry_codegen`, `test_network_trace`, `test_packet_registry_codegen`) now run concurrently in one bounded pool with per-gate duration/exit/timeout/failure handling; added `pre_manifest_notes_ms`, `pre_manifest_initial_write_ms`, `pre_manifest_initial_append_ms`, `pre_manifest_prune_*`, `pre_manifest_disk_check`, `stage.handler.completed`; manifest diff base now uses the last published generation snapshot/revision (`diff_base_source=published_snapshot`) instead of a failed attempt's `build/source-manifest.json`.
+- `devscripts/game_build_worker.py`: `newest_project_mtime_ns(ignore_paths)` / `cache_marker_valid(ignore_project_paths)` / `source_only_cache_marker_valid` fix (changed source mtime no longer invalidates unchanged published objects); source-only marker reuse now emits explicit skipped TU rows (`cache_skipped_translation_unit`) restoring canonical object→depfile mapping; identity-provider TU compiled in the changed-source/stale batch with `Progress.record_overlapped_subphase`; admission sample started on a thread at worker entry and shared via `remember_host_resource_sample`/`memory_aware_jobs` (1 s TTL, 5 s live resample unchanged); marker-aware `link.input_verify` verifies only new/changed objects + generated identity object when marker proves unchanged object stats; no compiler flags, PCH, ABI, packet layout, or validation policy changed.
+- `devscripts/dependency_cache.py` (new) + `rocketsim_dependency.py`/`rocketgpu_dependency.py`: stat-stamped source-tree identity and tool-probe (`version`, `dumpmachine`) caches keyed by exact revision/file-set/size/mtime/executable stat, 24 h age limit, `MIMITA_DEPENDENCY_FORCE_REHASH=1`, git clean/revision/archive/worker verification retained.
+- `src/physics/movement/actor-pair-collision.cpp`: one-shot behavior-neutral `diagnostic.cpp.reload_probe` at `resolveActorPairCollisions` entry; `src/physics/movement/physics-friction.cpp`: legacy probe reverted (unused path).
+- Measurement-only comment edits: `src/entities/player-render.cpp`, `src/debug/npckillfeed-log.h`, `src/debug/npckillfeed-log.cpp`.
+- Tests: new `devscripts/quality/test_dependency_cache.py`; extended `test_game_build_cache_marker_fast_path.py` (changed-source mtime + project walk ignore set).
+
+Measured attempts (all `.dev/build-timings/<attempt>.json/.jsonl/.resource.json`):
+- Baseline gen1622 `game-dll-20261226T234404136301Z-3303bc` (`player-render.cpp`, total 13.734 s, worker 11.091 s; host mean CPU 36.95%, min RAM 4.41 GB): marker full fallback scan 1.252 s; gates sequential 0.756 s; admission 0.404 s; generation/cache 0.222 s; identity compile 0.434 s serialized; deps 0.610 s; changed preflight 5.799 s; link 1.595 s (796 objects / 729.6 MB); publish 0.355 s. Request seal→start 5.942 s (approval→queued dominated by requester invocation).
+- Gen1623 `...429946` (`physics-friction.cpp`, total 32.905 s, worker 25.691 s; host 55.98%): marker `reused` 26.95 ms, scan 0.109 s; gates 535/538/538 ms overlapping ~548 ms wall; admission 1.76 ms; generation/cache 10.9 ms; identity compile overlapped in 13.49 s preflight (1.99 s); live server/client activation. Probe was in unused legacy function (not proof). Dependency hashing under load 4.50 s, link 5.626 s.
+- Gen1624 `...874c47` (`actor-pair-collision.cpp`, total 43.55 s, worker 33.37 s; host mean CPU 87.13%, min RAM 2.03 GB due unrelated background analysis process + live game): marker reused; link verify mode `marker_verified_unchanged` 3 checked / 794 reused 14.3 ms; gates 430/583/675 ms; dependency first-run cache fill rocketsim 912 ms / rocketgpu 591 ms / rl 161+74 ms; link 9.31 s / 802 inputs / 734,999,267 B; publish 1.59 s. **Runtime proof:** after `game.generation.activated` 1624, `diagnostic.cpp.reload_probe` `{probe: actor-pair-reload-probe-v1}` fired in `server-01` pid 31152 at 01:08:19.415Z (tick 201373), `client-01` pid 19264 at 01:08:20.890Z, `server-gui-35096365` pid 32128 at 01:08:19.959Z (journals `logs/2026-12-27/20261227_001211/server-01/events-0016.jsonl`, `logs/2026-12-27/20261227_002702/client-01/events-0014.jsonl`, `server-gui-35096365/events-0015.jsonl`).
+- No-op gen1624 `...65c069` (request `45d59422b5ae`, synthetic measurement snapshot label to reach worker no-op path; `auto:no_peers`): success, `no_op=true`, generation unchanged, 0 compiled / 796 skipped, worker 1.181 s, attempt total 5.361 s, link/publish 0 s. Breakdown: notes 0.658 s, initial write 0.217 s, prune logs 0.333 s, manifest 0.578 s, source snapshot 0.324 s, gates 0.45 s, worker launch to first output 1.42 s, worker startup/coherence/admission 0.20 s, deps 0.58 s, scan 0.055 s, no-op 0.003 s; host mean CPU 67.44%, min RAM 2.63 GB. Historical `042d2e` was 10.716 s (unmatched).
+- Matched single-cpp retry gen1626 `...0d0af3` (`player-render.cpp` comment): total 64.664 s, worker 58.581 s; after failed attempt `cdc209` this exposed the diff-base defect (empty change report, full scan 12.60 s, full link verify 7.60 s, compile 25.61 s, link 7.81 s, publish 2.13 s under 88% CPU/1.86 GB). Fixed by published-snapshot diff base; live activation 1626 observed.
+- Private header gen1627 `...7f1f55` (`npckillfeed-log.h`, fanout 1): total 48.494 s, worker 34.59 s, full scan 4.433 s (header path by design; invalidation reason `missing or changed header input identity`), owner TU 13.164 s + identity 1.967 s overlapped, link 7.34 s / full verify 0.955 s, publish 2.72 s; host mean CPU 91.06%, min free RAM 767 MB; `manifest_diff` verified `diff_base_source=published_snapshot`, `changed_header_count=1`; live activation 1627.
+- Concurrent cold-source observation gen1628 `...f87d39` (`npckillfeed-log.cpp` + unrelated `launcher/main.cpp`): total 31.0 s, worker 17.8 s; non-game `.cpp` in change report prevented source-only marker/preflight and forced full scan 3.12 s + full verify 0.862 s + full_hardlink snapshot 8.50 s (unsupported cold overlay path); host 83.55% CPU / 988 MB. Confound recorded; scope change report to game-owned sources is a next fix.
+- Pure source-only gen1629 `...4bf357` (`npckillfeed-log.cpp` comment): total 24.217 s, worker 17.653 s; `manifest_diff` `diff_base_source=published_snapshot`, changed_count 1; marker `reused` 280 ms (including skip-row emission), object scan 0.055 s; **attempt JSONL 797 translation_unit.completed rows = 2 compiled / 795 skipped** (canonical mapping restored); link verify `marker_verified_unchanged` 2 checked / 795 reused, 13.6 ms; warm deps rocketsim 395 ms / rocketgpu 276 ms / rl 58 ms; gates 665/663/784 ms overlapped; compile 7.663 s (identity 2.146 s overlapped), link 6.722 s, publish 0.755 s; host 88.03% CPU / 1.68 GB RAM; live activation 1629 (client 29160, server 2204).
+- Failed attempt `game-dll-20261227T011903083069Z-cdc209` (request `fd485e179e27`): tooling bug in this session (`preflight_recorded_paths` comprehension indexed tuple as str); fixed to unpack `(item, _obj, _dep)`, retried successfully as gen1626. No stale artifact published.
+- Widely shared header edit D was not executed: host free RAM was 0.77-1.68 GB and CPU 83-100% during the window (OBS/browser/multiple live servers); 56-280 TU rebuild would violate resource safety. Canonical sets and historical gen1618 (126 compiled / 1054.919 s under 100% CPU/711 MB) recorded in changelog.
+
+Tests/coverage: 71/72 focused Python tests passed (only pre-existing environmental `test_source_manifest_cache` cold-inventory failure); packet registry check `ok packets=89`; reference/control coverage scripts exit 0; all four build gates passed in every terminal attempt.
+
+Exact bottlenecks and ranked next steps: (1) native C++ compile floor (5-25 s/TU on this host) + monolithic whole-DLL link (4.8-9.3 s under load, 1.6 s idle; 796 game objects + 6 extra, ~735 MB) cannot meet sub-1 s; requires hot behavior layer/JIT/Lua per `hot-layer-latency-and-language.md` or 6 coarse native modules/C ABI/state migration/rollback per `hot-modules-and-header-boundaries.md` (spec/owner/human decision). (2) LLD 22.1.8 has no verified COFF incremental path here; spec `fast` profile (-g0/section GC) not implemented as distinct cache identity — needs owner/human approval and matched benchmark. (3) Host resource pressure throttles jobs and stretches all phases; activation post-publish ~0.6-2.0 s (candidate load 0.1-1.3 s + init + 250 ms watcher poll) needs resident EXE work + rollback proof. (4) No-op fixed overhead 5.36 s remains: notes 0.66 s, initial write 0.22 s, manifest 0.58 s, source snapshot 0.32 s, two test subprocesses 0.4-0.5 s, dependency git/stat 0.5-1.3 s; next safe tooling targets are async notes consumption with terminal durability, gate content cache/coalescing without dropping gates, manifest progress throttling, and scoping change reports to game-owned sources (fixes gen1628-style cold-file confound). (5) Identity-provider TU is overlapped, not eliminated; runtime identity needs ABI/host decision. (6) Header residuals movement-types 280, Player 227, World 140, spring-state 125 require ownership/ABI decisions as appended to issue-25f5d7eea1d8.
+
+## Agent suggestion
+
+### 2026-12-27T05:16:51.813Z — codex-object-selection
+
+Observed 2026-12-27T05:16:18Z, 3.234 s sample, 12 logical CPUs, 1263 MB available. Root dev-loop queued build-request-7b52eb77b1f4 for resource pressure (status CPU 81.5%, RAM 1275 MB; no active build reported). PID 24564 client 103.9% one CPU / 8.66% machine, PID 20496 server 20.3% / 1.69%, PID 2204 separate MiMITA server 133.3% / 11.11%, PID 2428 dashboard pythonw 107.7% / 8.97%, PID 23864 coordination context python 93.7% / 7.81%, PID 10216 OpenCode 49.3% / 4.11%. Run 20261227_050609 journals under logs/2026-12-27/20261227_050609; launch sandbox funworld3, actual live mode not established from sampled journal. Client frame slice around 3.32 ms in one sample. Workload player/NPC counts unknown. Direct observation is pressure and queue state; attribution of delay to any individual process is unproven.

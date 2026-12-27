@@ -8,6 +8,8 @@
 * Does NOT replace specialized GLB, block, body, or safety collision passes.
 */
 
+#include "physics/collision-primitives.h"
+#include "physics/collision-sweep-hit.h"
 #include <algorithm>
 #include <array>
 #include <chrono>
@@ -21,7 +23,9 @@
 
 #include "physics/config.h"
 #include "world/world.h"
+#include "world/world-collision.h"
 #include "entities/player.h"
+#include "physics/movement/player-movement-state.h"
 #include "../../config.h"
 #include "debug/debug-log.h"
 #include "debug/debug-visuals.h"
@@ -188,7 +192,7 @@ void appendPlayerMovementContact(Player& p,
         contact.surfaceId = movementSurfaceIdFromTriangle(triangleIndex);
         contact.penetrationDepth = penetration;
     }
-    p.movementContacts.addDeduplicated(contact);
+    p.movementState().movementContacts.addDeduplicated(contact);
 }
 
 void appendPlayerMovementContactForNormal(Player& p,
@@ -568,7 +572,7 @@ glm::vec3 solveActorWorldCorrection(
                                 ? static_cast<int>(encoded - 1u) : -1;
                             CollisionTriangleOwnerInfo owner;
                             if (collisionWorld && triangleIndex >= 0)
-                                owner = collisionWorld->collisionMesh
+                                owner = collisionWorld->collision().collisionMesh
                                     .ownerInfoForTriangle(
                                         static_cast<size_t>(triangleIndex));
                             if (ci == 0) {

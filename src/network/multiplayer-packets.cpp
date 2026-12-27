@@ -1188,7 +1188,8 @@ void iceConnectFinish(IceConnectJob* job, bool success, const char* msg)
     job->status.success = success;
 }
 
-void iceConnectWorker(std::string roomCode, std::string playerName)
+void iceConnectWorker(std::string roomCode, std::string playerName,
+                      bool skipInitialLookup)
 {
     IceConnectJob* job = gIceConnectJob;
     if (!job)
@@ -1196,11 +1197,10 @@ void iceConnectWorker(std::string roomCode, std::string playerName)
 
     auto cancelled = [&]() { return job->cancel.load(std::memory_order_relaxed); };
 
-    // A newly registered room can take a moment to appear on every coordinator
-    // read path. Treat this lookup as diagnostic; begin-join retries below are
-    // authoritative, so a transient propagation delay must not fail the join.
-    iceConnectSetMessage(job, "Checking room...");
-    {
+    // Listing-sourced joins already hold a fresh coordinator snapshot. The
+    // begin-join call below is authoritative; skip the redundant lookup.
+    iceConnectSetMessage(job, "Connecting...");
+    if (!skipInitialLookup) {
         const uint64_t lookupStartMs = nowMs();
         CoordinatorLookupResult lookup = coordinatorIceLookup(roomCode);
         mpLogConnectStageForRoom(roomCode, "ice", "ice:" + roomCode, 1, 1,
@@ -1346,6 +1346,24 @@ void iceConnectWorker(std::string roomCode, std::string playerName)
                    "room=%s error=%s (attempt %d)\n",
                    roomCode.c_str(),
                    beginJoin.errorCode.c_str(), attempt);
+            const std::string& error = beginJoin.errorCode;
+            const bool terminalError =
+                error == "room-not-found" || error == "room-expired" ||
+                error == "room-not-ready" || error == "room-full" ||
+                error == "incompatible-version";
+            if (terminalError) {
+                const char* message = "Connection failed";
+                if (error == "room-not-found" || error == "room-expired")
+                    message = "Server ended before you could join";
+                else if (error == "room-not-ready")
+                    message = "Server is still starting - try again";
+                else if (error == "room-full")
+                    message = "Server is full - try again later";
+                else if (error == "incompatible-version")
+                    message = "Server uses a different MiMITA network version";
+                iceConnectFinish(job, false, message);
+                return;
+            }
             if (attempt < kMaxRetries && !sleepInterruptible(backoffMs, job->cancel)) break;
             backoffMs = std::min<uint64_t>(backoffMs * 2, 16000);
             continue;
@@ -1611,6 +1629,11 @@ static bool startIceConnectInternal(MultiplayerContext& ctx,
     ++ctx.connectionAttemptId;
     ctx.joinRequestSends = 0;
     ctx.connectFailed = false;
+    ctx.joinAcceptedMs = 0;
+    ctx.mapReadySentMs = 0;
+    ctx.spawnAppliedMs = 0;
+    ctx.playableEmitted = false;
+    ctx.spawnAppliedSnapshotBaseline = 0;
     ctx.connectionStatus = reconnect
         ? "Reconnecting via ICE..."
         : "Connecting...";
@@ -1631,8 +1654,11 @@ static bool startIceConnectInternal(MultiplayerContext& ctx,
     gIceConnectJob->status.roomCode = roomCode;
     gIceConnectJob->status.state = ConnectionState::NatNegotiating;
     gIceConnectJob->status.message = "Starting connection...";
-    gIceConnectJob->worker.start([roomCode, playerName] {
-        iceConnectWorker(roomCode, playerName);
+    const bool skipInitialLookup =
+        ctx.joinSource == "notice" || ctx.joinSource == "browser" ||
+        ctx.joinSource == "password_popup";
+    gIceConnectJob->worker.start([roomCode, playerName, skipInitialLookup] {
+        iceConnectWorker(roomCode, playerName, skipInitialLookup);
     }, "ice-connect");
     return true;
 }

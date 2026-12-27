@@ -1211,3 +1211,49 @@ widget ancestry so clipped areas and nested views follow the visible widget.
 Good evidence is the inner viewport moving while the outer offset stays fixed,
 and the matching scrollbar highlighting. Bad evidence is double scrolling,
 scrolling a covered viewport, or a large jump from a single wheel notch.
+
+### R-DASHBOARD-BUILD-OVERVIEW-01 - Build overview and navigation
+
+The first visible build panel shows the published generation, the generation
+currently building, status, elapsed time, phase, and a live progress bar.
+Failed is red, building is yellow and published is green. Use measured phase
+progress where available and an indeterminate indication otherwise. A completed
+publication stays at 100%. Technical details remain available in collapsible
+sections. Each section can be resized independently in width and height and
+retains its size and collapsed state across dashboard restarts.
+
+Ctrl+wheel scrolls the nearest hovered viewport horizontally. The wheel alone
+retains its existing vertical behavior. Ctrl+left-drag pans the hovered
+viewport in both axes in the direction of the pointer. Normal clicks and
+resize handles retain their existing behavior.
+
+The host box shows live active C++ translation units / maximum compile jobs,
+the admitted capacity, host CPU and RAM utilization, and the three highest CPU
+and RAM process users with names and PIDs. Active units come from the worker's
+active source list, capacity from its jobs field, and the hard maximum is ten.
+Idle or stale progress must never be shown as active jobs. Missing samples are
+labelled unavailable. Process CPU is normalized to whole-host capacity.
+
+Good evidence is a visible status transition and increasing measured progress,
+active source counts matching the worker snapshot, and independent resizing
+and panning in both directions. Bad evidence is historical capacity presented
+as live activity, fabricated percentages, or normal clicks and wheel events
+being intercepted. Compare displayed CPU/RAM and process rows to the sampled
+snapshot. Build admission should aim for ten jobs where resources permit and
+reduce concurrency under sustained pressure.
+
+Decision log, 2026-12-27. User dashboard clarification
+`codex-01a2b83f-e13e-7320-bbe3-54bafafdda22-dashboard-answers` requests a
+compact build view, independent panel sizing and resource-aware concurrency.
+Use the existing worker progress and resource sampler rather than a second
+build-state owner. Verify the displayed active count against active sources
+and exercise the controls in the live Tk dashboard.
+
+The worker samples pressure every five seconds during compilation. Two
+consecutive CPU samples at or above 90% reduce the admission limit by two
+slots. Two samples below 75% restore up to two slots within the memory and
+configured limits. Below 512 MB available RAM, admit one slot and interrupt
+up to two of this worker's active compiler processes per sample while keeping
+one running. Interrupted translation units are retried after admission and
+partial outputs are removed. The limit never exceeds ten. Other processes
+remain outside the worker's control.

@@ -1,3 +1,4 @@
+#include "combat/player-weapon-runtime.h"
 #include "weapon-runtime.h"
 #include "weapon-registry.h"
 #include "config.h"
@@ -142,7 +143,7 @@ void resetAllWeaponRuntimesForSpawn(Player& player, const char* caller)
     MIMITA_PERF_SCOPE("WeaponRuntime::ResetAllForSpawn");
     if (DebugConfig::DEBUG_WEAPON_SPAWN_LOG) {
         const WeaponRegistry& reg = WeaponRegistry::instance();
-        for (auto& kv : player.weaponRuntimes)
+        for (auto& kv : player.weaponRuntimeState().runtimes)
         {
             const std::string& weaponId = kv.first;
             WeaponRuntime& rt = kv.second;
@@ -167,7 +168,7 @@ void resetAllWeaponRuntimesForSpawn(Player& player, const char* caller)
         }
     } else {
         const WeaponRegistry& reg = WeaponRegistry::instance();
-        for (auto& kv : player.weaponRuntimes)
+        for (auto& kv : player.weaponRuntimeState().runtimes)
         {
             const std::string& weaponId = kv.first;
             WeaponRuntime& rt = kv.second;

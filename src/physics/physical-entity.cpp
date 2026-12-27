@@ -7,6 +7,8 @@
 * Does NOT delete or replace any existing collision owner.
 */
 
+#include "map/map-mesh-types.h"
+#include "entities/player-geometry.h"
 #include "physics/physical-entity.h"
 #include "editor/authored-physics-preview.h"
 #include "perf/vehicle-ai-tick-profiler.h"
@@ -53,6 +55,7 @@
 #include "impact/destructible-world-config.h"
 #include "impact/impact-system.h"
 #include "world/world.h"
+#include "world/world-collision.h"
 #include "entities/player.h"
 #include "map/map-loader-collision.h"
 #include "debug/debug-visuals.h"
@@ -1198,10 +1201,10 @@ void collectBoxTriangleContacts(const PhysicalEntity& e,
         if (contacts.size() >= kMaxBoxContacts)
             break;
         if (index < 0 ||
-            index >= static_cast<int>(world.collisionMesh.triangles.size()))
+            index >= static_cast<int>(world.collision().collisionMesh.triangles.size()))
             continue;
         const CollisionTriangle& triangle =
-            world.collisionMesh.triangles[index];
+            world.collision().collisionMesh.triangles[index];
         BoxTriangleSat sat;
         if (!boxTriangleSat(box, triangle, sat))
             continue;
@@ -1866,11 +1869,11 @@ void PhysicalEntitySystem::advanceKinematics(float dt, const World& world,
                     {
                         if (index < 0 ||
                             index >= static_cast<int>(
-                                         world.collisionMesh.triangles.size()))
+                                         world.collision().collisionMesh.triangles.size()))
                             continue;
                         float distance = nearest;
                         if (!rayTriangle(start, direction,
-                                         world.collisionMesh.triangles[index],
+                                         world.collision().collisionMesh.triangles[index],
                                          distance))
                             continue;
                         if (distance < nearest)
@@ -1886,7 +1889,7 @@ void PhysicalEntitySystem::advanceKinematics(float dt, const World& world,
                         {
                             linearAdvance = direction * allowed;
                             const glm::vec3 normal =
-                                world.collisionMesh.triangles[nearestIndex].normal;
+                                world.collision().collisionMesh.triangles[nearestIndex].normal;
                             const float into = glm::dot(e.velocity, normal);
                             if (into < 0.0f)
                                 e.velocity -= normal * into;
@@ -1988,11 +1991,11 @@ void PhysicalEntitySystem::advanceKinematics(float dt, const World& world,
                 // tests the world triangles whose bounds it can touch, instead
                 // of scanning the whole candidate list (the holey-crate cost).
                 const AabbTree* worldTree = nullptr;
-                if (world.collisionMesh.triangleAABBs.size() ==
-                    world.collisionMesh.triangles.size())
+                if (world.collision().collisionMesh.triangleAABBs.size() ==
+                    world.collision().collisionMesh.triangles.size())
                 {
                     s_objectWorldTree.build(s_objectCandidates,
-                                            world.collisionMesh.triangleAABBs);
+                                            world.collision().collisionMesh.triangleAABBs);
                     worldTree = &s_objectWorldTree;
                 }
 
@@ -2035,11 +2038,11 @@ void PhysicalEntitySystem::advanceKinematics(float dt, const World& world,
                     {
                         if (index < 0 ||
                             index >= static_cast<int>(
-                                         world.collisionMesh.triangles.size()))
+                                         world.collision().collisionMesh.triangles.size()))
                             continue;
                         ++sphereTested;
                         const CollisionTriangle& triangle =
-                            world.collisionMesh.triangles[index];
+                            world.collision().collisionMesh.triangles[index];
                         Contact contact;
                         // The replicated ball can sit exactly at radius above
                         // the floor. A 2 mm contact skin keeps a client that
@@ -2364,7 +2367,7 @@ void PhysicalEntitySystem::advanceKinematics(float dt, const World& world,
                     // share the load instead of each applying a full impulse.
                     solveEntityWorldContacts(e, s_objectContacts,
                                              (float)kFixedDt,
-                                             &world.collisionMesh);
+                                             &world.collision().collisionMesh);
                 }
                 if (e.vehicleChassis &&
                     vehiclePhysicsTraceEnabled())
@@ -2427,10 +2430,10 @@ void PhysicalEntitySystem::advanceKinematics(float dt, const World& world,
                         if (contact.triangleIndex >= 0 &&
                             contact.triangleIndex <
                                 static_cast<int>(
-                                    world.collisionMesh.triangles.size()))
+                                    world.collision().collisionMesh.triangles.size()))
                         {
                             const CollisionTriangle& t =
-                                world.collisionMesh.triangles[
+                                world.collision().collisionMesh.triangles[
                                     contact.triangleIndex];
                             triangle = {{"a", {t.a.x, t.a.y, t.a.z}},
                                         {"b", {t.b.x, t.b.y, t.b.z}},
@@ -2472,7 +2475,7 @@ void PhysicalEntitySystem::advanceKinematics(float dt, const World& world,
                                   contact.point.z}},
                                 {"penetration", contact.penetration},
                                 {"world_triangles",
-                                 world.collisionMesh.triangles.size()}},
+                                 world.collision().collisionMesh.triangles.size()}},
                             __FILE__, __LINE__, __FUNCTION__);
                     }
                 }
@@ -3123,7 +3126,7 @@ void collectPairDirection(
     // entry and a pointer captured earlier could dangle.
     const EntitySurfaceCacheView view = cachedEntitySurface(other);
     const AabbTree* otherTree = view.tree;
-    std::swap(scratchWorld.collisionMesh, *view.meshCache);
+    std::swap(scratchWorld.collision().collisionMesh, *view.meshCache);
 
     meshes.resize(1);
     meshes[0].label = "physicalEntity";
@@ -3131,7 +3134,7 @@ void collectPairDirection(
     meshes[0].previousTransform = actor.previousTransform;
     meshes[0].desiredTransform = actor.transform;
 
-    candidates.resize(scratchWorld.collisionMesh.triangles.size());
+    candidates.resize(scratchWorld.collision().collisionMesh.triangles.size());
     for (size_t k = 0; k < candidates.size(); ++k)
         candidates[k] = (int)k;
 
@@ -3142,7 +3145,7 @@ void collectPairDirection(
                                  glm::vec3(actor.transform[3]), out,
                                  false, -1.0f, otherTree);
 
-    std::swap(scratchWorld.collisionMesh, *view.meshCache);
+    std::swap(scratchWorld.collision().collisionMesh, *view.meshCache);
 }
 
 // Analytic sphere-vs-entity contact. The sphere has no triangle soup; the
@@ -3771,9 +3774,9 @@ float recoverDeepPenetration(PhysicalEntity& e, const World& world,
             const glm::vec3 v = glm::vec3(e.transform * glm::vec4(lv, 1.0f));
             for (int wi : candidates)
             {
-                if (wi < 0 || wi >= (int)world.collisionMesh.triangles.size())
+                if (wi < 0 || wi >= (int)world.collision().collisionMesh.triangles.size())
                     continue;
-                const CollisionTriangle& t = world.collisionMesh.triangles[wi];
+                const CollisionTriangle& t = world.collision().collisionMesh.triangles[wi];
                 float depth = 0.0f;
                 if (!pointInsideWorldTriangle(v, t, 0.01f, depth))
                     continue;
@@ -4233,8 +4236,8 @@ std::vector<EntityActorContact> collectActorEntityContacts(
 
         // Swap the cached expansion in for the query, then back out, so a cache
         // hit costs no per-triangle copy.
-        std::swap(s_entityWorld.collisionMesh, *view.meshCache);
-        s_entityCandidates.resize(s_entityWorld.collisionMesh.triangles.size());
+        std::swap(s_entityWorld.collision().collisionMesh, *view.meshCache);
+        s_entityCandidates.resize(s_entityWorld.collision().collisionMesh.triangles.size());
         std::iota(s_entityCandidates.begin(), s_entityCandidates.end(), 0);
 
         std::vector<RecoveryContact> contacts;
@@ -4248,7 +4251,7 @@ std::vector<EntityActorContact> collectActorEntityContacts(
         // happens. Migrating the actor path is tracked in the regression record.
         collectActorMeshContactsInto(s_entityWorld, meshes, s_entityCandidates,
                                      actorPos, contacts, false, 0.0f, view.tree);
-        std::swap(s_entityWorld.collisionMesh, *view.meshCache);
+        std::swap(s_entityWorld.collision().collisionMesh, *view.meshCache);
 
         for (RecoveryContact& c : contacts)
         {
@@ -4939,7 +4942,7 @@ void addFloorQuad(World& world, glm::vec3 a, glm::vec3 b, glm::vec3 c, glm::vec3
             return;
         CollisionTriangle t;
         t.a = p0; t.b = p1; t.c = p2; t.normal = n / len;
-        world.collisionMesh.triangles.push_back(t);
+        world.collision().collisionMesh.triangles.push_back(t);
     };
     add(a, b, c);
     add(a, c, d);
@@ -4961,15 +4964,15 @@ void setupTestBoxActor(Player& p, glm::vec3 pos, float halfXY, float halfZ)
     buildBoxCollisionTriangles(col.triangles, glm::vec3(0.0f, 0.0f, halfZ),
                                glm::vec3(halfXY, halfXY, halfZ));
 
-    p.physicalBody.parts.clear();
-    p.physicalBody.parts.push_back(part);
-    p.nodes.resize(1);
-    p.restLocalTransforms.assign(1, glm::mat4(1.0f));
-    p.perfectPoseSkeleton.nodes.resize(1);
-    p.perfectPoseSkeleton.nodes[0].name = "root";
-    p.perfectPoseSkeleton.nodes[0].parent = -1;
-    p.perfectPoseSkeleton.nodes[0].localTransform = glm::mat4(1.0f);
-    p.perfectPoseSkeleton.restLocalTransforms.assign(1, glm::mat4(1.0f));
+    p.geometry().physicalBody.parts.clear();
+    p.geometry().physicalBody.parts.push_back(part);
+    p.geometry().nodes.resize(1);
+    p.geometry().restLocalTransforms.assign(1, glm::mat4(1.0f));
+    p.geometry().perfectPoseSkeleton.nodes.resize(1);
+    p.geometry().perfectPoseSkeleton.nodes[0].name = "root";
+    p.geometry().perfectPoseSkeleton.nodes[0].parent = -1;
+    p.geometry().perfectPoseSkeleton.nodes[0].localTransform = glm::mat4(1.0f);
+    p.geometry().perfectPoseSkeleton.restLocalTransforms.assign(1, glm::mat4(1.0f));
     p.updateModelWorldTransforms();
 }
 

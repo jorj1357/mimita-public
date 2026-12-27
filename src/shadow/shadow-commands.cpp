@@ -1,3 +1,4 @@
+#include "entities/player-geometry.h"
 #include "shadow-commands.h"
 #include "game/resident-state-module.h"
 #include "shadow-config.h"
@@ -147,8 +148,8 @@ void registerShadowCommands()
             int submitted = castsShadow ? 1 : 0;
             int meshCount = 0;
             if (found) {
-                meshCount = (int)mimita::game::playerPtr()->physicalBody.partMeshes.size();
-                if (meshCount == 0 && !mimita::game::playerPtr()->renderMesh.verts.empty())
+                meshCount = (int)mimita::game::playerPtr()->geometry().physicalBody.partMeshes.size();
+                if (meshCount == 0 && !mimita::game::playerPtr()->geometry().renderMesh.verts.empty())
                     meshCount = 1;
             }
             Debug::log(Debug::Category::Render,

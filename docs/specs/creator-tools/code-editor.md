@@ -356,6 +356,38 @@ sample.
 
 ### v1 editor output and reload (2026-12-10)
 
+#### R-CODE-EXPLORER-SELECTION-01 — Explorer selection and hover (2026-12-27)
+
+Every visible project, service, section and script row can be selected.
+Click the row to select it with the same blue highlight used for world objects.
+Click the disclosure control to expand or collapse a section. Double-click a
+script to open it in the shared code editor. Selecting a project row clears
+world-object selection, and selecting a world object clears project selection.
+The inspector identifies the selected project row and shows script metadata
+when a script is selected. Hovering any explorer row draws a 2-pixel border
+around the row. Its color is configurable through the map-editor GUI layout.
+The border follows the same row hit area used for selection and disappears
+when the pointer leaves. Selection remains visible while hovering.
+
+Proof events are map-editor.explorer.selection and
+map-editor.explorer.hover (on changes only). The selection event identifies
+the row kind and key. The hover event identifies the same row, or an empty
+key on exit. A bad result is a selected row without its highlight or a
+hover event for a different row than the border. Verify script selection,
+opening, section expansion, world selection and hover entry/exit in the
+running editor. Runtime and human visual acceptance remain open until observed.
+
+Decision log: 2026-12-27, user request in context
+ctx-84eb28212325. Reuse the existing
+outliner highlight and layout color so all rows share interaction feedback.
+
+Runtime evidence: isolated run 20261227_051859, generation 1630, client journal
+logs/2026-12-27/20261227_051859/client-01/events.jsonl. The script hover
+and selection appeared at sequences 10076 and 10478, hover exit at 12642,
+and service selection at 13186. This headless run verifies event routing.
+Visual appearance and human acceptance remain open. Evidence is linked to
+issue-0211d7a1c5bf.
+
 #### R-CODE-EXPLORER-OUTPUT-01 — Project explorer and output workflow (2026-12-19)
 
 Decision from context `ctx-71a0cad02c54` on issue-565902eed8a7
@@ -645,3 +677,74 @@ becoming a running in-game Luau creation. See
 [AI to a live Luau creation](../../gold/2026-12-21-ai-to-live-luau-creation.md).
 The feedback also reports a hot-reload crash. Runtime verification and crash
 diagnosis remain open.
+
+### R-EDITOR-SCROLL-01 — Text zoom and document navigation
+
+The code editor exposes + and - buttons for source text zoom. Zoom changes
+source text, line spacing and caret size together, within readable bounds.
+Wheel input over the source viewport scrolls that viewport without moving
+the caret. Page Up and Page Down move the caret by a visible page. Home and
+End move to the beginning and end of the entire file, with Shift extending
+the selection. Editing and keyboard navigation reveal the caret; wheel
+scrolling must remain independent of it.
+
+Good evidence includes `code_editor.view.zoom`, `ui.scroll.wheel` and
+`code_editor.view.navigate` with before/after offsets and cursor positions.
+Bad behavior includes the viewport snapping back after wheel input or a
+neighboring panel receiving the wheel. Check long files, both limits and
+two window sizes.
+
+Decision log 2026-12-27 — ctx-3cc6ffe6017c. Reuse shared scroll ownership and
+JSON-defined buttons. Keep viewport position independent of the caret so
+creators can read elsewhere without changing their editing position.
+
+### R-EDITOR-TEXT-01 — Text cursor and selection
+
+Hovering editable source shows the shared I-beam pointer. Clicking positions
+the caret and dragging selects text in either direction. Draw the selection
+behind syntax-colored text, including across lines. Ctrl+A selects the entire
+buffer, Ctrl+C copies, Ctrl+X cuts, and Ctrl+V pastes through the existing
+clipboard and undo owners. Buttons, scrollbars and covering windows retain
+pointer ownership. Release a drag when the editor closes.
+
+Existing owners / reuse map: UiInputOwnership resolves the topmost region and
+applies the I-beam; the code editor owns the buffer selection and caret. The
+shared text input draws its selection using the same highlight color.
+
+Good events: ui.cursor.text_hover records entry and exit, and
+code_editor.view.selection records selection changes and clipboard actions.
+Check selected byte bounds and cut buffer lengths in a pinned live run. Bad
+behavior includes a text cursor over a covering button, unhighlighted selected
+text, or cutting outside the selected range. Selection endpoints stay on UTF-8
+character boundaries.
+
+Decision log 2026-12-27 — issue-09e028b063bc. Reuse the existing cursor and
+clipboard owners and add visible selection because keyboard selection already
+exists in the editor.
+
+### R-EDITOR-LINE-01 — Whole-line selection and comments
+
+Double-click selects the complete source line, including its newline when
+present. Holding the second click and dragging extends selection by whole
+lines in either direction, retaining the initial line. A single click and
+drag retains character selection. Ctrl+/ toggles Luau line comments on the
+caret line or all selected lines. Preserve indentation and apply the operation
+as one undo step. A selection ending at the start of the next line excludes
+that next line.
+
+Existing owners / reuse map: the code editor owns selection, buffer revisions
+and undo. Adapt ImGuiColorTextEdit's line-selection mode to the existing
+byte offsets and rendering. Its reference and MIT notice are recorded in
+CREDITS-AND-INSPIRATION.md.
+
+Good evidence includes code_editor.view.selection with line_select and
+line_drag bounds, and code_editor.view.comment with action, line count and
+before/after byte lengths. Check upward and downward drags, selection of the
+last line, indentation, mixed comments and undo. Bad behavior includes a
+partial line on a line drag, changing an unselected next line, or losing
+indentation.
+
+Decision log 2026-12-27 — issue-0990ca8d4556, ctx-bdf5dfa1fc76. Adapt the
+reference's line-selection mode, with double-click selecting lines as
+requested. Toggle mixed selections by commenting only uncommented nonblank
+lines; uncomment when all nonblank lines are commented.

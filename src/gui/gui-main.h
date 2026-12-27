@@ -115,10 +115,28 @@ struct MultiplayerConnectInfo
     bool passwordProtected = false;
     // Password for private servers (entered via popup).
     std::string password;
+    std::string noticeId;
+    std::string joinRequestId;
+    std::string source;
+    uint64_t activatedMs = 0;
 };
 MultiplayerConnectInfo getPendingMultiplayerConnect();
 void setPendingMultiplayerConnect(const MultiplayerConnectInfo& info);
 void clearPendingMultiplayerConnect();
+
+struct ServerJoinRequest
+{
+    std::string roomCode;
+    std::string serverName;
+    std::string mapName;
+    std::string noticeId;
+    std::string joinRequestId;
+    std::string source = "notice";
+    bool passwordProtected = false;
+    std::string password;
+};
+bool queueServerJoin(const ServerJoinRequest& request);
+void cancelPendingServerJoin(const std::string& reason);
 
 struct ExternalServerProcessStatus
 {

@@ -1,0 +1,90 @@
+{
+  "evidence_kind": "local-mock-github-real-launcher-mock-game",
+  "note": "Local signed test releases, mock GitHub feed and mock game; not production proof.",
+  "work": "C:\\mimita-v9\\.dev\\updater-ux-proof",
+  "steps": [
+    {
+      "step": "first_install_unstable_A",
+      "pass": true,
+      "returncode": 0,
+      "active": "unstable-1111111111111111111111111111111111111111"
+    },
+    {
+      "step": "auto_download_off_manual_accept_B",
+      "pass": true,
+      "returncode": 0,
+      "active": "unstable-2222222222222222222222222222222222222222",
+      "archive_gets": 1
+    },
+    {
+      "step": "auto_download_on_C_at_startup_wrong_channel_decoy",
+      "pass": true,
+      "returncode": 0,
+      "active": "unstable-3333333333333333333333333333333333333333"
+    },
+    {
+      "step": "explicit_channel_switch_stable_sequence1",
+      "pass": true,
+      "returncode": 0,
+      "active": "v2.0.8"
+    },
+    {
+      "step": "invalid_signature_fail_closed",
+      "pass": true,
+      "returncode": 0,
+      "active": "v2.0.8"
+    },
+    {
+      "step": "rate_limit_retry_after",
+      "pass": true,
+      "returncode": 0,
+      "active": "v2.0.8"
+    },
+    {
+      "step": "failed_startup_rolls_back_last_good",
+      "pass": true,
+      "returncode": 0,
+      "active": "v2.0.8"
+    },
+    {
+      "step": "offline_launch_last_working",
+      "pass": true,
+      "returncode": 0,
+      "active": "v2.0.8"
+    },
+    {
+      "step": "no_process_no_checks",
+      "pass": true,
+      "events_before": 103,
+      "events_after": 103,
+      "note": "No launcher/game process was running during this closed window; no updater service exists."
+    }
+  ],
+  "journal": "C:\\mimita-v9\\.dev\\updater-ux-proof\\install-root\\logs\\distribution-events.jsonl",
+  "build_ids": {
+    "A": "unstable-1111111111111111111111111111111111111111",
+    "B": "unstable-2222222222222222222222222222222222222222",
+    "C": "unstable-3333333333333333333333333333333333333333",
+    "D": "unstable-4444444444444444444444444444444444444444"
+  },
+  "stable_id": "v2.0.8",
+  "all_passed": true,
+  "event_counts": {
+    "distribution.install.activated": 5,
+    "distribution.install.progress": 9,
+    "distribution.install.quarantined": 1,
+    "distribution.install.rolled_back": 1,
+    "distribution.install.staged": 5,
+    "distribution.install.started": 5,
+    "distribution.install.verified": 5,
+    "distribution.launcher.session.exited": 8,
+    "distribution.launcher.session.started": 8,
+    "distribution.startup.confirmed": 12,
+    "distribution.startup.failed": 1,
+    "distribution.update.accepted": 4,
+    "distribution.update.available": 5,
+    "distribution.update.check.completed": 14,
+    "distribution.update.check.started": 14,
+    "distribution.update.decision": 6
+  }
+}

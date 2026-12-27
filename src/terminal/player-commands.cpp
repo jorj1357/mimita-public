@@ -3,6 +3,7 @@
 #include "network/schema/packet-chat.h"
 #include "combat/weapon-system.h"
 #include "world/world.h"
+#include "world/world-collision.h"
 #include <cstdio>
 #include "game/resident-state-module.h"
 #include <cstdlib>
@@ -354,8 +355,8 @@ void registerPlayerCommands()
                 world, point, glm::vec3(0.0f, 0.0f, -1.0f));
             const uint32_t groundSolidId =
                 groundTriangle >= 0 &&
-                (size_t)groundTriangle < world.collisionMesh.solidIds.size()
-                    ? world.collisionMesh.solidIds[(size_t)groundTriangle] : 0;
+                (size_t)groundTriangle < world.collision().collisionMesh.solidIds.size()
+                    ? world.collision().collisionMesh.solidIds[(size_t)groundTriangle] : 0;
             StructuredLogger::instance().writeEvent(
                 StructuredCategory::Collision, StructuredLevel::Important,
                 "collision.probe", "manual",
@@ -367,14 +368,14 @@ void registerPlayerCommands()
                  {"ground_triangle", groundTriangle},
                  {"ground_solid_id", groundSolidId},
                  {"ground_z", ground},
-                 {"triangle_count", world.collisionMesh.triangles.size()},
+                 {"triangle_count", world.collision().collisionMesh.triangles.size()},
                  {"rays", hits}},
                 __FILE__, __LINE__, __FUNCTION__);
             char line[256];
             snprintf(line, sizeof(line),
                      "[COLLISION] inside=%d ground_z=%.2f triangles=%zu",
                      inside ? 1 : 0, ground,
-                     world.collisionMesh.triangles.size());
+                     world.collision().collisionMesh.triangles.size());
             Terminal::instance().addLog(line);
         },
         "2026-11-01",

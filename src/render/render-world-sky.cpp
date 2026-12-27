@@ -14,6 +14,7 @@
 #include "camera.h"
 #include "renderer/renderer.h"
 #include "world/world.h"
+#include "world/world-render.h"
 #include "world/texture-store.h"
 
 extern Renderer* gRenderer;
@@ -35,12 +36,12 @@ void setUniforms(r::WorldShader& shader, const glm::vec3& cameraPos);
 
 void uploadSkyIfNeeded(const World& world)
 {
-    const Mesh& mesh = world.skyMesh;
+    const Mesh& mesh = world.render().skyMesh;
     if (mesh.verts.empty()) return;
 
     if (mesh.verts.size() == gSkyBuiltVertCount &&
         mesh.batches.size() == gSkyBuiltBatchCount &&
-        world.renderRevision == gSkyBuiltRevision)
+        world.render().renderRevision == gSkyBuiltRevision)
         return;
 
     if (!gSkyVao) {
@@ -69,15 +70,15 @@ void uploadSkyIfNeeded(const World& world)
 
     gSkyBuiltVertCount = mesh.verts.size();
     gSkyBuiltBatchCount = mesh.batches.size();
-    gSkyBuiltRevision = world.renderRevision;
+    gSkyBuiltRevision = world.render().renderRevision;
 }
 
 void renderSky(const World& world, const Camera& cam)
 {
-    if (!gRenderer || !r::worldShader().ensureLoaded() || world.skyMesh.verts.empty())
+    if (!gRenderer || !r::worldShader().ensureLoaded() || world.render().skyMesh.verts.empty())
         return;
 
-    auto& mesh = world.skyMesh;
+    auto& mesh = world.render().skyMesh;
     uploadSkyIfNeeded(world);
 
     auto& shader = r::worldShader();

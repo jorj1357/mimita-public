@@ -58,7 +58,9 @@ def _hidden_subprocess_kwargs() -> dict:
     }
 
 
-def _source_identity(source_root: Path):
+def _source_identity(source_root: Path, cache_path: Path | None = None):
+    from dependency_cache import source_tree_identity
+
     revision = subprocess.run(
         ["git", "-C", str(source_root), "rev-parse", "HEAD"],
         stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
@@ -93,14 +95,36 @@ def _source_identity(source_root: Path):
          source_root / "LICENSE", source_root / "NOTICE",
          source_root / "CMakeLists.txt"},
         key=lambda p: p.as_posix().lower())
-    digest = hashlib.sha256()
-    for path in hashed:
-        rel = path.relative_to(source_root).as_posix()
-        digest.update(rel.encode("utf-8"))
-        digest.update(b"\0")
-        digest.update(_sha256(path).encode("ascii"))
-        digest.update(b"\n")
-    return revision.stdout.strip(), digest.hexdigest(), sources
+    source_hash, cache_hit = source_tree_identity(
+        hashed, source_root, cache_path, PINNED_REVISION)
+    return revision.stdout.strip(), source_hash, sources, cache_hit
+
+
+def _cached_tool_version(tool, run_build_tool, cache_path: Path | None) -> str:
+    from dependency_cache import tool_probe
+
+    value, _ = tool_probe(
+        cache_path, str(tool), "version",
+        lambda: _tool_version(tool, run_build_tool))
+    return value
+
+
+def _cached_compiler_target(compiler: str, run_build_tool,
+                            cache_path: Path | None) -> str:
+    from dependency_cache import tool_probe
+
+    def probe() -> str:
+        result = run_build_tool(
+            [compiler, "-dumpmachine"], stdout=subprocess.PIPE,
+            stderr=subprocess.STDOUT, text=True)
+        if result.returncode != 0:
+            raise RocketGPUDependencyError(
+                f"could not identify MinGW target: "
+                f"{(result.stdout or '')[-800:]}")
+        return (result.stdout or "").strip()
+
+    value, _ = tool_probe(cache_path, compiler, "dumpmachine", probe)
+    return value
 
 
 def _tool_version(tool, run_build_tool):
@@ -122,18 +146,21 @@ def ensure_rocketgpu_runtime(*, repo_root: Path, compiler: str, jobs: int,
     if not source_root.is_dir():
         raise RocketGPUDependencyError(
             f"pinned RocketGPU checkout not found: {source_root}")
-    revision, source_hash, sources = _source_identity(source_root)
+    root = repo_root / "build" / "dependencies" / "rocketgpu"
+    probe_cache_path = repo_root / "build" / "dependencies" / "tool-probes.json"
+    revision, source_hash, sources, source_identity_cache_hit = (
+        _source_identity(source_root, root / "source-identity-cache.json"))
     compiler = str(Path(compiler).resolve())
     archiver = str((Path(compiler).parent / "ar.exe").resolve())
     if not Path(archiver).is_file():
         raise RocketGPUDependencyError(f"MinGW archiver missing: {archiver}")
-    compiler_version = _tool_version(compiler, run_build_tool)
-    archiver_version = _tool_version(archiver, run_build_tool)
-    target_result = run_build_tool(
-        [compiler, "-dumpmachine"], stdout=subprocess.PIPE,
-        stderr=subprocess.STDOUT, text=True)
-    target = (target_result.stdout or "").strip()
-    if target_result.returncode != 0 or "mingw" not in target.lower():
+    compiler_version = _cached_tool_version(
+        compiler, run_build_tool, probe_cache_path)
+    archiver_version = _cached_tool_version(
+        archiver, run_build_tool, probe_cache_path)
+    target = _cached_compiler_target(
+        compiler, run_build_tool, probe_cache_path)
+    if "mingw" not in target.lower():
         raise RocketGPUDependencyError(
             f"RocketGPU requires MinGW, found {target!r}")
     worker_source = repo_root / "devscripts" / "rocketgpu_fullstate_worker.cpp"
@@ -157,7 +184,6 @@ def ensure_rocketgpu_runtime(*, repo_root: Path, compiler: str, jobs: int,
     key = hashlib.sha256(json.dumps(
         identity, sort_keys=True, separators=(",", ":")
     ).encode("utf-8")).hexdigest()
-    root = repo_root / "build" / "dependencies" / "rocketgpu"
     cache_dir = root / key
     archive = cache_dir / "libRocketGPU.a"
     metadata_path = cache_dir / "dependency.json"
@@ -284,6 +310,7 @@ def ensure_rocketgpu_runtime(*, repo_root: Path, compiler: str, jobs: int,
         "rocketgpu_root": str(source_root),
         "cache_key": key,
         "cache_hit": cache_hit,
+        "source_identity_cache_hit": source_identity_cache_hit,
         "library": str(archive),
         "library_sha256": library_hash,
         "source_count": len(sources),

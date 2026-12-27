@@ -2415,6 +2415,23 @@ separate non-spatial script mode is needed remains an open design question.
 #### R-MAP-EDITOR-FOLDER-01 — Organizational folders and relationships
 Existing `object_groups` own organizational folders. Folders may be empty, contain one object, and nest inside folders via a parent folder reference. Right-click empty Explorer space → Add Object → Utilities → Folder creates a folder. Outliner supports expand/collapse, nesting, drag/drop into folders and back to root, and rejects self/descendant cycles and invalid parenting with `map-editor.folder.parent_rejected`. Organizational folder membership never changes world transforms and stays distinct from physical `MapAttachment` parenting, which continues to preserve world transforms on reparent/unparent. Good events: `map-editor.folder.created`, `map-editor.folder.moved`, `map-editor.object.reparented` only for physical parenting. Bad events: cycle accepted, folder drop changes a spatial object's world transform, or folder membership mutates physical parent references.
 
+#### R-MAP-EDITOR-DELETE-03 — Effective deletion of inherited objects
+
+Delete applies to compatible authored objects in a mixed selection. Live actors
+remain untouched and are reported as skipped. A selection containing only live
+actors is rejected without creating an undo entry. Inherited GLB nodes receive
+a deleted, invisible, non-colliding override. Inherited spawn points receive a
+disabled entry in the complete per-world spawn manifest. Save and reload retain
+these changes; undo restores the previous effective geometry and spawn policy.
+The original GLB remains unchanged.
+
+Good evidence is a single delete transaction, an object-deleted event for each
+changed object, no actor mutation, and no collision or spawn selection for the
+deleted IDs after reload. A surviving collider or selected disabled spawn is a
+failure. Decision 2026-12-27, ctx-5eab745bb7b9, issue-4199383d09ad.
+Allow compatible deletion when a live actor is included because the editor
+can safely preserve the actor while applying the requested authored changes.
+
 #### R-MAP-EDITOR-UNDO-02 — One operation, one undo transaction
 Every editable operation applies to all compatible selected objects and produces exactly one undo entry: rename, transform, material, UV, collision, visibility, enabled state, deletion, physical parenting, folder membership and spawn edits. Validation runs before mutation; failed operations leave map data, selection and world unchanged. Undo/redo restores authored map data, folder membership, selection when valid, and rebuilds geometry/collision once. Good events: one `map-editor.undo.applied`/redo record with transaction label and revision; selection preserved by stable id. Bad events: N selected objects create N undo entries, partial mutation on rejection, or undo loses selection/geometry.
 

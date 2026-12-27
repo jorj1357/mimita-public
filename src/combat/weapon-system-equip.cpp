@@ -1,3 +1,6 @@
+#include "combat/player-weapon-runtime.h"
+#include "combat/player-weapon-collision-state.h"
+#include "entities/player-geometry.h"
 #include "weapon-system.h"
 #include "weapon-audio.h"
 #include "weapon-data.h"
@@ -20,8 +23,8 @@
 static bool tryAutoReloadOffhand(Player& player, const std::string& weaponId)
 {
     if (weaponId.empty()) return false;
-    auto it = player.weaponRuntimes.find(weaponId);
-    if (it == player.weaponRuntimes.end()) return false;
+    auto it = player.weaponRuntimeState().runtimes.find(weaponId);
+    if (it == player.weaponRuntimeState().runtimes.end()) return false;
     WeaponRuntime& rt = it->second;
     if (rt.isReloading) return false;
     const WeaponDefinition* def = WeaponRegistry::instance().get(weaponId);
@@ -156,9 +159,9 @@ std::string WeaponSystem::unequip(Player& player) {
         mCurrentWeaponId.clear();
     }
     player.collision.hasWeaponCollisionCapsule = false;
-    player.weaponCollisionName.clear();
-    player.weaponModelTransform = glm::mat4(1.0f);
-    for (PhysicalBodyPart& part : player.physicalBody.parts) {
+    player.weaponCollisionState().weaponCollisionName.clear();
+    player.weaponCollisionState().weaponModelTransform = glm::mat4(1.0f);
+    for (PhysicalBodyPart& part : player.geometry().physicalBody.parts) {
         if (part.name == "leftArm" || part.name == "rightArm") {
             part.translationSpring = SpringState{};
             part.rotationSpring = SpringState{};

@@ -491,3 +491,83 @@ publishing the release. Existing game archives remain available for recovery.
 The website offers the stable launcher only when the published stable release
 actually contains it. Windows Authenticode and production trust provisioning
 remain separate rollout requirements.
+
+## Automatic updater UX implementation contract — 2026-12-27
+
+Decision, issue `issue-0bff776475f1`, implementation of R-UPDATE-AUTO-01 and
+R-UPDATE-DEFER-01. The launcher remains the only owner of network checks,
+trust, verification, staging, activation and rollback. The game and Luau UI
+only present launcher-owned state and submit bounded preference/action
+requests.
+
+- Closed: no service, scheduled task, tray poll or in-game network check. No
+  launcher or game process means no update check.
+- Startup: the launcher reads `updater-settings.json`, starts the startup check
+  asynchronously, and launches a valid installed build without waiting for the
+  network check. Only a first installation (no valid build) waits for a
+  verified download. Offline launch uses the active/last-good build.
+- Checks: one single-flight check at startup, then approximately every 30
+  minutes while the game is running with +/-10% jitter, exponential backoff
+  after errors, `Retry-After` respect, 3 s request timeout and conditional
+  `ETag` / `If-None-Match` on the GitHub Releases list. A 304 performs no
+  manifest fetch. The newest published eligible release (by GitHub release id)
+  is verified; an invalid newest release fails closed instead of falling back
+  to older releases. A branch push is installable only after authorized build,
+  sign, verify and publish.
+- Settings: launcher-owned `%LOCALAPPDATA%\MiMITA\updater-settings.json`
+  (`schema`, `channel`, `auto_download`, `restart_behavior`, `updated_utc`,
+  `revision`). Defaults: `channel=stable`, `auto_download=true`,
+  `restart_behavior=ask`. Values are validated independently; invalid values
+  fall back safely. Channel switches are explicit and compare the selected
+  channel's build identity, never cross-channel sequence numbers.
+- Restart: whole EXE/DLL/asset/Luau release archives activate only on a safe
+  restart or next launch. `ask` offers a restart at the safe main menu and
+  never closes the game by itself; `next_launch` installs at the next launch;
+  `auto_safe_menu` is opt-in. Multiplayer or any unsaved/active editor defers
+  restart with bounded reasons. A normal exit keeps a staged update persisted
+  for next launch. No active-version file is modified while the game runs.
+- Trust: production launchers use embedded reviewed public keys only. A file
+  beside the executable cannot override production trust. `--no-verify`,
+  `--trusted-key`, `--release-feed`, `--release-json`, `--github-api-base`,
+  `--channel` and test check intervals require `--test-root`. Verification
+  covers manifest signature, channel/tag/build identity, archive size/hash,
+  safe paths, per-file inventory, required executable/game DLL/manifest, disk
+  space and extraction.
+- Rollback: last-good is authoritative (legacy previous fallback), failed
+  startup is quarantined, one automatic rollback attempt is made, user data is
+  forwarded, and a second failure stops with diagnostics.
+- Game UI: narrow Luau capabilities `update.get_snapshot`,
+  `update.set_preferences` and `update.request` expose read/request only;
+  `scripts/apps/update-settings.luau` presents status/settings. The native
+  prompt remains a fallback and enforces the safety guard. No Luau capability
+  can write install files, read keys, verify signatures, download, or bypass
+  safe restart gating.
+
+Events (launcher journal under the install root, plus game `events.jsonl`):
+all include UTC ISO-8601, owner/role/pid, launcher session id, channel and
+applicable installed/candidate/active build IDs and sequences. Lifecycle:
+`distribution.launcher.session.started|exited`. Checks:
+`distribution.update.check.started|completed` (trigger startup|periodic|manual,
+result, http_status, etag_used, cache_hit, candidate/installed IDs and
+sequences, retry_after_seconds, reason_code, duration_ms).
+Channel: `distribution.channel.resolved|rejected`. Settings:
+`distribution.update.settings.changed|invalid`. Decision and offer:
+`distribution.update.available`, `distribution.update.decision` (auto_stage,
+offer_manual, manual_stage, suppress_dismissed, suppress_quarantined,
+already_staged) and `distribution.update.prompted|dismissed|
+restart_offered|restart_deferred|restart_requested`. Install:
+`distribution.install.started|progress|verified|staged|failed|activated`
+(progress bounded to 5% buckets; failures carry phase, bounded reason_code,
+message, retryable and active_unchanged). Startup/rollback:
+`distribution.startup.confirmed|failed`, `distribution.install.quarantined`,
+`distribution.install.rolled_back|rollback_failed`. Bounded reason codes
+include offline, timeout, rate_limited, no_eligible_release, trust_store_empty,
+manifest_unsigned, untrusted_key_id, bad_signature, wrong_channel,
+build_id_mismatch, archive_size_mismatch, archive_hash_mismatch,
+unsafe_archive_path, disk_full, download_interrupted, extract_failed,
+inventory_missing/size_mismatch/hash_mismatch, activation_failed,
+startup_exit_before_ready, startup_timeout, rollback_unavailable,
+multiplayer_active, map_editor_active, map_editor_unsaved, gui_editor_unsaved,
+luau_buffer_unsaved, main_menu_not_active and user_dismissed. Absence of checks
+while closed is proven by no check event in the closed interval plus process/
+service inspection; a dead process cannot emit an event.

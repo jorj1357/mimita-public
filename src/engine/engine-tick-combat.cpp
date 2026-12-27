@@ -1,6 +1,6 @@
 // 07 21 2026, 21 30
-#include "physics/movement/actor-final-pose-state.h"
 #include "combat/weapon-runtime-types.h"
+#include "physics/movement/actor-final-pose-state.h"
 #include "combat/weapon-definition.h"
 #include "game/window-bridge-module.h"
 /* purpose

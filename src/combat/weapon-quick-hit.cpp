@@ -7,9 +7,11 @@
 * Does NOT render the glowing capsule for remote players (that is a separate render path).
 */
 
-#include "combat/weapon-runtime-types.h"
-#include "combat/weapon-definition.h"
 #include "physics/collision-primitives.h"
+#include "combat/weapon-runtime-types.h"
+#include "combat/player-weapon-runtime.h"
+#include "entities/player-geometry.h"
+#include "combat/weapon-definition.h"
 #include "physics/config.h"
 #include "weapon-quick-hit.h"
 #include "weapon-audio.h"
@@ -52,7 +54,7 @@ Capsule WeaponQuickHit::computeArmCapsule(const Player& owner,
     // collider axis is the arm axis; its farther endpoint is the hand edge.
     glm::vec3 armCenter(0.0f);
     bool foundArm = false;
-    for (const PhysicalBodyPart& part : owner.physicalBody.parts) {
+    for (const PhysicalBodyPart& part : owner.geometry().physicalBody.parts) {
         if (part.name == "rightArm") {
             const glm::vec3 localCenter =
                 (part.collider.localMin + part.collider.localMax) * 0.5f;
@@ -161,8 +163,8 @@ void WeaponQuickHit::startAttack(QuickHitState& state, const WeaponDefinition& d
 
     // Set shoot effect timer for pose system
     WeaponRuntime* rt = nullptr;
-    auto it = owner.weaponRuntimes.find(def.id);
-    if (it != owner.weaponRuntimes.end()) {
+    auto it = owner.weaponRuntimeState().runtimes.find(def.id);
+    if (it != owner.weaponRuntimeState().runtimes.end()) {
         rt = &it->second;
         rt->shootEffectTimer = std::max(0.1f,
             (float)state.activeTicksRemaining / 60.0f);
@@ -247,7 +249,7 @@ void WeaponQuickHit::update(QuickHitState& state, const WeaponDefinition& def,
                 if (cdIt != state.hitCooldowns.end() && cdIt->second > 0.0f)
                     continue;
 
-                for (const auto& part : npc.body.physicalBody.parts) {
+                for (const auto& part : npc.body.geometry().physicalBody.parts) {
                     glm::vec3 partCenter = glm::vec3(part.worldTransform[3]);
                     float partRadius = 0.3f;
 

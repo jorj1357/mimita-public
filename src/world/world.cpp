@@ -18,7 +18,10 @@
 
 #include "map/map-mesh-types.h"
 #include "world.h"
+#include "world/world-render.h"
+#include "world/world-collision.h"
 #include "map/map-glb-authored.h"
+#include "physics/chunk-size.h"
 #include "physics/config.h"
 #include <cmath>
 #include <cstdio>
@@ -50,8 +53,63 @@ static glm::mat3 eulerXYZDegToMat3(const glm::vec3& deg)
 }
 
 // --------------------
+// World aspect handles
+// --------------------
+
+WorldRenderHandle::WorldRenderHandle()
+    : mImpl(std::make_unique<WorldRenderState>()) {}
+WorldRenderHandle::~WorldRenderHandle() = default;
+WorldRenderHandle::WorldRenderHandle(const WorldRenderHandle& other)
+    : mImpl(other.mImpl ? std::make_unique<WorldRenderState>(*other.mImpl) : nullptr) {}
+WorldRenderHandle& WorldRenderHandle::operator=(const WorldRenderHandle& other)
+{
+    if (this != &other)
+        mImpl = other.mImpl ? std::make_unique<WorldRenderState>(*other.mImpl) : nullptr;
+    return *this;
+}
+WorldRenderHandle::WorldRenderHandle(WorldRenderHandle&& other) noexcept = default;
+WorldRenderHandle& WorldRenderHandle::operator=(WorldRenderHandle&& other) noexcept = default;
+WorldRenderState& WorldRenderHandle::ensure()
+{
+    if (!mImpl) mImpl = std::make_unique<WorldRenderState>();
+    return *mImpl;
+}
+const WorldRenderState& WorldRenderHandle::emptyState() const
+{
+    static const WorldRenderState empty;
+    return empty;
+}
+
+WorldCollisionHandle::WorldCollisionHandle()
+    : mImpl(std::make_unique<WorldCollisionState>()) {}
+WorldCollisionHandle::~WorldCollisionHandle() = default;
+WorldCollisionHandle::WorldCollisionHandle(const WorldCollisionHandle& other)
+    : mImpl(other.mImpl ? std::make_unique<WorldCollisionState>(*other.mImpl) : nullptr) {}
+WorldCollisionHandle& WorldCollisionHandle::operator=(const WorldCollisionHandle& other)
+{
+    if (this != &other)
+        mImpl = other.mImpl ? std::make_unique<WorldCollisionState>(*other.mImpl) : nullptr;
+    return *this;
+}
+WorldCollisionHandle::WorldCollisionHandle(WorldCollisionHandle&& other) noexcept = default;
+WorldCollisionHandle& WorldCollisionHandle::operator=(WorldCollisionHandle&& other) noexcept = default;
+WorldCollisionState& WorldCollisionHandle::ensure()
+{
+    if (!mImpl) mImpl = std::make_unique<WorldCollisionState>();
+    return *mImpl;
+}
+const WorldCollisionState& WorldCollisionHandle::emptyState() const
+{
+    static const WorldCollisionState empty;
+    return empty;
+}
+
+// --------------------
 // World methods
 // --------------------
+
+World::World()
+    : chunkSize(CHUNK_SIZE) {}
 
 void World::rebuildChunks()
 {
@@ -119,27 +177,29 @@ void World::getNearby(
 
 void World::clear()
 {
-    MapGLBAuthoredState::instance().clear(&mesh);
+    WorldRenderState& visual = render();
+    MapGLBAuthoredState::instance().clear(&visual.mesh);
     blocks.clear();
     spheres.clear();
     chunks.clear();
     planes.clear();
     spawnPoints.clear();
     selectedSpawnIndex = -1;
-    authoredGeometryApplied = false;
-    authoredObjects.clear();
-    authoredGLBBases.clear();
-    authoredBaseVertexCount = 0;
-    authoredBaseBatchCount = 0;
-    mesh = Mesh{};
-    skyMesh = Mesh{};
-    collisionMesh.clear();
-    collisionChunks.clear();
-    collisionLargeTriangles.clear();
-    collisionSubGrids.clear();
-    collisionLargeChunks.clear();
-    collisionTree.clear();
-    streamedCollisionTree.clear();
+    visual.authoredGeometryApplied = false;
+    visual.authoredObjects.clear();
+    visual.authoredGLBBases.clear();
+    visual.authoredBaseVertexCount = 0;
+    visual.authoredBaseBatchCount = 0;
+    visual.mesh = Mesh{};
+    visual.skyMesh = Mesh{};
+    WorldCollisionState& physics = collision();
+    physics.collisionMesh.clear();
+    physics.collisionChunks.clear();
+    physics.collisionLargeTriangles.clear();
+    physics.collisionSubGrids.clear();
+    physics.collisionLargeChunks.clear();
+    physics.collisionTree.clear();
+    physics.streamedCollisionTree.clear();
 }
 
 SpawnPoint* World::pickSpawnPoint(const std::string& tag, int arenaIndex)

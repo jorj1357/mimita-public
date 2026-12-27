@@ -183,7 +183,13 @@ claim runtime proof.
 | `ui.set_typography` | ui | lua | client+editor | `ui.set_typography` | no | `luau.api.call`, `creative.capability.called`, `creative.capability.denied`, `ui.typography.changed` |
 | `motion.set_policy` | motion | lua | server | `motion.set_policy` | no | `motion.policy.activated`, `motion.policy.rejected`, `motion.policy.cleared`, `motion.movement.sample`, `camera.policy.applied`, `camera.policy.restored`, `anim.script.activated`, `anim.script.pose_applied`, `anim.script.rejected`, `luau.motion.policy_set`, `creative.capability.called`, `luau.api.call` |
 | `motion.clear_policy` | motion | lua | server | `motion.clear_policy` | no | `motion.policy.cleared`, `camera.policy.restored`, `anim.script.cleared`, `luau.motion.policy_cleared`, `creative.capability.called`, `luau.api.call` |
+| `animation.claim` | animation | lua | server | `animation.claim` | no | `anim.script.activated`, `luau.animation.claim_rejected`, `creative.capability.called`, `luau.api.call` |
+| `animation.set_pose` | animation | lua | server | `animation.set_pose` | no | `anim.script.evaluated`, `anim.script.pose_applied`, `luau.animation.pose_rejected`, `creative.capability.called`, `luau.api.call` |
+| `animation.rig_info` | animation | lua | server | `animation.rig_info` | no | `creative.capability.called`, `luau.api.call` |
 | `editor.request` | editor | lua | client+editor | `creative.submit` | no | `creative.capability.called`, `luau.api.call` |
+| `update.get_snapshot` | update | lua | client+editor | `update.get_snapshot` | no | `luau.api.call`, `creative.capability.called` |
+| `update.set_preferences` | update | lua | client+editor | `update.set_preferences` | no | `luau.api.call`, `creative.capability.called` |
+| `update.request` | update | lua | client+editor | `update.request` | no | `luau.api.call`, `creative.capability.called` |
 
 ## Descriptions and signatures
 
@@ -4080,7 +4086,7 @@ Validate and activate one shared Luau-authored movement, camera FOV and animatio
 
 | Arg | Type | Required | Default | Description |
 |---|---|---|---|---|
-| `spec` | `table {movement?, camera?, animation?}` | yes | `` | Validated mode-scoped motion policy. movement: mode (mimita|accel|source|smash), ground_speed/air_speed/crouch_speed in m/s, ground_acceleration, ground_deceleration, friction, stopspeed, air_acceleration, air_max_wishspeed, air_control (0..1), air_speed_gain_multiplier, jump_velocity, gravity, max_fall_speed, jump_buffer_time/coyote_time in seconds, max_air_jumps, air_strafing, auto_bhop, dash/down_dash/freeze gates. camera: base_fov degrees 30..130, aim_fov_scale 0.05..1, aim_transition_seconds/transition_seconds seconds 0..2, aim_input right_mouse|none, easing. animation: default_blend_seconds, states keyed idle/walk/run/strafe_left/strafe_right/crouch/crouch_walk/jump/fall/land/dead with clip/speed/blend_seconds, layers with clip, canonical parts mask, actor coordinate space, weight 0..1, blend_seconds, phase_offset_ticks, speed; procedural: enabled, mode replace|layer (layer applies only to parts over the normal clip), parts canonical part mask, neutral per-part rotation/translation/scale, look per-part pitch_weight/yaw_weight/limits/smoothing_seconds for torso/head/arms, foot_ik step_distance_m/lift_height_m/step_seconds/max_reach_m/ground_offset_m/max_step_height_m/response_seconds/max_hip_angle_deg, ragdoll enabled/mode hybrid. |
+| `spec` | `table {movement?, camera?, animation?}` | yes | `` | Validated mode-scoped motion policy. movement: mode (mimita|accel|source|smash), ground_speed/air_speed/crouch_speed in m/s, ground_acceleration, ground_deceleration, friction, stopspeed, air_acceleration, air_max_wishspeed, air_control (0..1), air_speed_gain_multiplier, jump_velocity, gravity, max_fall_speed, jump_buffer_time/coyote_time in seconds, max_air_jumps, air_strafing, auto_bhop, dash/down_dash/freeze gates. camera: base_fov degrees 30..130, aim_fov_scale 0.05..1, aim_transition_seconds/transition_seconds seconds 0..2, aim_input right_mouse|none, easing. animation: default_blend_seconds, states keyed idle/walk/run/strafe_left/strafe_right/crouch/crouch_walk/jump/fall/land/dead with clip/speed/blend_seconds, layers with clip, canonical parts mask, actor coordinate space, weight 0..1, blend_seconds, phase_offset_ticks, speed; procedural: enabled, neutral per-part rotation/translation/scale, look per-part pitch_weight/yaw_weight/limits/smoothing_seconds for torso/head/arms, foot_ik step_distance_m/lift_height_m/step_seconds/max_reach_m/ground_offset_m/max_step_height_m/response_seconds/max_hip_angle_deg, ragdoll enabled/mode hybrid. |
 
 ### `motion.clear_policy` (v1)
 
@@ -4101,6 +4107,80 @@ Clear the active Luau motion/camera/animation policy and restore the legacy move
 - Emitted events: `motion.policy.cleared`, `camera.policy.restored`, `anim.script.cleared`, `luau.motion.policy_cleared`, `creative.capability.called`, `luau.api.call`
 - Example: `mimita.motion.clear_policy()`
 - Failure: false when no active policy exists
+
+### `animation.claim` (v1)
+
+Claim one live player or NPC for full Luau skeleton ownership. Legacy clips, weapon poses, AimBody and ragdoll no longer contribute; the actor holds the supplied neutral pose until set_pose supplies an intent. Re-claiming with a new script hash activates a new revision and resets to neutral.
+
+`animation.claim(actor_id: integer, options: table {neutral?}?) -> integer revision, 0 when rejected`
+
+- Namespace: `animation`
+- Kind: lua
+- Context: server
+- Source: `src/luau/luau-script-host.cpp`
+- Owner: `src/luau/luau-script-host.cpp -> src/entities/player-animation.cpp (LuauAnim)`
+- Permission: `animation.claim`
+- Remote-safe: no
+- Side effects: activates a full-ownership revision and emits anim.script.activated when the revision changes
+- Reversibility: reloaded or removed script drops the claim into neutral hold
+- Persistent state: no
+- Emitted events: `anim.script.activated`, `luau.animation.claim_rejected`, `creative.capability.called`, `luau.api.call`
+- Example: `mimita.animation.claim(actor_id, {neutral={leftArm={rotation={0,0,0}}}})`
+- Failure: returns 0 and emits luau.animation.claim_rejected; previous ownership and pose remain
+
+| Arg | Type | Required | Default | Description |
+|---|---|---|---|---|
+| `actor_id` | `integer` | yes | `` | Live player or NPC actor id. |
+| `options` | `table {neutral?}` | no | `` | Optional neutral pose keyed by stable rig node name; each node accepts rotation (Euler XYZ degrees), translation (local metres) and scale. |
+
+### `animation.set_pose` (v1)
+
+Submit the complete local-space pose for every owned skeleton node from a running Luau callback. Validation is atomic and rig-node exact. The final animation owner applies and reports requested versus applied transforms with zero legacy contribution.
+
+`animation.set_pose(actor_id: integer, pose: table {parts}) -> integer pose revision, 0 when rejected`
+
+- Namespace: `animation`
+- Kind: lua
+- Context: server
+- Source: `src/luau/luau-script-host.cpp`
+- Owner: `src/luau/luau-script-host.cpp -> src/entities/player-animation.cpp (LuauAnim)`
+- Permission: `animation.set_pose`
+- Remote-safe: no
+- Side effects: updates the pending fixed-tick pose intent and causes bounded applied pose evidence
+- Reversibility: replace on next callback; enters neutral hold when the producing script unloads
+- Persistent state: no
+- Emitted events: `anim.script.evaluated`, `anim.script.pose_applied`, `luau.animation.pose_rejected`, `creative.capability.called`, `luau.api.call`
+- Example: `mimita.animation.set_pose(actor_id, {parts={leftArm={rotation={0,45,0}}}})`
+- Failure: returns 0 and emits luau.animation.pose_rejected; the previous valid pose remains active
+
+| Arg | Type | Required | Default | Description |
+|---|---|---|---|---|
+| `actor_id` | `integer` | yes | `` | Previously claimed live player or NPC actor id. |
+| `pose` | `table {parts}` | yes | `` | Complete owned-node pose for this fixed tick. parts is keyed by stable rig node name; each node accepts local rotation (Euler XYZ degrees), translation (metres), scale and space='local'. Unlisted nodes use the claim neutral pose. |
+
+### `animation.rig_info` (v1)
+
+Read the stable rig hash and skeleton node names for a live actor so a portable Luau animation recipe selects only nodes the current avatar provides.
+
+`animation.rig_info(actor_id: integer) -> table {rig_hash, actor_kind, nodes[]} or nil, reason`
+
+- Namespace: `animation`
+- Kind: lua
+- Context: server
+- Source: `src/luau/luau-script-host.cpp`
+- Owner: `src/luau/luau-script-host.cpp -> src/entities/player-animation.cpp (LuauAnim)`
+- Permission: `animation.rig_info`
+- Remote-safe: no
+- Side effects: none
+- Reversibility: read-only
+- Persistent state: no
+- Emitted events: `creative.capability.called`, `luau.api.call`
+- Example: `local rig = mimita.animation.rig_info(actor_id)`
+- Failure: returns nil and a reason when the actor has no live or loaded skeleton
+
+| Arg | Type | Required | Default | Description |
+|---|---|---|---|---|
+| `actor_id` | `integer` | yes | `` | Live player or NPC actor id. |
 
 ### `editor.request` (v1)
 
@@ -4125,4 +4205,72 @@ Submit one structured editor request through the shared terminal/editor command 
 | Arg | Type | Required | Default | Description |
 |---|---|---|---|---|
 | `request` | `string|table` | yes | `` | Editor command payload routed through the shared terminal command surface. |
+
+### `update.get_snapshot` (v1)
+
+Read the launcher-owned updater snapshot (state, channel, installed/candidate build IDs, bounded progress, reason code, settings). Presentation only; no trust or filesystem authority.
+
+`update.get_snapshot() -> table`
+
+- Namespace: `update`
+- Kind: lua
+- Context: client+editor
+- Source: `src/luau/luau-script-host.cpp`
+- Owner: `src/update/update-client.cpp -> launcher-owned snapshot; src/luau/luau-script-host.cpp -> mimita.update`
+- Permission: `update.get_snapshot`
+- Remote-safe: no
+- Side effects: none
+- Reversibility: none
+- Persistent state: no
+- Emitted events: `luau.api.call`, `creative.capability.called`
+- Example: `mimita.update.get_snapshot()`
+- Failure: returns nil when capability is not granted
+
+### `update.set_preferences` (v1)
+
+Request persisted updater preferences. The trusted launcher validates and writes settings; this capability never writes files or grants trust.
+
+`update.set_preferences(preferences: table) -> boolean`
+
+- Namespace: `update`
+- Kind: lua
+- Context: client+editor
+- Source: `src/luau/luau-script-host.cpp`
+- Owner: `src/update/update-client.cpp -> launcher command file; launcher owns validation/write`
+- Permission: `update.set_preferences`
+- Remote-safe: no
+- Side effects: writes a bounded command request for the launcher
+- Reversibility: reversible by another preference request
+- Persistent state: no
+- Emitted events: `luau.api.call`, `creative.capability.called`
+- Example: `mimita.update.set_preferences({channel='unstable', auto_download=true, restart_behavior='ask'})`
+- Failure: returns false for invalid values or command write failure; launcher emits settings.invalid/changed
+
+| Arg | Type | Required | Default | Description |
+|---|---|---|---|---|
+| `preferences` | `table` | yes | `` | Optional channel (stable|unstable), auto_download (boolean), restart_behavior (ask|next_launch|auto_safe_menu). |
+
+### `update.request` (v1)
+
+Request an updater action. Never downloads, verifies, installs or restarts directly; the launcher validates and the native game safety guard gates restart.
+
+`update.request(action: string) -> boolean`
+
+- Namespace: `update`
+- Kind: lua
+- Context: client+editor
+- Source: `src/luau/luau-script-host.cpp`
+- Owner: `src/update/update-client.cpp -> command file; launcher owns activation/verification`
+- Permission: `update.request`
+- Remote-safe: no
+- Side effects: writes a bounded command request for the launcher
+- Reversibility: dismissal is per build; check/accept can be retried
+- Persistent state: no
+- Emitted events: `luau.api.call`, `creative.capability.called`
+- Example: `mimita.update.request('check_now')`
+- Failure: returns false for unknown actions, absent candidate, or command write failure
+
+| Arg | Type | Required | Default | Description |
+|---|---|---|---|---|
+| `action` | `string` | yes | `` | check_now, accept, dismiss or restart_now; launcher/native safety guards remain authoritative. |
 

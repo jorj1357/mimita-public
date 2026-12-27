@@ -9,8 +9,9 @@
 */
 // Crouch anchor geometry owner: docs/specs/movement/movement.md#R-MOVE-CROUCH-ANCHOR-01.
 
-#include "physics/movement/actor-final-pose-state.h"
 #include "physics/collision-primitives.h"
+#include "entities/player-geometry.h"
+#include "physics/movement/actor-final-pose-state.h"
 #include "camera.h"
 #include "sim/sim-context.h"
 #include "input/input-frame.h"
@@ -27,6 +28,7 @@
 #include "config/actor-collision-config.h"
 #include "npc/npc.h"
 #include "entities/player.h"
+#include "physics/movement/player-movement-state.h"
 #include "entities/player-avatar-animations.h"
 #include "entities/aimbody-config.h"
 #include "motion/motion-policy.h"
@@ -294,11 +296,11 @@ void simulateTick(SimContext& sim, const InputFrame& frame)
                 lastCrouchAnchorMode = anchorMode;
                 const Capsule cap = sim.player->getCapsule();
                 const float baseStandHeight =
-                    sim.player->movementCapsule.height > 0.0f
-                        ? sim.player->movementCapsule.height : PLAYER_HEIGHT;
+                    sim.player->geometry().movementCapsule.height > 0.0f
+                        ? sim.player->geometry().movementCapsule.height : PLAYER_HEIGHT;
                 const float standHeight = baseStandHeight *
                     std::max(sim.player->sizeScale, 0.001f);
-                glm::vec3 standingCenter = sim.player->movementCapsule.position;
+                glm::vec3 standingCenter = sim.player->geometry().movementCapsule.position;
                 if (glm::length(standingCenter - sim.player->pos) > 0.0001f)
                     standingCenter = sim.player->pos;
                 const float bottom = std::min(cap.a.z, cap.b.z) - cap.r;
@@ -505,7 +507,7 @@ void simulateTick(SimContext& sim, const InputFrame& frame)
                 static bool lastExhausted = false;
                 static float lastStamina = -1.0f;
                 static uint64_t lastLogTick = 0;
-                const MovementSprintState& sprint = sim.player->sprint;
+                const MovementSprintState& sprint = sim.player->movementState().sprint;
                 const uint64_t tick = sim.player->movementSimulationTick;
                 const bool changed = sprint.active != lastActive ||
                     sprint.exhausted != lastExhausted;

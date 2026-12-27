@@ -1328,3 +1328,67 @@ Context `ctx-c0320ad7de60`. After a successful marker-editor MP4 export,
 launch a new Windows File Explorer window with that output selected. Do not
 open Explorer for failed or cancelled exports. The completion callback is the
 existing owner of the success result.
+
+
+## Proposed live spectator camera and shared presentation controls
+
+### R-SPECTATOR-CAMERA-01 — Target and view
+
+The proposed live spectator interface exposes `spectator_target` and
+`spectator_view`. List actors available to the viewer with 1-based numbers,
+names and stable actor IDs. Selecting `spectator_target 1` or
+`spectator_target 28` selects the corresponding entry in that displayed list.
+Resolve the number to an actor ID at selection time so later list changes do
+not silently switch the target. Reject an invalid number and report when a
+selected actor disappears. Respect the current mode's spectator permissions.
+
+`spectator_view 1stp | 3rdp | auto | cinematic` selects the presentation.
+First person follows the target's available eye pose. Third person follows
+from outside the actor with obstruction handling. Auto chooses a useful angle
+and avoids rapid switching. Cinematic provides adjustable framing and a
+presentation preset using existing PostFX controls, with optional 21:9 or
+other aspect-ratio framing. Preserve the user's settings and restore them on
+exit. A cinematic view can be used for observation without recording.
+
+### R-SPECTATOR-CAMERA-02 — Shared creative controls
+
+Expose camera position, rotation, FOV, aspect framing and available PostFX
+parameters as editable presentation controls. Where supported, reuse the
+video editor's camera tracks and keyframes for recorded material. Live viewing
+must leave simulation state unchanged. Preview and export use the same authored
+camera and effect values. Aspect framing must remain visible in preview and
+match the export crop or padding. Offer presets and individual controls so
+creators can experiment with looks.
+
+### Evidence contract
+
+Proposed bounded events `spectator.target.selected`,
+`spectator.view.changed` and `spectator.target.lost` identify the actor ID,
+displayed index, requested view and effective view as applicable. Record
+rejections for invalid targets and unauthorized views. Verify list indices 1
+and 28, actor removal, first/third person, and restoration after exit. For auto,
+measure switches over a fixed observation interval and check for oscillation.
+For cinematic, compare preview and exported framing and effect values at the
+same timestamps. A wrong actor, unauthorized view, persistent settings leak,
+or differing preview/export framing fails acceptance. Exact auto selection
+criteria, switching thresholds and cinematic preset values require review.
+
+### Existing owners and open decisions
+
+The death spectator path in `src/engine/engine-tick-camera.cpp` forces
+freecam from replicated actor state. The replay spectator orbit in
+`src/replay/replay-player.cpp` is an existing camera behavior. Reuse
+`src/render/post-fx.h` and the replay camera and video editor tracks where
+compatible. The proposed live commands are not established by these paths.
+Confirm how team selection maps to spectator permission before relying on
+`teamswitch 1`. Decide whether cinematic is an independent camera mode or
+a presentation preset layered over a view, and whether aspect changes use
+letterboxing or a resizable preview viewport.
+
+### Decision log — 2026-12-27, spectator camera proposal
+
+Context `ctx-c380cb20f714`. The user proposed numbered actor selection,
+first/third person, automatic and cinematic views, and expanded video-editor
+and PostFX utilities. Record these as a design proposal for review. Reusing
+camera and effect owners keeps live viewing and authored edits consistent.
+Check target identity after roster changes and compare preview with export.

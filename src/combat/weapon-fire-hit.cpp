@@ -6,6 +6,7 @@
 * Does NOT own server weapon authority, packet send/receive, or damage validation.
 * Does NOT simulate projectiles, drive audio backends, or render viewmodels.
 */
+#include "combat/weapon-runtime-types.h"
 #include "config.h"
 #include "weapon-fire.h"
 

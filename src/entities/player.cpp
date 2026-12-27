@@ -11,6 +11,10 @@
 
 #include "config.h"
 #include "player.h"
+#include "entities/player-geometry.h"
+#include "physics/movement/player-movement-state.h"
+#include "combat/player-weapon-collision-state.h"
+#include "combat/player-weapon-runtime.h"
 #include "game/resident-state-module.h"
 #include "combat/weapon-runtime.h"
 
@@ -283,6 +287,109 @@ void Player::clearCosmetics()
     mCosmetics.reset();
 }
 
+PlayerGeometryHandle::PlayerGeometryHandle()
+    : mImpl(std::make_unique<PlayerGeometryState>()) {}
+PlayerGeometryHandle::~PlayerGeometryHandle() = default;
+PlayerGeometryHandle::PlayerGeometryHandle(const PlayerGeometryHandle& other)
+    : mImpl(other.mImpl ? std::make_unique<PlayerGeometryState>(*other.mImpl) : nullptr) {}
+PlayerGeometryHandle& PlayerGeometryHandle::operator=(const PlayerGeometryHandle& other)
+{
+    if (this != &other)
+        mImpl = other.mImpl ? std::make_unique<PlayerGeometryState>(*other.mImpl) : nullptr;
+    return *this;
+}
+PlayerGeometryHandle::PlayerGeometryHandle(PlayerGeometryHandle&& other) noexcept = default;
+PlayerGeometryHandle& PlayerGeometryHandle::operator=(PlayerGeometryHandle&& other) noexcept = default;
+PlayerGeometryState& PlayerGeometryHandle::get()
+{
+    if (!mImpl) mImpl = std::make_unique<PlayerGeometryState>();
+    return *mImpl;
+}
+const PlayerGeometryState& PlayerGeometryHandle::get() const
+{
+    static const PlayerGeometryState empty;
+    return mImpl ? *mImpl : empty;
+}
+
+PlayerWeaponCollisionHandle::PlayerWeaponCollisionHandle()
+    : mImpl(std::make_unique<PlayerWeaponCollisionState>()) {}
+PlayerWeaponCollisionHandle::~PlayerWeaponCollisionHandle() = default;
+PlayerWeaponCollisionHandle::PlayerWeaponCollisionHandle(const PlayerWeaponCollisionHandle& other)
+    : mImpl(other.mImpl ? std::make_unique<PlayerWeaponCollisionState>(*other.mImpl) : nullptr) {}
+PlayerWeaponCollisionHandle& PlayerWeaponCollisionHandle::operator=(const PlayerWeaponCollisionHandle& other)
+{
+    if (this != &other)
+        mImpl = other.mImpl ? std::make_unique<PlayerWeaponCollisionState>(*other.mImpl) : nullptr;
+    return *this;
+}
+PlayerWeaponCollisionHandle::PlayerWeaponCollisionHandle(PlayerWeaponCollisionHandle&& other) noexcept = default;
+PlayerWeaponCollisionHandle& PlayerWeaponCollisionHandle::operator=(PlayerWeaponCollisionHandle&& other) noexcept = default;
+PlayerWeaponCollisionState& PlayerWeaponCollisionHandle::get()
+{
+    if (!mImpl) mImpl = std::make_unique<PlayerWeaponCollisionState>();
+    return *mImpl;
+}
+const PlayerWeaponCollisionState& PlayerWeaponCollisionHandle::get() const
+{
+    static const PlayerWeaponCollisionState empty;
+    return mImpl ? *mImpl : empty;
+}
+
+PlayerWeaponRuntimeHandle::PlayerWeaponRuntimeHandle()
+    : mImpl(std::make_unique<PlayerWeaponRuntimeState>()) {}
+PlayerWeaponRuntimeHandle::~PlayerWeaponRuntimeHandle() = default;
+PlayerWeaponRuntimeHandle::PlayerWeaponRuntimeHandle(const PlayerWeaponRuntimeHandle& other)
+    : mImpl(other.mImpl ? std::make_unique<PlayerWeaponRuntimeState>(*other.mImpl) : nullptr) {}
+PlayerWeaponRuntimeHandle& PlayerWeaponRuntimeHandle::operator=(const PlayerWeaponRuntimeHandle& other)
+{
+    if (this != &other)
+        mImpl = other.mImpl ? std::make_unique<PlayerWeaponRuntimeState>(*other.mImpl) : nullptr;
+    return *this;
+}
+PlayerWeaponRuntimeHandle::PlayerWeaponRuntimeHandle(PlayerWeaponRuntimeHandle&& other) noexcept = default;
+PlayerWeaponRuntimeHandle& PlayerWeaponRuntimeHandle::operator=(PlayerWeaponRuntimeHandle&& other) noexcept = default;
+PlayerWeaponRuntimeState& PlayerWeaponRuntimeHandle::get()
+{
+    if (!mImpl) mImpl = std::make_unique<PlayerWeaponRuntimeState>();
+    return *mImpl;
+}
+const PlayerWeaponRuntimeState& PlayerWeaponRuntimeHandle::get() const
+{
+    static const PlayerWeaponRuntimeState empty;
+    return mImpl ? *mImpl : empty;
+}
+
+PlayerMovementHandle::PlayerMovementHandle()
+    : mImpl(std::make_unique<PlayerMovementState>()) {}
+PlayerMovementHandle::~PlayerMovementHandle() = default;
+PlayerMovementHandle::PlayerMovementHandle(const PlayerMovementHandle& other)
+    : mImpl(other.mImpl ? std::make_unique<PlayerMovementState>(*other.mImpl) : nullptr) {}
+PlayerMovementHandle& PlayerMovementHandle::operator=(const PlayerMovementHandle& other)
+{
+    if (this != &other)
+        mImpl = other.mImpl ? std::make_unique<PlayerMovementState>(*other.mImpl) : nullptr;
+    return *this;
+}
+PlayerMovementHandle::PlayerMovementHandle(PlayerMovementHandle&& other) noexcept = default;
+PlayerMovementHandle& PlayerMovementHandle::operator=(PlayerMovementHandle&& other) noexcept = default;
+PlayerMovementState& PlayerMovementHandle::ensure()
+{
+    if (!mImpl) mImpl = std::make_unique<PlayerMovementState>();
+    return *mImpl;
+}
+const PlayerMovementState& PlayerMovementHandle::emptyState() const
+{
+    static const PlayerMovementState empty;
+    return empty;
+}
+
+PlayerGeometryState& Player::geometry() { return geometryState.get(); }
+const PlayerGeometryState& Player::geometry() const { return geometryState.get(); }
+PlayerWeaponCollisionState& Player::weaponCollisionState() { return mWeaponCollision.get(); }
+const PlayerWeaponCollisionState& Player::weaponCollisionState() const { return mWeaponCollision.get(); }
+PlayerWeaponRuntimeState& Player::weaponRuntimeState() { return mWeaponRuntime.get(); }
+const PlayerWeaponRuntimeState& Player::weaponRuntimeState() const { return mWeaponRuntime.get(); }
+
 Player::Player()
     : Player(false)
 {
@@ -321,8 +428,8 @@ void Player::reset()
     killedBy.clear();
     respawnPosition = pos;
     movementSimulationTick = 0;
-    movementContacts.clear();
-    movementContactHistory.clear();
+    movementState().movementContacts.clear();
+    movementState().movementContactHistory.clear();
     lastValidWorldCollisionPosition = pos;
     hasLastValidWorldCollisionPosition = false;
     finalPose.reset();
@@ -356,22 +463,22 @@ void Player::reset()
     freezePoseActive = false;
     equippedWeaponId.clear();
     collision.hasWeaponCollisionCapsule = false;
-    weaponCollisionCapsule = Capsule{};
-    weaponModelTransform = glm::mat4(1.0f);
+    weaponCollisionState().weaponCollisionCapsule = Capsule{};
+    weaponCollisionState().weaponModelTransform = glm::mat4(1.0f);
     weaponRecoilArmRotation = glm::vec3(0.0f);
     weaponRecoilArmRecoveryRate = 5.0f;
     weaponAimDownSights = false;
-    weaponCollisionName.clear();
+    weaponCollisionState().weaponCollisionName.clear();
     weaponCollisionDebug.reset();
 
-    for (BodyPart& part : bodyParts)
+    for (BodyPart& part : geometry().bodyParts)
     {
         part.pose = ProceduralPose{};
         part.translationSpring = SpringState{};
         part.rotationSpring = SpringState{};
     }
 
-    for (PhysicalBodyPart& part : physicalBody.parts)
+    for (PhysicalBodyPart& part : geometry().physicalBody.parts)
     {
         part.pose = ProceduralPose{};
         part.perfectPose = ProceduralPose{};
@@ -386,14 +493,14 @@ void Player::reset()
 
 void Player::syncLegacyStateToLayers()
 {
-    origin.position = pos;
-    origin.rotation = modelRootRotationActive ? modelRootRotation : yawRotation(yaw);
+    geometry().origin.position = pos;
+    geometry().origin.rotation = modelRootRotationActive ? modelRootRotation : yawRotation(yaw);
 
-    movementCapsule.position = origin.position;
-    movementCapsule.rotation = origin.rotation;
-    movementCapsule.velocity = vel;
-    movementCapsule.radius = PLAYER_RADIUS;
-    movementCapsule.height = PLAYER_HEIGHT;
+    geometry().movementCapsule.position = geometry().origin.position;
+    geometry().movementCapsule.rotation = geometry().origin.rotation;
+    geometry().movementCapsule.velocity = vel;
+    geometry().movementCapsule.radius = PLAYER_RADIUS;
+    geometry().movementCapsule.height = PLAYER_HEIGHT;
 }
 
 void Player::applyAvatarMovementCap(const AvatarRig& newRig)
@@ -405,13 +512,13 @@ void Player::applyAvatarMovementCap(const AvatarRig& newRig)
     avatarRootOffsetZ = roll ? rig.movement.rootOffsetZ : 0.0f;
 
     if (rig.present && rig.movement.radius > 0.0f)
-        movementCapsule.radius = rig.movement.radius;
+        geometry().movementCapsule.radius = rig.movement.radius;
     else
-        movementCapsule.radius = PLAYER_RADIUS;
+        geometry().movementCapsule.radius = PLAYER_RADIUS;
     if (rig.present && rig.movement.height > 0.0f)
-        movementCapsule.height = rig.movement.height;
+        geometry().movementCapsule.height = rig.movement.height;
     else
-        movementCapsule.height = PLAYER_HEIGHT;
+        geometry().movementCapsule.height = PLAYER_HEIGHT;
 
     rollLowFriction = roll;
     rollBounceScale = roll ? glm::clamp(rig.movement.restitution, 0.0f, 2.0f) : 1.0f;
@@ -430,8 +537,8 @@ void Player::applyAvatarMovementCap(const AvatarRig& newRig)
          {"mass", rig.movement.mass},
          {"gravity_scale", rig.movement.gravityScale},
          {"restitution", rig.movement.restitution},
-         {"radius", movementCapsule.radius},
-         {"height", movementCapsule.height},
+         {"radius", geometry().movementCapsule.radius},
+         {"height", geometry().movementCapsule.height},
          {"root_offset_z", avatarRootOffsetZ},
          {"spawn_generation", (uint32_t)spawnGeneration}},
         __FILE__, __LINE__, __FUNCTION__);
@@ -446,8 +553,8 @@ void Player::applyAvatarMovementCap(const AvatarRig& newRig)
 
 void Player::syncLayersToLegacyState()
 {
-    pos = origin.position;
-    vel = movementCapsule.velocity;
+    pos = geometry().origin.position;
+    vel = geometry().movementCapsule.velocity;
 }
 
 void Player::updateModelWorldTransforms()
@@ -460,14 +567,14 @@ void Player::updateModelWorldTransforms()
     const bool capturePrevious =
         lastWorldTransformCaptureTick != movementSimulationTick;
     if (capturePrevious) {
-        for (PhysicalBodyPart& part : physicalBody.parts)
+        for (PhysicalBodyPart& part : geometry().physicalBody.parts)
             part.previousWorldTransform = part.worldTransform;
-        for (PhysicalBodyPart& part : physicalBody.extraParts)
+        for (PhysicalBodyPart& part : geometry().physicalBody.extraParts)
             part.previousWorldTransform = part.worldTransform;
         lastWorldTransformCaptureTick = movementSimulationTick;
     }
 
-    glm::mat4 rootWorld = transformMatrix(movementCapsule.position, movementCapsule.rotation);
+    glm::mat4 rootWorld = transformMatrix(geometry().movementCapsule.position, geometry().movementCapsule.rotation);
     if (avatarRootOffsetZ != 0.0f)
         rootWorld = rootWorld *
             glm::translate(glm::mat4(1.0f), glm::vec3(0.0f, 0.0f, avatarRootOffsetZ));
@@ -486,12 +593,12 @@ void Player::updateModelWorldTransforms()
         float progress = std::min(1.0f, (float)deathAnim.tick / (float)std::max(deathAnim.totalTicks, 1));
         glm::vec3 euler = glm::mix(deathAnim.startRotation, deathAnim.endRotation, progress);
         glm::quat extraRot(glm::radians(euler));
-        rootWorld = transformMatrix(deathAnim.frozenPosition, movementCapsule.rotation * extraRot);
+        rootWorld = transformMatrix(deathAnim.frozenPosition, geometry().movementCapsule.rotation * extraRot);
     }
 
-    for (int i = 0; i < (int)perfectPoseSkeleton.nodes.size(); ++i)
+    for (int i = 0; i < (int)geometry().perfectPoseSkeleton.nodes.size(); ++i)
     {
-        TransformNode& poseNode = perfectPoseSkeleton.nodes[i];
+        TransformNode& poseNode = geometry().perfectPoseSkeleton.nodes[i];
 
         // Walk the parent chain using local transforms so nodes are placed
         // correctly even when a child appears BEFORE its parent in the array
@@ -500,33 +607,33 @@ void Player::updateModelWorldTransforms()
         glm::mat4 localToRoot = poseNode.localTransform;
         int p = poseNode.parent;
         int guard = 0;
-        while (p >= 0 && p < (int)perfectPoseSkeleton.nodes.size() && guard++ < 64)
+        while (p >= 0 && p < (int)geometry().perfectPoseSkeleton.nodes.size() && guard++ < 64)
         {
-            localToRoot = perfectPoseSkeleton.nodes[p].localTransform * localToRoot;
-            p = perfectPoseSkeleton.nodes[p].parent;
+            localToRoot = geometry().perfectPoseSkeleton.nodes[p].localTransform * localToRoot;
+            p = geometry().perfectPoseSkeleton.nodes[p].parent;
         }
         poseNode.worldTransform = rootWorld * localToRoot;
 
-        if (i < (int)nodes.size())
+        if (i < (int)geometry().nodes.size())
         {
-            nodes[i].localTransform = poseNode.localTransform;
-            nodes[i].worldTransform = poseNode.worldTransform;
+            geometry().nodes[i].localTransform = poseNode.localTransform;
+            geometry().nodes[i].worldTransform = poseNode.worldTransform;
         }
     }
 
-    for (PhysicalBodyPart& part : physicalBody.parts)
+    for (PhysicalBodyPart& part : geometry().physicalBody.parts)
     {
-        if (part.nodeIndex >= 0 && part.nodeIndex < (int)perfectPoseSkeleton.nodes.size())
-            part.worldTransform = perfectPoseSkeleton.nodes[part.nodeIndex].worldTransform;
+        if (part.nodeIndex >= 0 && part.nodeIndex < (int)geometry().perfectPoseSkeleton.nodes.size())
+            part.worldTransform = geometry().perfectPoseSkeleton.nodes[part.nodeIndex].worldTransform;
         if (!part.hasPreviousWorldTransform) {
             part.previousWorldTransform = part.worldTransform;
             part.hasPreviousWorldTransform = true;
         }
     }
-    for (PhysicalBodyPart& part : physicalBody.extraParts)
+    for (PhysicalBodyPart& part : geometry().physicalBody.extraParts)
     {
-        if (part.nodeIndex >= 0 && part.nodeIndex < (int)perfectPoseSkeleton.nodes.size())
-            part.worldTransform = perfectPoseSkeleton.nodes[part.nodeIndex].worldTransform;
+        if (part.nodeIndex >= 0 && part.nodeIndex < (int)geometry().perfectPoseSkeleton.nodes.size())
+            part.worldTransform = geometry().perfectPoseSkeleton.nodes[part.nodeIndex].worldTransform;
         if (!part.hasPreviousWorldTransform) {
             part.previousWorldTransform = part.worldTransform;
             part.hasPreviousWorldTransform = true;
@@ -568,7 +675,7 @@ void Player::updateModelWorldTransforms()
         // whole body in one tick. Measuring part world displacement then reports
         // a limb "step" that is really the root moving. Measure the pose-relative
         // step so a body correction is its own class.
-        const glm::vec3 rootPos = movementCapsule.position;
+        const glm::vec3 rootPos = geometry().movementCapsule.position;
         glm::vec3 rootDelta(0.0f);
         const std::uint32_t rootTick =
             static_cast<std::uint32_t>(movementSimulationTick);
@@ -597,8 +704,8 @@ void Player::updateModelWorldTransforms()
                 }
             }
         };
-        scanParts(physicalBody.parts);
-        scanParts(physicalBody.extraParts);
+        scanParts(geometry().physicalBody.parts);
+        scanParts(geometry().physicalBody.extraParts);
         const float planarSpeedMps = glm::length(glm::vec2(vel.x, vel.y)) /
             kWorldUnitsPerMeter;
         const float tickSeconds = AnimTick::simTicksToSeconds(1.0f);
@@ -619,16 +726,16 @@ void Player::updateModelWorldTransforms()
         float impliedRotationDeg = 0.0f;
         const char* parentNodeName = "none";
         if (maxNodeIndex >= 0 &&
-            maxNodeIndex < static_cast<int>(perfectPoseSkeleton.nodes.size())) {
-            const TransformNode& node = perfectPoseSkeleton.nodes[maxNodeIndex];
+            maxNodeIndex < static_cast<int>(geometry().perfectPoseSkeleton.nodes.size())) {
+            const TransformNode& node = geometry().perfectPoseSkeleton.nodes[maxNodeIndex];
             const int parentIndex = node.parent;
             if (parentIndex >= 0 &&
-                parentIndex < static_cast<int>(perfectPoseSkeleton.nodes.size())) {
+                parentIndex < static_cast<int>(geometry().perfectPoseSkeleton.nodes.size())) {
                 parentNodeName =
-                    perfectPoseSkeleton.nodes[parentIndex].name.c_str();
+                    geometry().perfectPoseSkeleton.nodes[parentIndex].name.c_str();
                 const glm::vec3 nodePos(node.worldTransform[3]);
                 const glm::vec3 parentPos(
-                    perfectPoseSkeleton.nodes[parentIndex].worldTransform[3]);
+                    geometry().perfectPoseSkeleton.nodes[parentIndex].worldTransform[3]);
                 leverM = glm::length(nodePos - parentPos) / kWorldUnitsPerMeter;
                 if (leverM > 1e-4f) {
                     const float half = std::min(
@@ -743,7 +850,7 @@ void Player::addPartDamageHole(ActorBodyPart part, const glm::vec3& worldPositio
     const std::string partName = actorBodyPartName(part);
     if (partName.empty())
         return;
-    for (PhysicalBodyPart& bodyPart : physicalBody.parts) {
+    for (PhysicalBodyPart& bodyPart : geometry().physicalBody.parts) {
         if (bodyPart.name != partName)
             continue;
         const glm::mat4 inverseWorld = glm::inverse(bodyPart.worldTransform);
@@ -788,13 +895,13 @@ Capsule Player::getCapsule() const
 {
     Capsule c;
     float s = std::max(sizeScale, 0.001f);
-    c.r = (movementCapsule.radius > 0.0f ? movementCapsule.radius : PLAYER_RADIUS) * s;
+    c.r = (geometry().movementCapsule.radius > 0.0f ? geometry().movementCapsule.radius : PLAYER_RADIUS) * s;
 
-    float standHeight = (movementCapsule.height > 0.0f ? movementCapsule.height : PLAYER_HEIGHT) * s;
+    float standHeight = (geometry().movementCapsule.height > 0.0f ? geometry().movementCapsule.height : PLAYER_HEIGHT) * s;
     const float crouchScale = crouching
         ? std::clamp(animationRuntimeSettings().crouchHeightScale, 0.1f, 1.0f)
         : 1.0f;
-    glm::vec3 center = movementCapsule.position;
+    glm::vec3 center = geometry().movementCapsule.position;
     if (glm::length(center - pos) > 0.0001f)
         center = pos;
     const int anchorMode = crouching
@@ -810,8 +917,8 @@ OBB Player::getOBB() const
     const float crouchScale = crouching
         ? std::clamp(animationRuntimeSettings().crouchHeightScale, 0.1f, 1.0f)
         : 1.0f;
-    const float baseHeight = movementCapsule.height > 0.0f
-        ? movementCapsule.height : PLAYER_HEIGHT;
+    const float baseHeight = geometry().movementCapsule.height > 0.0f
+        ? geometry().movementCapsule.height : PLAYER_HEIGHT;
     const float standHeight = baseHeight * s;
     const float crouchedHeight = standHeight * crouchScale;
     const int anchorMode = crouching

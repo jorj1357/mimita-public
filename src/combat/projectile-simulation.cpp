@@ -10,6 +10,7 @@
 * Does NOT decide whether an impact becomes an explosion.
 */
 
+#include "physics/collision-primitives.h"
 #include "projectile-simulation.h"
 #include <algorithm>
 #include <cmath>

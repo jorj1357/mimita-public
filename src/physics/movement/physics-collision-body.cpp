@@ -1,3 +1,5 @@
+#include "combat/player-weapon-collision-state.h"
+#include "entities/player-geometry.h"
 #include "combat/weapon-collision-debug.h"
 #include <algorithm>
 #include <chrono>
@@ -8,6 +10,7 @@
 #include "physics/config.h"
 #include "entities/player.h"
 #include "world/world.h"
+#include "world/world-collision.h"
 #include "physics/movement/physics-collision.h"
 #include "physics/movement/physics-collision-shared.h"
 #include "combat/weapon-collision-config.h"
@@ -50,19 +53,19 @@ void recomputeWeaponCapsule(Player& p)
     // convert JSON local-space offsets to world-space collision spheres.
     // Compute it from the right arm attachment transform.
     bool foundArm = false;
-    for (const PhysicalBodyPart& part : p.physicalBody.parts)
+    for (const PhysicalBodyPart& part : p.geometry().physicalBody.parts)
     {
         if (part.name != "rightArm")
             continue;
         foundArm = true;
-        p.weaponCollisionWorld = part.worldTransform * p.weaponLocalToArm;
+        p.weaponCollisionState().weaponCollisionWorld = part.worldTransform * p.weaponCollisionState().weaponLocalToArm;
         if (p.hasValidWeapon && p.equippedSlot >= 1)
-            p.weaponModelTransform = p.weaponCollisionWorld;
+            p.weaponCollisionState().weaponModelTransform = p.weaponCollisionState().weaponCollisionWorld;
         break;
     }
 
     if (!foundArm) {
-        p.weaponCollisionWorld = glm::mat4(1.0f);
+        p.weaponCollisionState().weaponCollisionWorld = glm::mat4(1.0f);
         p.weaponCollisionDebug->fromJsonConfig = false;
         p.weaponCollisionDebug->capsuleMode = false;
         p.weaponCollisionDebug->valid = false;
@@ -70,10 +73,10 @@ void recomputeWeaponCapsule(Player& p)
         p.weaponCollisionDebug->capsule.enabled = false;
         p.weaponCollisionDebug->capsules.clear();
         p.weaponCollisionDebug->usesJsonMesh = false;
-        p.weaponColliderMesh.clear();
-        p.weaponColliderMeshPath.clear();
+        p.weaponCollisionState().weaponColliderMesh.clear();
+        p.weaponCollisionState().weaponColliderMeshPath.clear();
         p.collision.hasWeaponCollisionCapsule = false;
-        p.weaponModelTransform = glm::mat4(1.0f);
+        p.weaponCollisionState().weaponModelTransform = glm::mat4(1.0f);
         return;
     }
 
@@ -88,11 +91,11 @@ void recomputeWeaponCapsule(Player& p)
     // weapon's world transform, so the collision matches the rendered weapon.
     if (p.weaponCollisionDebug->capsuleMode) {
         Capsule cap;
-        cap.a = glm::vec3(p.weaponCollisionWorld * glm::vec4(p.weaponGripLocal, 1.0f));
-        cap.b = glm::vec3(p.weaponCollisionWorld * glm::vec4(p.weaponMuzzleLocal, 1.0f));
-        cap.r = p.weaponRadiusLocal;
+        cap.a = glm::vec3(p.weaponCollisionState().weaponCollisionWorld * glm::vec4(p.weaponCollisionState().weaponGripLocal, 1.0f));
+        cap.b = glm::vec3(p.weaponCollisionState().weaponCollisionWorld * glm::vec4(p.weaponCollisionState().weaponMuzzleLocal, 1.0f));
+        cap.r = p.weaponCollisionState().weaponRadiusLocal;
         if (glm::length(cap.b - cap.a) > 0.001f && cap.r > 0.001f) {
-            p.weaponCollisionCapsule = cap;
+            p.weaponCollisionState().weaponCollisionCapsule = cap;
             p.collision.hasWeaponCollisionCapsule = true;
             p.weaponCollisionDebug->valid = true;
         }
@@ -122,7 +125,7 @@ std::vector<BodyWeaponSphere> collectBodyWeaponSpheres(Player& p, bool includeBo
 {
     auto t0 = std::chrono::steady_clock::now();
     std::vector<BodyWeaponSphere> spheres;
-    spheres.reserve(p.physicalBody.parts.size() + 64);
+    spheres.reserve(p.geometry().physicalBody.parts.size() + 64);
 
     glm::vec3 rootMove = p.vel * 0.0f;
     (void)rootMove;
@@ -133,7 +136,7 @@ std::vector<BodyWeaponSphere> collectBodyWeaponSpheres(Player& p, bool includeBo
     {
         auto tb0 = std::chrono::steady_clock::now();
         int partCount = 0;
-        for (const PhysicalBodyPart& part : p.physicalBody.parts)
+        for (const PhysicalBodyPart& part : p.geometry().physicalBody.parts)
         {
             glm::vec3 center;
             float radius;
@@ -280,10 +283,10 @@ std::vector<RecoveryContact> collectBodyWeaponContacts(
         for (int triIdx : unionCandidates)
         {
             ++totalTests;
-            if (triIdx < 0 || triIdx >= (int)world.collisionMesh.triangles.size())
+            if (triIdx < 0 || triIdx >= (int)world.collision().collisionMesh.triangles.size())
                 continue;
 
-            const CollisionTriangle& tri = world.collisionMesh.triangles[triIdx];
+            const CollisionTriangle& tri = world.collision().collisionMesh.triangles[triIdx];
 
             // The union gather is shared by all weapon samples, but a revolver
             // capsule can still contain several samples while a slope chunk
@@ -295,7 +298,7 @@ std::vector<RecoveryContact> collectBodyWeaponContacts(
                                glm::vec3(queryRadius);
             sphereBounds.max = glm::max(bs.center, bs.center + bs.sweepDelta) +
                                glm::vec3(queryRadius);
-            if (!overlaps(sphereBounds, collisionTriangleAABB(world.collisionMesh, triIdx)))
+            if (!overlaps(sphereBounds, collisionTriangleAABB(world.collision().collisionMesh, triIdx)))
                 continue;
 
             // Sweep test: skip for static spheres (no movement delta)
@@ -373,12 +376,12 @@ void collectPlayerBodyCollisionSamples(Player& p, std::vector<glm::vec3>& sample
     constexpr float MAX_BODY_EXTENT = 8.0f;
     constexpr float MAX_COLLIDER_AXIS = 4.0f;
 
-    for (const Collider& collider : p.bodyColliders)
+    for (const Collider& collider : p.geometry().bodyColliders)
     {
-        auto it = std::find_if(p.nodes.begin(), p.nodes.end(), [&](const TransformNode& node) {
+        auto it = std::find_if(p.geometry().nodes.begin(), p.geometry().nodes.end(), [&](const TransformNode& node) {
             return node.name == collider.name;
         });
-        if (it == p.nodes.end())
+        if (it == p.geometry().nodes.end())
             continue;
 
         const glm::mat4& xform = it->worldTransform;

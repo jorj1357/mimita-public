@@ -1,4 +1,5 @@
 #include "world/world.h"
+#include "world/world-render.h"
 #include "engine/engine-tick-setup.h"
 #include "npc/npc.h"
 #include "game/resident-state-module.h"
@@ -52,6 +53,7 @@
 #include "procedural/infinite-world-runtime.h"
 #include "hot-reload/module-host.h"
 #include "mapeditor/map-editor-config.h"
+#include "luau/luau-code-editor.h"
 #include "vehicles/vehicle-system.h"
 #include "config/player-visuals-config.h"
 #include "notifications/notifications.h"
@@ -134,12 +136,21 @@ void engineTickSetup(Engine& engine, float& dt, bool& worldPassRan)
     static auto nextHotReloadPoll = hotReloadNow;
     static int pendingPollGroups = 0;
     static int nextPollGroup = 0;
-    const bool shouldPoll = sHotReloadEnabled && pendingPollGroups == 0 &&
-        hotReloadNow >= nextHotReloadPoll;
-    if (shouldPoll) {
+    const bool pollDue = pendingPollGroups == 0 && hotReloadNow >= nextHotReloadPoll;
+    if (pollDue) {
         nextHotReloadPoll = hotReloadNow + HOT_RELOAD_POLL_INTERVAL;
-        nextPollGroup = 0;
-        pendingPollGroups = 5;
+        if (sHotReloadEnabled) {
+            nextPollGroup = 0;
+            pendingPollGroups = 5;
+        }
+        // R-EDITOR-SCRIPT-FILE-01: share the config scheduler, with a 1 Hz
+        // limit for the single open Luau document.
+        static auto nextScriptPoll = hotReloadNow;
+        if (LuauCodeEditor::luaAutoReloadEnabled() &&
+            hotReloadNow >= nextScriptPoll) {
+            nextScriptPoll = hotReloadNow + std::chrono::seconds(1);
+            LuauCodeEditor::pollOpenProjectScript();
+        }
     }
 
     { MIMITA_PERF_SCOPE("Setup::ConfigPolling");
@@ -244,7 +255,7 @@ void engineTickSetup(Engine& engine, float& dt, bool& worldPassRan)
                                {"geometry_signature", after},
                                {"config_revision",
                                 MapConfigRegistry::instance().revision()},
-                               {"render_revision", THE_WORLD.renderRevision},
+                               {"render_revision", THE_WORLD.render().renderRevision},
                                {"duration_ms", durationMs}});
                       }
                   }

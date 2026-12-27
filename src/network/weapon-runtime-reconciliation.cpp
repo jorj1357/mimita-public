@@ -1,4 +1,5 @@
 #include "combat/weapon-runtime-types.h"
+#include "combat/player-weapon-runtime.h"
 #include "combat/weapon-definition.h"
 #include "network/schema/packet-ids.h"
 #include "weapon-runtime-reconciliation.h"
@@ -51,13 +52,13 @@ bool reconcileAuthoritativeWeaponRuntime(
     }
 
     // ── 2. Find or initialize runtime ─────────────────────────────────
-    auto rtIt = player.weaponRuntimes.find(*weaponId);
-    if (rtIt == player.weaponRuntimes.end())
+    auto rtIt = player.weaponRuntimeState().runtimes.find(*weaponId);
+    if (rtIt == player.weaponRuntimeState().runtimes.end())
     {
         WeaponRuntime rt;
         WeaponRuntimeHelper::initRuntime(rt, *def);
-        player.weaponRuntimes[*weaponId] = rt;
-        rtIt = player.weaponRuntimes.find(*weaponId);
+        player.weaponRuntimeState().runtimes[*weaponId] = rt;
+        rtIt = player.weaponRuntimeState().runtimes.find(*weaponId);
     }
 
     WeaponRuntime& rt = rtIt->second;
@@ -204,8 +205,8 @@ void sendReloadRequestForWeapon(MultiplayerContext& ctx,
 
     int32_t mag = -1;
     int32_t reserve = -1;
-    auto rtIt = player.weaponRuntimes.find(weaponId);
-    if (rtIt != player.weaponRuntimes.end())
+    auto rtIt = player.weaponRuntimeState().runtimes.find(weaponId);
+    if (rtIt != player.weaponRuntimeState().runtimes.end())
     {
         mag = rtIt->second.currentAmmo;
         reserve = rtIt->second.reserveAmmo;

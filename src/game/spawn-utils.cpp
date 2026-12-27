@@ -2,6 +2,7 @@
 #include "physics/collision-constants.h"
 #include "spawn-utils.h"
 #include "world/world.h"
+#include "world/world-collision.h"
 #include "entities/player.h"
 #include "npc/npc.h"
 #include "game/spawn-override.h"
@@ -84,10 +85,10 @@ bool capsuleFitsWorld(const World& world,
         for (int index : candidates)
         {
             if (index < 0 ||
-                static_cast<size_t>(index) >= world.collisionMesh.triangles.size())
+                static_cast<size_t>(index) >= world.collision().collisionMesh.triangles.size())
                 continue;
             const CollisionTriangle& triangle =
-                world.collisionMesh.triangles[static_cast<size_t>(index)];
+                world.collision().collisionMesh.triangles[static_cast<size_t>(index)];
             const glm::vec3 closest =
                 closestPointOnTriangle(sample, triangle.a, triangle.b, triangle.c);
             const float distance = glm::length(sample - closest);
@@ -121,11 +122,11 @@ bool raycastVerticalWorld(const World& world,
     for (int index : candidates)
     {
         if (index < 0 ||
-            static_cast<size_t>(index) >= world.collisionMesh.triangles.size())
+            static_cast<size_t>(index) >= world.collision().collisionMesh.triangles.size())
             continue;
         float distance = 0.0f;
         if (rayTriangle(origin, direction,
-                        world.collisionMesh.triangles[static_cast<size_t>(index)],
+                        world.collision().collisionMesh.triangles[static_cast<size_t>(index)],
                         distance) &&
             distance < nearest)
         {
@@ -193,7 +194,7 @@ bool resolveCandidate(const World& world,
 
 bool worldPointInsideSolid(const World& world, const glm::vec3& point)
 {
-    const auto& mesh = world.collisionMesh;
+    const auto& mesh = world.collision().collisionMesh;
     // When solid identity exists, test only the closed solids whose AABB
     // contains the point. The old global parity scan was both slow (full mesh)
     // and could be fooled by the map's enclosing room shell.
@@ -233,7 +234,7 @@ glm::vec3 resolveSafeStandingSpawn(const World& world, const glm::vec3& desired,
 {
     radius = std::max(0.05f, radius);
     height = std::max(0.2f, height);
-    if (world.collisionMesh.triangles.empty())
+    if (world.collision().collisionMesh.triangles.empty())
         return desired;
 
     const auto budgetStart = std::chrono::steady_clock::now();
@@ -249,7 +250,7 @@ glm::vec3 resolveSafeStandingSpawn(const World& world, const glm::vec3& desired,
         }
         return false;
     };
-    const glm::vec3 extent = world.collisionMesh.boundsMax - world.collisionMesh.boundsMin;
+    const glm::vec3 extent = world.collision().collisionMesh.boundsMax - world.collision().collisionMesh.boundsMin;
     const float maxDrop = std::max(200.0f, extent.z + 64.0f);
     auto checkCandidate = [&](const glm::vec3& candidate, glm::vec3& out) {
         if (budgetExceeded())

@@ -10,8 +10,7 @@
 
 #pragma once
 
-#include "physics/movement/movement-types.h"
-
+struct MovementConfig;
 struct Player;
 struct World;
 struct InputState;

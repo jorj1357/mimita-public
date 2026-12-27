@@ -9,6 +9,7 @@
 #include "map/map-authored-geometry.h"
 #include "world/world.h"
 
+#include "world/world-render.h"
 #include <algorithm>
 #include <chrono>
 #include <cmath>
@@ -149,7 +150,7 @@ bool mpApplyPendingMapConfig(MultiplayerContext& ctx, World& world,
          {"geometry_revision", pending.geometryRevision},
          {"geometry_signature", pending.geometrySignature},
          {"bytes", pending.json.size()},
-         {"render_revision", world.renderRevision},
+         {"render_revision", world.render().renderRevision},
          {"duration_ms", durationMs}});
     return true;
 }

@@ -234,3 +234,21 @@ the new records on the MiMITA database server. Local files and peer caches
 cannot enforce global uniqueness.
 Evidence/context: `ctx-29ebe02884e3`, `issue-73e7221e5ac4`.
 Agreement: draft proposal, pending owner review and provider selection.
+
+### 2026-12-27 — Map Editor collectibles and Lua modes first
+
+Decision: prioritize Lua-authored modes before the Map Editor progression
+integration. Creators should eventually be able to place a sign or text object
+for instructions and a collectible that grants an achievement when collected.
+The confirmed achievement should appear on the player's public MiMITA profile,
+subject to profile visibility settings. Link progression with levels and consider
+rankings as follow-up design work.
+
+Rationale: creators need a reusable way to reward exploration across worlds.
+Use the account unlock contract above for permanent ownership; world-local RPG
+items remain scoped to their world. The exact editor controls, reward eligibility
+for creator worlds, XP/level mapping and ranking categories remain open. A sign
+alone does not grant a reward. This decision does not authorize deployment or
+change the existing Lua implementation queue.
+
+Context `ctx-6372635deda0`; related draft `issue-73e7221e5ac4`.

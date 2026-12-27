@@ -18,7 +18,7 @@
 #include "network/schema/packet-player.h"
 #include "network/schema/packet-gamemode.h"
 #include "gui/hud/match-leaderboard.h"
-#include "physics/movement/movement-types.h"
+#include "physics/movement/movement-config-types.h"
 #include <glm/glm.hpp>
 
 struct MatchRoleDefinition;

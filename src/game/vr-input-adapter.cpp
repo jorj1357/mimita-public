@@ -159,6 +159,8 @@ struct VrAdapterState {
     bool previousRightMenu = false;
     bool uiClickHeld = false;
     bool previousUiClick = false;
+    bool hasUiAnchor = false;
+    glm::quat uiAnchorHead{1, 0, 0, 0};
     bool haveLastFrame = false;
     uint64_t lastFrameIndex = 0;
     uint32_t typedCodepoints = 0;
@@ -238,13 +240,16 @@ void releasePointer(VrAdapterState& state) {
     InputRouter::setVrPointerActive(false);
 }
 
-bool rayToPanel(const VrFrameV1& frame, float& outU, float& outV) {
+bool rayToPanel(const VrFrameV1& frame, const glm::quat& anchorHeadQ,
+                float& outU, float& outV) {
     if (!frame.head_pose.valid || !frame.right_aim.valid) return false;
-    const glm::quat headQ = quatFromArray(frame.head_pose.orientation);
     const glm::vec3 headPos = vecFromArray(frame.head_pose.position);
     const glm::vec3 aimPos = vecFromArray(frame.right_aim.position);
     const glm::quat aimQ = quatFromArray(frame.right_aim.orientation);
-    const glm::quat invHead = glm::inverse(headQ);
+    // The panel is composited camera-locked. While head look is paused in UI
+    // contexts, map the hand ray through the head orientation sampled when the
+    // UI context began so ray and visible panel share an orientation frame.
+    const glm::quat invHead = glm::inverse(anchorHeadQ);
     const glm::vec3 origin = invHead * (aimPos - headPos);
     const glm::quat localAim = invHead * aimQ;
     const glm::vec3 dir = glm::normalize(localAim * glm::vec3(0.0f, 1.0f, 0.0f));
@@ -296,6 +301,7 @@ void updateVrInputFrame() {
     if (frame.session_generation != state.lastSessionGeneration) {
         state.lastSessionGeneration = frame.session_generation;
         state.havePreviousHead = false;
+        state.hasUiAnchor = false;
         state.typedCodepoints = 0;
         state.typedBackspaces = 0;
         state.neutralRequired = true;
@@ -374,6 +380,12 @@ void updateVrInputFrame() {
     // 6DoF eye pose remains presentation-only in the stereo renderer.
     if (frame.head_pose.valid) {
         const glm::quat headQ = quatFromArray(frame.head_pose.orientation);
+        if (uiNow && !state.hasUiAnchor) {
+            state.uiAnchorHead = headQ;
+            state.hasUiAnchor = true;
+        } else if (!uiNow) {
+            state.hasUiAnchor = false;
+        }
         if (!uiNow && GAME_STATE == GAME_PLAYING && state.havePreviousHead) {
             glm::quat delta = glm::inverse(state.previousHead) * headQ;
             if (delta.w < 0.0f) {
@@ -405,7 +417,7 @@ void updateVrInputFrame() {
     fbW = std::max(1, fbW); fbH = std::max(1, fbH);
     if (uiNow && !neutralBlocked) {
         float u = 0.0f, v = 0.0f;
-        const bool hit = rayToPanel(frame, u, v);
+        const bool hit = rayToPanel(frame, state.uiAnchorHead, u, v);
         if (hit) {
             const double winX = static_cast<double>(u) * static_cast<double>(winW);
             const double winY = static_cast<double>(v) * static_cast<double>(winH);

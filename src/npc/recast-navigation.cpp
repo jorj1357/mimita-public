@@ -26,6 +26,8 @@
 #include "DetourNavMeshBuilder.h"
 #include "DetourNavMeshQuery.h"
 #include "world/world.h"
+#include "world/world-collision.h"
+#include "world/world-render.h"
 #include "perf/perf.h"
 #include "debug/structured-log.h"
 #include "hot-reload/module-host.h"
@@ -37,8 +39,8 @@ constexpr const char* kCoordinateSystem = "mimita_z_up_to_recast_y_up";
 
 size_t baseCollisionTriangleCount(const World& world)
 {
-    const size_t total = world.collisionMesh.triangles.size();
-    const size_t tail = world.collisionMesh.streamedTailTriangles;
+    const size_t total = world.collision().collisionMesh.triangles.size();
+    const size_t tail = world.collision().collisionMesh.streamedTailTriangles;
     return tail > 0 && tail <= total ? total - tail : total;
 }
 
@@ -227,7 +229,7 @@ dtPolyRef nearestPolyEscalated(dtNavMeshQuery* query, const dtQueryFilter* filte
                   dtNavMesh*& outMesh, RecastNavigationResult& diag,
                   std::string& error)
 {
-    if (world.collisionMesh.triangles.empty()) {
+    if (world.collision().collisionMesh.triangles.empty()) {
         error = "collision_mesh_empty";
         return false;
     }
@@ -238,14 +240,14 @@ dtPolyRef nearestPolyEscalated(dtNavMeshQuery* query, const dtQueryFilter* filte
     const float agentRadius = std::max(0.05f, profile.radius);
     const float stepHeight = std::max(0.01f, profile.stepHeight);
 
-    glm::vec3 bmin = toRecast(world.collisionMesh.boundsMin);
-    glm::vec3 bmax = toRecast(world.collisionMesh.boundsMax);
+    glm::vec3 bmin = toRecast(world.collision().collisionMesh.boundsMin);
+    glm::vec3 bmax = toRecast(world.collision().collisionMesh.boundsMax);
     // Recompute from converted vertices when the cached bounds are absent, so
     // the conversion is always applied exactly once to authoritative data.
     glm::vec3 vmin(1.0e30f), vmax(-1.0e30f);
     const size_t sourceTriangleCount = baseCollisionTriangleCount(world);
     for (size_t i = 0; i < sourceTriangleCount; ++i) {
-        const CollisionTriangle& tri = world.collisionMesh.triangles[i];
+        const CollisionTriangle& tri = world.collision().collisionMesh.triangles[i];
         for (const glm::vec3& raw : {tri.a, tri.b, tri.c}) {
             const glm::vec3 v = toRecast(raw);
             vmin = glm::min(vmin, v);
@@ -279,7 +281,7 @@ dtPolyRef nearestPolyEscalated(dtNavMeshQuery* query, const dtQueryFilter* filte
 
     std::vector<float> verts;
     std::vector<int> tris;
-    const auto& source = world.collisionMesh.triangles;
+    const auto& source = world.collision().collisionMesh.triangles;
     verts.reserve(sourceTriangleCount * 9);
     tris.reserve(sourceTriangleCount * 3);
     for (size_t sourceIndex = 0; sourceIndex < sourceTriangleCount;
@@ -546,7 +548,7 @@ bool buildTileNavData(const World& world, const NavigationAgentProfile& profile,
     std::vector<int> tris;
     const AABB tileBox{buildMin, buildMax};
     for (size_t i = 0; i < sourceTriangleCount; ++i) {
-        const CollisionTriangle& rawTri = world.collisionMesh.triangles[i];
+        const CollisionTriangle& rawTri = world.collision().collisionMesh.triangles[i];
         CollisionTriangle tri;
         tri.a = toRecast(rawTri.a);
         tri.b = toRecast(rawTri.b);
@@ -704,7 +706,7 @@ bool buildTiledNavMesh(const World& world, const NavigationAgentProfile& profile
     }
     glm::vec3 bmin(1.0e30f), bmax(-1.0e30f);
     for (size_t i = 0; i < sourceTriangleCount; ++i) {
-        const CollisionTriangle& tri = world.collisionMesh.triangles[i];
+        const CollisionTriangle& tri = world.collision().collisionMesh.triangles[i];
         for (const glm::vec3& raw : {tri.a, tri.b, tri.c}) {
             const glm::vec3 v = toRecast(raw);
             bmin = glm::min(bmin, v);
@@ -1014,14 +1016,14 @@ std::uint64_t collisionContentHash(const World& world,
     const size_t baseTriangles = baseCollisionTriangleCount(world);
     for (size_t i = 0; i < baseTriangles; ++i) {
         const CollisionTriangle& triangle =
-            world.collisionMesh.triangles[i];
+            world.collision().collisionMesh.triangles[i];
         hashBytes(hash, &triangle, sizeof(triangle));
     }
-    if (!world.collisionMesh.solidIds.empty()) {
+    if (!world.collision().collisionMesh.solidIds.empty()) {
         const size_t solidCount =
-            std::min(baseTriangles, world.collisionMesh.solidIds.size());
-        hashBytes(hash, world.collisionMesh.solidIds.data(),
-                  solidCount * sizeof(world.collisionMesh.solidIds[0]));
+            std::min(baseTriangles, world.collision().collisionMesh.solidIds.size());
+        hashBytes(hash, world.collision().collisionMesh.solidIds.data(),
+                  solidCount * sizeof(world.collision().collisionMesh.solidIds[0]));
     }
     return hash;
 }
@@ -1073,7 +1075,7 @@ RecastNavMeshCandidate RecastNavMeshCandidate::build(
     RecastNavMeshCandidate candidate;
     candidate.mImpl->profile = profile;
     candidate.mImpl->contentHash = collisionContentHash(world, profile);
-    candidate.mImpl->triangleCount = world.collisionMesh.triangles.size();
+    candidate.mImpl->triangleCount = world.collision().collisionMesh.triangles.size();
     std::string error;
     if (!buildTiledNavMesh(world, profile, candidate.mImpl->mesh,
                            candidate.mImpl->tileRefs,
@@ -1137,7 +1139,7 @@ bool RecastNavigationBackend::adopt(const World& world,
     candidate.mImpl->query = nullptr;
     candidate.mImpl->mesh = nullptr;
     mState->world = &world;
-    mState->geometryRevision = world.renderRevision;
+    mState->geometryRevision = world.render().renderRevision;
     mState->collisionHash = candidate.contentHash();
     mState->triangleCount = candidate.triangleCount();
     mState->sourceTriangleCount = candidate.mImpl->diagnostics.sourceTriangleCount;
@@ -1202,7 +1204,7 @@ RecastNavigationResult RecastNavigationBackend::prepare(
             policy.hasMesh = 1;
             policy.staticTriangles = static_cast<std::uint32_t>(baseCount);
             policy.streamedTriangles = static_cast<std::uint32_t>(
-                world.collisionMesh.streamedTailTriangles);
+                world.collision().collisionMesh.streamedTailTriangles);
             policy.collisionChanged = contentChanged ? 1u : 0u;
             policy.dirtyTiles =
                 static_cast<std::uint32_t>(mState->dirtyTiles.size());
@@ -1267,7 +1269,7 @@ RecastNavigationResult RecastNavigationBackend::prepare(
         policy.staticTriangles =
             static_cast<std::uint32_t>(baseCollisionTriangleCount(world));
         policy.streamedTriangles = static_cast<std::uint32_t>(
-            world.collisionMesh.streamedTailTriangles);
+            world.collision().collisionMesh.streamedTailTriangles);
         policy.collisionChanged =
             mState->collisionHash != contentHash ? 1u : 0u;
         policy.profileChanged =
@@ -1341,8 +1343,8 @@ RecastNavigationResult RecastNavigationBackend::prepare(
                     {"profile_height", profile.height},
                     {"profile_step_height", profile.stepHeight},
                     {"profile_max_slope_degrees", profile.maxSlopeDegrees},
-                    {"world_render_revision", world.renderRevision},
-                    {"world_triangle_count", world.collisionMesh.triangles.size()},
+                    {"world_render_revision", world.render().renderRevision},
+                    {"world_triangle_count", world.collision().collisionMesh.triangles.size()},
                     {"recast_bounds_min", {result.recastBoundsMin.x,
                                                result.recastBoundsMin.y,
                                                result.recastBoundsMin.z}},
@@ -1355,7 +1357,7 @@ RecastNavigationResult RecastNavigationBackend::prepare(
         }
         mState->world = &world;
         mState->tiled = true;
-        mState->geometryRevision = world.renderRevision;
+        mState->geometryRevision = world.render().renderRevision;
         mState->collisionHash = contentHash;
         mState->triangleCount = baseCollisionTriangleCount(world);
         mState->buildProfile = profile;
@@ -1384,7 +1386,7 @@ RecastNavigationResult RecastNavigationBackend::prepare(
             "collision content unchanged; reused published navmesh",
             0,
             nlohmann::json{{"collision_hash", contentHash},
-                           {"triangle_count", world.collisionMesh.triangles.size()},
+                           {"triangle_count", world.collision().collisionMesh.triangles.size()},
                            {"navmesh_version", mState->version}},
             __FILE__, __LINE__, __FUNCTION__);
     }
@@ -1486,7 +1488,7 @@ RecastNavigationResult RecastNavigationBackend::query(
             policy.hasMesh = 1;
             policy.staticTriangles = static_cast<std::uint32_t>(baseCount);
             policy.streamedTriangles = static_cast<std::uint32_t>(
-                world.collisionMesh.streamedTailTriangles);
+                world.collision().collisionMesh.streamedTailTriangles);
             policy.collisionChanged = contentChanged ? 1u : 0u;
             policy.dirtyTiles =
                 static_cast<std::uint32_t>(mState->dirtyTiles.size());
@@ -1551,7 +1553,7 @@ RecastNavigationResult RecastNavigationBackend::query(
         policy.staticTriangles =
             static_cast<std::uint32_t>(baseCollisionTriangleCount(world));
         policy.streamedTriangles = static_cast<std::uint32_t>(
-            world.collisionMesh.streamedTailTriangles);
+            world.collision().collisionMesh.streamedTailTriangles);
         policy.collisionChanged =
             mState->collisionHash != contentHash ? 1u : 0u;
         policy.profileChanged =
@@ -1597,7 +1599,7 @@ RecastNavigationResult RecastNavigationBackend::query(
             std::chrono::steady_clock::now() - buildBegin).count();
         mState->world = &world;
         mState->tiled = true;
-        mState->geometryRevision = world.renderRevision;
+        mState->geometryRevision = world.render().renderRevision;
         mState->collisionHash = contentHash;
         mState->triangleCount = baseCollisionTriangleCount(world);
         mState->buildProfile = profile;

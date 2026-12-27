@@ -16,6 +16,7 @@ struct OnlineMenuResult
     std::string roomCode;
     bool passwordProtected = false;
     std::string serverName;
+    std::string mapName;
     bool goBack = false;
 };
 

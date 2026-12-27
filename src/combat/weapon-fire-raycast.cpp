@@ -5,6 +5,8 @@
 * Does NOT apply damage, spawn hit effects, or render tracers.
 * Does NOT own server weapon authority, packet send/receive, or damage validation.
 */
+#include "physics/collision-primitives.h"
+#include "entities/player-geometry.h"
 #include "physics/config.h"
 #include "combat/weapon-fire.h"
 #include <cstdio>
@@ -166,7 +168,7 @@ AimTarget computeAimTarget(
     }
     for (Npc& npc : npcs.all()) {
         if (npc.body.currentHp <= 0) continue;
-        for (const PhysicalBodyPart& part : npc.body.physicalBody.parts) {
+        for (const PhysicalBodyPart& part : npc.body.geometry().physicalBody.parts) {
             glm::vec3 localCenter = (part.collider.localMin + part.collider.localMax) * 0.5f;
             glm::vec3 center = glm::vec3(part.worldTransform * glm::vec4(localCenter, 1.0f));
             glm::vec3 half = glm::max((part.collider.localMax - part.collider.localMin) * 0.5f, glm::vec3(0.12f));
@@ -190,10 +192,10 @@ AimTarget computeAimTarget(
                 continue;
             }
             // Aim at the real body parts only — never an invisible capsule.
-            if (remote.physicalBody.parts.empty())
+            if (remote.geometry().physicalBody.parts.empty())
                 continue;
             const_cast<Player&>(remote).updateModelWorldTransforms();
-            for (const PhysicalBodyPart& part : remote.physicalBody.parts) {
+            for (const PhysicalBodyPart& part : remote.geometry().physicalBody.parts) {
                 glm::vec3 localCenter = (part.collider.localMin + part.collider.localMax) * 0.5f;
                 glm::vec3 center = glm::vec3(part.worldTransform * glm::vec4(localCenter, 1.0f));
                 glm::vec3 half = glm::max((part.collider.localMax - part.collider.localMin) * 0.5f, glm::vec3(0.12f));
@@ -213,10 +215,10 @@ AimTarget computeAimTarget(
                 continue;
             // Remote NPC replicas are rendered at their interpolated pose, so
             // aim at the same body-part representation the beam uses.
-            if (remote.physicalBody.parts.empty())
+            if (remote.geometry().physicalBody.parts.empty())
                 continue;
             remote.updateModelWorldTransforms();
-            for (const PhysicalBodyPart& part : remote.physicalBody.parts) {
+            for (const PhysicalBodyPart& part : remote.geometry().physicalBody.parts) {
                 glm::vec3 localCenter = (part.collider.localMin + part.collider.localMax) * 0.5f;
                 glm::vec3 center = glm::vec3(part.worldTransform * glm::vec4(localCenter, 1.0f));
                 glm::vec3 half = glm::max((part.collider.localMax - part.collider.localMin) * 0.5f, glm::vec3(0.12f));
@@ -386,7 +388,7 @@ BeamCollisionResult collideBeam(
         for (Npc& npc : npcs->all()) {
             if (npc.body.currentHp <= 0) continue;
             npc.body.updateModelWorldTransforms();
-            for (const PhysicalBodyPart& part : npc.body.physicalBody.parts) {
+            for (const PhysicalBodyPart& part : npc.body.geometry().physicalBody.parts) {
                 glm::vec3 localCenter = (part.collider.localMin + part.collider.localMax) * 0.5f;
                 glm::vec3 center = glm::vec3(part.worldTransform * glm::vec4(localCenter, 1.0f));
                 glm::vec3 half = glm::max((part.collider.localMax - part.collider.localMin) * 0.5f, glm::vec3(0.12f));
@@ -425,9 +427,9 @@ BeamCollisionResult collideBeam(
             if (remote.dead || remote.currentHp <= 0) continue;
             // No capsule fallback: a remote player without a loaded body model
             // is simply not hittable — only real body-part intersections count.
-            if (remote.physicalBody.parts.empty()) continue;
+            if (remote.geometry().physicalBody.parts.empty()) continue;
             const_cast<Player&>(remote).updateModelWorldTransforms();
-            for (const PhysicalBodyPart& part : remote.physicalBody.parts) {
+            for (const PhysicalBodyPart& part : remote.geometry().physicalBody.parts) {
                 glm::vec3 localCenter = (part.collider.localMin + part.collider.localMax) * 0.5f;
                 glm::vec3 center = glm::vec3(part.worldTransform * glm::vec4(localCenter, 1.0f));
                 glm::vec3 half = glm::max((part.collider.localMax - part.collider.localMin) * 0.5f, glm::vec3(0.12f));
@@ -469,7 +471,7 @@ BeamCollisionResult collideBeam(
             Player& remote = entry.second;
             if (remote.dead || remote.currentHp <= 0) continue;
             // No capsule fallback — only real body-part intersections count.
-            if (remote.physicalBody.parts.empty())
+            if (remote.geometry().physicalBody.parts.empty())
             {
                 Debug::logThrottled(Debug::Category::NpcCombat,
                     "remote-npc-no-parts", 1.0f,
@@ -513,8 +515,8 @@ BeamCollisionResult collideBeam(
                     }
                 }
             };
-            traceParts(remote.physicalBody.parts);
-            traceParts(remote.physicalBody.extraParts);
+            traceParts(remote.geometry().physicalBody.parts);
+            traceParts(remote.geometry().physicalBody.extraParts);
         }
     }
 
@@ -522,8 +524,8 @@ BeamCollisionResult collideBeam(
         // No capsule fallback — only real body-part intersections count.
         // The server's mirror player has no loaded model, so reconstruct its
         // real body-part boxes from the standard template at (pos, yaw).
-        if (targetPlayer->physicalBody.parts.empty() &&
-            targetPlayer->physicalBody.extraParts.empty())
+        if (targetPlayer->geometry().physicalBody.parts.empty() &&
+            targetPlayer->geometry().physicalBody.extraParts.empty())
         {
             const auto* tpl = MimitaNet::standardPlayerBodyTemplate();
             if (tpl && !tpl->empty())
@@ -640,8 +642,8 @@ BeamCollisionResult collideBeam(
                 }
             }
         };
-        traceParts(targetPlayer->physicalBody.parts);
-        traceParts(targetPlayer->physicalBody.extraParts);
+        traceParts(targetPlayer->geometry().physicalBody.parts);
+        traceParts(targetPlayer->geometry().physicalBody.extraParts);
     }
 
     return result;

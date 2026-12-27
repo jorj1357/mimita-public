@@ -33,6 +33,7 @@
 #include "replay/replay.h"
 #include "world/world.h"
 
+#include "world/world-collision.h"
 extern Renderer* gRenderer;
 
 PersistentPhysicsSystem& PersistentPhysicsSystem::instance()
@@ -239,8 +240,8 @@ void PersistentPhysicsSystem::checkCollisions(
         appendChunkTrianglesForAABB(const_cast<World&>(world), queryBounds, 0.1f, candidates, "persistentPhysicsCollide");
 
         for (int ti : candidates) {
-            if (ti < 0 || ti >= (int)world.collisionMesh.triangles.size()) continue;
-            const CollisionTriangle& tri = world.collisionMesh.triangles[ti];
+            if (ti < 0 || ti >= (int)world.collision().collisionMesh.triangles.size()) continue;
+            const CollisionTriangle& tri = world.collision().collisionMesh.triangles[ti];
             glm::vec3 closest = closestPointOnTriangleFn(obj.position, tri.a, tri.b, tri.c);
             glm::vec3 diff = obj.position - closest;
             float dist = glm::length(diff);

@@ -198,7 +198,11 @@ void UiInputOwnership::setCursorState(UiCursorState state, const char* reason)
 void UiInputOwnership::applyCursor(GLFWwindow* window) const
 {
     if (!window) return;
-    const int index = static_cast<int>(mCursorState);
+    // R-EDITOR-TEXT-01: hover is resolved from the topmost drawn region.
+    const bool textHover = pointerOwner(window).rfind("ui.text:", 0) == 0;
+    const UiCursorState effective = textHover ? UiCursorState::TextEditing
+        : mCursorState == UiCursorState::TextEditing ? UiCursorState::Default : mCursorState;
+    const int index = static_cast<int>(effective);
     if (index <= 0) {
         glfwSetCursor(window, nullptr);
         return;
@@ -206,13 +210,13 @@ void UiInputOwnership::applyCursor(GLFWwindow* window) const
     if (index >= 5) return;
     if (!mStandardCursors[index]) {
         int shape = GLFW_ARROW_CURSOR;
-        if (mCursorState == UiCursorState::HoverHandle)
+        if (effective == UiCursorState::HoverHandle)
             shape = GLFW_POINTING_HAND_CURSOR;
-        else if (mCursorState == UiCursorState::Grabbing)
+        else if (effective == UiCursorState::Grabbing)
             shape = GLFW_RESIZE_ALL_CURSOR;
-        else if (mCursorState == UiCursorState::TextEditing)
+        else if (effective == UiCursorState::TextEditing)
             shape = GLFW_IBEAM_CURSOR;
-        else if (mCursorState == UiCursorState::CameraNavigation)
+        else if (effective == UiCursorState::CameraNavigation)
             shape = GLFW_CROSSHAIR_CURSOR;
         mStandardCursors[index] = glfwCreateStandardCursor(shape);
     }

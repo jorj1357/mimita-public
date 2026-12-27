@@ -1,3 +1,5 @@
+#include "entities/player-geometry.h"
+#include "physics/movement/player-movement-state.h"
 #include "devtools/scenario-server-recorder.h"
 
 #include <algorithm>
@@ -224,8 +226,8 @@ void appendSimulatedBodyParts(const Npc& npc,
             out.push_back(std::move(box));
         }
     };
-    append(npc.body.physicalBody.parts);
-    append(npc.body.physicalBody.extraParts);
+    append(npc.body.geometry().physicalBody.parts);
+    append(npc.body.geometry().physicalBody.extraParts);
 }
 
 void appendTemplateBodyParts(const Npc& npc,
@@ -799,10 +801,10 @@ void ScenarioServerRecorder::captureTick(
             computeMotionEvidence(state, track, state.input, 1.0f / 60.0f,
                                   mLastPose, mLastGrounded);
             const size_t maxContacts =
-                std::min<size_t>(sim.body.movementContacts.size(), 32);
+                std::min<size_t>(sim.body.movementState().movementContacts.size(), 32);
             for (size_t i = 0; i < maxContacts; ++i)
             {
-                const MovementContact& contact = sim.body.movementContacts[i];
+                const MovementContact& contact = sim.body.movementState().movementContacts[i];
                 ScenarioTracks::ContactEvidence evidence;
                 evidence.contactId = contact.contactId;
                 evidence.sourceEventId = contact.sourceEventId;

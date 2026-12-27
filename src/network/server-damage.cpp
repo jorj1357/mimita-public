@@ -9,6 +9,7 @@
 * Does NOT let death leave active movement impulse state behind.
 */
 
+#include "network/movement-validation-types.h"
 #include "network/schema/packet-ids.h"
 #include "network/server.h"
 #include "network/server-gamemode.h"

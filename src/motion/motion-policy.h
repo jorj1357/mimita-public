@@ -20,7 +20,7 @@
 #include <glm/glm.hpp>
 #include <nlohmann/json.hpp>
 
-#include "physics/movement/movement-types.h"
+struct MovementConfig;
 
 struct MotionMovementPolicy
 {

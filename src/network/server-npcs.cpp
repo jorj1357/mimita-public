@@ -11,6 +11,8 @@
 * Player actor-pair capsules follow docs/specs/movement/movement.md#R-MOVE-CROUCH-ANCHOR-01.
 */
 
+#include "combat/player-weapon-runtime.h"
+#include "entities/player-geometry.h"
 #include "physics/collision-constants.h"
 #include "network/schema/packet-snapshot.h"
 #include "network/schema/packet-ids.h"
@@ -47,6 +49,8 @@
 #include "entities/actor-part-transforms.h"
 #include "entities/player-avatar-animations.h"
 #include "world/world.h"
+#include "world/world-collision.h"
+#include "world/world-render.h"
 #include "physics/physical-entity.h"
 #include "map/map-loader-collision.h"
 #include "config/spawn-velocity-config.h"
@@ -543,7 +547,7 @@ static void pollNpcRecastPrewarm(const World& world)
 
 static void rebuildNpcSolidBounds(World& npcWorld)
 {
-    auto& mesh = npcWorld.collisionMesh;
+    auto& mesh = npcWorld.collision().collisionMesh;
     mesh.solidBounds.clear();
     for (size_t i = 0; i < mesh.triangles.size(); ++i)
     {
@@ -574,13 +578,13 @@ void buildNpcWorldCollision(World& npcWorld, const HeadlessWorld& hw,
     // The headless world is already decimated, unioned, and face-cleaned by the
     // map loader. Re-decimating that output collapses union vertices and can
     // create open seams/T-junctions that the client never sees. Reuse it as-is.
-    npcWorld.collisionMesh.triangles.clear();
-    npcWorld.collisionMesh.solidIds.clear();
-    npcWorld.collisionMesh.streamedTailTriangles = 0;
-    npcWorld.collisionMesh.streamedTailSolidIds = 0;
-    npcWorld.collisionMesh.streamedChunkCount = 0;
-    npcWorld.collisionMesh.triangles.reserve(hw.triangles.size());
-    npcWorld.collisionMesh.solidIds.reserve(hw.triangles.size());
+    npcWorld.collision().collisionMesh.triangles.clear();
+    npcWorld.collision().collisionMesh.solidIds.clear();
+    npcWorld.collision().collisionMesh.streamedTailTriangles = 0;
+    npcWorld.collision().collisionMesh.streamedTailSolidIds = 0;
+    npcWorld.collision().collisionMesh.streamedChunkCount = 0;
+    npcWorld.collision().collisionMesh.triangles.reserve(hw.triangles.size());
+    npcWorld.collision().collisionMesh.solidIds.reserve(hw.triangles.size());
     size_t removedTriangles = 0;
     size_t unionTriangles = 0;
     size_t unknownSolidTriangles = 0;
@@ -597,8 +601,8 @@ void buildNpcWorldCollision(World& npcWorld, const HeadlessWorld& hw,
             ++unionTriangles;
         else if (solidId == 0)
             ++unknownSolidTriangles;
-        npcWorld.collisionMesh.triangles.push_back(hw.triangles[i]);
-        npcWorld.collisionMesh.solidIds.push_back(solidId);
+        npcWorld.collision().collisionMesh.triangles.push_back(hw.triangles[i]);
+        npcWorld.collision().collisionMesh.solidIds.push_back(solidId);
     }
     for (const auto& active : hw.activeDestructibleNodes)
     {
@@ -610,11 +614,11 @@ void buildNpcWorldCollision(World& npcWorld, const HeadlessWorld& hw,
         if (!surface.meshCache)
             continue;
         const auto& triangles = surface.meshCache->triangles;
-        npcWorld.collisionMesh.triangles.insert(
-            npcWorld.collisionMesh.triangles.end(), triangles.begin(),
+        npcWorld.collision().collisionMesh.triangles.insert(
+            npcWorld.collision().collisionMesh.triangles.end(), triangles.begin(),
             triangles.end());
-        npcWorld.collisionMesh.solidIds.insert(
-            npcWorld.collisionMesh.solidIds.end(), triangles.size(), 0u);
+        npcWorld.collision().collisionMesh.solidIds.insert(
+            npcWorld.collision().collisionMesh.solidIds.end(), triangles.size(), 0u);
     }
     StructuredLogger::instance().writeEvent(
         StructuredCategory::NpcMovement, StructuredLevel::Important,
@@ -623,16 +627,16 @@ void buildNpcWorldCollision(World& npcWorld, const HeadlessWorld& hw,
         0,
         nlohmann::json{
             {"headless_triangles", hw.triangles.size()},
-            {"npc_triangles", npcWorld.collisionMesh.triangles.size()},
+            {"npc_triangles", npcWorld.collision().collisionMesh.triangles.size()},
             {"removed_triangles", removedTriangles},
             {"union_triangles", unionTriangles},
             {"unknown_solid_triangles", unknownSolidTriangles},
             {"solid_ids_aligned",
-             npcWorld.collisionMesh.solidIds.size() ==
-                 npcWorld.collisionMesh.triangles.size()}},
+             npcWorld.collision().collisionMesh.solidIds.size() ==
+                 npcWorld.collision().collisionMesh.triangles.size()}},
         __FILE__, __LINE__, __FUNCTION__);
-    npcWorld.collisionChunkSize = hw.collisionChunkSize;
-    ++npcWorld.renderRevision;
+    npcWorld.collision().collisionChunkSize = hw.collisionChunkSize;
+    ++npcWorld.render().renderRevision;
     const auto logCollisionBuildPhase = [&](const char* phase,
                                             bool started,
                                             double durationMs) {
@@ -672,9 +676,9 @@ void buildNpcWorldCollision(World& npcWorld, const HeadlessWorld& hw,
 
     printf("[SERVER NPC WORLD] built CPU collision: triangles=%zu chunks=%zu "
            "largeTris=%zu largeChunks=%zu treeNodes=%zu\n",
-           npcWorld.collisionMesh.triangles.size(), npcWorld.collisionChunks.size(),
-           npcWorld.collisionLargeTriangles.size(), npcWorld.collisionLargeChunks.size(),
-           npcWorld.collisionTree.nodes.size());
+           npcWorld.collision().collisionMesh.triangles.size(), npcWorld.collision().collisionChunks.size(),
+           npcWorld.collision().collisionLargeTriangles.size(), npcWorld.collision().collisionLargeChunks.size(),
+           npcWorld.collision().collisionTree.nodes.size());
 
     // Prewarm when the mode requests it (allowRecastPrewarm) and the test
     // switch is not disabled. This runs off the startup path; the synchronous
@@ -700,7 +704,7 @@ void buildNpcWorldCollision(World& npcWorld, const HeadlessWorld& hw,
                     "navmesh prewarm queued off the startup path", 0,
                     nlohmann::json{{"result", "started"},
                                    {"triangle_count",
-                                    npcWorld.collisionMesh.triangles.size()}},
+                                    npcWorld.collision().collisionMesh.triangles.size()}},
                     __FILE__, __LINE__, __FUNCTION__);
             } catch (const std::exception& e) {
                 gNpcRecastPrewarmWorld.reset();
@@ -736,28 +740,28 @@ bool buildNpcWorldCollisionDetached(
     bool buildRecast, const NavigationAgentProfile& recastProfile,
     RecastNavMeshCandidate* navOut)
 {
-    npcWorld.collisionMesh.triangles.clear();
-    npcWorld.collisionMesh.solidIds.clear();
-    npcWorld.collisionMesh.triangles.reserve(hw.triangles.size() +
+    npcWorld.collision().collisionMesh.triangles.clear();
+    npcWorld.collision().collisionMesh.solidIds.clear();
+    npcWorld.collision().collisionMesh.triangles.reserve(hw.triangles.size() +
                                              destructibleSurfaceTriangles.size());
-    npcWorld.collisionMesh.solidIds.reserve(hw.triangles.size() +
+    npcWorld.collision().collisionMesh.solidIds.reserve(hw.triangles.size() +
                                             destructibleSurfaceTriangles.size());
     for (size_t i = 0; i < hw.triangles.size(); ++i) {
         const uint32_t solidId =
             i < hw.solidIds.size() ? hw.solidIds[i] : 0u;
         if (solidId == kRemovedCollisionSolidId)
             continue;
-        npcWorld.collisionMesh.triangles.push_back(hw.triangles[i]);
-        npcWorld.collisionMesh.solidIds.push_back(solidId);
+        npcWorld.collision().collisionMesh.triangles.push_back(hw.triangles[i]);
+        npcWorld.collision().collisionMesh.solidIds.push_back(solidId);
     }
-    npcWorld.collisionMesh.triangles.insert(
-        npcWorld.collisionMesh.triangles.end(),
+    npcWorld.collision().collisionMesh.triangles.insert(
+        npcWorld.collision().collisionMesh.triangles.end(),
         destructibleSurfaceTriangles.begin(), destructibleSurfaceTriangles.end());
-    npcWorld.collisionMesh.solidIds.insert(
-        npcWorld.collisionMesh.solidIds.end(),
+    npcWorld.collision().collisionMesh.solidIds.insert(
+        npcWorld.collision().collisionMesh.solidIds.end(),
         destructibleSurfaceTriangles.size(), 0u);
-    npcWorld.collisionChunkSize = hw.collisionChunkSize;
-    ++npcWorld.renderRevision;
+    npcWorld.collision().collisionChunkSize = hw.collisionChunkSize;
+    ++npcWorld.render().renderRevision;
     rebuildNpcSolidBounds(npcWorld);
     buildCollisionChunks(npcWorld, nullptr);
     if (buildRecast) {
@@ -777,7 +781,7 @@ bool buildNpcWorldCollisionDetached(
                 0,
                 nlohmann::json{{"reason", "MIMITA_NPC_NAV_PREWARM"},
                                {"triangle_count",
-                                npcWorld.collisionMesh.triangles.size()}},
+                                npcWorld.collision().collisionMesh.triangles.size()}},
                 __FILE__, __LINE__, __FUNCTION__);
             return true;
         }
@@ -817,8 +821,8 @@ static NpcSpawnResolution resolveNpcSpawnCached(const World& world,
     };
     static std::unordered_map<uint32_t, CacheEntry> cache;
     const std::uint64_t geometrySignature =
-        world.renderRevision * 1315423911ull ^
-        static_cast<std::uint64_t>(world.collisionMesh.triangles.size());
+        world.render().renderRevision * 1315423911ull ^
+        static_cast<std::uint64_t>(world.collision().collisionMesh.triangles.size());
     auto it = cache.find(npcId);
     if (it != cache.end() &&
         it->second.geometrySignature == geometrySignature &&
@@ -940,8 +944,8 @@ static void adoptNewServerNpcs(const std::unordered_map<uint32_t, ServerNpc>& np
                     {"safe_spawn_resolve_ms", resolved.safeSpawnResolveMs},
                     {"raw_inside_query_ms", resolved.rawInsideMs},
                     {"safe_inside_query_ms", resolved.safeInsideMs},
-                    {"collision_triangles", world.collisionMesh.triangles.size()},
-                    {"solid_bounds", world.collisionMesh.solidBounds.size()},
+                    {"collision_triangles", world.collision().collisionMesh.triangles.size()},
+                    {"solid_bounds", world.collision().collisionMesh.solidBounds.size()},
                     {"corrected_m", glm::length(safeSpawn - rawSpawn)}},
                 __FILE__, __LINE__, __FUNCTION__);
             structuredLogMs += std::chrono::duration<double, std::milli>(
@@ -1152,7 +1156,7 @@ static void adoptNewServerNpcs(const std::unordered_map<uint32_t, ServerNpc>& np
 
 static void applyRoleStartingAmmo(Npc& npc, const ActorSpawnProfile& profile)
 {
-    for (auto& entry : npc.body.weaponRuntimes) {
+    for (auto& entry : npc.body.weaponRuntimeState().runtimes) {
         const auto it = profile.weaponAmmo.find(entry.first);
         if (it == profile.weaponAmmo.end()) continue;
         if (it->second.first >= 0) entry.second.currentAmmo = it->second.first;
@@ -1990,8 +1994,8 @@ static void rebuildServerNpcMap(std::unordered_map<uint32_t, ServerNpc>& npcs,
                         actorBodyPartFromName(part.name));
                 }
             };
-            appendParts(n.body.physicalBody.parts);
-            appendParts(n.body.physicalBody.extraParts);
+            appendParts(n.body.geometry().physicalBody.parts);
+            appendParts(n.body.geometry().physicalBody.extraParts);
         }
         auto oldIt = npcs.find(sn.entityId);
         if (oldIt != npcs.end())
@@ -2017,8 +2021,8 @@ static void rebuildServerNpcMap(std::unordered_map<uint32_t, ServerNpc>& npcs,
         if (n.body.freeze.didFreeze)
             ++sn.freezeSerial;
         {
-            const auto& npcRt = n.body.weaponRuntimes.find(n.body.equippedWeaponId);
-            if (npcRt != n.body.weaponRuntimes.end())
+            const auto& npcRt = n.body.weaponRuntimeState().runtimes.find(n.body.equippedWeaponId);
+            if (npcRt != n.body.weaponRuntimeState().runtimes.end())
             {
                 const WeaponRuntime& rt = npcRt->second;
                 if (rt.shootEffectTimer > 0.0f)
@@ -2510,8 +2514,8 @@ static bool npcRootInsideWorld(const World& world, const glm::vec3& pos)
     // Global parity is only a fallback for a world with no usable solid
     // identity. The enclosing room shell can otherwise make an outside point
     // look inside and trigger endless recovery.
-    if (world.collisionMesh.solidIds.size() !=
-        world.collisionMesh.triangles.size())
+    if (world.collision().collisionMesh.solidIds.size() !=
+        world.collision().collisionMesh.triangles.size())
         return worldPointInsideSolid(world, pos);
     return false;
 }
@@ -3185,7 +3189,7 @@ static void applyAuthoredActorPartRuntimeTransforms(
     // Runtime position/rotation share the exact authored part math used by the
     // editor preview. Scale, collision and skinning runtime remain follow-ups.
     if (!npc.body.modelLoaded ||
-        static_cast<int>(npc.body.perfectPoseSkeleton.nodes.size()) <= 0)
+        static_cast<int>(npc.body.geometry().perfectPoseSkeleton.nodes.size()) <= 0)
         return;
     ActorParts::TransformStats stats;
     const auto backups = ActorParts::applyTransforms(
@@ -4885,8 +4889,8 @@ void simulateSharedNpcs(SOCKET sock,
                 if (activeCooldown != recoveryCooldownTick.end() &&
                     tick < activeCooldown->second)
                     continue;
-                const float mapFloorZ = world.collisionMesh.boundsMin.z;
-                const bool belowMap = !world.collisionMesh.triangles.empty() &&
+                const float mapFloorZ = world.collision().collisionMesh.boundsMin.z;
+                const bool belowMap = !world.collision().collisionMesh.triangles.empty() &&
                     candidate.body.pos.z < mapFloorZ - 2.0f;
                 if (belowMap)
                 {
@@ -5133,8 +5137,8 @@ void simulateSharedNpcs(SOCKET sock,
             std::string summary;
             for (const Npc& n : npcSystem.all())
             {
-                const auto& rtIt = n.body.weaponRuntimes.find(n.body.equippedWeaponId);
-                const bool hasRt = rtIt != n.body.weaponRuntimes.end();
+                const auto& rtIt = n.body.weaponRuntimeState().runtimes.find(n.body.equippedWeaponId);
+                const bool hasRt = rtIt != n.body.weaponRuntimeState().runtimes.end();
                 const float planarSpeed =
                     glm::length(glm::vec2(n.body.vel.x, n.body.vel.y));
                 char buf[256];

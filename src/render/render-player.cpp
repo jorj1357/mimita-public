@@ -10,6 +10,7 @@
  * think
  */
 
+#include "entities/player-geometry.h"
 #include "entities/actor-body.h"
 #include "physics/config.h"
 #include "avatar/avatar.h"
@@ -119,9 +120,9 @@ void ensureActorMeshBounds(Player& player)
             }
         }
     };
-    for (Mesh& mesh : player.physicalBody.partMeshes) populate(mesh);
-    for (Mesh& mesh : player.physicalBody.extraPartMeshes) populate(mesh);
-    populate(player.renderMesh);
+    for (Mesh& mesh : player.geometry().physicalBody.partMeshes) populate(mesh);
+    for (Mesh& mesh : player.geometry().physicalBody.extraPartMeshes) populate(mesh);
+    populate(player.geometry().renderMesh);
 }
 
 ActorVisualBounds computeActorVisualBounds(const Player& player)
@@ -177,17 +178,17 @@ ActorVisualBounds computeActorVisualBounds(const Player& player)
             ++bounds.parts;
         }
     };
-    include(player.physicalBody.parts, player.physicalBody.partMeshes);
-    include(player.physicalBody.extraParts, player.physicalBody.extraPartMeshes);
+    include(player.geometry().physicalBody.parts, player.geometry().physicalBody.partMeshes);
+    include(player.geometry().physicalBody.extraParts, player.geometry().physicalBody.extraPartMeshes);
     // Avatars without physical body parts render through the single-mesh
     // fallback. Their outline/wireframe guard still needs real bounds, or the
     // guard rejects every frame and those actors never receive a silhouette.
-    if (bounds.parts == 0 && !player.renderMesh.verts.empty())
+    if (bounds.parts == 0 && !player.geometry().renderMesh.verts.empty())
     {
         const glm::mat4 model =
             glm::translate(glm::mat4(1.0f), player.pos) *
             glm::rotate(glm::mat4(1.0f), glm::radians(player.yaw), glm::vec3(0, 0, 1));
-        for (const Mesh::Batch& batch : player.renderMesh.batches)
+        for (const Mesh::Batch& batch : player.geometry().renderMesh.batches)
         {
             if (!batch.hasBounds)
                 continue;
@@ -403,8 +404,8 @@ void logPlayerRenderState(const Player& player, uint32_t entityId, bool isLocal,
     state.avatarBound = player.avatarInstance != nullptr;
     state.modelLoaded = player.modelLoaded;
     state.lazyLoadRequested = player.mLazyLoadRequested;
-    state.bodyMeshCount = player.physicalBody.partMeshes.size();
-    state.fallbackBatchCount = player.renderMesh.batches.size();
+    state.bodyMeshCount = player.geometry().physicalBody.partMeshes.size();
+    state.fallbackBatchCount = player.geometry().renderMesh.batches.size();
 
     auto previous = lastStateByActor.find(key);
     if (previous != lastStateByActor.end() && previous->second == state) return;
@@ -520,7 +521,7 @@ void renderPlayerInternal(
                     {"position", {player.pos.x, player.pos.y, player.pos.z}},
                     {"velocity", {player.vel.x, player.vel.y, player.vel.z}},
                     {"camera_distance", glm::length(player.pos - cam.pos)},
-                    {"part_count", player.physicalBody.parts.size()},
+                    {"part_count", player.geometry().physicalBody.parts.size()},
                     {"mesh_bounds_valid", traceBounds.valid},
                     {"mesh_bounds_size", {traceBounds.size.x, traceBounds.size.y,
                                            traceBounds.size.z}},
@@ -585,10 +586,10 @@ void renderPlayerInternal(
             player, 8u, "ragdoll.render.player_entry", "passed player render gates",
             {{"actor_id", player.username}, {"shader_program", r::worldShader().program()},
              {"model_loaded", player.modelLoaded},
-             {"physical_part_count", player.physicalBody.parts.size()},
-             {"physical_mesh_count", player.physicalBody.partMeshes.size()},
-             {"render_mesh_vertex_count", player.renderMesh.verts.size()},
-             {"render_mesh_batch_count", player.renderMesh.batches.size()},
+             {"physical_part_count", player.geometry().physicalBody.parts.size()},
+             {"physical_mesh_count", player.geometry().physicalBody.partMeshes.size()},
+             {"render_mesh_vertex_count", player.geometry().renderMesh.verts.size()},
+             {"render_mesh_batch_count", player.geometry().renderMesh.batches.size()},
              {"dead", player.dead}, {"ragdoll_mode_active", player.ragdollModeActive},
              {"position", {player.pos.x, player.pos.y, player.pos.z}}});
 
@@ -600,14 +601,14 @@ void renderPlayerInternal(
         printf("[REMOTE PLAYER RENDER] entityId=%u modelLoaded=%d meshCount=%zu visible=1 "
                "position=(%.2f,%.2f,%.2f)\n",
                networkEntityId, (int)player.modelLoaded,
-               player.physicalBody.partMeshes.size(),
+               player.geometry().physicalBody.partMeshes.size(),
                player.pos.x, player.pos.y, player.pos.z);
         printf("[DRAW PLAYER] entityId=%u isLocal=%d submitted=1 mesh=%s "
                "bodyParts=%zu fallbackBatches=%zu worldPos=(%.2f,%.2f,%.2f)\n",
                networkEntityId, (int)isLocal,
                player.modelLoaded ? "player-glb" : "fallback-capsule",
-               player.physicalBody.partMeshes.size(),
-               player.renderMesh.batches.size(),
+               player.geometry().physicalBody.partMeshes.size(),
+               player.geometry().renderMesh.batches.size(),
                player.pos.x, player.pos.y, player.pos.z);
         lastLogMs[networkEntityId] = nowMs;
     }
@@ -696,8 +697,8 @@ void renderPlayerInternal(
             const glm::vec3 wireRgb = visualsConfig.effectiveWireframeColor(
                 friendlyActor, wireframe->color);
             nlohmann::json partJson = nlohmann::json::array();
-            for (size_t i = 0; i < player.physicalBody.parts.size() && i < 12; ++i) {
-                const PhysicalBodyPart& part = player.physicalBody.parts[i];
+            for (size_t i = 0; i < player.geometry().physicalBody.parts.size() && i < 12; ++i) {
+                const PhysicalBodyPart& part = player.geometry().physicalBody.parts[i];
                 const glm::vec3 origin(part.worldTransform[3]);
                 const float partScale = std::max({
                     glm::length(glm::vec3(part.worldTransform[0])),
@@ -706,10 +707,10 @@ void renderPlayerInternal(
                 nlohmann::json item{{"name", part.name},
                     {"origin", {origin.x, origin.y, origin.z}},
                     {"scale", partScale},
-                    {"verts", i < player.physicalBody.partMeshes.size()
-                        ? player.physicalBody.partMeshes[i].verts.size() : 0}};
-                if (i < player.physicalBody.partMeshes.size()) {
-                    const auto& batches = player.physicalBody.partMeshes[i].batches;
+                    {"verts", i < player.geometry().physicalBody.partMeshes.size()
+                        ? player.geometry().physicalBody.partMeshes[i].verts.size() : 0}};
+                if (i < player.geometry().physicalBody.partMeshes.size()) {
+                    const auto& batches = player.geometry().physicalBody.partMeshes[i].batches;
                     if (!batches.empty() && batches.front().hasBounds) {
                         item["batch_min"] = {batches.front().boundsMin.x,
                             batches.front().boundsMin.y, batches.front().boundsMin.z};
@@ -735,8 +736,8 @@ void renderPlayerInternal(
                     {"team_identity_known", teamIdentityKnown},
                     {"model_loaded", player.modelLoaded},
                     {"size_scale", player.sizeScale},
-                    {"part_count", player.physicalBody.parts.size()},
-                    {"extra_part_count", player.physicalBody.extraParts.size()},
+                    {"part_count", player.geometry().physicalBody.parts.size()},
+                    {"extra_part_count", player.geometry().physicalBody.extraParts.size()},
                     {"position", {player.pos.x, player.pos.y, player.pos.z}},
                     {"camera_distance", glm::length(player.pos - cam.pos)},
                     {"bounds_valid", bounds.valid},
@@ -792,12 +793,12 @@ void renderPlayerInternal(
             drawEvidenceLogged.insert(networkEntityId).second) {
             uint32_t validParts = 0;
             uint32_t validBatches = 0;
-            for (size_t i = 0; i < player.physicalBody.parts.size() &&
-                               i < player.physicalBody.partMeshes.size(); ++i) {
-                const PhysicalBodyPart& part = player.physicalBody.parts[i];
-                const Mesh& mesh = player.physicalBody.partMeshes[i];
+            for (size_t i = 0; i < player.geometry().physicalBody.parts.size() &&
+                               i < player.geometry().physicalBody.partMeshes.size(); ++i) {
+                const PhysicalBodyPart& part = player.geometry().physicalBody.parts[i];
+                const Mesh& mesh = player.geometry().physicalBody.partMeshes[i];
                 if (part.nodeIndex < 0 ||
-                    part.nodeIndex >= (int)player.perfectPoseSkeleton.nodes.size() ||
+                    part.nodeIndex >= (int)player.geometry().perfectPoseSkeleton.nodes.size() ||
                     mesh.verts.empty())
                     continue;
                 ++validParts;
@@ -812,10 +813,10 @@ void renderPlayerInternal(
                  {"alive", !player.dead},
                  {"model_loaded", player.modelLoaded},
                  {"avatar", player.avatarName()},
-                 {"part_count", player.physicalBody.parts.size()},
+                 {"part_count", player.geometry().physicalBody.parts.size()},
                  {"valid_parts", validParts},
                  {"valid_batches", validBatches},
-                 {"fallback_batches", player.renderMesh.batches.size()},
+                 {"fallback_batches", player.geometry().renderMesh.batches.size()},
                  {"tint", {playerTint.r, playerTint.g, playerTint.b}},
                  {"position", {player.pos.x, player.pos.y, player.pos.z}},
                  {"camera_distance", glm::length(player.pos - cam.pos)}},
@@ -831,12 +832,12 @@ void renderPlayerInternal(
     }
     { MIMITA_PERF_SCOPE("Rendering::Actors::PlayerBody");
       player.render(r::worldShader().programObject(), view, proj, hideHead, playerTint); }
-    if (JitterProbe::active() && !player.physicalBody.parts.empty()) {
+    if (JitterProbe::active() && !player.geometry().physicalBody.parts.empty()) {
         const PhysicalBodyPart* probePart = nullptr;
-        for (const auto& part : player.physicalBody.parts) {
+        for (const auto& part : player.geometry().physicalBody.parts) {
             if (part.name == "head") { probePart = &part; break; }
         }
-        if (!probePart) probePart = &player.physicalBody.parts.front();
+        if (!probePart) probePart = &player.geometry().physicalBody.parts.front();
         const glm::mat4 interpolated =
             playerRenderPartTransform(player, *probePart);
         JitterProbe::sampleActorPose(
@@ -911,9 +912,9 @@ void renderPlayerInternal(
     // render pose; the shell then trailed the body. Record both positions and
     // the resulting mismatch once per second per actor.
     if (!isLocal && networkEntityId != 0 &&
-        !player.physicalBody.parts.empty()) {
+        !player.geometry().physicalBody.parts.empty()) {
         const PhysicalBodyPart* probe = nullptr;
-        for (const auto& p : player.physicalBody.parts) {
+        for (const auto& p : player.geometry().physicalBody.parts) {
             if (p.nodeIndex >= 0) { probe = &p; break; }
         }
         if (probe) {
@@ -921,7 +922,7 @@ void renderPlayerInternal(
             const glm::mat4 interpolated =
                 playerRenderPartTransform(player, *probe);
             bool allSkin = true;
-            for (const auto& p : player.physicalBody.parts) {
+            for (const auto& p : player.geometry().physicalBody.parts) {
                 const ActorBodyPart kind = actorBodyPartFromName(p.name);
                 if (kind == ActorBodyPart::Unknown) continue;
                 if (player.body->layer(kind) != ActorBodyLayer::Skin ||

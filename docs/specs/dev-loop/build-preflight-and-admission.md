@@ -170,6 +170,23 @@ emits `admission.blocked`
 with the top blocker and the exact event that clears it. It does not sleep and
 retry.
 
+## Disk cleanup and rollback retention
+
+When game-DLL build preflight finds less than its configured minimum free
+space, run the checkout-local disk cleanup and recheck space once. Remove
+inactive files under logs, retaining journals belonging to live processes and
+recent unclassified logs while MiMITA is running. The script supports a dry run
+and an explicit execute flag. Deletion is permanent.
+
+At build preflight, trim .dev/hotswap-rollback oldest-first to at most
+2,500,000,000 bytes. Skip locked or linked entries and report any remaining
+excess. Never traverse outside the two configured directories. Emit the
+cleanup result and the free-space recheck in build timing evidence. If space
+remains below the minimum, retain the existing build blocker.
+
+Decision 2026-12-27, user request in ctx-57005aa25fe9.
+The user authorized deleting old logs and rollback files to recover build space.
+
 ## Check record
 
 ```json

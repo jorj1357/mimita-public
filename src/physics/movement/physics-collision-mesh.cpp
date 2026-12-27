@@ -22,6 +22,7 @@
 #include "entities/player.h"
 #include "world/world.h"
 
+#include "world/world-collision.h"
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
@@ -482,7 +483,7 @@ RoundedFeaturePair closestRoundedTriangleFeatures(
 bool smoothSeamNormalAt(const World& world, int triangleIndex,
                         const glm::vec3& point, glm::vec3& outNormal)
 {
-    return smoothSeamResponseNormal(world.collisionMesh, triangleIndex,
+    return smoothSeamResponseNormal(world.collision().collisionMesh, triangleIndex,
                                     point, outNormal);
 }
 
@@ -604,7 +605,7 @@ void collectActorMeshContactsInto(
     }
 
     contacts.clear();
-    if (world.collisionMesh.triangles.empty() || candidates.empty())
+    if (world.collision().collisionMesh.triangles.empty() || candidates.empty())
         return;
 
     // Use the shared collision skin for actor-triangle query bounds. It is a
@@ -720,11 +721,11 @@ void collectActorMeshContactsInto(
                     return;
                 }
                 const int wi = usePairCache ? pairRange.first[ci] : scan[ci];
-                if (wi < 0 || wi >= (int)world.collisionMesh.triangles.size())
+                if (wi < 0 || wi >= (int)world.collision().collisionMesh.triangles.size())
                     continue;
                 ++gActorNarrowphase.candidatePairs;
                 const AABB candidateBounds = collisionTriangleAABB(
-                    world.collisionMesh, wi);
+                    world.collision().collisionMesh, wi);
                 if (needsMeshAabbFilter &&
                     !overlaps(meshBounds, candidateBounds))
                     continue;
@@ -734,15 +735,15 @@ void collectActorMeshContactsInto(
                 // feature pair can be within the movement radius.
                 if (!overlaps(actorTriangleBounds, candidateBounds))
                     continue;
-                if (wi >= 0 && wi < static_cast<int>(world.collisionMesh.triangleOBBs.size()) &&
+                if (wi >= 0 && wi < static_cast<int>(world.collision().collisionMesh.triangleOBBs.size()) &&
                     !sweptTriangleOverlapsTriangleOBB(
-                        world.collisionMesh.triangleOBBs[wi],
+                        world.collision().collisionMesh.triangleOBBs[wi],
                         a, b, c, pa, pb, pc, queryMargin))
                 {
                     ++gActorNarrowphase.orientedBoxRejected;
                     continue;
                 }
-                const CollisionTriangle& wt = world.collisionMesh.triangles[wi];
+                const CollisionTriangle& wt = world.collision().collisionMesh.triangles[wi];
                 glm::vec3 hitCentroid(0.0f);
                 bool hit = false;
                 bool roundedFeatureHit = false;
@@ -842,7 +843,7 @@ void collectActorMeshContactsInto(
                     else if (glm::dot(sweep, n) > 0.0f)
                         roundedNormal = -n;
                     glm::vec3 smoothNormal;
-                    if (smoothSeamResponseNormal(world.collisionMesh, wi,
+                    if (smoothSeamResponseNormal(world.collision().collisionMesh, wi,
                                                  roundedFeature.worldPoint,
                                                  smoothNormal))
                         roundedNormal = smoothNormal;
@@ -955,7 +956,7 @@ void collectActorMeshContactsInto(
                 if (roundedFeatureHit)
                 {
                     glm::vec3 smoothNormal;
-                    if (smoothSeamResponseNormal(world.collisionMesh, wi,
+                    if (smoothSeamResponseNormal(world.collision().collisionMesh, wi,
                                                  roundedFeature.worldPoint,
                                                  smoothNormal))
                         rc.responseNormal = smoothNormal;
@@ -1008,7 +1009,7 @@ std::vector<RecoveryContact> collectActorMeshContacts(
 
 std::vector<RecoveryContact> collectBodyMeshContacts(Player& p, const World& world)
 {
-    if (world.collisionMesh.triangles.empty())
+    if (world.collision().collisionMesh.triangles.empty())
         return {};
 
     constexpr float kSkin = 0.01f;

@@ -1,0 +1,24 @@
+{
+  "ok": false,
+  "mutation": "duplicate_discord",
+  "checks": [
+    {
+      "check": "ready_not_listed",
+      "ok": true
+    },
+    {
+      "check": "unready_begin_join_rejected",
+      "ok": true
+    },
+    {
+      "check": "no_discord_before_ready",
+      "ok": true
+    },
+    {
+      "check": "ready_listed",
+      "ok": true
+    }
+  ],
+  "error": "expected exactly one Discord post, got 2",
+  "posts": 2
+}

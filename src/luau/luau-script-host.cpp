@@ -8,7 +8,6 @@
  * capability calls the existing owner. Does NOT expose OS, filesystem, network,
  * process, or C++ reflection to a script.
  */
-
 #include "combat/weapon-definition.h"
 #include "network/schema/packet-ids.h"
 #include "network/schema/packet-gamemode.h"
@@ -18,6 +17,7 @@
 #include "perf/vehicle-ai-tick-profiler.h"
 #include "luau/capability-registry.h"
 #include "luau/luau-app-ui.h"
+#include "update/update-client.h"
 #include "ai/model-service.h"
 #include "vehicles/vehicle-script-capabilities.h"
 
@@ -98,6 +98,7 @@
 #include "npc/npc-template-runtime.h"
 #include "network/actor-lifecycle.h"
 #include "motion/motion-policy.h"
+#include "entities/luau-animation-authoring.h"
 #include "physics/constraints/constraint-system.h"
 #include "physics/physical-entity.h"
 #include "physics/ray-utils.h"
@@ -2301,6 +2302,279 @@ int api_actor_get_state(lua_State* L)
         return 1;
     }
     return 0;
+}
+
+// ── R-ANIM-LUA-03: full Luau skeleton-pose ownership ──────────────────────
+// The server script's on_tick callback claims live actors and submits their
+// complete local pose. The existing Player animation owner validates and
+// applies it once; no legacy branch runs for a claimed actor.
+
+bool parseLuauAnimationVec3(const json& value, glm::vec3& out,
+                            const std::string& what, std::string& error)
+{
+    if (!value.is_array() || value.size() != 3 ||
+        !value[0].is_number() || !value[1].is_number() || !value[2].is_number())
+    {
+        error = what + " must be {x,y,z}";
+        return false;
+    }
+    out = glm::vec3(value[0].get<float>(), value[1].get<float>(),
+                    value[2].get<float>());
+    return true;
+}
+
+bool parseLuauAnimationPart(const json& value, const std::string& name,
+                            LuauAnim::PartPose& out, std::string& error)
+{
+    if (!value.is_object())
+    {
+        error = "part " + name + " must be a table";
+        return false;
+    }
+    out.name = name;
+    out.space = value.value("space", std::string("local"));
+    if (value.contains("rotation"))
+    {
+        if (!parseLuauAnimationVec3(value["rotation"], out.rotation,
+                                    "rotation of " + name, error))
+            return false;
+        out.hasRotation = true;
+    }
+    if (value.contains("translation"))
+    {
+        if (!parseLuauAnimationVec3(value["translation"], out.translation,
+                                    "translation of " + name, error))
+            return false;
+        out.hasTranslation = true;
+    }
+    if (value.contains("scale"))
+    {
+        if (!parseLuauAnimationVec3(value["scale"], out.scale,
+                                    "scale of " + name, error))
+            return false;
+        out.hasScale = true;
+    }
+    if (!out.hasRotation && !out.hasTranslation && !out.hasScale)
+    {
+        error = "part " + name + " has no rotation/translation/scale";
+        return false;
+    }
+    return true;
+}
+
+bool parseLuauAnimationParts(const json& table,
+                             std::vector<LuauAnim::PartPose>& out,
+                             std::string& error)
+{
+    if (!table.is_object())
+    {
+        error = "parts must be a table keyed by rig node";
+        return false;
+    }
+    if (table.size() > 64)
+    {
+        error = "parts exceeds 64 rig nodes";
+        return false;
+    }
+    for (auto it = table.begin(); it != table.end(); ++it)
+    {
+        LuauAnim::PartPose part;
+        if (!parseLuauAnimationPart(it.value(), it.key(), part, error))
+            return false;
+        out.push_back(std::move(part));
+    }
+    return true;
+}
+
+Player* resolveLuauAnimationActor(std::uint32_t actorId,
+                                  std::string& kind, std::string& name)
+{
+    Players* players = activePlayers();
+    Npcs* npcs = activeNpcs();
+    if (actorId == 0 || !players || !npcs)
+        return nullptr;
+    if (Npc* npc = findNpcById(actorId))
+    {
+        kind = "npc";
+        name = npc->body.username;
+        return &npc->body;
+    }
+    if (players->find(actorId) != players->end())
+    {
+        if (Player* local = mimita::game::playerPtr())
+        {
+            kind = "player";
+            name = local->username;
+            return local;
+        }
+    }
+    return nullptr;
+}
+
+int api_animation_rig_info(lua_State* L)
+{
+    Script* script = t_script;
+    if (!script || !requireServer(*script, "animation.rig_info") ||
+        !requireCapability(*script, "animation.rig_info"))
+        return 0;
+    const std::uint32_t actorId = static_cast<std::uint32_t>(
+        luaL_checkinteger(L, 1));
+    std::string kind;
+    std::string actorName;
+    Player* actor = resolveLuauAnimationActor(actorId, kind, actorName);
+    const LuauAnim::RigInfo info = LuauAnim::describeRig(actor);
+    if (!info.accepted)
+    {
+        lua_pushnil(L);
+        lua_pushstring(L, info.reason.c_str());
+        return 2;
+    }
+    lua_newtable(L);
+    lua_pushstring(L, info.rigHash.c_str());
+    lua_setfield(L, -2, "rig_hash");
+    lua_pushstring(L, kind.c_str());
+    lua_setfield(L, -2, "actor_kind");
+    lua_newtable(L);
+    int index = 1;
+    for (const std::string& node : info.nodes)
+    {
+        lua_pushstring(L, node.c_str());
+        lua_rawseti(L, -2, index++);
+    }
+    lua_setfield(L, -2, "nodes");
+    return 1;
+}
+
+int api_animation_claim(lua_State* L)
+{
+    Script* script = t_script;
+    if (!script || !requireServer(*script, "animation.claim") ||
+        !requireCapability(*script, "animation.claim"))
+        return 0;
+    const std::uint32_t actorId = static_cast<std::uint32_t>(
+        luaL_checkinteger(L, 1));
+    json options = json::object();
+    if (lua_istable(L, 2))
+        options = jsonFromLua(L, 2, 0);
+    std::vector<LuauAnim::PartPose> neutral;
+    std::string parseError;
+    if (options.contains("neutral") &&
+        !parseLuauAnimationParts(options["neutral"], neutral, parseError))
+    {
+        emitEffect(*script, "luau.animation.claim_rejected",
+                   json{{"actor_id", actorId}, {"reason", parseError},
+                        {"script_hash", script->hash}, {"tick", capabilityTick()}});
+        lua_pushinteger(L, 0);
+        return 1;
+    }
+    std::string kind;
+    std::string actorName;
+    Player* actor = resolveLuauAnimationActor(actorId, kind, actorName);
+    const std::uint64_t tick = capabilityTick();
+    const LuauAnim::ClaimOutcome outcome = LuauAnim::claimActor(
+        actorId, kind, actorName, actor, script->id, script->hash, tick, neutral);
+    if (!outcome.accepted)
+    {
+        emitEffect(*script, "luau.animation.claim_rejected",
+                   json{{"actor_id", actorId}, {"actor_kind", kind},
+                        {"reason", outcome.reason}, {"script_hash", script->hash},
+                        {"tick", tick}});
+        lua_pushinteger(L, 0);
+        return 1;
+    }
+    if (outcome.activated)
+    {
+        emitEvent("anim.script.activated", "luau_full", {},
+                  json{{"actor_id", actorId}, {"actor", actorName},
+                       {"actor_kind", kind}, {"script_id", script->id},
+                       {"script_hash", script->hash}, {"revision", outcome.revision},
+                       {"rig_hash", outcome.rigHash}, {"tick", tick},
+                       {"owner_mode", "luau_full"},
+                       {"owned_channels", "all_local_rotation_translation_scale"},
+                       {"legacy_contribution", 0.0f},
+                       {"neutral_parts", neutral.size()}});
+    }
+    lua_pushinteger(L, static_cast<lua_Integer>(outcome.revision));
+    return 1;
+}
+
+int api_animation_set_pose(lua_State* L)
+{
+    Script* script = t_script;
+    if (!script || !requireServer(*script, "animation.set_pose") ||
+        !requireCapability(*script, "animation.set_pose"))
+        return 0;
+    const auto started = std::chrono::steady_clock::now();
+    const std::uint32_t actorId = static_cast<std::uint32_t>(
+        luaL_checkinteger(L, 1));
+    json payload = json::object();
+    if (lua_istable(L, 2))
+        payload = jsonFromLua(L, 2, 0);
+    std::vector<LuauAnim::PartPose> parts;
+    std::string parseError;
+    static std::unordered_map<std::uint32_t, std::uint64_t> lastRejectMs;
+    auto rejectPose = [&](const std::string& reason) {
+        const std::uint64_t nowMs = steadyNowMs();
+        if (nowMs - lastRejectMs[actorId] < 1000)
+            return;
+        lastRejectMs[actorId] = nowMs;
+        emitEffect(*script, "luau.animation.pose_rejected",
+                   json{{"actor_id", actorId}, {"reason", reason},
+                        {"script_hash", script->hash}, {"tick", capabilityTick()}});
+    };
+    if (!payload.contains("parts") ||
+        !parseLuauAnimationParts(payload["parts"], parts, parseError))
+    {
+        rejectPose(parseError.empty() ? "pose.parts required" : parseError);
+        lua_pushinteger(L, 0);
+        return 1;
+    }
+    const double evalMs = std::chrono::duration<double, std::milli>(
+        std::chrono::steady_clock::now() - started).count();
+    const std::uint64_t tick = capabilityTick();
+    const LuauAnim::SubmitOutcome outcome = LuauAnim::submitPose(
+        actorId, script->id, script->hash, tick, parts, evalMs);
+    if (!outcome.accepted)
+    {
+        rejectPose(outcome.reason);
+        lua_pushinteger(L, 0);
+        return 1;
+    }
+    if (outcome.sampleDue)
+    {
+        std::string kind;
+        std::string actorName;
+        resolveLuauAnimationActor(actorId, kind, actorName);
+        json requested = json::object();
+        for (const LuauAnim::PartPose& part : parts)
+            requested[part.name] = {
+                {"rotation", {part.rotation.x, part.rotation.y, part.rotation.z}},
+                {"translation", {part.translation.x, part.translation.y, part.translation.z}},
+                {"scale", {part.scale.x, part.scale.y, part.scale.z}},
+                {"space", part.space}};
+        emitEvent("anim.script.evaluated", "luau_callback", {},
+                  json{{"actor_id", actorId}, {"actor", actorName},
+                       {"actor_kind", kind}, {"script_id", script->id},
+                       {"script_hash", script->hash}, {"revision", outcome.revision},
+                       {"pose_revision", outcome.poseRevision},
+                       {"pose_intent_id", outcome.intentId},
+                       {"rig_hash", outcome.rigHash}, {"tick", tick},
+                       {"evaluation_ms", evalMs},
+                       {"input_snapshot_tick", tick},
+                       {"owner_mode", "luau_full"},
+                       {"owned_channels", "all_local_rotation_translation_scale"},
+                       {"ownership_mask", "full_skeleton"},
+                       {"legacy_contribution", 0.0f},
+                       {"validation", "accepted"},
+                       {"requested_parts", requested}});
+    }
+    lua_pushinteger(L, static_cast<lua_Integer>(outcome.poseRevision));
+    return 1;
+}
+
+void closeLuauAnimationScript(const std::string& scriptId)
+{
+    LuauAnim::closeScript(scriptId);
 }
 
 int api_actor_spawn(lua_State* L)
@@ -4705,6 +4979,86 @@ int api_ui_get_typography(lua_State* L)
     lua_pushnumber(L, typo.value("heading_size", 24.0)); lua_setfield(L, -2, "heading_size");
     lua_pushnumber(L, typo.value("small_text_size", 14.0)); lua_setfield(L, -2, "small_text_size");
     lua_pushnumber(L, typo.value("minimum_readable_size", 14.0)); lua_setfield(L, -2, "minimum_readable_size");
+    return 1;
+}
+
+int api_update_get_snapshot(lua_State* L)
+{
+    Script* script = t_script;
+    if (!script || !requireCapability(*script, "update.get_snapshot")) {
+        lua_pushnil(L);
+        return 1;
+    }
+    const UpdateClient::UpdateState& state = UpdateClient::state();
+    const UpdateClient::BuildInfo& build = UpdateClient::buildInfo();
+    lua_newtable(L);
+    lua_pushstring(L, state.state.c_str()); lua_setfield(L, -2, "state");
+    lua_pushstring(L, state.channel.empty() ? build.channel.c_str() : state.channel.c_str()); lua_setfield(L, -2, "channel");
+    lua_pushstring(L, state.installedBuildId.c_str()); lua_setfield(L, -2, "installed_build_id");
+    lua_pushstring(L, state.candidateBuildId.c_str()); lua_setfield(L, -2, "candidate_build_id");
+    lua_pushstring(L, build.buildId.c_str()); lua_setfield(L, -2, "active_build_id");
+    lua_pushstring(L, state.message.c_str()); lua_setfield(L, -2, "message");
+    lua_pushstring(L, state.reasonCode.c_str()); lua_setfield(L, -2, "reason_code");
+    lua_pushboolean(L, state.autoDownload ? 1 : 0); lua_setfield(L, -2, "auto_download");
+    lua_pushstring(L, state.restartBehavior.c_str()); lua_setfield(L, -2, "restart_behavior");
+    lua_pushnumber(L, state.percent); lua_setfield(L, -2, "percent");
+    lua_pushnumber(L, static_cast<double>(state.bytesDone)); lua_setfield(L, -2, "bytes_done");
+    lua_pushnumber(L, static_cast<double>(state.bytesTotal)); lua_setfield(L, -2, "bytes_total");
+    lua_pushboolean(L, UpdateClient::isPromptActive() ? 1 : 0); lua_setfield(L, -2, "prompt_active");
+    return 1;
+}
+
+int api_update_set_preferences(lua_State* L)
+{
+    Script* script = t_script;
+    if (!script || !requireCapability(*script, "update.set_preferences")) {
+        lua_pushboolean(L, 0);
+        return 1;
+    }
+    if (!lua_istable(L, 1)) {
+        lua_pushboolean(L, 0);
+        return 1;
+    }
+    const UpdateClient::UpdateState& state = UpdateClient::state();
+    std::string channel = state.channel.empty() ? "stable" : state.channel;
+    bool autoDownload = state.autoDownload;
+    std::string restart = state.restartBehavior.empty() ? "ask" : state.restartBehavior;
+    lua_getfield(L, 1, "channel");
+    if (lua_isstring(L, -1)) channel = lua_tostring(L, -1);
+    lua_pop(L, 1);
+    lua_getfield(L, 1, "auto_download");
+    if (lua_isboolean(L, -1)) autoDownload = lua_toboolean(L, -1) != 0;
+    lua_pop(L, 1);
+    lua_getfield(L, 1, "restart_behavior");
+    if (lua_isstring(L, -1)) restart = lua_tostring(L, -1);
+    lua_pop(L, 1);
+    if (channel != "stable" && channel != "unstable") { lua_pushboolean(L, 0); return 1; }
+    if (restart != "ask" && restart != "next_launch" && restart != "auto_safe_menu") { lua_pushboolean(L, 0); return 1; }
+    lua_pushboolean(L, UpdateClient::writeSettingsCommand(channel, autoDownload, restart) ? 1 : 0);
+    return 1;
+}
+
+int api_update_request(lua_State* L)
+{
+    Script* script = t_script;
+    if (!script || !requireCapability(*script, "update.request")) {
+        lua_pushboolean(L, 0);
+        return 1;
+    }
+    const char* action = lua_isstring(L, 1) ? lua_tostring(L, 1) : "";
+    const UpdateClient::UpdateState& state = UpdateClient::state();
+    const std::string buildId = state.candidateBuildId.empty() ? state.buildId : state.candidateBuildId;
+    std::string command;
+    if (std::string(action) == "check_now") command = "check_now";
+    else if (std::string(action) == "accept") command = "accept";
+    else if (std::string(action) == "dismiss") command = "dismiss";
+    else if (std::string(action) == "restart_now") command = "exit";
+    else { lua_pushboolean(L, 0); return 1; }
+    if (command != "check_now" && (buildId.empty() || !UpdateClient::isPromptActive())) {
+        lua_pushboolean(L, 0);
+        return 1;
+    }
+    lua_pushboolean(L, UpdateClient::writeCommand(command, buildId) ? 1 : 0);
     return 1;
 }
 
@@ -8604,6 +8958,9 @@ const ApiFunctionDef kApiFunctions[] = {
     {"camera", "shake", api_camera_shake},
     {"motion", "set_policy", api_motion_set_policy},
     {"motion", "clear_policy", api_motion_clear_policy},
+    {"animation", "claim", api_animation_claim},
+    {"animation", "set_pose", api_animation_set_pose},
+    {"animation", "rig_info", api_animation_rig_info},
     {"npc", "request_goal", api_npc_request_goal},
     {"npc", "clear_goal", api_npc_clear_goal},
     {"npc", "set_move_input", api_npc_set_move_input},
@@ -8640,6 +8997,9 @@ const ApiFunctionDef kApiFunctions[] = {
     {"ui", "get_scale", api_ui_get_scale},
     {"ui", "get_typography", api_ui_get_typography},
     {"ui", "set_typography", api_ui_set_typography},
+    {"update", "get_snapshot", api_update_get_snapshot},
+    {"update", "set_preferences", api_update_set_preferences},
+    {"update", "request", api_update_request},
     {"ui", "set_scale", api_ui_set_scale},
     {"ui", "notify", api_ui_notify},
     {"ui", "damage_number", api_ui_damage_number},
@@ -9638,6 +9998,8 @@ bool reloadRuntime(
                 LuauAppUi::forgetScript(script->id);
             }
             emitScript(*script, "luau.script.stopped", "reload");
+            if (runtime.role == "server")
+                closeLuauAnimationScript(script->id);
             closeScript(*script);
         }
 

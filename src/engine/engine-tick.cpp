@@ -1,4 +1,5 @@
 #include "physics/config.h"
+#include "network/schema/packet-header.h"
 #include "gui/hud/chat-bubble.h"
 #include "combat/weapon-viewmodel.h"
 #include "video/video-presentation.h"
@@ -474,7 +475,22 @@ void engineTickSimulate(Engine& engine, EngineFrameState& state)
             gGuiMenuState == GUI_MENU_MAIN &&
             !MP_CONTEXT.active &&
             !unsavedEditorWork;
-        UpdateClient::setMainMenuSafe(updateSafe);
+        std::vector<std::string> unsafeReasons;
+        if (GAME_STATE != GAME_MENU) unsafeReasons.push_back("playing");
+        if (gGuiMenuState != GUI_MENU_MAIN) unsafeReasons.push_back("main_menu_not_active");
+        if (MP_CONTEXT.active) unsafeReasons.push_back("multiplayer_active");
+        if (MapEditor::instance().active() || MapEditor::instance().playtestActive())
+            unsafeReasons.push_back("map_editor_active");
+        if (MapEditor::instance().dirty()) unsafeReasons.push_back("map_editor_unsaved");
+        if (GuiEditor::instance().isEnabled() || GuiLayoutManager::instance().hasUnsaved())
+            unsafeReasons.push_back("gui_editor_unsaved");
+        if (luauBufferDirty) unsafeReasons.push_back("luau_buffer_unsaved");
+        std::string unsafeReasonText;
+        for (size_t i = 0; i < unsafeReasons.size(); ++i) {
+            if (i) unsafeReasonText += ",";
+            unsafeReasonText += unsafeReasons[i];
+        }
+        UpdateClient::setMainMenuSafe(updateSafe, unsafeReasonText);
         UpdateClient::tick(gChatUiTickClock.getTick());
     }
     NotificationSystem::instance().updateDevTimerTips();
@@ -484,33 +500,61 @@ void engineTickSimulate(Engine& engine, EngineFrameState& state)
     MimitaNet::serverBrowserTick();
     rpgProfileTick();
     {
+        std::vector<MimitaNet::ServerAnnouncementWithdrawal> withdrawals;
+        MimitaNet::serverBrowserTakeWithdrawals(withdrawals);
+        for (const auto& w : withdrawals)
+            NotificationSystem::instance().withdrawNotice(w.noticeId, w.reason);
+
         std::vector<MimitaNet::ServerAnnouncement> announcements;
         MimitaNet::serverBrowserTakeAnnouncements(announcements);
+        const char* mutationEnv = std::getenv("MIMITA_TEST_MUTATION");
+        const std::string mutation = mutationEnv ? mutationEnv : "";
+        const bool dropCallback = mutation == "drop_callback";
+        const bool swapRoom = mutation == "swap_room";
+        const bool duplicateNotice = mutation == "duplicate_notice";
+        const bool notificationsRenderInGameplay =
+            GAME_STATE != GAME_PLAYING || NotificationSystem::instance().showInGame();
+        if (!notificationsRenderInGameplay)
+            announcements.clear();
         for (const auto& a : announcements) {
             const std::string name = a.serverName.empty() ? "MiMITA Server" : a.serverName;
             const std::string host = a.hostPlayerName.empty() ? "Someone" : a.hostPlayerName;
-            const std::string ping = a.ping.reachable ? std::to_string(a.ping.pingMs) + " ms" : "unknown";
-            const std::string message = host + " just started a server!\n"
-                "Name: " + name + "\n"
-                "Ping: " + ping + "\n"
-                "Mode: " + (a.gamemode.empty() ? "unknown" : a.gamemode) + "\n"
-                "Map: " + (a.map.empty() ? "unknown" : a.map) + "\n"
-                "Players: " + std::to_string(a.players) + "/" + std::to_string(a.maxPlayers) + "\n"
-                "Press K to join!";
+            const bool compatible = a.protocolVersion == 0 ||
+                a.protocolVersion == (int)MimitaNet::PROTOCOL_VERSION;
+            const bool full = a.maxPlayers > 0 && a.players >= a.maxPlayers;
+            std::string status = "Press K or click JOIN";
+            if (!compatible) status = "Incompatible game version";
+            else if (full) status = "Server full";
+            const std::string message = host + " started " + name + "\n"
+                "Mode: " + (a.gamemode.empty() ? "unknown" : a.gamemode) +
+                "   Map: " + (a.map.empty() ? "unknown" : a.map) + "\n"
+                "Players: " + std::to_string(a.players) + "/" + std::to_string(a.maxPlayers) +
+                (a.passwordProtected ? "   Private (password)" : "") + "\n" + status;
             NotificationSystem::Action action;
-            action.type = NotificationSystem::ActionType::Callback;
-            action.label = "JOIN";
-            action.callback = [a, name] {
-                MultiplayerConnectInfo connect;
-                connect.shouldConnect = true;
-                connect.roomCode = a.code;
-                connect.serverName = name;
-                connect.passwordProtected = a.passwordProtected;
-                setPendingMultiplayerConnect(connect);
-                NotificationSystem::instance().pushImportant(
-                    "Server join", "Attempting to join " + name + "...", 240);
-            };
-            NotificationSystem::instance().pushImportant("PUBLIC SERVER", message, 0);
+            action.noticeId = a.noticeId;
+            if (!dropCallback && compatible && !full) {
+                action.type = NotificationSystem::ActionType::Callback;
+                action.id = "join_server";
+                action.hotkey = "K";
+                action.payload = swapRoom ? std::string("WRONGROOM") : a.code;
+                action.label = "JOIN";
+                action.callback = [a, name, actionCode = action.payload] {
+                    ServerJoinRequest request;
+                    request.roomCode = actionCode;
+                    request.serverName = name;
+                    request.mapName = a.map;
+                    request.noticeId = a.noticeId;
+                    request.passwordProtected = a.passwordProtected;
+                    request.source = "notice";
+                    if (queueServerJoin(request))
+                        MimitaNet::serverBrowserDismissNotice(a.noticeId);
+                };
+            }
+            if (NotificationSystem::instance().pushImportantAction(
+                    "PUBLIC SERVER", message, 1800, action, true) && duplicateNotice) {
+                NotificationSystem::instance().pushImportantAction(
+                    "PUBLIC SERVER", message, 1800, action, true);
+            }
         }
     }
     }

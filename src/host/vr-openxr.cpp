@@ -78,6 +78,7 @@ const char* xrResultName(XrResult r) {
         case XR_ERROR_SESSION_LOST: return "XR_ERROR_SESSION_LOST";
         case XR_ERROR_SWAPCHAIN_FORMAT_UNSUPPORTED: return "XR_ERROR_SWAPCHAIN_FORMAT_UNSUPPORTED";
         case XR_ERROR_PATH_UNSUPPORTED: return "XR_ERROR_PATH_UNSUPPORTED";
+        case XR_ERROR_PATH_FORMAT_INVALID: return "XR_ERROR_PATH_FORMAT_INVALID";
         default: return "XR_RESULT";
     }
 }
@@ -848,13 +849,13 @@ struct OpenXrRuntime::Impl {
         }
         if (enumerateInstanceExtensions) {
             std::uint32_t extCount = 0;
-            XrResult er = enumerateInstanceExtensions(0, &extCount, nullptr);
+            XrResult er = enumerateInstanceExtensions(nullptr, 0, &extCount, nullptr);
             std::vector<XrExtensionProperties> props;
             bool hasGl = false;
             if (XR_SUCCEEDED(er) && extCount > 0) {
                 props.resize(extCount);
                 for (auto& p : props) p.type = XR_TYPE_EXTENSION_PROPERTIES;
-                er = enumerateInstanceExtensions(extCount, &extCount, props.data());
+                er = enumerateInstanceExtensions(nullptr, extCount, &extCount, props.data());
                 if (XR_SUCCEEDED(er)) {
                     for (const auto& p : props) {
                         if (std::strcmp(p.extensionName, XR_KHR_OPENGL_ENABLE_EXTENSION_NAME) == 0) {
@@ -966,11 +967,25 @@ struct OpenXrRuntime::Impl {
             releaseSessionResources();
             return false;
         }
+        // R-VR-PC-01: Check the current context against the runtime minimum.
         GLint major = 0, minor = 0;
         glGetIntegerv(GL_MAJOR_VERSION, &major);
         glGetIntegerv(GL_MINOR_VERSION, &minor);
         const XrVersion glVersion = XR_MAKE_VERSION(major > 0 ? major : 0, minor > 0 ? minor : 0, 0);
-        if (glVersion < req.minApiVersionSupported || (req.maxApiVersionSupported != 0 && glVersion > req.maxApiVersionSupported)) {
+        const bool validVersion = major > 0 && minor >= 0;
+        const bool meetsMinimum = validVersion && glVersion >= req.minApiVersionSupported;
+        const bool newerThanTested = req.maxApiVersionSupported != 0 && glVersion > req.maxApiVersionSupported;
+        const auto versionString = [](XrVersion v) {
+            return std::to_string(XR_VERSION_MAJOR(v)) + "." + std::to_string(XR_VERSION_MINOR(v));
+        };
+        logEvent("vr.graphics.checked", {
+            {"actual_gl", versionString(glVersion)},
+            {"minimum_gl", versionString(req.minApiVersionSupported)},
+            {"maximum_tested_gl", versionString(req.maxApiVersionSupported)},
+            {"valid_version", validVersion}, {"meets_minimum", meetsMinimum},
+            {"newer_than_tested", newerThanTested}
+        });
+        if (!meetsMinimum) {
             emitFailed("graphics_requirements", XR_ERROR_GRAPHICS_DEVICE_INVALID,
                        "opengl_version_unsupported", "desktop");
             releaseSessionResources();
@@ -1013,26 +1028,26 @@ struct OpenXrRuntime::Impl {
             }
             return true;
         };
-        if (!makeAction("/actions/mimita/in/trigger_left", "Left trigger", XR_ACTION_TYPE_FLOAT_INPUT, leftTrigger) ||
-            !makeAction("/actions/mimita/in/trigger_right", "Right trigger", XR_ACTION_TYPE_FLOAT_INPUT, rightTrigger) ||
-            !makeAction("/actions/mimita/in/grip_left", "Left grip", XR_ACTION_TYPE_FLOAT_INPUT, leftGrip) ||
-            !makeAction("/actions/mimita/in/grip_right", "Right grip", XR_ACTION_TYPE_FLOAT_INPUT, rightGrip) ||
-            !makeAction("/actions/mimita/in/stick_left", "Left stick", XR_ACTION_TYPE_VECTOR2F_INPUT, leftStick) ||
-            !makeAction("/actions/mimita/in/stick_right", "Right stick", XR_ACTION_TYPE_VECTOR2F_INPUT, rightStick) ||
-            !makeAction("/actions/mimita/in/primary_left", "Left primary", XR_ACTION_TYPE_BOOLEAN_INPUT, leftPrimary) ||
-            !makeAction("/actions/mimita/in/primary_right", "Right primary", XR_ACTION_TYPE_BOOLEAN_INPUT, rightPrimary) ||
-            !makeAction("/actions/mimita/in/secondary_left", "Left secondary", XR_ACTION_TYPE_BOOLEAN_INPUT, leftSecondary) ||
-            !makeAction("/actions/mimita/in/secondary_right", "Right secondary", XR_ACTION_TYPE_BOOLEAN_INPUT, rightSecondary) ||
-            !makeAction("/actions/mimita/in/menu_left", "Left menu", XR_ACTION_TYPE_BOOLEAN_INPUT, leftMenu) ||
-            !makeAction("/actions/mimita/in/menu_right", "Right menu", XR_ACTION_TYPE_BOOLEAN_INPUT, rightMenu) ||
-            !makeAction("/actions/mimita/in/stick_click_left", "Left stick click", XR_ACTION_TYPE_BOOLEAN_INPUT, leftStickClick) ||
-            !makeAction("/actions/mimita/in/stick_click_right", "Right stick click", XR_ACTION_TYPE_BOOLEAN_INPUT, rightStickClick) ||
-            !makeAction("/actions/mimita/in/select_left", "Left select", XR_ACTION_TYPE_BOOLEAN_INPUT, leftSelect) ||
-            !makeAction("/actions/mimita/in/select_right", "Right select", XR_ACTION_TYPE_BOOLEAN_INPUT, rightSelect) ||
-            !makeAction("/actions/mimita/in/aim_left", "Left aim pose", XR_ACTION_TYPE_POSE_INPUT, leftAimPose) ||
-            !makeAction("/actions/mimita/in/aim_right", "Right aim pose", XR_ACTION_TYPE_POSE_INPUT, rightAimPose) ||
-            !makeAction("/actions/mimita/in/grip_pose_left", "Left grip pose", XR_ACTION_TYPE_POSE_INPUT, leftGripPose) ||
-            !makeAction("/actions/mimita/in/grip_pose_right", "Right grip pose", XR_ACTION_TYPE_POSE_INPUT, rightGripPose)) {
+        if (!makeAction("trigger_left", "Left trigger", XR_ACTION_TYPE_FLOAT_INPUT, leftTrigger) ||
+            !makeAction("trigger_right", "Right trigger", XR_ACTION_TYPE_FLOAT_INPUT, rightTrigger) ||
+            !makeAction("grip_left", "Left grip", XR_ACTION_TYPE_FLOAT_INPUT, leftGrip) ||
+            !makeAction("grip_right", "Right grip", XR_ACTION_TYPE_FLOAT_INPUT, rightGrip) ||
+            !makeAction("stick_left", "Left stick", XR_ACTION_TYPE_VECTOR2F_INPUT, leftStick) ||
+            !makeAction("stick_right", "Right stick", XR_ACTION_TYPE_VECTOR2F_INPUT, rightStick) ||
+            !makeAction("primary_left", "Left primary", XR_ACTION_TYPE_BOOLEAN_INPUT, leftPrimary) ||
+            !makeAction("primary_right", "Right primary", XR_ACTION_TYPE_BOOLEAN_INPUT, rightPrimary) ||
+            !makeAction("secondary_left", "Left secondary", XR_ACTION_TYPE_BOOLEAN_INPUT, leftSecondary) ||
+            !makeAction("secondary_right", "Right secondary", XR_ACTION_TYPE_BOOLEAN_INPUT, rightSecondary) ||
+            !makeAction("menu_left", "Left menu", XR_ACTION_TYPE_BOOLEAN_INPUT, leftMenu) ||
+            !makeAction("menu_right", "Right menu", XR_ACTION_TYPE_BOOLEAN_INPUT, rightMenu) ||
+            !makeAction("stick_click_left", "Left stick click", XR_ACTION_TYPE_BOOLEAN_INPUT, leftStickClick) ||
+            !makeAction("stick_click_right", "Right stick click", XR_ACTION_TYPE_BOOLEAN_INPUT, rightStickClick) ||
+            !makeAction("select_left", "Left select", XR_ACTION_TYPE_BOOLEAN_INPUT, leftSelect) ||
+            !makeAction("select_right", "Right select", XR_ACTION_TYPE_BOOLEAN_INPUT, rightSelect) ||
+            !makeAction("aim_left", "Left aim pose", XR_ACTION_TYPE_POSE_INPUT, leftAimPose) ||
+            !makeAction("aim_right", "Right aim pose", XR_ACTION_TYPE_POSE_INPUT, rightAimPose) ||
+            !makeAction("grip_pose_left", "Left grip pose", XR_ACTION_TYPE_POSE_INPUT, leftGripPose) ||
+            !makeAction("grip_pose_right", "Right grip pose", XR_ACTION_TYPE_POSE_INPUT, rightGripPose)) {
             return false;
         }
 
@@ -1450,12 +1465,18 @@ struct OpenXrRuntime::Impl {
 
     void updateTimeouts() {
         const double now = nowMs();
+        // The startup target is measured from process start for reporting, but
+        // the failure budget for session begin must be measured from session
+        // creation; otherwise a slow runtime probe can consume the whole
+        // budget before the runtime has a chance to report READY.
         if (autoLaunchPending && !launchResolvedEmitted && appState == "starting" &&
-            processElapsedMs() > cfg.auto_entry_timeout_ms) {
+            createdSessionMs > 0.0 &&
+            now - createdSessionMs > cfg.session_begin_timeout_ms) {
             emitFailed("session_begin", XR_TIMEOUT_EXPIRED, "startup_timeout", "desktop");
             emitLaunchResolved(launchPreference, "desktop", "startup_timeout");
             autoLaunchPending = false;
             requestExitInternal("startup_timeout");
+            return;
         }
         if (appState == "starting" && createdSessionMs > 0.0 &&
             now - createdSessionMs > cfg.session_begin_timeout_ms) {

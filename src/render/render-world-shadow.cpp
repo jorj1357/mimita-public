@@ -8,6 +8,7 @@
 #include <glm/glm.hpp>
 
 #include "world/world.h"
+#include "world/world-render.h"
 #include "perf/perf.h"
 
 namespace r = mimita::game::render;
@@ -46,7 +47,7 @@ void uploadMeshIfNeeded(const World& world);
 
 void renderWorldDepth(const World& world, mimita::game::render::ShaderProgram& shadowShader, const glm::mat4& lightMVP)
 {
-    if (world.mesh.verts.empty()) return;
+    if (world.render().mesh.verts.empty()) return;
     uploadMeshIfNeeded(world);
 
     r::useProgram(shadowShader.program());
@@ -63,7 +64,7 @@ void renderWorldDepth(const World& world, mimita::game::render::ShaderProgram& s
     r::cullFace(r::CullFaceMode::Back);
 
     auto& shadowPerf = Perf::state().renderPerf;
-    for (const auto& batch : world.mesh.batches) {
+    for (const auto& batch : world.render().mesh.batches) {
         if (!shadowBatchVisible(batch, lightMVP))
             continue;
         shadowPerf.shadowBatches++;

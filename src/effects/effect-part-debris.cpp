@@ -7,7 +7,6 @@
 #include "physics/config.h"
 #include "effect-part.h"
 #include "config/size-scaling-config.h"
-#include "world/world.h"
 #include "audio/audio.h"
 #include "effects/hit-effects.h"
 #include "replay/replay.h"

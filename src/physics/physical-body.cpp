@@ -7,6 +7,8 @@
 * Does NOT render, send packets, read input, or apply gameplay damage.
 */
 
+#include "physics/collision-primitives.h"
+#include "physics/collision-sweep-hit.h"
 #include "physics/physical-body.h"
 
 #include <algorithm>
@@ -21,6 +23,7 @@
 #include "physics/movement/physics-collision-shared.h"
 #include "world/world.h"
 
+#include "world/world-collision.h"
 namespace {
 
 void clampSpeed(glm::vec3& v, float maxSpeed)
@@ -351,14 +354,14 @@ bool depenetrateStatic(RigidBody& body, const World& world, int passes)
 bool depenetrateWorld(RigidBody& body, const World& world, int passes)
 {
     if (body.staticBody) return false;
-    if (world.collisionMesh.triangles.empty()) return false;
+    if (world.collision().collisionMesh.triangles.empty()) return false;
     return depenetrateStatic(body, world, passes);
 }
 
 bool collideWithWorld(RigidBody& body, const World& world, float dt)
 {
     if (body.staticBody) return false;
-    if (world.collisionMesh.triangles.empty()) return false;
+    if (world.collision().collisionMesh.triangles.empty()) return false;
 
     // 1. Resolve any overlap the body started the tick with.
     bool contacted = depenetrateStatic(body, world, 3);
@@ -392,8 +395,8 @@ bool collideWithWorld(RigidBody& body, const World& world, float dt)
         glm::vec3 bestPoint(0.0f);
 
         for (int ti : candidates) {
-            if (ti < 0 || ti >= (int)world.collisionMesh.triangles.size()) continue;
-            const CollisionTriangle& tri = world.collisionMesh.triangles[ti];
+            if (ti < 0 || ti >= (int)world.collision().collisionMesh.triangles.size()) continue;
+            const CollisionTriangle& tri = world.collision().collisionMesh.triangles[ti];
             SweepHit hit;
             if (capsuleTriangleSweep(cap, stepMove, tri, ti, hit) && hit.hit) {
                 if (hit.time < bestT) {

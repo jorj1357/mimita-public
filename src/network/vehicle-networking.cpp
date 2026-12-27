@@ -6,6 +6,7 @@
 * prediction. Client mirrors never apply vehicle forces.
 */
 
+#include "physics/collision-primitives.h"
 #include "network/schema/packet-vehicle.h"
 #include "network/schema/packet-ids.h"
 #include "physics/config.h"
@@ -51,6 +52,7 @@
 #include "void-death/void-death.h"
 #include "world/world.h"
 
+#include "world/world-collision.h"
 namespace {
 constexpr std::size_t kMaxBoostPads = 64;
 // Wall-clock receipt time of the last pad state packet, per pad index. The
@@ -142,7 +144,7 @@ glm::mat4 settleVehicleSpawnTransform(const World& world,
         candidates.clear();
         appendChunkTrianglesForAABB(world, box, 0.0f, candidates,
                                     "vehicleSpawn");
-        world.collisionTree.query(box, candidates);
+        world.collision().collisionTree.query(box, candidates);
 
         float nearest = maxDistance;
         bool hit = false;
@@ -151,11 +153,11 @@ glm::mat4 settleVehicleSpawnTransform(const World& world,
         {
             if (index < 0 ||
                 index >= static_cast<int>(
-                             world.collisionMesh.triangles.size()))
+                             world.collision().collisionMesh.triangles.size()))
                 continue;
             float distance = 0.0f;
             if (!rayTriangle(start, direction,
-                             world.collisionMesh.triangles[index], distance))
+                             world.collision().collisionMesh.triangles[index], distance))
                 continue;
             if (distance < nearest)
             {
@@ -178,10 +180,10 @@ glm::mat4 settleVehicleSpawnTransform(const World& world,
             bestGroundZ = groundZ;
             if (hitIndex >= 0 &&
                 hitIndex < static_cast<int>(
-                               world.collisionMesh.triangles.size()))
+                               world.collision().collisionMesh.triangles.size()))
             {
                 const CollisionTriangle& triangle =
-                    world.collisionMesh.triangles[hitIndex];
+                    world.collision().collisionMesh.triangles[hitIndex];
                 bestTriangleCenter = (triangle.a + triangle.b + triangle.c) / 3.0f;
                 bestTriangleNormal = triangle.normal;
             }
@@ -194,8 +196,8 @@ glm::mat4 settleVehicleSpawnTransform(const World& world,
         const CollisionTriangle* triangle =
             bestTriangle >= 0 &&
                     bestTriangle < static_cast<int>(
-                                        world.collisionMesh.triangles.size())
-                ? &world.collisionMesh.triangles[bestTriangle]
+                                        world.collision().collisionMesh.triangles.size())
+                ? &world.collision().collisionMesh.triangles[bestTriangle]
                 : nullptr;
         StructuredLogger::instance().writeEvent(
             StructuredCategory::Network, StructuredLevel::Important,
@@ -207,7 +209,7 @@ glm::mat4 settleVehicleSpawnTransform(const World& world,
                 {"chosen_z", transform[3].z},
                 {"ground_z", bestGroundZ},
                 {"wheel", bestWheel},
-                {"world_triangles", world.collisionMesh.triangles.size()},
+                {"world_triangles", world.collision().collisionMesh.triangles.size()},
                 {"triangle_index", bestTriangle},
                 {"triangle_center",
                  {bestTriangleCenter.x, bestTriangleCenter.y,

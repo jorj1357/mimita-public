@@ -11,6 +11,7 @@
 * Does NOT create a separate local-play projectile simulation path.
 */
 
+#include "physics/collision-primitives.h"
 #include "physics/collision-constants.h"
 #include "combat/weapon-definition.h"
 #include "network/schema/packet-ids.h"

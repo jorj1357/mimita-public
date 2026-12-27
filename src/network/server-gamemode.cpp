@@ -8,6 +8,8 @@
 * Does NOT own mode presentation or mode-specific GUI layout.
 */
 
+#include "physics/collision-primitives.h"
+#include "combat/player-weapon-runtime.h"
 #include "physics/collision-constants.h"
 #include "network/schema/packet-session.h"
 #include "network/schema/packet-luau.h"
@@ -42,6 +44,7 @@
 #include "npc/npc-internal.h"
 #include "npc/npc-navigation.h"
 #include "world/world.h"
+#include "world/world-collision.h"
 #include "combat/weapon-registry.h"
 #include "combat/weapon-data.h"
 #include "rpg/rpg-profile-store.h"
@@ -7206,10 +7209,10 @@ void resetGamemodeActorsAtMapSpawn(
                 npcApplyLoadout(npc, profile.weapons, profile.startingWeapon);
             } else {
                 // Legacy: filter the global loadout by the gamemode weapon set.
-                for (auto it = npc.body.weaponRuntimes.begin();
-                     it != npc.body.weaponRuntimes.end(); ) {
+                for (auto it = npc.body.weaponRuntimeState().runtimes.begin();
+                     it != npc.body.weaponRuntimeState().runtimes.end(); ) {
                     if (!serverCommunityWeaponAllowed(it->first))
-                        it = npc.body.weaponRuntimes.erase(it);
+                        it = npc.body.weaponRuntimeState().runtimes.erase(it);
                     else
                         ++it;
                 }
@@ -7217,8 +7220,8 @@ void resetGamemodeActorsAtMapSpawn(
                     npc.body.equippedWeaponId.clear();
                     npc.body.equippedSlot = -1;
                     npc.body.hasValidWeapon = false;
-                    if (!npc.body.weaponRuntimes.empty()) {
-                        npc.body.equippedWeaponId = npc.body.weaponRuntimes.begin()->first;
+                    if (!npc.body.weaponRuntimeState().runtimes.empty()) {
+                        npc.body.equippedWeaponId = npc.body.weaponRuntimeState().runtimes.begin()->first;
                         if (const WeaponDefinition* def =
                                 WeaponRegistry::instance().get(npc.body.equippedWeaponId))
                             npc.body.equippedSlot = def->slot;
@@ -7226,7 +7229,7 @@ void resetGamemodeActorsAtMapSpawn(
                     }
                 }
             }
-            for (auto& weapon : npc.body.weaponRuntimes) {
+            for (auto& weapon : npc.body.weaponRuntimeState().runtimes) {
                 const auto ammoIt = profile.weaponAmmo.find(weapon.first);
                 if (ammoIt == profile.weaponAmmo.end()) continue;
                 if (ammoIt->second.first >= 0) weapon.second.currentAmmo = ammoIt->second.first;
@@ -11067,7 +11070,7 @@ bool applyAuthoredBlockDeltaNow(
                        {"config_revision", MapConfigRegistry::instance().revision()},
                        {"triangles", world.triangles.size()},
                        {"raw_triangles", world.rawTriangles.size()},
-                       {"npc_triangles", npcWorld.collisionMesh.triangles.size()},
+                       {"npc_triangles", npcWorld.collision().collisionMesh.triangles.size()},
                        {"authored_ms", authoredMs},
                        {"npc_ms", npcMs},
                        {"npc_full_rebuild", npcFullRebuild},

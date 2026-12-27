@@ -11,6 +11,8 @@
 
 // #pragma message("COMPILING physics-mini.cpp")
 
+#include "physics/collision-primitives.h"
+#include "physics/movement/movement-config-types.h"
 #include "entities/avatar-rig.h"
 #include "network/multiplayer-context.h"
 #include <algorithm>
@@ -24,6 +26,7 @@
 #include "perf/perf-spike.h"
 
 #include "entities/player.h"
+#include "physics/movement/player-movement-state.h"
 #include "entities/player-avatar-animations.h"
 #include "entities/aimbody-config.h"
 #include "world/world.h"
@@ -289,7 +292,7 @@ static void physicsMainUpdate_Internal(
         p.vel = rollIntegrateVelocity(p.vel, intent, m, PHYS.gravity, dt);
 
         p.externalImpulse = glm::vec3(0.0f);
-        p.movementContacts.clear();
+        p.movementState().movementContacts.clear();
         ++p.movementSimulationTick;
 
         bool groundedThisFrame = false;
@@ -301,7 +304,7 @@ static void physicsMainUpdate_Internal(
         p.ground.stableOnGround = groundedThisFrame;
 
         rollCleanupContactVelocity(
-            p.vel, groundedThisFrame || !p.movementContacts.empty());
+            p.vel, groundedThisFrame || !p.movementState().movementContacts.empty());
 
         // Presentation: roll the visible root from horizontal travel. This
         // never feeds back into position or velocity.
@@ -328,7 +331,7 @@ static void physicsMainUpdate_Internal(
                  {"force", m.force}, {"mass", m.mass},
                  {"gravity_scale", m.gravityScale},
                  {"grounded", groundedThisFrame},
-                 {"contacts", (int)p.movementContacts.size()}},
+                 {"contacts", (int)p.movementState().movementContacts.size()}},
                 __FILE__, __LINE__, __FUNCTION__);
 
         updateVisualFacingFromCamera(p, camForward, dt);
@@ -337,7 +340,7 @@ static void physicsMainUpdate_Internal(
     }
 
     ++p.movementSimulationTick;
-    p.movementContacts.clear();
+    p.movementState().movementContacts.clear();
 
     MovementCommand command = buildMovementCommandFromPhysicsInputs(
         p,
@@ -422,7 +425,7 @@ static void physicsMainUpdate_Internal(
     collisionFeedback.realWorldContactThisFrame =
         p.ground.realWorldContactThisFrame;
     collisionFeedback.simulationTick = command.clientSimulationTick;
-    collisionFeedback.contacts = p.movementContacts;
+    collisionFeedback.contacts = p.movementState().movementContacts;
     collisionFeedback.impactSpeed = preCollisionDownwardSpeed;
 
     const bool prevOnGround = collisionState.ground.onGround;
@@ -494,7 +497,7 @@ static void physicsMainUpdate_Internal(
                  {"crouching", p.crouching},
                  {"world_contact", p.ground.hasWorldContact},
                  {"real_world_contact", p.ground.realWorldContactThisFrame},
-                 {"contact_count", p.movementContacts.size()},
+                 {"contact_count", p.movementState().movementContacts.size()},
                  {"suppressed_transitions", suppressedGroundTransitions},
                  {"ground_lost_seconds", p.ground.groundLostTimer},
                  {"position_before_collision", {positionBeforeCollision.x,

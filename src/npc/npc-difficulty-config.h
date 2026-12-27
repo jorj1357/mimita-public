@@ -18,7 +18,7 @@
 
 #include <nlohmann/json.hpp>
 
-#include "physics/movement/movement-types.h"
+#include "physics/movement/movement-config-types.h"
 
 struct NpcDifficultySettings {
     float maxAngularErrorDegrees = 4.0f;  // aim miss-cone in degrees; lower = deadlier

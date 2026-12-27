@@ -1,3 +1,4 @@
+#include "gui/ui-scroll-navigation.h"
 #include "gui/ui-system.h"
 #include "gui/ui-input-ownership.h"
 #include "input/input-router.h"
@@ -213,6 +214,12 @@ void uiPlaceholderImageButton(GLFWwindow* win, const char* label, UIRect r)
 }
 
 namespace {
+struct ScrollNavigation {
+    int key;
+    float x, y;
+    std::uint64_t frame;
+};
+std::vector<ScrollNavigation> gScrollNavigation;
 
 void handleScrollbarInput(UIRect fbArea, float viewportHeight, float contentHeight,
                           UIScrollState& scroll, float scrollbarWidth,
@@ -289,11 +296,38 @@ void applyScrollWheel(GLFWwindow* win, UIRect fbArea, float viewportHeight,
                       float contentHeight, UIScrollState& scroll)
 {
     const bool hovered = UiInputOwnership::instance().scrollAreaHovered(win, fbArea);
-    if (!hovered || UISys::gScrollYOffset == 0.0) return;
+    const auto frame = UiInputOwnership::instance().frameSerial();
+    gScrollNavigation.erase(std::remove_if(gScrollNavigation.begin(), gScrollNavigation.end(),
+        [frame](const ScrollNavigation& nav) { return frame > nav.frame + 1; }),
+        gScrollNavigation.end());
+    if (!hovered) return;
+    const float maxScroll = std::max(0.0f, contentHeight - viewportHeight);
+    for (auto it = gScrollNavigation.begin(); it != gScrollNavigation.end();) {
+        if (it->x < fbArea.x || it->x > fbArea.x + fbArea.w ||
+            it->y < fbArea.y || it->y > fbArea.y + fbArea.h) {
+            ++it;
+            continue;
+        }
+        const int key = it->key;
+        it = gScrollNavigation.erase(it);
+        const float before = scroll.scrollY;
+        switch (key) {
+        case GLFW_KEY_PAGE_UP: scroll.scrollY -= viewportHeight; break;
+        case GLFW_KEY_PAGE_DOWN: scroll.scrollY += viewportHeight; break;
+        case GLFW_KEY_HOME: scroll.scrollY = 0.0f; break;
+        case GLFW_KEY_END: scroll.scrollY = maxScroll; break;
+        }
+        scroll.scrollY = std::clamp(scroll.scrollY, 0.0f, maxScroll);
+        StructuredLogger::instance().writeEvent(
+            StructuredCategory::Gui, StructuredLevel::Important,
+            "ui.scroll.navigation", "R-GUI-SCROLL-OWNERSHIP-01", "hovered scroll navigation", 0,
+            {{"key", key}, {"before", before}, {"after", scroll.scrollY}, {"max_scroll", maxScroll}},
+            __FILE__, __LINE__, __FUNCTION__);
+    }
+    if (UISys::gScrollYOffset == 0.0) return;
     const double delta = UISys::gScrollYOffset;
     UISys::gScrollYOffset = 0.0;
     const float before = scroll.scrollY;
-    const float maxScroll = std::max(0.0f, contentHeight - viewportHeight);
     scroll.scrollY = std::clamp(before - (float)(delta * 40.0f), 0.0f, maxScroll);
     StructuredLogger::instance().writeEvent(
         StructuredCategory::Gui, StructuredLevel::Important,
@@ -352,6 +386,22 @@ void endScreenScrollArea(UIRect area, float contentHeight, UIScrollState& scroll
 }
 
 } // namespace
+
+bool uiQueueScrollNavigation(GLFWwindow* win, int key, int mods)
+{
+    if (mods != 0 || (key != GLFW_KEY_PAGE_UP && key != GLFW_KEY_PAGE_DOWN &&
+                      key != GLFW_KEY_HOME && key != GLFW_KEY_END) ||
+        !UiInputOwnership::instance().scrollRegionHovered(win))
+        return false;
+    double x = 0.0, y = 0.0;
+    InputRouter::cursorPos(win, &x, &y);
+    double fx = x, fy = y;
+    GuiCoordinateSystem::instance().cursorWindowToScreen(x, y, fx, fy);
+    if (gScrollNavigation.size() < 32)
+        gScrollNavigation.push_back({key, static_cast<float>(fx), static_cast<float>(fy),
+            UiInputOwnership::instance().frameSerial()});
+    return true;
+}
 
 void uiBeginScrollArea(GLFWwindow* win, UIRect area, float contentHeight, UIScrollState& scroll)
 {

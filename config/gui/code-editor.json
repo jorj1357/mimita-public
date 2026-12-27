@@ -34,6 +34,30 @@
       ]
     },
     {
+      "id": "code-editor.zoom-out",
+      "type": "button",
+      "x": 1460,
+      "y": 100,
+      "width": 50,
+      "height": 42,
+      "text": "-",
+      "fontSize": 0.30,
+      "textColor": [1.0, 1.0, 1.0, 1.0],
+      "backgroundColor": [0.12, 0.22, 0.34, 1.0]
+    },
+    {
+      "id": "code-editor.zoom-in",
+      "type": "button",
+      "x": 1520,
+      "y": 100,
+      "width": 50,
+      "height": 42,
+      "text": "+",
+      "fontSize": 0.30,
+      "textColor": [1.0, 1.0, 1.0, 1.0],
+      "backgroundColor": [0.12, 0.22, 0.34, 1.0]
+    },
+    {
       "id": "code-editor.source",
       "type": "panel",
       "x": 272,

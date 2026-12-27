@@ -1,3 +1,4 @@
+// Owner rule R-ANALYTICS-PRIVACY-01
 #include "analytics/analytics-consent.h"
 
 #include "gui/ui-system.h"
@@ -23,7 +24,7 @@ AnalyticsConsentAction AnalyticsConsent::drawFirstLaunchPopup(GLFWwindow* win)
 
     uiDrawText("MIMITA ANALYTICS", uiScaleX(610.0f), uiScaleY(225.0f), 0.64f,
                {0.72f, 0.88f, 1.0f, 1.0f});
-    line("Help improve Mimita by anonymously sending crash reports and gameplay analytics.", 560.0f, 380.0f);
+    line("Optionally send minimal crash summaries to the MiMITA Discord.", 560.0f, 380.0f);
     line("More info: mimita.fun/terms/privacy", 560.0f, 520.0f);
 
     if (uiButton(win, "OK, sounds good", {560.0f, 600.0f, 310.0f, 56.0f},

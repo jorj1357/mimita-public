@@ -10,14 +10,24 @@
 void registerLuauCommands()
 {
     Terminal::instance().registerCommand({
-        "code_editor", "Open the in-game Luau scratchpad",
-        "code_editor [open|close|run]",
+        "code_editor", "Control the in-game Luau editor",
+        "code_editor [open|close|run|auto_reload on|off]",
         [](const std::vector<std::string>& args) {
             if (!MapEditor::instance().active()) {
                 Terminal::instance().addLog("Open the map editor before opening the Luau scratchpad.");
                 return;
             }
             const std::string action = args.empty() ? "toggle" : args.front();
+            if (action == "auto_reload") {
+                if (args.size() != 2 || (args[1] != "on" && args[1] != "off")) {
+                    Terminal::instance().addLog("Usage: code_editor auto_reload on|off");
+                    return;
+                }
+                LuauCodeEditor::setLuaAutoReloadEnabled(args[1] == "on");
+                Terminal::instance().addLog(args[1] == "on"
+                    ? "Lua auto reload enabled." : "Lua auto reload disabled.");
+                return;
+            }
             if (action == "close") {
                 LuauCodeEditor::close();
                 return;
@@ -37,7 +47,7 @@ void registerLuauCommands()
             if (action == "toggle")
                 LuauCodeEditor::toggle(MapEditor::instance().mapId());
             else
-                Terminal::instance().addLog("Usage: code_editor [open|close|run]");
+                Terminal::instance().addLog("Usage: code_editor [open|close|run|auto_reload on|off]");
         }}, CommandCategory::Editor);
 
     Terminal::instance().registerCommand({

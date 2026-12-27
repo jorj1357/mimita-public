@@ -62,3 +62,57 @@ Message: `msg-7f7fd0053cd2` (message)
 Subject: Published bounded website agent authorization
 
 Published the scoped authorization, runbook, issue, migration-rejecting package preflight, and tests in commit 07ba9003a6be33556ff350eb97be042fd18a99dc on the active branch. Exact SHA verified at origin. Validation: 19 unit tests passed and py_compile passed. This is policy/preflight publication only: no production deploy occurred, and the current production-to-HEAD website diff includes excluded migration 009_social_features.sql. UptimeRobot account authentication is still unavailable, so email alerts are not configured or proven.
+
+## Agent suggestion
+
+### 2026-12-27T06:50:26.881Z — codex-youtube-activation
+
+Observed 2026-12-27T06:50:12Z during YouTube announcement activation: VPS root free 3070054400 bytes (~2.86 GiB), below the documented 5 GiB deployment floor. One 1.014 s sample, 1 logical CPU, no game or compiler processes observed; game mode, players and FPS unknown. Top sampled process python3 PID 1316962 0.99% of one core and 0.987% of host, others 0%. At 06:49 UTC /var/log/journal used 2.2G, /var/log/syslog.1 878599478 bytes, and 1h journal count was coturn.service 48083 and ssh.service 6122. This is observed log volume, cause and safe retention scope need review. PM2 mimita-api still runs from legacy /root/mimita-site/website; isolated release activation is not established. No deployment or log deletion performed. Dedicated YouTube API and Discord webhook credentials validated privately from VPS; live activation awaits disk reserve and reviewed release path.
+
+## Agent suggestion
+
+### 2026-12-27T15:31:23.975Z — codex-vps-storage-review
+
+Read-only VPS storage review 2026-12-27T15:31:15Z: root free 2828193792 bytes, below 5 GiB deployment floor. Sample 1.012 s, 1 logical CPU, MemTotal 997752832 B, MemAvailable 347549696 B, swap total 4294963200 B and used 1294995456 B. Top sampled processes containerd PID 834, node PID 1096022, python3 PID 1331964 each 0.99% per core / 0.988% host. No MiMITA game or compiler processes observed; game mode, players, FPS and build phase unknown. vmstat interval samples showed no swap I/O over 2 seconds; sustained peaks unknown. /swapfile is active; do not remove it. PostgreSQL data directory /var/lib/postgresql/14/main; mimita_db 249785691 bytes, analytics_events 221184000 bytes, users 229376 bytes including indexes. Log journal 2.3G, syslog.1 about 838 MiB; apt lists 857 MiB and disabled snap revisions are possible reviewed cleanup candidates. No cleanup performed.
+
+## Agent suggestion
+
+### 2026-12-27T15:56:00.611Z — codex-website-hosting
+
+User requests a minimal website host without game code. Live inspection confirms the website still runs from /root/mimita-site/website in the legacy monorepo. The local packager archives only website and content/articles, but does not build or activate the runtime. HEAD versus the legacy SHA has 9031 non-website changed paths and two SQL migrations, so the current release guard rejects that range. Keep the legacy checkout for rollback; a reviewed isolated activation and safe migration/baseline decision remain necessary. On 2026-12-27 approved archived-log cleanup raised root free space from 2.8 GiB to 5.7 GiB. Archived journals were vacuumed to 200M (136 MiB total remained); syslog.1 was compressed with SHA-256 verification from 878599478 to 34355593 bytes at /var/log/syslog-archive-20261227.gz. Active syslog and database were preserved. Last 5 MiB of syslog contained 25732 turnserver tags and 7522 systemd tags; logging remains a growth risk.
+
+## User context
+
+### 2026-12-27T15:56:17.389Z — codex-website-hosting
+
+<!-- user-context:ctx-1e98f83a9ebf -->
+Context: `ctx-1e98f83a9ebf`
+Source reference: `codex-desktop:01a2b53b-5125-7103-8e9b-8bebb4c45e12`
+
+```text
+what is in the analytics thing? how come 211mb? what even it has? 
+
+i think  yes ur recommendations good to get rid of
+
+how to make ti so the website serve does not get the game code and has as littlet htings possiblel to  host website
+
+how website hosting even work  bc i rememrb it was like super complicated for me doign it
+```
+
+## Agent suggestion
+
+### 2026-12-27T16:08:07.625Z — codex-vps-audit
+
+Live audit 2026-12-27: the tracked mimita-database-backup.timer is absent/inactive, no status marker, no gdrive-crypt remote. Last local verified custom-format dump is 2026-11-03 (7.2 MB, pg_restore --list succeeds). Existing root cron uses pg_dumpall -s and direct gdrive:ravgrowth-db-backup-v4; latest local and Drive full_dump SQL is 938 bytes, with no COPY/INSERT data. This does not back up account rows. The separate /root/vps-snapshot zip is a small file archive, not a provider VPS image. Provider snapshots unverified. Prioritize a new verified full logical backup and independently verified encrypted off-host copies, after confirming authorized Drive identity, key recovery, retention and separate restore proof. Do not remove legacy clone until isolated website release and rollback are proven.
+
+## Agent suggestion
+
+### 2026-12-27T16:09:58.741Z — codex-vps-audit
+
+Mitigation 2026-12-27 16:09 UTC: ran the existing local backup helper once. New 8261934-byte PostgreSQL custom archive is in /root/mimita-db-verified-backups, mode 0600. pg_restore --list confirms TABLE DATA for users, analytics_events, game_stats. No restore was performed. No encrypted Drive remote is configured and no upload was made. Existing cron full_dump SQL on Drive is schema-only.
+
+## Agent suggestion
+
+### 2026-12-27T16:54:08.724Z — codex-privacy-ops
+
+The privacy/crash release needs the documented first website-only activation. Live remains on /root/mimita-site/website with the legacy monorepo and untracked persistent content. The release preflight rejects the historical non-website and migration diff. Preserve the legacy checkout for rollback; establish the isolated runtime, persistent links and readiness/rollback procedure before activation. No game code was newly transferred.

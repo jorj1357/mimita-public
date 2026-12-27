@@ -11,7 +11,6 @@
 #include <glm/gtx/quaternion.hpp>
 
 #include "combat/shot-profiler.h"
-#include "entities/player.h"
 #include "debug/debug-log.h"
 #include "perf/perf.h"
 #include "perf/perf-spike.h"

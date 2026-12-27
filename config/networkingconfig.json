@@ -343,6 +343,18 @@
           "direction": "both",
           "release_queued": false
         }
+      },
+      "17": {
+        "name": "Server notice 50 ms steady latency",
+        "latency": { "direction": "both", "base_ms": 50, "jitter_ms": 0 }
+      },
+      "18": {
+        "name": "Server notice 150 ms steady latency",
+        "latency": { "direction": "both", "base_ms": 150, "jitter_ms": 0 }
+      },
+      "19": {
+        "name": "Server notice jitter",
+        "latency": { "direction": "both", "base_ms": 80, "jitter_ms": 40 }
       }
     }
   }

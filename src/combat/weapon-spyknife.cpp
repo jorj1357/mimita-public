@@ -9,6 +9,9 @@
 */
 
 #include "combat/weapon-runtime-types.h"
+#include "combat/player-weapon-runtime.h"
+#include "combat/player-weapon-collision-state.h"
+#include "entities/player-geometry.h"
 #include "combat/weapon-definition.h"
 #include "network/schema/packet-ids.h"
 #include "network/schema/packet-combat.h"
@@ -82,7 +85,7 @@ static BladeOBB computeBladeBox(const Player& owner, const WeaponDefinition& def
 
     // Extract the 3 axes directly from the weapon model's world transform.
     // Column 0 = right (local X), Column 1 = up (local Y), Column 2 = forward (local Z)
-    glm::mat4 modelMat = owner.weaponModelTransform;
+    glm::mat4 modelMat = owner.weaponCollisionState().weaponModelTransform;
     glm::vec3 right   = glm::normalize(glm::vec3(modelMat[0]));
     glm::vec3 up      = glm::normalize(glm::vec3(modelMat[1]));
     glm::vec3 forward = glm::normalize(glm::vec3(modelMat[2]));
@@ -107,8 +110,8 @@ static BladeOBB computeBladeBox(const Player& owner, const WeaponDefinition& def
 
     // Center at blade tip + offset rotated into world space
     glm::vec3 tip;
-    if (owner.weaponCollisionCapsule.r > 0.001f) {
-        tip = owner.weaponCollisionCapsule.b;
+    if (owner.weaponCollisionState().weaponCollisionCapsule.r > 0.001f) {
+        tip = owner.weaponCollisionState().weaponCollisionCapsule.b;
     } else {
         tip = owner.pos + glm::vec3(0.0f, 0.0f, 1.2f) + owner.aimDirection * 0.8f;
     }
@@ -183,7 +186,7 @@ void WeaponSpyKnife::startSwing(SpyKnifeState& state, const WeaponDefinition& de
     state.hitCooldowns.clear();
     state.pendingRemoteHits.clear();
 
-    state.previousBladeCapsule = owner.weaponCollisionCapsule;
+    state.previousBladeCapsule = owner.weaponCollisionState().weaponCollisionCapsule;
     state.hasPreviousBladeCapsule = true;
 
     BladeOBB box = computeBladeBox(owner, def);
@@ -205,8 +208,8 @@ void WeaponSpyKnife::startSwing(SpyKnifeState& state, const WeaponDefinition& de
     }
 
     WeaponRuntime* rt = nullptr;
-    auto it = owner.weaponRuntimes.find(def.id);
-    if (it != owner.weaponRuntimes.end()) {
+    auto it = owner.weaponRuntimeState().runtimes.find(def.id);
+    if (it != owner.weaponRuntimeState().runtimes.end()) {
         rt = &it->second;
         rt->shootEffectTimer = std::max(0.1f,
             (float)skCp(def, "swingDurationTicks", 126.0f) / 60.0f);
@@ -468,7 +471,7 @@ void WeaponSpyKnife::update(SpyKnifeState& state, const WeaponDefinition& def,
                 Player& remote = entry.second;
 
                 if (remote.dead || remote.currentHp <= 0) continue;
-                if (remote.physicalBody.parts.empty()) continue;
+                if (remote.geometry().physicalBody.parts.empty()) continue;
 
                 auto cdIt = state.hitCooldowns.find(npcId);
                 if (cdIt != state.hitCooldowns.end() && cdIt->second > 0.0f) {
@@ -484,13 +487,13 @@ void WeaponSpyKnife::update(SpyKnifeState& state, const WeaponDefinition& def,
                     spyknifeLog("REMOTE_NPC id=%u name=%s hp=%d pos=(%.2f,%.2f,%.2f) parts=%zu",
                                 npcId, remote.username.c_str(), remote.currentHp,
                                 remote.pos.x, remote.pos.y, remote.pos.z,
-                                remote.physicalBody.parts.size());
+                                remote.geometry().physicalBody.parts.size());
                 }
 
                 bool hitFound = false;
                 glm::vec3 hitPt, hitNm;
 
-                for (const auto& part : remote.physicalBody.parts) {
+                for (const auto& part : remote.geometry().physicalBody.parts) {
                     glm::vec3 localCenter = (part.collider.localMin + part.collider.localMax) * 0.5f;
                     glm::vec3 worldCenter = glm::vec3(part.worldTransform * glm::vec4(localCenter, 1.0f));
                     glm::vec3 halfSize = glm::max((part.collider.localMax - part.collider.localMin) * 0.5f, glm::vec3(0.12f));
@@ -548,7 +551,7 @@ void WeaponSpyKnife::update(SpyKnifeState& state, const WeaponDefinition& def,
     // Store current OBB for next frame's sweep
     state.prevBladeOBB = currBox;
     state.hasPrevBladeOBB = true;
-    state.previousBladeCapsule = owner.weaponCollisionCapsule;
+    state.previousBladeCapsule = owner.weaponCollisionState().weaponCollisionCapsule;
     state.hasPreviousBladeCapsule = true;
 
     // ── Debug OBB rendering ──

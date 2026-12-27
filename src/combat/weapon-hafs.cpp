@@ -1,3 +1,5 @@
+#include "combat/player-weapon-collision-state.h"
+#include "entities/player-geometry.h"
 #include "combat/weapon-runtime-types.h"
 #include "combat/weapon-definition.h"
 #include "weapon-hafs.h"
@@ -24,11 +26,11 @@ static float cp(const WeaponDefinition& def, const char* key, float fallback) {
 
 static glm::vec3 getSwordTip(const Player& owner) {
     // Sword extends from the weapon collision capsule's B end (muzzle/tip)
-    return owner.weaponCollisionCapsule.b;
+    return owner.weaponCollisionState().weaponCollisionCapsule.b;
 }
 
 static glm::vec3 getSwordGrip(const Player& owner) {
-    return owner.weaponCollisionCapsule.a;
+    return owner.weaponCollisionState().weaponCollisionCapsule.a;
 }
 
 // Swept sphere vs target sphere (reused from godball pattern)
@@ -179,7 +181,7 @@ void WeaponHafs::update(HafsState& state, const WeaponDefinition& def,
         auto& cd = state.hitCooldowns[npc.id];
         if (cd > 0.0f) { cd -= dt; continue; }
 
-        for (const auto& part : npc.body.physicalBody.parts) {
+        for (const auto& part : npc.body.geometry().physicalBody.parts) {
             // Compute body part center from world transform
             glm::vec3 partCenter = glm::vec3(part.worldTransform[3]);
             float partRadius = 0.3f;

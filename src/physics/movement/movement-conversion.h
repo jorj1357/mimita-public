@@ -13,6 +13,7 @@
 #include "input/input-frame.h"
 #include "input/input-state.h"
 #include "physics/movement/movement-types.h"
+#include "physics/movement/movement-config-types.h"
 
 class Player;
 

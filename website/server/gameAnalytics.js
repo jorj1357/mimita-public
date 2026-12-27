@@ -3,6 +3,7 @@ import { Router } from "express"
 import { getClientIp } from "./authCore.js"
 import { pool } from "./db.js"
 import { trackEvent } from "./analytics.js"
+import { sendCrashToDiscord } from "./crash-discord.js"
 import { sendDataDeletionRequestEmail } from "./mail.js"
 import { createRateLimit } from "./rateLimit.js"
 
@@ -11,51 +12,10 @@ const router = Router()
 const deletionRequestRateLimit = createRateLimit({ windowMs: 60 * 1000, max: 3, name: "game_deletion_request" })
 const analyticsConsentRateLimit = createRateLimit({ windowMs: 60 * 1000, max: 30, name: "game_consent" })
 
+// Owner rule R-ANALYTICS-PRIVACY-01
 const EVENT_CATALOG = new Map([
-    ["account_created", "account"],
-    ["login", "account"],
-    ["logout", "account"],
-    ["failed_login", "errors"],
-    ["session_start", "gameplay"],
-    ["session_end", "gameplay"],
-    ["session_duration", "gameplay"],
-    ["jump", "movement"],
-    ["dash", "movement"],
-    ["air_jump", "movement"],
-    ["wall_jump", "movement"],
-    ["map_loaded", "engagement"],
-    ["map_completed", "engagement"],
-    ["weapon_used", "engagement"],
-    ["settings_opened", "ui"],
-    ["outfit_editor_opened", "ui"],
-    ["replay_viewed", "ui"],
-    ["first_launch", "retention"],
-    ["day_1_return", "retention"],
-    ["day_7_return", "retention"],
-    ["day_30_return", "retention"],
-    ["crash_detected", "errors"],
-    ["disconnect", "errors"],
     ["page_visit", "engagement"],
-    ["page_view", "engagement"],
-    ["download", "conversion"],
-    ["game_open", "gameplay"],
-    ["feedback_submit", "engagement"],
-    ["donation", "conversion"],
-    ["replay_save", "engagement"],
-    ["replay_share", "social"],
-    ["friend_request", "social"],
-    ["discord_join", "social"]
-])
-
-const BLOCKED_KEYS = new Set([
-    "password",
-    "pass",
-    "token",
-    "session",
-    "cookie",
-    "chat",
-    "message",
-    "text"
+    ["crash_detected", "errors"]
 ])
 
 function cleanText(value, max = 160) {
@@ -83,142 +43,38 @@ function requestIpHash(req) {
         .digest("hex")
 }
 
-function sanitizeProperties(value, depth = 0) {
-    if (!value || typeof value !== "object" || Array.isArray(value) || depth > 2) {
-        return {}
-    }
-
-    const out = {}
-    for (const [rawKey, rawValue] of Object.entries(value)) {
-        const key = cleanText(rawKey, 48)
-        if (!key || BLOCKED_KEYS.has(key.toLowerCase())) continue
-
-        if (rawValue === null || rawValue === undefined) {
-            continue
-        }
-        if (typeof rawValue === "number" && Number.isFinite(rawValue)) {
-            out[key] = rawValue
-        }
-        else if (typeof rawValue === "boolean") {
-            out[key] = rawValue
-        }
-        else if (typeof rawValue === "string") {
-            out[key] = cleanText(rawValue, 240)
-        }
-        else if (typeof rawValue === "object" && !Array.isArray(rawValue)) {
-            out[key] = sanitizeProperties(rawValue, depth + 1)
-        }
-    }
-    return out
-}
-
-function normalizeGameEvent(raw) {
-    const eventName = cleanText(raw.event_name || raw.name, 80)
-    if (!EVENT_CATALOG.has(eventName)) return null
-
-    const data = {
-        source: "game",
-        category: cleanText(raw.event_category || EVENT_CATALOG.get(eventName), 48),
-        anonymous_id: cleanText(raw.anonymous_id, 96),
-        session_id: cleanText(raw.session_id, 96),
-        client_event_id: cleanText(raw.client_event_id, 128),
-        username: cleanText(raw.username, 64),
-        app_version: cleanText(raw.app_version, 64),
-        occurred_at: cleanText(raw.occurred_at, 64),
-        ...sanitizeProperties(raw.properties || raw.event_data || {})
-    }
-
-    return {
-        eventName,
-        userId: cleanUserId(raw.account_id || raw.user_id),
-        data
-    }
-}
-
 router.post("/events", async (req, res, next) => {
     try {
-        const rawEvents = Array.isArray(req.body.events)
-            ? req.body.events
-            : [req.body]
-        const events = rawEvents.slice(0, 64)
-            .map(normalizeGameEvent)
-            .filter(Boolean)
-
-        for (const event of events) {
-            await trackEvent(event.eventName, {
-                event_data: event.data,
-                user_id: event.userId,
-                ip_address: null,
-                page_url: null
-            })
+        const rawEvents = Array.isArray(req.body?.events) ? req.body.events : [req.body]
+        let accepted = 0
+        let crashSent = false
+        let deliveryFailure = false
+        for (const raw of rawEvents.slice(0, 64)) {
+            const name = raw && (raw.event_name || raw.name)
+            if (!EVENT_CATALOG.has(name)) continue
+            if (name === "page_visit") {
+                await trackEvent("page_visit")
+                accepted++
+            } else if (name === "crash_detected" && !crashSent) {
+                crashSent = true
+                const result = await sendCrashToDiscord(raw)
+                if (result === "delivered") accepted++
+                else deliveryFailure = true
+            }
         }
-
-        res.status(202).json({
-            success: true,
-            accepted: events.length,
-            rejected: rawEvents.length - events.length
-        })
+        if (deliveryFailure && accepted === 0) {
+            return res.status(503).json({ success: false, accepted, rejected: rawEvents.length })
+        }
+        res.status(202).json({ success: true, accepted, rejected: rawEvents.length - accepted })
     }
     catch (error) {
         next(error)
     }
 })
 
-router.post("/consent", analyticsConsentRateLimit, async (req, res, next) => {
-    try {
-        const anonymousId = cleanText(req.body.anonymous_id, 96)
-        if (!anonymousId) {
-            return res.status(400).json({
-                success: false,
-                message: "anonymous_id required"
-            })
-        }
-
-        const enabled = req.body.analytics_enabled !== false
-        const permanentlyDisabled = req.body.permanently_disabled === true
-        const userId = cleanUserId(req.body.account_id || req.body.user_id)
-        const username = cleanText(req.body.username, 64)
-
-        await pool.query(
-            `
-            INSERT INTO analytics_consent (
-                anonymous_id, user_id, username, analytics_enabled,
-                permanently_disabled, source, updated_at
-            )
-            VALUES ($1, $2, $3, $4, $5, 'game', NOW())
-            ON CONFLICT (anonymous_id)
-            DO UPDATE SET
-                user_id = COALESCE(EXCLUDED.user_id, analytics_consent.user_id),
-                username = EXCLUDED.username,
-                analytics_enabled = EXCLUDED.analytics_enabled,
-                permanently_disabled = EXCLUDED.permanently_disabled,
-                updated_at = NOW()
-            `,
-            [anonymousId, userId, username, enabled, permanentlyDisabled]
-        )
-
-        await pool.query(
-            `
-            INSERT INTO analytics_audit_log (action, user_id, anonymous_id, details)
-            VALUES ('consent_updated', $1, $2, $3)
-            `,
-            [
-                userId,
-                anonymousId,
-                JSON.stringify({
-                    analytics_enabled: enabled,
-                    permanently_disabled: permanentlyDisabled,
-                    source: "game",
-                    ip_hash: requestIpHash(req)
-                })
-            ]
-        )
-
-        res.json({ success: true })
-    }
-    catch (error) {
-        next(error)
-    }
+// Older clients may still send consent updates. Do not store identifiers.
+router.post("/consent", analyticsConsentRateLimit, (req, res) => {
+    res.json({ success: true })
 })
 
 router.post("/deletion-request", deletionRequestRateLimit, async (req, res, next) => {

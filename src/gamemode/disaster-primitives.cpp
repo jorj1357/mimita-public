@@ -1,6 +1,7 @@
 // 2026-12-03
 // Compiled disaster primitive runtime. See disaster-primitives.h.
 
+#include "physics/collision-primitives.h"
 #include "network/schema/packet-ids.h"
 #include "network/schema/packet-gamemode.h"
 #include "network/schema/packet-common.h"

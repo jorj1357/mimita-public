@@ -236,6 +236,7 @@ static MimitaNet::ServerLaunchSettings gServerLaunchSettings;
 static bool gServerWeaponSetAuto = true;
 static char gServerAddress[64] = "127.0.0.1:1357";
 static MultiplayerConnectInfo gPendingConnect{};
+static ServerJoinRequest gPasswordJoinRequest{};
 static SandboxMapSelection gPendingSandboxMap{};
 static CreatorProjectLaunch gPendingCreatorProject{};
 static PROCESS_INFORMATION gServerProcessInfo{};
@@ -954,6 +955,126 @@ void clearPendingDuelConfig() { gPendingDuelConfig = DuelConfigResult{}; }
 MultiplayerConnectInfo getPendingMultiplayerConnect() { return gPendingConnect; }
 void setPendingMultiplayerConnect(const MultiplayerConnectInfo& info) { gPendingConnect = info; }
 void clearPendingMultiplayerConnect() { gPendingConnect = {}; }
+
+static uint64_t gJoinRequestCounter = 0;
+bool queueServerJoin(const ServerJoinRequest& request)
+{
+    if (request.roomCode.empty()) return false;
+    const uint64_t now = MimitaNet::nowMs();
+    const std::string joinRequestId = request.joinRequestId.empty()
+        ? "jr:" + std::to_string(gJoinRequestCounter++) + ":" + std::to_string(now)
+        : request.joinRequestId;
+
+    if (MP_CONTEXT.active && MP_CONTEXT.connected && !MP_CONTEXT.connectFailed &&
+        MP_CONTEXT.currentRoomCode == request.roomCode)
+    {
+        StructuredLogger::instance().writeEvent(
+            StructuredCategory::Network, StructuredLevel::Important,
+            "network.client.join.duplicate-rejected", joinRequestId,
+            "join selection ignored because the client is already connected to this room",
+            MP_CONTEXT.tick,
+            {{"join_request_id", joinRequestId}, {"notice_id", request.noticeId},
+             {"room_code", request.roomCode}, {"reason_code", "already_connected"}},
+            __FILE__, __LINE__, __func__);
+        NotificationSystem::instance().pushImportant(
+            "Server join", "Already connected to " + request.serverName, 180);
+        return false;
+    }
+    if (gPendingConnect.shouldConnect)
+    {
+        if (gPendingConnect.roomCode == request.roomCode &&
+            (gPendingConnect.joinRequestId == joinRequestId ||
+             gPendingConnect.noticeId == request.noticeId))
+        {
+            StructuredLogger::instance().writeEvent(
+                StructuredCategory::Network, StructuredLevel::Important,
+                "network.client.join.duplicate-rejected", joinRequestId,
+                "duplicate join selection is already queued",
+                MP_CONTEXT.tick,
+                {{"join_request_id", gPendingConnect.joinRequestId},
+                 {"notice_id", request.noticeId}, {"room_code", request.roomCode},
+                 {"reason_code", "already_joining"}},
+                __FILE__, __LINE__, __func__);
+            return false;
+        }
+        clearPendingMultiplayerConnect();
+    }
+
+    MultiplayerConnectInfo connect;
+    connect.shouldConnect = true;
+    connect.roomCode = request.roomCode;
+    connect.serverName = request.serverName;
+    connect.mapName = request.mapName;
+    connect.passwordProtected = request.passwordProtected;
+    connect.password = request.password;
+    connect.noticeId = request.noticeId;
+    connect.joinRequestId = joinRequestId;
+    connect.source = request.source.empty() ? "notice" : request.source;
+    connect.activatedMs = now;
+    connect.playerName = AuthSystem::instance().displayName();
+
+    DWORD ownServerExitCode = 0;
+    const bool ownExternalServerAlive =
+        gServerProcessLaunched && gServerProcessInfo.hProcess &&
+        GetExitCodeProcess(gServerProcessInfo.hProcess, &ownServerExitCode) &&
+        ownServerExitCode == STILL_ACTIVE;
+    const bool joiningOwnExternalServer =
+        ownExternalServerAlive &&
+        request.roomCode == gServerLaunchSettings.serverCode &&
+        !gServerLaunchSettings.passwordProtected;
+    const bool joiningOwnListenServer =
+        gListenServer.active &&
+        request.roomCode == gListenServer.serverCode &&
+        !gListenServer.passwordProtected;
+    if (joiningOwnExternalServer || joiningOwnListenServer)
+    {
+        const uint16_t localPort = joiningOwnExternalServer
+            ? gServerLaunchSettings.port : gListenServer.port;
+        connect.directAddress = "127.0.0.1:" + std::to_string(localPort);
+        if (connect.mapName.empty())
+            connect.mapName = joiningOwnExternalServer
+                ? gServerLaunchSettings.mapName : gListenServer.mapName;
+        if (connect.serverName.empty())
+            connect.serverName = joiningOwnExternalServer
+                ? gServerLaunchSettings.serverName : gListenServer.serverName;
+    }
+    gPendingConnect = connect;
+    StructuredLogger::instance().writeEvent(
+        StructuredCategory::Network, StructuredLevel::Important,
+        "network.client.join.queued", joinRequestId,
+        "selected server join entered the shared pending-connect queue", 0,
+        {{"join_request_id", joinRequestId}, {"notice_id", connect.noticeId},
+         {"room_code", connect.roomCode}, {"server_name", connect.serverName},
+         {"map", connect.mapName}, {"source", connect.source},
+         {"direct_address", connect.directAddress},
+         {"password_protected", connect.passwordProtected},
+         {"notice_to_queue_ms", connect.activatedMs >= now ? 0 : 0}},
+        __FILE__, __LINE__, __func__);
+    return true;
+}
+
+void cancelPendingServerJoin(const std::string& reason)
+{
+    const std::string joinRequestId = gPendingConnect.joinRequestId;
+    const std::string noticeId = gPendingConnect.noticeId;
+    const std::string roomCode = gPendingConnect.roomCode;
+    clearPendingMultiplayerConnect();
+    MimitaNet::mpIceConnectCancel();
+    if (MP_CONTEXT.active && !MP_CONTEXT.connected)
+        MimitaNet::mpShutdown(MP_CONTEXT);
+    if (!noticeId.empty())
+        MimitaNet::serverBrowserDismissNotice(noticeId);
+    if (!joinRequestId.empty())
+    {
+        StructuredLogger::instance().writeEvent(
+            StructuredCategory::Network, StructuredLevel::Important,
+            "network.client.join.cancelled", joinRequestId,
+            "user cancelled the pending server join", MP_CONTEXT.tick,
+            {{"join_request_id", joinRequestId}, {"notice_id", noticeId},
+             {"room_code", roomCode}, {"reason_code", reason}},
+            __FILE__, __LINE__, __func__);
+    }
+}
 SandboxMapSelection getPendingSandboxMapSelection() { return gPendingSandboxMap; }
 void clearPendingSandboxMapSelection() { gPendingSandboxMap = {}; }
 void requestCreatorProjectLaunch(const CreatorProjectLaunch& info)
@@ -2571,56 +2692,27 @@ void guiMain(GLFWwindow* win, GameState& state)
 
                         onlineMenuSetServerCode("Enter a room code");
                     }
-                    else if (r.passwordProtected)
-                    {
-                        PasswordPopup::open(r.roomCode, r.serverName);
-                    }
                     else
                     {
-                        gPendingConnect = {};
-                        gPendingConnect.shouldConnect = true;
-                        DWORD ownServerExitCode = 0;
-                        const bool ownExternalServerAlive =
-                            gServerProcessLaunched && gServerProcessInfo.hProcess &&
-                            GetExitCodeProcess(gServerProcessInfo.hProcess,
-                                               &ownServerExitCode) &&
-                            ownServerExitCode == STILL_ACTIVE;
-                        const bool joiningOwnExternalServer =
-                            ownExternalServerAlive &&
-                            r.roomCode == gServerLaunchSettings.serverCode &&
-                            !gServerLaunchSettings.passwordProtected;
-                        const bool joiningOwnListenServer =
-                            gListenServer.active &&
-                            r.roomCode == gListenServer.serverCode &&
-                            !gListenServer.passwordProtected;
-                        if (joiningOwnExternalServer || joiningOwnListenServer)
+                        ServerJoinRequest request;
+                        request.roomCode = r.roomCode;
+                        request.serverName = r.serverName;
+                        request.mapName = r.mapName;
+                        request.passwordProtected = r.passwordProtected;
+                        request.source = "browser";
+                        if (r.passwordProtected)
                         {
-                            const uint16_t localPort = joiningOwnExternalServer
-                                ? gServerLaunchSettings.port : gListenServer.port;
-                            const std::string& localMap = joiningOwnExternalServer
-                                ? gServerLaunchSettings.mapName : gListenServer.mapName;
-                            const std::string& localName = joiningOwnExternalServer
-                                ? gServerLaunchSettings.serverName : gListenServer.serverName;
-                            gPendingConnect.directAddress =
-                                "127.0.0.1:" + std::to_string(localPort);
-                            gPendingConnect.mapName = localMap;
-                            gPendingConnect.serverName = localName;
+                            gPasswordJoinRequest = request;
+                            PasswordPopup::open(r.roomCode, r.serverName);
                         }
                         else
-                            gPendingConnect.roomCode = r.roomCode;
-
-                        Debug::log(
-                            Debug::Category::Networking,
-                            "[ROOM JOIN REQUEST] room=%s transport=%s\n",
-                            r.roomCode.c_str(),
-                            gPendingConnect.directAddress.empty()
-                                ? "room-code" : gPendingConnect.directAddress.c_str());
-
-                        onlineMenuSetActive(false);
-
-                        // Temporary until there is a dedicated GAME_CONNECTING state.
-                        state = GAME_PLAYING;     
+                        {
+                            queueServerJoin(request);
+                            onlineMenuSetActive(false);
+                            // Temporary until there is a dedicated GAME_CONNECTING state.
+                            state = GAME_PLAYING;
                         }
+                    }
                 }
             else if (r.goBack)
             {
@@ -2899,16 +2991,18 @@ void guiMain(GLFWwindow* win, GameState& state)
     // Handle password popup result: when user submits password, start the connect
     if (!PasswordPopup::isOpen() && !PasswordPopup::getPassword().empty())
     {
-        gPendingConnect = {};
-        gPendingConnect.shouldConnect = true;
-        gPendingConnect.roomCode = PasswordPopup::getRoomCode();
-        gPendingConnect.serverName = PasswordPopup::getServerName();
-        gPendingConnect.passwordProtected = true;
-        gPendingConnect.password = PasswordPopup::getPassword();
+        ServerJoinRequest request = gPasswordJoinRequest;
+        request.roomCode = PasswordPopup::getRoomCode();
+        request.serverName = PasswordPopup::getServerName();
+        request.passwordProtected = true;
+        request.password = PasswordPopup::getPassword();
+        if (request.source.empty()) request.source = "password_popup";
+        gPasswordJoinRequest = {};
         PasswordPopup::clearResult();
+        queueServerJoin(request);
         onlineMenuSetActive(false);
         state = GAME_PLAYING;
-        printf("[PASSWORD POPUP] connect room=%s\n", gPendingConnect.roomCode.c_str());
+        printf("[PASSWORD POPUP] connect room=%s\n", request.roomCode.c_str());
     }
 
     // Draw code login dialog if active (from Enter Sign-In Code button)

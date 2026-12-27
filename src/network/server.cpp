@@ -1468,12 +1468,35 @@ int runServer(const LaunchOptions& options)
                 registrationResult.lastIceCoordinatorPollMs;
             serverCode = dedicatedIceState.serverCode;
             publishServerIceListener(dedicatedIceState);
+            const uint64_t readyStartedMs = nowMs();
+            const bool readyOk = coordinatorIceReady(serverCode, dedicatedIceState.iceSessionId);
+            const uint64_t readyMs = nowMs() - readyStartedMs;
+            StructuredLogger::instance().writeEvent(
+                StructuredCategory::Network,
+                readyOk ? StructuredLevel::Important : StructuredLevel::Errors,
+                "network.server.joinable", serverCode,
+                readyOk ? "coordinator published the room after the listener became ready"
+                        : "coordinator did not acknowledge server readiness",
+                0,
+                nlohmann::json{{"room_code", serverCode},
+                               {"server_name", options.name},
+                               {"host_player", dedicatedIceState.hostPlayerName},
+                               {"map", options.mapName},
+                               {"mode", options.gameMode},
+                               {"max_players", options.maxPlayers},
+                               {"password_protected", options.passwordProtected},
+                               {"protocol_version", PROTOCOL_VERSION},
+                               {"content_schema", "packet-registry-v1"},
+                               {"ready", readyOk},
+                               {"ready_ms", readyMs}},
+                __FILE__, __LINE__, __func__);
             logStartupStage("room_register", "complete",
                 "room registration completed",
                 std::chrono::duration<double, std::milli>(
                     std::chrono::steady_clock::now() - roomRegistrationStart).count(),
                 nlohmann::json{{"room_code", serverCode}, {"port", actualPort},
-                               {"attempt_count", roomRegistrationAttempt}});
+                               {"attempt_count", roomRegistrationAttempt},
+                               {"joinable", readyOk}});
             printf("%s [SERVER ICE] registered: code=%s\n",
                    residentServerTimestamp(), serverCode.c_str());
             std::vector<uint32_t> startupNpcIds;
@@ -2501,7 +2524,28 @@ bool startListenServer(ListenServerState& state, uint16_t port,
             return false;
         }
         if (sessionPolicy.publishRoom)
+        {
             publishServerIceListener(state);
+            const bool readyOk = coordinatorIceReady(state.serverCode, state.iceSessionId);
+            StructuredLogger::instance().writeEvent(
+                StructuredCategory::Network,
+                readyOk ? StructuredLevel::Important : StructuredLevel::Errors,
+                "network.server.joinable", state.serverCode,
+                readyOk ? "listen server room published after listener became ready"
+                        : "listen server readiness was not acknowledged",
+                0,
+                nlohmann::json{{"room_code", state.serverCode},
+                               {"server_name", state.serverName},
+                               {"host_player", state.hostPlayerName},
+                               {"map", state.mapName},
+                               {"mode", state.gameMode},
+                               {"max_players", state.maxPlayers},
+                               {"password_protected", state.passwordProtected},
+                               {"protocol_version", PROTOCOL_VERSION},
+                               {"content_schema", "packet-registry-v1"},
+                               {"ready", readyOk}},
+                __FILE__, __LINE__, __func__);
+        }
         printf("[LISTEN SERVER] ICE registered: code=%s\n", state.serverCode.c_str());
         hostedRoomSession().coordinatorRoomType = "ice";
     }

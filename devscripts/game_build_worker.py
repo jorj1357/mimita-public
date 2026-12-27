@@ -7,7 +7,7 @@
 #
 # Fast path:
 # - persistent object cache shared across generations (objects/<flags-hash>/)
-# - parallel compilation across all cores by default
+# - R-DASHBOARD-BUILD-OVERVIEW-01: up to ten resource-aware compile jobs
 # - high process priority by default
 # - live progress.json + progress.log with per-file timings
 #
@@ -218,7 +218,8 @@ def _is_gcc_compile_error_diagnostic(line: str) -> bool:
 
 
 def _run_tracked_compile_process(command, kwargs, *, active_processes,
-                                active_lock, stop_event, terminate_process):
+                                active_lock, stop_event, terminate_process,
+                                resource_preempted=None):
     """Run a tracked compiler and stop it as soon as GCC reports a hard error."""
     process = subprocess.Popen(command, **kwargs)
     with active_lock:
@@ -250,11 +251,17 @@ def _run_tracked_compile_process(command, kwargs, *, active_processes,
             process.stdout.close()
         with active_lock:
             active_processes.pop(process.pid, None)
+            preempted = (resource_preempted is not None
+                         and process.pid in resource_preempted)
+            if preempted:
+                resource_preempted.discard(process.pid)
     return_code = process.returncode
     if diagnostic_abort and return_code == 0:
         return_code = 1
-    return subprocess.CompletedProcess(command, return_code,
-                                        "".join(output_lines), None)
+    result = subprocess.CompletedProcess(command, return_code,
+                                         "".join(output_lines), None)
+    result.resource_preempted = preempted
+    return result
 
 # This narrow adapter has a deliberately small include surface. Loading the
 # full game PCH costs more than parsing its own headers, so benchmark it without
@@ -643,6 +650,38 @@ def _windows_host_resource() -> tuple[float, float] | None:
         return None
 
 
+_HOST_RESOURCE_SAMPLE_LOCK = threading.Lock()
+_HOST_RESOURCE_SAMPLE: dict = {
+    "monotonic": 0.0, "cpu": None, "available_mb": None, "provider": "",
+}
+HOST_RESOURCE_SAMPLE_TTL_SECONDS = 1.0
+
+
+def remember_host_resource_sample(cpu: float | None,
+                                  available_mb: float | None) -> None:
+    """Share a just-measured host sample with clustered capacity decisions."""
+    if cpu is None or available_mb is None:
+        return
+    with _HOST_RESOURCE_SAMPLE_LOCK:
+        _HOST_RESOURCE_SAMPLE.update({
+            "monotonic": time.monotonic(),
+            "cpu": float(cpu),
+            "available_mb": float(available_mb),
+            "provider": "shared",
+        })
+
+
+def _fresh_host_resource_sample(
+        max_age: float = HOST_RESOURCE_SAMPLE_TTL_SECONDS
+) -> tuple[float, float] | None:
+    with _HOST_RESOURCE_SAMPLE_LOCK:
+        sample = dict(_HOST_RESOURCE_SAMPLE)
+    if (sample["cpu"] is None or sample["available_mb"] is None
+            or time.monotonic() - float(sample["monotonic"]) > max_age):
+        return None
+    return float(sample["cpu"]), float(sample["available_mb"])
+
+
 def memory_aware_jobs(requested: int) -> tuple[int, dict]:
     """Choose compile jobs from total host resources.
 
@@ -673,23 +712,29 @@ def memory_aware_jobs(requested: int) -> tuple[int, dict]:
     cpu: float | None = None
     available_mb: float | None = None
     sample_error = ""
-    try:
-        import psutil  # optional local dependency
-        cpu = float(psutil.cpu_percent(interval=0.2))
-        available_mb = round(
-            psutil.virtual_memory().available / (1024 * 1024), 1)
-    except Exception as error:  # noqa: BLE001 - a build must still run
-        sample_error = str(error)
-        native = _windows_host_resource()
-        if native is not None:
-            cpu, available_mb = native
-        else:
-            # Without a trustworthy RAM sample, keep the conservative single
-            # worker instead of assuming the host can fund more concurrency.
-            jobs = 1
-            resource.update({"mode": "fallback", "jobs": jobs,
-                             "reason": f"sample_failed: {sample_error}"})
-            return jobs, resource
+    shared_sample = _fresh_host_resource_sample()
+    if shared_sample is not None:
+        cpu, available_mb = shared_sample
+        resource["sample_source"] = "shared_fresh"
+    else:
+        try:
+            import psutil  # optional local dependency
+            cpu = float(psutil.cpu_percent(interval=0.2))
+            available_mb = round(
+                psutil.virtual_memory().available / (1024 * 1024), 1)
+        except Exception as error:  # noqa: BLE001 - a build must still run
+            sample_error = str(error)
+            native = _windows_host_resource()
+            if native is not None:
+                cpu, available_mb = native
+            else:
+                # Without a trustworthy RAM sample, keep the conservative single
+                # worker instead of assuming the host can fund more concurrency.
+                jobs = 1
+                resource.update({"mode": "fallback", "jobs": jobs,
+                                 "reason": f"sample_failed: {sample_error}"})
+                return jobs, resource
+        remember_host_resource_sample(cpu, available_mb)
 
     auto_jobs = memory_aware_compile_job_capacity(available_mb, logical)
     jobs = memory_aware_compile_job_capacity(available_mb, logical, requested)
@@ -709,6 +754,26 @@ def memory_aware_jobs(requested: int) -> tuple[int, dict]:
                   else "memory_aware_jobs",
     })
     return jobs, resource
+
+
+def _adjust_compile_capacity(current: int, ceiling: int, sample: dict,
+                             pressure_samples: int) -> tuple[int, int]:
+    """Keep ten slots available when healthy and back off under host pressure."""
+    ceiling = max(1, int(ceiling))
+    current = min(max(1, int(current)), ceiling)
+    cpu = sample.get("cpu_percent")
+    ram = sample.get("available_ram_mb")
+    if isinstance(ram, (int, float)) and ram < 512:
+        return 1, 0
+    if isinstance(cpu, (int, float)) and cpu >= 90:
+        pressure_samples += 1
+        return (max(1, current - 2) if pressure_samples >= 2 else current,
+                pressure_samples)
+    if isinstance(cpu, (int, float)) and cpu < 75:
+        healthy_samples = min(0, pressure_samples) - 1
+        return (min(ceiling, current + 2) if healthy_samples <= -2 else current,
+                healthy_samples)
+    return current, 0
 
 
 class _LiveCompileGate:
@@ -948,6 +1013,18 @@ class Progress:
                     "compiler": self.data.get("compiler", ""),
                     "flags_identity": self.data.get("flags_identity", ""),
                 })
+
+    def preempt_source(self, path: str) -> None:
+        """Remove an interrupted unit from the live count without completing it."""
+        with self.lock:
+            active = self.data["active_sources"]
+            if path in active:
+                active.remove(path)
+            self.data.setdefault("active_source_started", {}).pop(path, None)
+            self.data["current"] = active[-1] if active else ""
+            self._timing_locked({"event": "translation_unit.resource_preempted",
+                                 "path": path, "time_utc": utc_now()})
+            self._write_locked()
 
     def start_source(self, path: str, *, queue_wait_ms: float = 0.0,
                      submitted_utc: str = "",
@@ -1215,6 +1292,27 @@ class Progress:
             self._timing_locked(event)
             self._write_locked()
         return duration_ms
+
+    def record_overlapped_subphase(self, name: str, duration_ms: float,
+                                   **fields) -> None:
+        """Record a subphase that ran concurrently inside another phase."""
+        duration = round(max(0.0, float(duration_ms)), 3)
+        now = time.monotonic()
+        with self.lock:
+            event = {"event": "subphase.completed",
+                     "phase": str(self.data.get("phase") or ""),
+                     "subphase": name, "time_utc": utc_now(),
+                     "duration_ms": duration,
+                     "elapsed_ms": round(
+                         (now - self.started_monotonic) * 1000, 3),
+                     **fields,
+                     "build_attempt_id": self.data.get("build_attempt_id"),
+                     "revision": self.data.get("revision")}
+            self.data.setdefault("subphase_durations_ms", {})[name] = duration
+            self.data.setdefault("timeline", []).append(event)
+            del self.data["timeline"][:-128]
+            self._timing_locked(event)
+            self._write_locked()
 
     def record_cache_invalidations(self, rows: list[dict]) -> None:
         if not rows:
@@ -1583,14 +1681,19 @@ PROJECT_FRESHNESS_ROOTS = ("src", "include")
 PROJECT_FRESHNESS_SUFFIXES = (".h", ".hpp", ".cpp", ".inc", ".inl")
 
 
-def newest_project_mtime_ns() -> int:
+def newest_project_mtime_ns(ignore_paths: set[str] | None = None) -> int:
     """Newest mtime among the project's own compilation inputs.
 
     The marker fast path returns a no-op from the published object set without
     reading depfiles, so it must still notice a project edit. One scandir walk of
     src/ and include/ (about 2000 stats) converts the silent stale-object case -
     a header grew but the object was reused - into a dependency scan.
+
+    Source-only marker reuse explicitly excludes the changed source files from
+    this walk: those TUs were just compiled and validated separately, and their
+    source mtime is naturally newer than every unchanged published object.
     """
+    ignored = {str(path).replace("\\", "/") for path in (ignore_paths or ())}
     newest = 0
     pending = [ROOT / name for name in PROJECT_FRESHNESS_ROOTS]
     while pending:
@@ -1604,6 +1707,14 @@ def newest_project_mtime_ns() -> int:
                 if entry.is_dir(follow_symlinks=False):
                     pending.append(Path(entry.path))
                 elif entry.name.endswith(PROJECT_FRESHNESS_SUFFIXES):
+                    if ignored:
+                        try:
+                            relative = Path(entry.path).relative_to(
+                                ROOT).as_posix()
+                        except ValueError:
+                            relative = ""
+                        if relative in ignored:
+                            continue
                     mtime = entry.stat(follow_symlinks=False).st_mtime_ns
                     if mtime > newest:
                         newest = mtime
@@ -1615,7 +1726,8 @@ def newest_project_mtime_ns() -> int:
 def cache_marker_valid(marker: dict, object_dir: Path, objects: list[Path],
                        published: dict, revision: str, flags_hash: str,
                        link_identity: str, compiler_stamp: str,
-                       use_pch: bool) -> bool:
+                       use_pch: bool,
+                       ignore_project_paths: set[str] | None = None) -> bool:
     """Validate the fast no-op marker without reading depfiles."""
     if not marker:
         return False
@@ -1658,7 +1770,7 @@ def cache_marker_valid(marker: dict, object_dir: Path, objects: list[Path],
     # object set cannot be reused as a no-op: fall back to the dependency scan
     # so only the affected translation units recompile. Without this the fast
     # path never noticed header edits and shipped mixed-layout DLLs.
-    newest_project_mtime = newest_project_mtime_ns()
+    newest_project_mtime = newest_project_mtime_ns(ignore_project_paths)
     if newest_project_mtime and newest_project_mtime > newest_object_mtime:
         return False
     if use_pch:
@@ -1736,7 +1848,8 @@ def source_only_cache_marker_valid(
     return cache_marker_valid(
         marker, object_dir, prior_objects, published,
         str(published.get("revision") or ""), flags_hash, link_identity,
-        compiler_stamp, use_pch)
+        compiler_stamp, use_pch,
+        ignore_project_paths=normalized_changed)
 
 
 def write_cache_marker(object_dir: Path, *, revision: str, generation: int,
@@ -2252,6 +2365,18 @@ def host_admission_sample(*, cpu_window: float = 0.4) -> dict:
 
 
 def build(args: argparse.Namespace) -> int:
+    gate_mode = os.environ.get("MIMITA_BUILD_GATES", "warn").strip().lower()
+    if gate_mode not in ("off", "warn", "enforce"):
+        gate_mode = "warn"
+    admission_box: dict = {}
+    admission_thread = None
+    if gate_mode != "off":
+        def _sample_admission() -> None:
+            admission_box["result"] = host_admission_sample()
+
+        admission_thread = threading.Thread(
+            target=_sample_admission, name="game-build-admission", daemon=True)
+        admission_thread.start()
     from build_toolchain import compiler, ccache, glfw_include, glfw_lib, runtime_path, run_tool
 
     worker_entry_started = time.monotonic()
@@ -2478,12 +2603,19 @@ def build(args: argparse.Namespace) -> int:
     # ── Admission gate (C5, warn-only by default) ────────────────────────
     # MIMITA_BUILD_GATES=off|warn|enforce. Warn records evidence and continues;
     # enforce fails here, before the object scan and any compile, so a doomed
-    # attempt costs under two seconds instead of minutes.
-    gate_mode = os.environ.get("MIMITA_BUILD_GATES", "warn").strip().lower()
-    if gate_mode not in ("off", "warn", "enforce"):
-        gate_mode = "warn"
+    # attempt costs under two seconds instead of minutes. The host CPU sample
+    # runs on a background thread from worker entry so its 0.4 s window overlaps
+    # manifest read/coherence instead of serializing them.
     if gate_mode != "off":
-        admission = host_admission_sample()
+        admission = {}
+        if admission_thread is not None:
+            admission_thread.join(timeout=2.0)
+            admission = admission_box.get("result") or {}
+        if not admission:
+            admission = host_admission_sample()
+        remember_host_resource_sample(
+            admission.get("fields", {}).get("host_cpu_percent"),
+            admission.get("fields", {}).get("ram_available_mb"))
         admission_fields = {"admission_mode": gate_mode, **admission["fields"]}
         admission_blockers = admission["blockers"]
         admission_started = early_phase(
@@ -2516,6 +2648,7 @@ def build(args: argparse.Namespace) -> int:
 
     active_compile_processes: dict[int, subprocess.Popen] = {}
     active_compile_lock = threading.Lock()
+    resource_preempted: set[int] = set()
     stop_event = threading.Event()
 
     def terminate_compile_process(pid: int,
@@ -2550,7 +2683,8 @@ def build(args: argparse.Namespace) -> int:
         return _run_tracked_compile_process(
             command, kwargs, active_processes=active_compile_processes,
             active_lock=active_compile_lock, stop_event=stop_event,
-            terminate_process=terminate_compile_process)
+            terminate_process=terminate_compile_process,
+            resource_preempted=resource_preempted)
 
     setup_started = time.monotonic()
     jobs, job_resource = memory_aware_jobs(args.jobs)
@@ -2997,6 +3131,9 @@ def build(args: argparse.Namespace) -> int:
                           cwd=str(SOURCE_ROOT),
                           stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                           text=True, tracked_compile=True)
+        if getattr(result, "resource_preempted", False):
+            return ("resource_preempted", item, 0.0, "", queue_wait_ms,
+                    started_utc, started_elapsed_ms, None, str(obj))
         output = result.stdout or ""
         diagnostics = None
         if report_requested:
@@ -3013,6 +3150,9 @@ def build(args: argparse.Namespace) -> int:
                                   stdout=subprocess.PIPE,
                                   stderr=subprocess.STDOUT, text=True,
                                   tracked_compile=True)
+                if getattr(result, "resource_preempted", False):
+                    return ("resource_preempted", item, 0.0, "", queue_wait_ms,
+                            started_utc, started_elapsed_ms, None, str(obj))
                 fallback_ms = (time.perf_counter() - fallback_started) * 1000.0
                 output = result.stdout or ""
                 diagnostics = {
@@ -3078,10 +3218,15 @@ def build(args: argparse.Namespace) -> int:
             # The executor stays bounded; resource samples resize admission to
             # it, so increases take effect immediately and decreases wait for
             # active compiler processes to finish before admitting more work.
+            current_capacity = capacity
+            pressure_samples = 0
             while not monitor_stop.wait(5.0) and not stop_event.is_set():
-                next_capacity, sample = memory_aware_jobs(args.jobs)
-                next_capacity = max(1, min(pool_max, next_capacity))
+                ceiling, sample = memory_aware_jobs(args.jobs)
+                ceiling = max(1, min(pool_max, ceiling))
+                next_capacity, pressure_samples = _adjust_compile_capacity(
+                    current_capacity, ceiling, sample, pressure_samples)
                 previous = gate.resize(next_capacity)
+                current_capacity = next_capacity
                 available_mb = sample.get("available_ram_mb")
                 if next_capacity > previous and available_mb is not None:
                     required_mb = (
@@ -3091,6 +3236,23 @@ def build(args: argparse.Namespace) -> int:
                     if available_mb < required_mb:
                         next_capacity = previous
                         gate.resize(next_capacity)
+                    current_capacity = next_capacity
+                # Only preempt our own tracked compilers under critical RAM
+                # pressure. Their translation units are retried after admission.
+                if isinstance(available_mb, (int, float)) and available_mb < 512:
+                    with active_compile_lock:
+                        candidates = [(pid, proc) for pid, proc in
+                                      active_compile_processes.items()
+                                      if pid not in resource_preempted
+                                      and proc.poll() is None]
+                        victims = candidates[-min(2, max(0, len(candidates) - 1)):] \
+                            if len(candidates) > 1 else []
+                        resource_preempted.update(pid for pid, _ in victims)
+                    for pid, process in victims:
+                        terminate_compile_process(pid, process)
+                    if victims:
+                        progress.log(f"[BUILD WORKERS] preempted {len(victims)} "
+                                     f"compiler(s) for critical RAM {available_mb} MB")
                 progress.record_worker_capacity(next_capacity, sample)
                 if previous != next_capacity:
                     progress.log(
@@ -3101,16 +3263,23 @@ def build(args: argparse.Namespace) -> int:
 
         def compile_with_capacity(item: dict, obj: Path, dep: Path,
                                   submitted: float, submitted_utc: str) -> tuple:
-            if not gate.acquire(stop_event):
-                return ("cancelled", item, 0.0,
-                        "cancelled before a compile slot became available",
-                        0.0, submitted_utc,
-                        (submitted - progress.started_monotonic) * 1000.0,
-                        None, str(obj))
-            try:
-                return compile_one(item, obj, dep, submitted, submitted_utc)
-            finally:
-                gate.release()
+            while True:
+                if not gate.acquire(stop_event):
+                    return ("cancelled", item, 0.0,
+                            "cancelled before a compile slot became available",
+                            0.0, submitted_utc,
+                            (submitted - progress.started_monotonic) * 1000.0,
+                            None, str(obj))
+                try:
+                    result = compile_one(item, obj, dep, submitted, submitted_utc)
+                finally:
+                    gate.release()
+                if result[0] != "resource_preempted":
+                    return result
+                # An interrupted compiler may leave partial artifacts.
+                progress.preempt_source(item["path"])
+                obj.unlink(missing_ok=True)
+                dep.unlink(missing_ok=True)
 
         monitor = threading.Thread(
             target=monitor_capacity, name="game-build-capacity", daemon=True)
@@ -3457,9 +3626,11 @@ def build(args: argparse.Namespace) -> int:
     changed_cpp_paths = {
         normalized(entry[0]["path"]) for entry in changed_entries}
     preflight_handled: set[str] = set()
+    preflight_recorded_paths: set[str] = set()
     source_only_preflight = source_only_preflight_eligible(
         change_report, changed_cpp_paths)
     preflight_seconds = 0.0
+    marker_verified_object_names: set[str] | None = None
 
     def next_generation() -> int:
         existing = [int(path.name.split("-")[-1])
@@ -3612,6 +3783,24 @@ def build(args: argparse.Namespace) -> int:
         generated_source=str(identity_provider_source.relative_to(ROOT)),
         source_bytes=len(identity_provider_contents.encode("utf-8")),
         generation=generation, revision=revision)
+    identity_provider_object = generation_dir / "module-identity-provider.o"
+    identity_provider_dep = generation_dir / "module-identity-provider.d"
+    identity_provider_entry = (
+        {"path": str(identity_provider_source),
+         "sha256": hashlib.sha256(
+             identity_provider_contents.encode("utf-8")).hexdigest()},
+        identity_provider_object,
+        identity_provider_dep,
+    )
+    identity_compiled = False
+    identity_provider_compile_ms = 0.0
+
+    def last_identity_compile_ms() -> float:
+        events = progress.data.get("file_events") or []
+        for row in reversed(events):
+            if row.get("path") == str(identity_provider_source):
+                return float(row.get("compile_duration_ms") or 0.0)
+        return 0.0
 
     if source_only_preflight:
         # Keep the fast source-only cache-marker path: these directly changed
@@ -3625,7 +3814,22 @@ def build(args: argparse.Namespace) -> int:
                            preflight_candidates=len(to_build))
         preflight_started = time.monotonic()
         if to_build:
-            run_compile_batch(to_build, len(to_build))
+            # Overlap the tiny generated identity TU with the changed source
+            # compile in one bounded batch instead of serializing a second
+            # compiler startup after the scan.
+            preflight_recorded_paths = {
+                normalized(item["path"]) for item, _obj, _dep in to_build}
+            preflight_batch = [*to_build, identity_provider_entry]
+            run_compile_batch(preflight_batch, len(preflight_batch))
+            identity_compiled = True
+            identity_provider_compile_ms = last_identity_compile_ms()
+            progress.record_overlapped_subphase(
+                "compile.module_identity_provider",
+                identity_provider_compile_ms,
+                generated_source=str(identity_provider_source.relative_to(ROOT)),
+                generated_object=str(identity_provider_object.relative_to(ROOT)),
+                outcome="failed" if failures else "ok",
+                overlapped_with="changed_source_preflight")
             preflight_handled = {
                 normalized(item["path"]) for item, obj, dep in to_build
                 if not dep_is_stale(
@@ -3734,12 +3938,33 @@ def build(args: argparse.Namespace) -> int:
                 "scan.source_only_cache_marker", marker_phase_started,
                 outcome="reused" if marker_valid else "fallback_full_scan")
             if marker_valid:
+                marker_verified_object_names = set(marker.get("objects") or {})
                 progress.set_phase(
                     "object_cache_scan", cache_candidates=len(entries),
                     scan_mode="source_only_complete_marker")
                 base_completed = int(progress.data.get("completed") or 0)
                 base_skipped = int(progress.data.get("skipped") or 0)
-                skipped = len(entries) - len(preflight_handled)
+                now_utc = utc_now()
+                now_ms = round(
+                    (time.monotonic() - progress.started_monotonic) * 1000.0,
+                    3)
+                skip_rows = [
+                    cache_skipped_translation_unit(
+                        source_path=normalized(item["path"]),
+                        object_path=str(obj),
+                        dependency_check_ms=0.0,
+                        check_started_utc=now_utc, check_ended_utc=now_utc,
+                        started_elapsed_ms=now_ms,
+                        ended_elapsed_ms=now_ms,
+                        build_attempt_id=attempt_id,
+                        source_generation=attempt_context.get(
+                            "source_generation"),
+                        generation=generation, revision=revision)
+                    for item, obj, _dep in entries
+                    if normalized(item["path"]) not in preflight_recorded_paths
+                ]
+                progress.bulk_file_events(skip_rows)
+                skipped = len(skip_rows)
                 scan_seconds = time.perf_counter() - source_only_scan_started
                 external_dependencies = marker.get(
                     "external_dependencies") or []
@@ -3755,7 +3980,7 @@ def build(args: argparse.Namespace) -> int:
                     scan_mode="source_only_complete_marker",
                     cache_marker_reused_count=skipped)
                 scan = {
-                    "stale": [], "rows": [],
+                    "stale": [], "rows": skip_rows,
                     "scanned": len(entries), "skipped": skipped,
                     "scan_seconds": scan_seconds,
                     "dependency_check_ms": 0.0, "parse_ms": 0.0,
@@ -3824,15 +4049,6 @@ def build(args: argparse.Namespace) -> int:
     progress.subphase_end(
         "compile.changed_header_priority", priority_started,
         **compile_priority)
-    identity_provider_object = generation_dir / "module-identity-provider.o"
-    identity_provider_dep = generation_dir / "module-identity-provider.d"
-    identity_provider_entry = (
-        {"path": str(identity_provider_source),
-         "sha256": hashlib.sha256(
-             identity_provider_contents.encode("utf-8")).hexdigest()},
-        identity_provider_object,
-        identity_provider_dep,
-    )
     progress.set_phase("vendor_compile",
                        dependency_scan_seconds=dependency_scan_seconds,
                        object_scan_s=dependency_scan_seconds,
@@ -3898,15 +4114,32 @@ def build(args: argparse.Namespace) -> int:
         identity_provider_source=str(identity_provider_source.relative_to(ROOT)))
 
     compile_start = time.monotonic()
-    identity_compile_started = progress.subphase_start(
-        "compile.module_identity_provider",
-        generated_source=str(identity_provider_source.relative_to(ROOT)))
-    run_compile_batch([identity_provider_entry], 1)
-    identity_provider_compile_ms = progress.subphase_end(
-        "compile.module_identity_provider", identity_compile_started,
-        generated_source=str(identity_provider_source.relative_to(ROOT)),
-        generated_object=str(identity_provider_object.relative_to(ROOT)),
-        outcome="failed" if failures else "ok")
+    if not identity_compiled:
+        identity_compile_started = progress.subphase_start(
+            "compile.module_identity_provider",
+            generated_source=str(identity_provider_source.relative_to(ROOT)))
+        if work:
+            # Overlap the generated identity TU with stale dependency work in
+            # one bounded batch instead of serializing an extra compiler start.
+            combined = [identity_provider_entry, *work]
+            run_compile_batch(combined, len(combined))
+            identity_provider_compile_ms = last_identity_compile_ms()
+            progress.record_overlapped_subphase(
+                "compile.module_identity_provider",
+                identity_provider_compile_ms,
+                generated_source=str(identity_provider_source.relative_to(ROOT)),
+                generated_object=str(identity_provider_object.relative_to(ROOT)),
+                outcome="failed" if failures else "ok",
+                overlapped_with="compile")
+            work = []
+        else:
+            run_compile_batch([identity_provider_entry], 1)
+            identity_provider_compile_ms = progress.subphase_end(
+                "compile.module_identity_provider", identity_compile_started,
+                generated_source=str(identity_provider_source.relative_to(ROOT)),
+                generated_object=str(identity_provider_object.relative_to(ROOT)),
+                outcome="failed" if failures else "ok")
+        identity_compiled = True
     if work and not failures:
         stop_event.clear()
         run_compile_batch(work, len(work))
@@ -3935,9 +4168,31 @@ def build(args: argparse.Namespace) -> int:
         return 1
 
     link_verify_started = progress.subphase_start("link.input_verify")
-    link_input_problems = verify_link_object_inputs(objects)
+    if marker_verified_object_names is not None:
+        # The source-only marker just proved exact size+mtime for every
+        # unchanged published object; those objects were COFF-verified when
+        # published. Verify only new/changed objects (plus the generated
+        # identity object) instead of re-opening all ~796 files.
+        changed_source_objects = [
+            obj for obj in objects
+            if obj.name not in marker_verified_object_names
+        ]
+        verified_reused = len(objects) - len(changed_source_objects)
+        verify_objects = [*changed_source_objects, identity_provider_object]
+        progress.set(link_input_verify_mode="marker_verified_unchanged",
+                     link_input_verify_reused=verified_reused,
+                     link_input_verify_checked=len(verify_objects))
+    else:
+        verify_objects = list(objects)
+        verified_reused = 0
+        progress.set(link_input_verify_mode="full")
+    link_input_problems = verify_link_object_inputs(verify_objects)
     progress.subphase_end("link.input_verify", link_verify_started,
-                          object_count=len(objects),
+                          object_count=len(verify_objects),
+                          reused_object_count=verified_reused,
+                          mode=("marker_verified_unchanged"
+                                if marker_verified_object_names is not None
+                                else "full"),
                           problem_count=len(link_input_problems))
     if link_input_problems:
         message = ("object link input invalid: " +

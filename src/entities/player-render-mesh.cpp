@@ -1,3 +1,4 @@
+#include "entities/player-geometry.h"
 #include "player.h"
 #include "entities/rig-skin-binding.h"
 #include "game/gl-resource-bridge-module.h"
@@ -321,10 +322,10 @@ std::vector<RigSkinnedVertex> skinRigBindingMesh(const Player& player,
         out.push_back({v.pos, v.normal, v.uv});
     if (mesh.verts.empty() || binding.bones.empty()) return out;
 
-    const auto& poseNodes = player.perfectPoseSkeleton.nodes;
+    const auto& poseNodes = player.geometry().perfectPoseSkeleton.nodes;
     const int nodeCount = static_cast<int>(poseNodes.size());
     if (nodeCount <= 0 ||
-        static_cast<int>(player.restLocalTransforms.size()) < nodeCount)
+        static_cast<int>(player.geometry().restLocalTransforms.size()) < nodeCount)
         return out;
 
     auto findBone = [&](const std::string& name) -> int {
@@ -376,7 +377,7 @@ std::vector<RigSkinnedVertex> skinRigBindingMesh(const Player& player,
             return restRel[static_cast<size_t>(index)];
         restDone[static_cast<size_t>(index)] = 1;
         const glm::mat4 local =
-            player.restLocalTransforms[static_cast<size_t>(index)];
+            player.geometry().restLocalTransforms[static_cast<size_t>(index)];
         const int parent = parentOf(index);
         restRel[static_cast<size_t>(index)] =
             parent >= 0 ? restChain(parent) * local : local;
@@ -476,8 +477,8 @@ bool drawSkinnedRigParts(const Player& player,
     };
     static std::unordered_map<std::string, SkinUpload> uploads;
     bool drew = false;
-    const auto& extraParts = player.physicalBody.extraParts;
-    const auto& extraMeshes = player.physicalBody.extraPartMeshes;
+    const auto& extraParts = player.geometry().physicalBody.extraParts;
+    const auto& extraMeshes = player.geometry().physicalBody.extraPartMeshes;
     if (extraParts.size() != extraMeshes.size()) return false;
 
     const std::int32_t modelLoc = shader.uniform("model");
@@ -627,8 +628,8 @@ bool ensureCombinedBodyParts(const Player& player)
 {
     const std::string uploadKey = player.renderUploadKey();
     ModelUploadSet& uploads = uploadsFor(uploadKey);
-    const auto& parts = player.physicalBody.partMeshes;
-    const auto& extras = player.physicalBody.extraPartMeshes;
+    const auto& parts = player.geometry().physicalBody.partMeshes;
+    const auto& extras = player.geometry().physicalBody.extraPartMeshes;
     // Geometry and UV space are immutable per upload key; every actor using
     // this model + UV mode has a private mesh copy but identical layout.
     // Never rebuild per actor.
@@ -701,8 +702,8 @@ bool ensureCombinedBodyParts(const Player& player)
 
 std::uint32_t combinedBatchTexture(const Player& player, const CombinedBatch& batch)
 {
-    const auto& parts = player.physicalBody.partMeshes;
-    const auto& extras = player.physicalBody.extraPartMeshes;
+    const auto& parts = player.geometry().physicalBody.partMeshes;
+    const auto& extras = player.geometry().physicalBody.extraPartMeshes;
     if (batch.sourcePartIndex < parts.size()) {
         const Mesh& mesh = parts[batch.sourcePartIndex];
         if (batch.sourceBatchIndex < mesh.batches.size())
@@ -743,8 +744,8 @@ bool drawCombinedBodyParts(const Player& player, mimita::game::render::ShaderPro
                 : sourceParts[i].worldTransform;
         }
     };
-    appendMatrices(player.physicalBody.parts, player.physicalBody.partMeshes);
-    appendMatrices(player.physicalBody.extraParts, player.physicalBody.extraPartMeshes);
+    appendMatrices(player.geometry().physicalBody.parts, player.geometry().physicalBody.partMeshes);
+    appendMatrices(player.geometry().physicalBody.extraParts, player.geometry().physicalBody.extraPartMeshes);
     if (partCount != uploads.combinedPartCount)
         return false;
 

@@ -725,3 +725,45 @@ Resource observation at 2026-12-21T21:13:58.719814Z: sandbox psutil 1.0 s proces
 ### 2026-12-24T20:55:09.410Z — grounded-direct-walk
 
 Measured build friction, generation 1559: build-request-5a68080704f4, game-dll-20261224T205238780623Z-92b9da took 85.812s against 45s estimate. Postmortem .dev/build-timings/game-dll-20261224T205238780623Z-92b9da.json reports changed-source preflight 34.169s, server-players.cpp compile 33.670s, link 11.395s, scan 5.955s. Two compiled TUs including identity, 791 skipped, no invalidation. Preflight is the largest measured phase. Suggest identify repeated parsing work before the compiler invocation and measure a one-TU preflight budget; no build-system changes made in this task.
+
+## Agent suggestion
+
+### 2026-12-27T05:48:37.461Z — codex-editor-scroll
+
+Resource observation while preparing issue-b7b4ca26b60b build: {"utc": "2026-12-27T05:48:37.098858+00:00", "sample_seconds": 2.33, "logical_cpus": 12, "available_ram_mb": 1237, "top_processes": [{"pid": 0, "name": "System Idle Process", "cpu_per_core_pct": 434.7, "machine_pct": 36.2}, {"pid": 24564, "name": "mimita.exe", "cpu_per_core_pct": 111.4, "machine_pct": 9.3}, {"pid": 2428, "name": "pythonw.exe", "cpu_per_core_pct": 97.9, "machine_pct": 8.2}, {"pid": 2204, "name": "mimita.exe", "cpu_per_core_pct": 81.8, "machine_pct": 6.8}, {"pid": 28440, "name": "FL64.exe", "cpu_per_core_pct": 80.5, "machine_pct": 6.7}, {"pid": 17940, "name": "GoogleDriveFS.exe", "cpu_per_core_pct": 73.8, "machine_pct": 6.1}, {"pid": 12428, "name": "python.exe", "cpu_per_core_pct": 55.0, "machine_pct": 4.6}, {"pid": 1980, "name": "dwm.exe", "cpu_per_core_pct": 36.9, "machine_pct": 3.1}], "runtime_processes": [{"pid": 24564, "role": "client", "journal": "C:\\mimita-v9\\logs\\2026-12-27\\20261227_050609\\client-01\\events.jsonl"}, {"pid": 2204, "role": "server", "journal": ""}, {"pid": 20496, "role": "server", "journal": "C:\\mimita-v9\\logs\\2026-12-27\\20261227_050609\\server-01\\events.jsonl"}], "mode": "sandbox", "map": "funworld3", "npcs": 0, "players": "unknown", "fps_tick": "not sampled", "build": "idle, batch pending; no concurrent build observed", "inference": "CPU pressure may increase build latency; attribution to individual game workload remains unverified", "source": ".dev/tmp/editor-scroll-loop-status.json"}
+
+## Agent suggestion
+
+### 2026-12-27T05:50:30.964Z — codex-editor-scroll
+
+Correction to resource sample: PID 0 System Idle Process is idle capacity, not CPU pressure. Exclude it from top competing processes; 2.33 s sample included 36.2% idle capacity. Subsequent policy sample at 05:50 UTC reported 92.5% CPU and 964 MiB available; build remains idle.
+
+## Agent suggestion
+
+### 2026-12-27T05:56:56.433Z — codex-editor-scroll
+
+Generation 1631 postmortem .dev/build-timings/game-dll-20261227T055116226991Z-2df49c.json: 170.45 s total, 136.88 s compile, 12.33 s scan, 115.6 s max TU queue wait, 100% peak CPU, 585 MiB minimum available RAM. Four changed TUs had missing or invalid dependency files. Investigate dependency-file persistence and resource admission before another build.
+
+## Agent suggestion
+
+### 2026-12-27T06:09:36.158Z — codex-editor-scroll
+
+Generation 1633 postmortem: largest measured phase was changed_source_preflight 14.016 s of 27.968 s total, versus compile 0.031 s and link 4.953 s. Preserve preflight timing for investigation of scan/identity cost; no compile optimization is justified by this sample. Resource peak 99.2% CPU, minimum 1922 MB free.
+
+## Agent suggestion
+
+### 2026-12-27T06:24:29.737Z — codex-editor-cursor
+
+Build 1635 game-dll-20261227T062314831866Z-f4d818 completed in 22.172 s. Largest phase changed-source preflight 11.594 s, compile 0.031 s, link 3.938 s. Postmortem reports peak host CPU 96.9% and minimum free RAM 1626 MB over build; process-level attribution unavailable in this report. Suggest measure preflight work and concurrent process load before optimizing. Artifact .dev/build-timings/game-dll-20261227T062314831866Z-f4d818.json.
+
+## Agent suggestion
+
+### 2026-12-27T06:28:05.911Z — codex-editor-cursor
+
+Build game-dll-20261227T062708170813Z-cb4ade generation 1636 took 39.453 s. Postmortem reports peak host CPU 97.5% and minimum free RAM 972 MB; process-level attribution and workload at peak are unknown. Suggest sampling competing processes and preflight during the next build before changing scheduling. Evidence .dev/build-timings/game-dll-20261227T062708170813Z-cb4ade.json.
+
+## Agent suggestion
+
+### 2026-12-27T06:29:36.537Z — codex-editor-cursor
+
+Resource sample for 1636 peak at 2026-12-27T06:27:14.063Z over 39.375 s, 37 one-second samples, 12 logical CPUs. Host 97.5%, 972 MB minimum free. Phase changed_source_preflight. PID 4252 build_orchestrator 74.3% of one CPU / 6.19% host, PID 7208 MiMITA server 15.2% / 1.27%, PID 2204 MiMITA 56.1% / 4.68%. Top other processes pythonw PID 2428 91.9% / 7.66%, MsMpEng PID 6936 42.9% / 3.58%. Runtime context run 20261227_061700 reported sandbox funworld3, 0 NPCs; journal identity alignment unverified. Build and runtime evidence .dev/build-timings/game-dll-20261227T062708170813Z-cb4ade.resource.jsonl and logs/2026-12-27/20261227_061700/. These are sampled observations; causal attribution of the peak is unknown.

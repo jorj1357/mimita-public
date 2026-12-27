@@ -13,6 +13,7 @@
 #include "gamemode/map-config.h"
 #include "world/world.h"
 
+#include "world/world-collision.h"
 #include <RocketSim.h>
 #include <rocketsim-build-identity.h>
 
@@ -433,12 +434,12 @@ bool RocketSimBackend::initialize(const World& world, std::string& error) {
     reset();
     try {
         std::vector<rl_physics::Triangle> triangles;
-        triangles.reserve(world.collisionMesh.triangles.size());
-        for (size_t i = 0; i < world.collisionMesh.triangles.size(); ++i) {
-            if (i < world.collisionMesh.hidden.size() &&
-                world.collisionMesh.hidden[i])
+        triangles.reserve(world.collision().collisionMesh.triangles.size());
+        for (size_t i = 0; i < world.collision().collisionMesh.triangles.size(); ++i) {
+            if (i < world.collision().collisionMesh.hidden.size() &&
+                world.collision().collisionMesh.hidden[i])
                 continue;
-            const CollisionTriangle& tri = world.collisionMesh.triangles[i];
+            const CollisionTriangle& tri = world.collision().collisionMesh.triangles[i];
             // MiMITA right/forward axes -> RocketSim forward/right, with
             // reversed winding for the handedness change.
             triangles.push_back(rl_physics::Triangle{

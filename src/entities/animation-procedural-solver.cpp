@@ -1,3 +1,5 @@
+#include "combat/player-weapon-collision-state.h"
+#include "entities/player-geometry.h"
 #include "animation-procedural-solver.h"
 
 #include <algorithm>
@@ -16,7 +18,7 @@ namespace {
 
 const PhysicalBodyPart* findPart(const Player& player, const char* name)
 {
-    for (const PhysicalBodyPart& part : player.physicalBody.parts)
+    for (const PhysicalBodyPart& part : player.geometry().physicalBody.parts)
         if (part.name == name)
             return &part;
     return nullptr;
@@ -940,10 +942,10 @@ WeaponClearanceResult checkWeaponClearance(
     WeaponClearanceResult result;
     if (!profile.clearance.enabled)
         return result;
-    if (glm::length(player.weaponMuzzleLocal) < 1e-4f)
+    if (glm::length(player.weaponCollisionState().weaponMuzzleLocal) < 1e-4f)
         return result;
     // No live viewmodel transform yet (equip/load): do not guess a muzzle.
-    if (glm::length(glm::vec3(player.weaponModelTransform[3])) < 0.001f)
+    if (glm::length(glm::vec3(player.weaponCollisionState().weaponModelTransform[3])) < 0.001f)
         return result;
     const glm::vec3 direction = glm::length(aimDirection) > 1e-5f
         ? glm::normalize(aimDirection) : glm::vec3(0.0f);
@@ -953,7 +955,7 @@ WeaponClearanceResult checkWeaponClearance(
     result.checked = true;
     result.direction = direction;
     result.muzzle = glm::vec3(
-        player.weaponModelTransform * glm::vec4(player.weaponMuzzleLocal, 1.0f));
+        player.weaponCollisionState().weaponModelTransform * glm::vec4(player.weaponCollisionState().weaponMuzzleLocal, 1.0f));
 
     // Ground penetration: the forward ray alone misses a muzzle that starts
     // below the floor. Cast down from just above the muzzle; if the first hit

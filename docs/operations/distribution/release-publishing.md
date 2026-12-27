@@ -226,3 +226,71 @@ and Discord message ID:
 - a separate installed previous-build Windows client using the production
   launcher/feed discovering the release, prompting J/K, updating to the new
   commit/assets, preserving user data, and confirming rollback/failure isolation.
+
+## Bootstrap, rotation, recovery, and updater settings (2026-12-27)
+
+These steps remain human-authorized rollout actions. Local development and
+proof use generated test keys and a mock feed only.
+
+### First trusted launcher / bootstrap
+
+An existing launcher with zero embedded keys cannot verify a signed update.
+Generate the production P-256 keypair outside the repository and HSM/secret
+store, record the public key with `provision-release-key.py trust`, regenerate
+`launcher/trusted_keys.generated.h`, and build the launcher through the root
+dev-loop (`launcher-build` after an approved request). Publish that launcher
+as the first-download Windows installer/launcher artifact. Players on old
+zero-trust builds must install this bootstrap launcher manually; only then can
+signed auto-updates flow. Keep the previous working game folder and user data
+untouched during bootstrap.
+
+Production launchers trust only embedded keys. A writable `trusted-key.pem`
+beside the executable is ignored; `--trusted-key`, `--no-verify`,
+`--release-feed`, `--release-json`, `--github-api-base`, `--channel` and test
+check intervals are rejected unless `--test-root` is supplied in an isolated
+test. Do not distribute test keys, test flags, mock feeds, or signed test
+releases to players.
+
+### Key rotation and recovery
+
+1. Generate the next keypair outside the repository and store the private key
+   in the approved secret store/HSM under a new `key_id`.
+2. Add the new public key to `config/distribution/trusted-keys.json` while
+   keeping the current key, regenerate the embedded header and build/ship a
+   launcher that trusts both keys. Review the key ids and fingerprints.
+3. Switch `MIMITA_RELEASE_KEY_ID` and `MIMITA_RELEASE_SIGNING_KEY_FILE` on the
+   authorized builder to the new private key and publish a test-signed or
+   authorized release. Verify clients receive it while old releases remain
+   verifiable.
+4. Retire the old public key only after measured client uptake shows clients
+   trust the new key. Keep the old private key offline/archived per retention
+   policy until no retained release needs re-signing.
+
+If the private key is lost, compromised, or the builder host is suspect, stop
+publication, remove the key from `trusted-keys.json`, ship a bootstrap launcher
+trusting the replacement key through a separately authorized channel, and
+re-sign/replace only releases that have not been widely distributed. A signed
+manifest cannot revoke trust in an already-shipped launcher; recovery always
+requires a trusted launcher rollout. Never place the private key in GitHub,
+repository files, CI artifacts, logs, release archives, or player installs.
+Signing on a controlled non-GitHub builder/HSM keeps the private key out of
+GitHub entirely; only a least-privilege publishing token and webhook/Discord
+secrets belong to the server-side release configuration.
+
+### Updater settings and operator inspection
+
+Players set `channel`, `auto_download` (default on) and `restart_behavior`
+(default `ask`; also `next_launch` and opt-in `auto_safe_menu`) through the
+launcher minimal shell or Luau Update & Settings app. Settings live in the
+launcher-owned `updater-settings.json`; the game only submits validated
+requests. Inspect the launcher journal (canonical `distribution-events.jsonl`
+under the install root) and the game `events.jsonl` joined by
+`launcher_session_id`, `update_id`, `launch_id`, channel and build IDs.
+`distribution.update.check.started|completed`, `settings.changed`,
+`update.available|decision`, `install.started|progress|verified|staged|
+failed|activated`, `update.prompted|dismissed|restart_offered|
+restart_deferred|restart_requested`, `startup.confirmed|failed`,
+`install.rolled_back|quarantined` and `launcher.session.started|exited` prove
+the flow. `distribution.install.failed` carries a bounded `reason_code` and
+`active_unchanged`; absence of checks while closed is verified by an empty
+check-event window plus process/service inspection.

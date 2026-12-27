@@ -1,3 +1,4 @@
+#include "combat/player-weapon-collision-state.h"
 #include "physics/config.h"
 #include "config.h"
 #include "world/world.h"
@@ -1118,11 +1119,11 @@ void registerWeaponCommands()
         [](const std::vector<std::string>&) {
             Player& player = THE_PLAYER;
             const glm::vec3 muzzle = glm::vec3(
-                player.weaponModelTransform *
-                glm::vec4(player.weaponMuzzleLocal, 1.0f));
+                player.weaponCollisionState().weaponModelTransform *
+                glm::vec4(player.weaponCollisionState().weaponMuzzleLocal, 1.0f));
             const glm::vec3 grip = glm::vec3(
-                player.weaponModelTransform *
-                glm::vec4(player.weaponGripLocal, 1.0f));
+                player.weaponCollisionState().weaponModelTransform *
+                glm::vec4(player.weaponCollisionState().weaponGripLocal, 1.0f));
             StructuredLogger::instance().writeEvent(
                 StructuredCategory::Weapons, StructuredLevel::Important,
                 "weapon.pose.preview", player.username,

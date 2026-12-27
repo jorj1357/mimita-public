@@ -1312,3 +1312,1015 @@ Durable handoff: `docs/handoffs/2026-12-26-instant-cpp-feedback-handoff.md` (rea
 Generation-1610 residual starting map recorded from pinned post-graph (861 depfiles/715 src sources): `collision-primitives.h` 298, `map-mesh-types.h` 287, `movement-types.h` 280, `weapon-runtime-types.h` 231, `player.h` 228, `physics-body-types.h` 228, `debug-log.h` 248, `structured-log.h` 244, `world.h` 140, `packet-common.h` 141, `packet-header.h` 139. Key overlap facts: `physics-body-types.h` 228/228 dependents are inside Player's dependent set; `weapon-runtime-types.h` 228/231 overlap Player (only 1 outside Player∪World); `player.h` still includes collision-primitives, map-mesh-types, physics-body-types, weapon-runtime-types, movement-types. Geometry-field lexical scan finds ~65 cpp files touching Player geometry fields; those readers remain unavoidable while the remaining Player consumers can drop the geometry headers. World (140), physics primitives, weapon runtime, movement, packet and logging paths and transitive includers are listed for deeper trace.
 
 Measurement caveat: post-graph counts disagree with build-1610 artifact/worker `header_fanout_top` (e.g. player.h 228 vs 219; collision-primitives 298 vs 286) and live shared cache now has drifted (1546 depfiles/23 stale). Next agent must reconcile using a pinned manifest/object map before using counts. Next step is to expand this issue with exact ownership/move design, expected remaining TU sets, constraints and ranked tranches, per the handoff; no header reduction is claimed beyond generation 1610.
+
+## Research finding (current_code)
+
+### 2026-12-26T19:47:04.373Z — plan-instant-feedback
+
+Finding: `finding-32e9a77d351e` (observed)
+
+OBSERVED (2026-12-26, read-only) canonical graph reconciliation for generation 1610 and the current shared cache.
+
+Method (reproducible):
+1. For pinned attempt .dev/build-timings/game-dll-20261226T181013677916Z-bc19cf.jsonl, read every translation_unit.completed row; row.object_path gives the exact .o and row.path.with_suffix('.d') the exact depfile used for that TU. There are 796 rows: 795 game-source depfiles plus generated module-identity-provider.cpp (which has no .d). This is the manifest/object mapping the worker actually used.
+2. Parse each .d make rule, join continuations, drop phony ':' targets and pch.h.gch, normalize snapshot paths (/source/...) and absolute C:/mimita-v9 paths to repo-relative lowercase src headers, then reverse-map header -> set of TUs.
+3. Count per header; compare with the attempt's pre-build worker header_fanout_top and with raw dependency_graph.py (which scans every .d under build/game/objects/<flags>, including orphaned object keys from earlier source hashes).
+The same reconstruction on 580361 matches the worker counts to within the one missing TU; the 1610 canonical counts match the generation-report/post-graph numbers.
+
+Canonical 1610 post-build counts (TUs affected):
+collision-primitives.h 298; map-mesh-types.h 287; movement-types.h 280; debug-log.h 244; structured-log.h 240-241; weapon-runtime-types.h 231; player.h 227-228 (one normalized-path edge differs from the report's 228); world.h 140; physics-body-types.h 228; actor-body.h 92; avatar-rig.h 117; vip-appearance.h 157; animation-clip-types.h 36; avatar-cosmetic-types.h 41; chat-state.h 25; weapon-bounce-mode.h 12; actor-final-pose-state.h 98; packet-common.h 141; packet-header.h 139; collision-mesh-types.h 164; collision-aabb-tree.h 142.
+
+Why the earlier discrepancy exists (now explained):
+- The worker header_fanout_top is computed during the pre-compile object scan from the depfiles of objects that are about to be recompiled. In 1610, 120 TUs were stale at scan time and still held pre-Player-split depfiles. That both omitted new post-split dependencies and retained old dependencies: worker reported collision-primitives 286 vs canonical 298 (12 missing), map-mesh 278 vs 287, movement 268 vs 280, player 219 vs 228, while reporting vip-appearance 209 vs 157 (+52), avatar-rig 186 vs 117 (+69), actor-body 168 vs 92 (+76), actor-final-pose 164 vs 98 (+66), avatar-cosmetic 137 vs 41 (+96) because those stale depfiles still listed the removed Player hub includes. After the 120 stale TUs compiled, their depfiles match the canonical post-build counts. Do not treat the worker pre-scan top list as the final graph.
+- dependency_graph.py walks all .d files under an object cache. game_build_worker.object_key (1415-1423) includes source sha256 in the object filename, so every edited source leaves old .o/.d files in the same cache. Current cache build/game/objects/3f416bac0ae7226a has 872 .d files for 796 unique source paths (some sources have 2-7 historical depfiles), while a pinned 1610 snapshot had 861 .d files for 715 src TUs; raw tool counts therefore change with shared-tree history and can show duplicate dependents/stale sources. The handoff's live drift (1546 depfiles/23 stale) is this effect plus concurrent edits, not the 1610 graph.
+- Action for tooling: make dependency_graph.py accept an attempt JSONL/manifest object map (or filter each source to its current manifest object_key) and report the mapping used; have worker publish post-build header_fanout separately or label its current value as pre-scan/inferred. Planning/acceptance must use canonical post-build depfiles pinned to the attempt/revision. Also fix orphan-object cleanup separately (object hygiene) without deleting cache objects outside policy.
+
+Implication for plan: counts in this issue's plan were simulated with a lexical include graph first validated to match canonical 1610 compiler closure exactly (0 differences across 715 src TUs for collision-primitives/map-mesh/physics-body/weapon-runtime/movement/player/world/debug-log/structured-log/packet-common/packet-header), then applying proposed include-edge removals and adding edges only for actual reader sets. Those predicted residuals are INFERRED until a compiler build confirms them; label them so.
+
+Data: {
+  "collected_utc": "2026-12-26T19:47:04.292Z",
+  "commit": "4f04f81a4bf5f797a9b998c0992c434fdf8ae728",
+  "dirty": false,
+  "file_sha256": "76a4fa5b523cfcd444bbe2881a9a2b94ec9905c49fd15e871dd7a7e044257cae",
+  "function": "scan_entries (pre-compile header_counts)",
+  "line": 3167,
+  "line_sha256": "06316c50acf48d624ca943d154c8048d572547012cefdc086295aeca8b7ba625",
+  "line_text": "prepass_started = time.perf_counter()",
+  "path": "devscripts/game_build_worker.py",
+  "purpose": "Explain worker pre-scan vs canonical post-build fanout and orphan depfile contamination",
+  "related_paths": [
+    "devscripts/dependency_graph.py",
+    "devscripts/game_build_worker.py:1415",
+    ".dev/build-timings/game-dll-20261226T181013677916Z-bc19cf.jsonl"
+  ]
+}
+
+## Research finding (current_code)
+
+### 2026-12-26T19:47:04.781Z — plan-instant-feedback
+
+Finding: `finding-59f818a44f40` (observed)
+
+OBSERVED Player residual ownership (current src/entities/player.h; line numbers current 2026-12-26):
+By-value heavy members and their owning headers:
+- Collision/physics/map includes: player.h lines 12-14 and 25-27 pull weapon-runtime-types.h, physics-body-types.h, collision-primitives.h, map-mesh-types.h, movement-types.h into every Player consumer.
+- Model/render geometry: renderMesh (556), modelLoaded (557), nodes/restLocalTransforms/bodyColliders/bodyParts/bodyPartMeshes (558-562), PlayerOrigin origin (563), MovementCapsule movementCapsule (564), PerfectPoseSkeleton perfectPoseSkeleton (566), PhysicalBody physicalBody (567); struct definitions at 176-235 (OBB, PlayerOrigin, MovementCapsule, PerfectPoseSkeleton, PhysicalBodyPart, PhysicalBody). Mesh/TransformNode/Collider/BodyPart/CollisionTriangle/Capsule types come from the five heavy headers.
+- Weapon geometry: weaponLocalToArm/weaponCollisionWorld/weaponGripLocal/weaponMuzzleLocal/weaponRadiusLocal (731-735), weaponRuntimes map (746, unordered_map<string,WeaponRuntime>), weaponColliderMesh/weaponColliderMeshPath/previousWeaponModelTransform/weaponCollisionCapsule(s)/prevWeaponCollisionCapsule/weaponCollisionName/weaponModelTransform (751-762), recoil/ADS (763-767), existing weaponCollisionDebug handle (770). WeaponRuntime/DamageContext/AudioEventType/WeaponFireBlockReason/ShotClaim/RevolverShotResult are owned by combat/weapon-runtime-types.h.
+- Movement residual: MovementContactSet movementContacts (497), MovementContactHistory movementContactHistory (498), MovementAirDebug airDebug (507), MovementSprintState sprint (565); types owned by physics/movement/movement-types.h (372-537).
+- Cold handles already extracted (pattern to reuse): PlayerChatState, PlayerWeaponCollisionDebug, PlayerFinalPoseState, PlayerBodyState, PlayerVipStateHandle (56-158), cosmetics/rig shared immutable (742, 799), PendingPlayerModel shared_ptr (714).
+
+Exact reader/writer evidence (lexical member scan is not symbol-resolved; use as candidate list, verify with build):
+- Geometry aggregate: ~67 src TUs mention unambiguous geometry fields/types. Top writers/readers: src/entities/player-loader.cpp (46 physicalBody refs; loadModel/loadModelColliders/finalizeModelIfReady/buildBodyPartCollidersFromModel/buildPlayerPartLayerMeshes/syncPoseSkeletonFromRestLocal), src/render/render-player.cpp (31), src/mapeditor/map-editor.cpp (18), src/avatar/avatar-atlas.cpp (15), src/combat/weapon-fire-raycast.cpp (15), src/ragdoll/ragdoll-mode.cpp (13), src/entities/player-render-mesh.cpp (10), src/physics/movement/actor-final-pose.cpp (9), src/avatar/avatar.cpp (7), src/combat/melee-client.cpp (6), src/physics/movement/actor-collision-mesh.cpp (6), src/entities/player-render.cpp, src/entities/player.cpp, src/physics/movement/actor-triangle-solver.cpp, src/physics/movement/physics-collision-*.cpp, src/network/server-npcs.cpp, src/network/multiplayer-*.cpp, src/npc/npc*.cpp, src/combat/weapon-*.cpp, src/game/gamemode-manager.cpp, src/sim/simulate-tick.cpp, src/replay/replay-recorder.cpp, src/debug/debug-visuals-*.cpp. Counts by field include physicalBody 50 files/259 refs, perfectPoseSkeleton 14/149, bodyParts (includes non-Player replay uses; verify) 22/129, nodes (ambiguous with other owners) 33/411, restLocalTransforms 8/98, weaponModelTransform 12/31, weaponCollisionCapsule 10/24, weaponColliderMesh 5/19, movementCapsule 5/12, bodyPartMeshes 4/13, bodyColliders 3/10.
+- weaponRuntimes: 26 files/197 refs lexical, but NOT all are Player::weaponRuntimes. NPC owns Player body (src/npc/npc.h:75 'Player body;'), so npc.cpp/npc-spawn.cpp/npc-combat.cpp/npc-traversal.cpp references are Player's map through npc.body. ServerPlayer has a separate unordered_map<string,ServerWeaponRuntime> in src/network/server.h:499/539; do not migrate or conflate it. Player-side files include src/actor/player-ai.cpp, src/combat/weapon-system.cpp, weapon-viewmodel.cpp, weapon-runtime.cpp, weapon-manager.cpp, weapon-system-equip.cpp, weapon-spyknife.cpp, weapon-quick-hit.cpp, src/network/multiplayer-projectiles.cpp, multiplayer-interpolation.cpp, weapon-runtime-reconciliation.cpp, server-attack.cpp, server-players.cpp, server-gamemode.cpp, server-packets.cpp, server-projectiles.cpp, src/engine/engine-tick-net.cpp, engine-tick-replay.cpp, src/luau/luau-script-host.cpp, src/combat/melee-client.cpp. Callers take WeaponRuntime* and retain pointers across local use (e.g. weapon-system.cpp:152, 1422), so any handle must keep reference/iterator validity for a map element until mutation.
+- Movement fields: movementContacts 7 files/27 refs (devtools/scenario-recorder.cpp, physics/physics-mini.cpp, npc/npc.cpp, npc/npc-navigator.cpp, physics-collision-core/glb-body); movementContactHistory 1 file/2 refs (movement-conversion.cpp); airDebug 4 files/45 refs (movement-step.cpp 39); sprint 8 files/22 refs (engine-tick-ui-game-hud.cpp, npc.cpp, movement-conversion.cpp, simulate-tick.cpp, luau-script-host.cpp, multiplayer-reconcile.cpp, server-players.cpp, movement-step.cpp).
+
+Existing owners to reuse (do not create a parallel model/geometry cache):
+- src/entities/player-loader.cpp:440-508 CachedPlayerModel + playerModelCache() stores immutable pristine renderMesh/nodes/restLocalTransforms/bodyColliders/bodyParts/bodyPartMeshes/extraParts/extraPartMeshes/perfectPose; copyCachedModelIntoPlayer copies into Player and rebuilds physicalBody with fresh colliders so mutable per-player pose/springs are never shared. src/entities/player-model-load.h:17-41 PendingPlayerModel is the async load payload (tinygltf/images/bodypart overrides) and is included only by player-loader.cpp (fanout 1). Any geometry state split should either live inside this existing model-state ownership boundary or explicitly layer per-player mutable transforms over this immutable cache; do not add another loader cache.
+- combat/weapon-runtime-types.h owns WeaponRuntime; combat/weapon-runtime.h/weapon-runtime.cpp own reset/init/update helpers; combat/weapon-collision-debug.h owns debug shapes. Movement owns movement-conversion.*, movement-step.*; physics owns Collider/TransformNode/ProceduralPose/SpringState in physics-body-types.h.
+
+Copy/move/lifetime/ABI constraints to preserve:
+- Player is stored by value in std::unordered_map<uint32_t, Player> remotePlayers/remoteNpcs (network/multiplayer-context.h) and as Npc::body (npc.h:75), and copied in replay/snapshot paths; existing opaque handles implement explicit deep copy. A PlayerGeometryState/PlayerWeaponRuntimeState/PlayerMovementState handle must deep-copy on Player copy, move cheaply, and never share mutable transforms/maps with another Player copy; immutable model data may be shared only if mutation paths are impossible or clearly separated.
+- Hot fixed-60 Hz paths read physicalBody/perfectPoseSkeleton/movement contacts every tick (actor-triangle-solver, actor-final-pose, physics-collision-*, actor-collision-mesh, movement-step). Moving a large contiguous state behind one pointer adds one dereference per owner call, not per field if callers cache a reference; keep the state contiguous and measure tick/frame cost before accepting. Do not split hot fields into many tiny heap allocations.
+- Background loader thread: requestModelLoad builds PendingPlayerModel off-thread; finalizeModelIfReady moves data on main thread (player-loader.cpp:2815-2945). Preserve worker-thread write isolation and GL upload on main thread; geometry state changes must happen at finalize, not while rendering.
+- No raw sizeof(Player)/memcpy/serialization of Player was found in prior research; still verify with rg before layout changes. Packet IDs/wire layouts and hot-reload DLL ABI (GameModuleV1 entry) must not change. Player public methods (loadModel, getCapsule/getOBB, render*, animation, reset) keep behavior; getCapsule returns Capsule by value, which only needs a forward declaration in player.h if callers include the definition where they use the value.
+- Model cache lifetime: clearPlayerModelCache() is called on avatar asset reload (avatar.cpp); per-player handles must not hold raw pointers into CachedPlayerModel across cache clears unless invalidated; current copy semantics avoid that. Shared-immutable optimization is a later step, not required for header fanout.
+
+Conclusion: Player.h can drop all five heavy includes without moving hot scalar movement fields, but only by moving the geometry, weapon-runtime and movement-contact members out of the Player definition behind narrow owner headers/handles. Keeping by-value members and merely relocating declarations does not reduce fan-out.
+
+Data: {
+  "collected_utc": "2026-12-26T19:47:04.714Z",
+  "commit": "4f04f81a4bf5f797a9b998c0992c434fdf8ae728",
+  "dirty": false,
+  "file_sha256": "82e0fb24089c66430cb3c8dbc307883be8e70e50fbb61c658295ea4c17c609b3",
+  "function": "Player geometry/weapon/movement members",
+  "line": 556,
+  "line_sha256": "4b32027edd08b39b9d1d63f1406e4330f42adf73c63b47fb8f522503cd73b3f0",
+  "line_text": "Mesh renderMesh;",
+  "path": "src/entities/player.h",
+  "purpose": "Player residual by-value ownership, readers/writers, existing owners, copy/hot-path constraints",
+  "related_paths": [
+    "src/entities/player-loader.cpp:440",
+    "src/entities/player-model-load.h:17",
+    "src/npc/npc.h:75",
+    "src/network/server.h:499",
+    "src/combat/weapon-runtime-types.h",
+    "src/physics/movement/movement-types.h"
+  ]
+}
+
+## Research finding (current_code)
+
+### 2026-12-26T19:47:40.372Z — plan-instant-feedback
+
+Finding: `finding-76b0a50eba6e` (observed)
+
+OBSERVED World and remaining header ownership (current src/world/world.h, 22-210):
+World includes collision-mesh-types.h, map_common.h, map-mesh-types.h, chunk-size.h and collision-aabb-tree.h (lines 24-34) and embeds all aspects by value:
+- block/sphere/chunk data: chunkSize (154), blocks (156), spheres (157), chunks (158); Block/Sphere/Chunk/CollisionSubGrid/Plane/SpawnPoint definitions 67-147.
+- render/authored data: Mesh mesh (160), Mesh skyMesh (161), mapAssetPath (162), renderRevision (185), authoredGeometryApplied (189), authoredObjects (190), authoredGLBBases (192), authoredBaseVertexCount/BatchCount (193-194); MapGLBObject/Mesh/Vertex/Face come from map-mesh-types.h; AuthoredGLBBase from map_common.h.
+- collision data: CollisionMeshCache collisionMesh (164), collisionChunkSize (165), collisionChunks (166), collisionLargeTriangles (167), collisionSubGrids (168), collisionLargeChunks (174), AabbTree collisionTree (180), AabbTree streamedCollisionTree (181); types from collision-mesh-types/collision-aabb-tree/collision-primitives.
+- spawn/interaction: spawnPoints (183), selectedSpawnIndex (184), planes (207); SpawnPoint is inline in world.h.
+Reader scale (lexical, includes non-World lookalikes where named generically): world.h dependents 140 TUs; collisionMesh 53 files/483 refs (map-loader-collision 92, physics-collision 43, server-npcs 37, world-gltf-loader 27, actor-triangle-solver 24, physical-entity 23, recast-navigation 21, map-authored-geometry 15, physics-collision-glb-sweep-slide 13, etc); collisionChunks 14 files; collisionTree 8 files; streamedCollisionTree 4; spawnPoints 20 files/156 refs (map-editor 28, server-gamemode 21, disaster-primitives 13, host-server-spawn 12, map-authored-geometry 12, creative-authoring 11, duel 9, spawn-utils 9, server-players 9); render fields: world.mesh is referenced by map-authored-geometry (94 refs, many world.mesh), map-loader-collision (32), world-gltf-loader (20), map-editor (16), map-loader-gltf-nodes (9), render-world/render-world-mesh/render-world-shadow, debug/entity-visibility, procedural-world-client, engine-tick-state, replay-recording-commands, etc; renderRevision 11 files; blocks/chunks/spheres used heavily by map-editor/map-config/map-authored-geometry (generic word matches outside World were excluded from this count where possible).
+Existing owners to reuse: CollisionMeshCache (physics/collision-mesh-types.h) already owns triangle/owner/AABB/smooth metadata; AabbTree (physics/movement/collision-aabb-tree.h) owns broadphase; StreamedWorldLayer (world/streamed-world-layer.h) owns streamed chunks; HeadlessWorld (network/server.h:207+) mirrors server collision data and must remain separate (server vs client/runtime); map loader/render/authored geometry functions take World& today. World::clear/rebuildChunks/getNearby/pickSpawnPoint/finalize are implemented in src/world/world.cpp; world-gltf-loader.cpp moves World values (world = std::move(candidate), world = std::move(outTemplate)), so any aspect handles need out-of-line ctor/dtor and move support (audit copy uses before choosing unique_ptr vs shared/value handle).
+
+Remaining floors and concepts outside World:
+- collision-primitives.h 298 TUs: core PODs Capsule/CollisionTriangle/AABB and result/debug types SweepHit/Contact/CollisionTriangleOBB/CollisionSmoothEdge/Vertex. After Player+World aspect split simulation predicts ~209 (inferred); actual remaining users are physics/weapon/map/collision owners. Splitting by concept (pure geometry vs result structs with string/debug metadata) is useful only for concepts actually included by different owners; do not split wire/layout or duplicate.
+- map-mesh-types.h 287: after Player+World split simulation predicts ~161-170 (inferred; actual Mesh users in geometry/render/map/weapon); Mesh owns Vertex/Face/Batch/MapGLBObject by value, so merely moving MapGLBObject to another header while Mesh still embeds vector<MapGLBObject> won't remove Mesh's need; true split requires separating render mesh data from authored-object metadata or handle, larger design. Do not add MapGLBObject to a common header.
+- movement-types.h 280: Player removal alone predicts ~208 because network/movement-validation.h (130), physics-collision.h (100), physics-collision-shared.h (30), community-match-client.h (28), match-roles.h (19), movement-step.h (18), npc-difficulty-config.h (17), movement-config.h (15), motion-policy.h (13), movement-conversion.h (9) include it. After Player handle, split MovementCommand/State/Config/Contact/Debug concepts into narrow headers and update those consumers; target <50 for each concept header, not one umbrella replacement.
+- physics-body-types.h 228: all dependents overlap Player (handoff); after geometry handle true users ~67 (simulated) plus any NPC/physics owners that include it directly.
+- weapon-runtime-types.h 231: mostly Player; after Player weapon handle simulation ~68 (actual weapon/network/NPC users); keep WeaponRuntime/DamageContext/ShotClaim definitions and wire layouts unchanged. ServerWeaponRuntime is separate in server.h.
+- packet-common.h 141 / packet-header.h 139: tiny wire vocabulary included by packet schemas and multiplayer-context; wire layout/IDs/packing must not change. Narrowing packet schema includes is possible only with packet ownership/schema spec and codegen tests; treat as low-priority structural floor, not a header-only deletion.
+- debug-log.h 248 (39-line thin facade; ~direct call sites) and structured-log.h 244 (includes nlohmann/json and public writeEvent(const nlohmann::json&), ~240 direct call sites): edits are rare and API changes touch hundreds of call sites; do not split for metric alone. A later facade/ABI review could move JSON/Entry implementation out of structured-log.h, but that is a logging spec/ABI/behavior task with proof; debug-log.h is already minimal.
+
+Private-header target: existing private implementation headers prove the pattern (entities/player-model-load.h 1 TU; entities/player-animation-types.h 34 because it is a shared vocabulary; combat/weapon-collision-debug.h 9). Any new private helper/implementation header must be included only by its owner .cpp or narrow detail header (0-1 TUs) and must never be included from player.h/world.h/npc.h/multiplayer-context.h/physics-types.h/packet schemas/pch.h. Public owner headers will have their true reader sets (geometry ~67, world collision ~54, etc.), not 0-1; accept only unavoidable floors.
+
+Data: {
+  "collected_utc": "2026-12-26T19:47:40.309Z",
+  "commit": "4f04f81a4bf5f797a9b998c0992c434fdf8ae728",
+  "dirty": false,
+  "file_sha256": "f057d25d508b5c005a1ed86761128372906eb55f664bf3231d99381c24a4ec36",
+  "function": "struct World",
+  "line": 153,
+  "line_sha256": "0a86d0cc83ce555b0f4039d3ded948cd486504e00a61ad4b886081f1054224ca",
+  "line_text": "struct World {",
+  "path": "src/world/world.h",
+  "purpose": "World aspect ownership, readers, existing owners, and remaining header floors",
+  "related_paths": [
+    "src/world/world-gltf-loader.cpp:138",
+    "src/world/world.cpp:56",
+    "src/physics/collision-mesh-types.h:41",
+    "src/physics/movement/collision-aabb-tree.h:22",
+    "src/network/server.h:207",
+    "src/debug/structured-log.h:20"
+  ]
+}
+
+## Research finding (alternative)
+
+### 2026-12-26T19:47:40.635Z — plan-instant-feedback
+
+Finding: `finding-c0ecb2637460` (disproved)
+
+Alternatives considered for residual header fan-out (with rejection reasons):
+1. Move type declarations to another header while keeping Player/World members by value: rejected. The new header simply inherits the same 228-298 dependents and the old header keeps paying storage; only changing where the by-value owner stores the state (opaque handle/accessor or split interface) removes transitive fan-out.
+2. Forward-declare a type in a header when a member is by value or a function returns/uses it by value in callers: rejected; compilation fails for complete-type/vector/unique_ptr needs. Only reference/pointer parameters can use forward declarations, and consumers that construct/read the value must include the definition. Validate with compiler depfiles, not lexical guesses.
+3. Duplicate declarations, parallel owner structs, or a new generic "types" umbrella header: rejected (one concept/one owner; drift; umbrella just relocates fan-out).
+4. Add project headers to src/pch.h to speed recompiles: rejected by AGENTS/header-hygiene rules (PCH is third-party/system only; any PCH edit still invalidates all TUs and hides dependencies).
+5. Split packet-common.h/packet-header.h fields/enums or change packing/underlying types to lower counts: rejected; wire compatibility is a hard contract and PACKET IDs/layouts may not change for a compile metric. Only consumer include narrowing/schema ownership with protocol proof is eligible later.
+6. Split structured-log/debug-log APIs in this tranche: rejected as first choice because 240+ direct call sites pass nlohmann::json/format macros, logger is resident ABI/logging behavior, and header edits are infrequent relative to Player/World geometry. Needs logging spec/ABI review with runtime event proof; measure edit frequency x fanout before funding it.
+7. Global pimpl for Player or World with all members moved behind many pointers: rejected as unnecessary first step and hot-path risk; use a few contiguous aspect owners and keep hot 60 Hz state contiguous. Do not scatter hot fields into per-field heap allocations or shared mutables.
+8. One giant mechanical rewrite mixing behavior changes with header moves: rejected. Header moves are behavior-neutral and must be separate approved builds from gameplay/network changes; each tranche must have a falsifiable before/after depfile and pinned runtime check.
+9. Removing Player/World heavy includes without adding direct includes to actual readers: rejected; gen-1610 convergence already showed the resulting incomplete-type failures (player-loader/aim/multiplayer/etc). Implement by include-what-you-use migration per reader set, compile in small owner groups, and use root dev-loop convergence rather than assuming one pass.
+10. Using raw dependency_graph.py on the shared object cache for acceptance: rejected; orphaned object keys inflate/duplicate counts (see graph finding). Acceptance must use the attempt object map/manifest mapping and pinned post-build depfiles.
+
+Decisions genuinely needing owner/human input before implementation (none blocks this research):
+- Movement: whether MovementContactSet/History/AirDebug/Sprint move behind a Player movement-state handle (rule 7 says hot simulation fields stay by value; this is hot 60 Hz state). Needs measured tick/frame impact, spec Decision log in header-hygiene/movement, and fallback plan (keep contact/history by value if profiling shows regression).
+- Player geometry/weapon handle copy/shared-immutable semantics: whether geometry state deep-copies all model vectors as today or shares immutable CachedPlayerModel data plus mutable per-player transforms. Deep-copy preserves current behavior; shared immutable changes lifetime/cache-clear rules and touches Player copy paths; requires Player/NPC/network owner agreement and pinned multiplayer runtime proof.
+- World API split: changing direct world.mesh/world.collisionMesh/world.spawnPoints access to aspect accessors is a broad owner-interface change across map/editor/render/physics/server; require spec update (header-hygiene/world ownership), audit of World move/copy uses, and owner review. Not an ABI wire change but crosses many owners.
+- Any logging header/ABI or packet schema refactor: separate spec/protocol review; not authorized here.
+- Fast build profile/module boundaries belong to issue-136d4553ff92, not this issue; do not mix with header changes.
+
+Data: {
+  "human_decision_needed": [
+    "movement hot handle",
+    "Player shared immutable model semantics",
+    "World aspect API refactor",
+    "logging/packet structural work"
+  ],
+  "rejected": [
+    "relocated declarations with by-value member",
+    "blind forward declarations",
+    "duplicate/parallel owners",
+    "project headers in pch",
+    "packet layout/enum changes for fanout",
+    "logging API split first",
+    "global pimpl/many pointers",
+    "mixed behavior refactor",
+    "include removal without reader migration",
+    "raw cache graph for acceptance"
+  ],
+  "topic": "header-fanout-alternatives"
+}
+
+## Research finding (implementation)
+
+### 2026-12-26T19:48:59.155Z — plan-instant-feedback
+
+Finding: `finding-717cf2dd09ed` (observed)
+
+Ranked implementation plan with exact changes, dependencies and predicted residuals. All predictions are INFERRED from a lexical include graph first validated against the canonical 1610 compiler depfiles (0 differences across 715 src TUs on the audited headers), simulating removal of the include edges and addition of edges only for the reader sets below. Reader sets are lexical candidates (not symbol-resolved); regenerate/verify with compiler depfiles after each build. Do not claim a reduction until the post-build canonical graph confirms it.
+
+Baseline (canonical 1610): collision-primitives 298, map-mesh-types 287, physics-body-types 228, weapon-runtime-types 231, movement-types 280, collision-mesh-types 164, collision-aabb-tree 142, player.h 228, world.h 140.
+Simulated residual TU counts:
+- Player geometry/weapon/movement split alone: collision-primitives ~234, map-mesh-types ~205, physics-body-types ~67, weapon-runtime-types ~68, movement-types ~208; world/collision-mesh/aabb unchanged.
+- World aspect split alone: collision-mesh-types ~97, collision-aabb-tree ~6, collision-primitives ~287, map-mesh-types ~276; physics/weapon/movement unchanged.
+- Both combined: collision-primitives ~209, map-mesh-types ~161, physics-body-types ~67, weapon-runtime-types ~68, movement-types ~208, collision-mesh-types ~97, collision-aabb-tree ~6. Example reason collision-primitives remains high: physics-collision.h/shared, weapons, map and actual geometry users still need collision primitives; reduce further only with concept splits (T5). map-mesh remains high because Mesh is genuinely embedded in geometry/render/map/weapon owners; movement remains ~208 because network validation/physics headers include movement-types independently of Player.
+
+T1 - Player geometry aspect (largest single win; behavior-neutral; do first).
+Owners/files: src/entities/player.h (fields 556-567, type defs 176-235, methods 644-725, 787-816), src/entities/player.cpp (Player ctor/reset/copy/handle definitions 286-382, sync/update 387-526, getCapsule/getOBB 787-806), src/entities/player-loader.cpp (CachedPlayerModel 447-508, loadModel 2400, loadModelColliders 2500, finalizeModelIfReady 2815-2945, build functions), src/entities/player-render.cpp, player-render-mesh.cpp, player-animation.cpp, player-animation.cpp helpers, and candidate readers listed below.
+Exact design: add src/entities/player-geometry.h defining PlayerGeometryState (or reuse/extend the existing model-state ownership name) with the model/render/collision fields: renderMesh, nodes, restLocalTransforms, bodyColliders, bodyParts, bodyPartMeshes, origin, movementCapsule, perfectPoseSkeleton, physicalBody; move definitions of PlayerOrigin, MovementCapsule, PerfectPoseSkeleton, PhysicalBodyPart, PhysicalBody there (OBB can stay with Player or move if no dependency). player-geometry.h includes physics/physics-body-types.h, physics/collision-primitives.h, map/map-mesh-types.h (and glm); no other interface header includes it. In Player, replace the by-value block with an opaque deep-copy handle (following existing PlayerBodyState/PlayerFinalPoseState pattern or std::unique_ptr<PlayerGeometryState> with out-of-line ctor/dtor/copy/move in player.cpp) and a single accessor `PlayerGeometryState& geometry(); const PlayerGeometryState& geometry() const;`. Keep hot state contiguous: one allocation per Player, not per field. Player copy deep-copies geometry state (preserve current value semantics; copies happen in remote player maps/replay/NPC paths); move steals; reset/load/finalize write through geometry(). Keep Player methods loadModel/loadModelColliders/getCapsule/getOBB/render*/animation behavior; getCapsule return type needs only a forward-declared Capsule in player.h if callers include collision-primitives where they use the value. Reuse the existing CachedPlayerModel/playerModelCache (do not add another model cache); copyCachedModelIntoPlayer/finalizeModelIfReady should populate geometry() with the same fresh-collider semantics. Update every real geometry reader to include entities/player-geometry.h and replace member access with geometry().field (or pass a cached geometry reference inside loops); remove the five heavy includes from player.h only after all readers compile. Candidate lexical reader set (67, verify compiler; includes types/fields and getCapsule/getOBB; some may only need a narrower primitive include): avatar/avatar-atlas.cpp, avatar/avatar-commands.cpp, avatar/avatar.cpp, avatar/cosmetic-system.cpp, combat/death-system.cpp, combat/melee-client.cpp, combat/revolver-system.cpp, combat/weapon-attachment.cpp, combat/weapon-collision-config.cpp, combat/weapon-fire-raycast.cpp, combat/weapon-godball-movement.cpp, combat/weapon-godball.cpp, combat/weapon-hafs.cpp, combat/weapon-quick-hit.cpp, combat/weapon-rocket-launcher.cpp, combat/weapon-spyknife.cpp, combat/weapon-swordsword.cpp, combat/weapon-system-equip.cpp, combat/weapon-system.cpp, combat/weapon-viewmodel.cpp, debug/debug-visuals-lines.cpp, debug/debug-visuals-scene.cpp, devtools/scenario-recorder.cpp, devtools/scenario-server-recorder.cpp, engine/engine-tick-net.cpp, engine/engine-tick-render.cpp, entities/actor-part-transforms.cpp, entities/animation-procedural-solver.cpp, entities/player-animation.cpp, entities/player-loader.cpp, entities/player-render-mesh.cpp, entities/player-render.cpp, entities/player.cpp, game/gamemode-manager.cpp, game/server-policy-module.cpp, gui/hud/player-nameplates.cpp, main-systems.cpp, mapeditor/map-editor.cpp, network/multiplayer-interpolation.cpp, network/multiplayer-projectiles.cpp, network/multiplayer-tick.cpp, network/server-gamemode.cpp, network/server-npcs.cpp, network/server-physical-contact-actors.cpp, npc/npc-combat.cpp, npc/npc-navigation.cpp, npc/npc-navigator.cpp, npc/npc.cpp, physics/movement/actor-collision-mesh.cpp, actor-final-pose.cpp, actor-triangle-solver.cpp, physics-collision-body.cpp, physics-collision-core.cpp, physics-collision-dispatch.cpp, physics-collision-glb-body.cpp, physics-collision-glb-main.cpp, physics-collision-glb-safety.cpp, physics-collision-glb-sweep-slide.cpp, physics-collision-stress.cpp, physics/physical-entity.cpp, physics/physics-mini.cpp, ragdoll/ragdoll-mode.cpp, render/render-player.cpp, replay/replay-recorder.cpp, shadow/shadow-commands.cpp, sim/simulate-tick.cpp, terminal/weapon-commands.cpp (all under src/).
+Predicted: physics-body-types 228 -> ~67; collision-primitives 298 -> ~234; map-mesh-types 287 -> ~205; player.h itself remains ~228 (its consumers still need Player; that is a separate API/aggregate problem). Risks: Player layout/copy changes across NPC/network/replay; hot-path pointer deref; background loader writes; missing direct includes exposed by convergence. Mitigate with focused copy/reset tests, 60 Hz tick/frame measurement, pinned multiplayer join/snapshot run, and small build convergence commits.
+
+T2 - Player weapon runtime + weapon collision aspect (second win; independent of T1 files except player.h/accessor migrate).
+Add src/combat/player-weapon-runtime.h defining the handle/state around unordered_map<string,WeaponRuntime> (includes combat/weapon-runtime-types.h); Player keeps a deep-copying handle/accessor `weaponRuntimes()` (or accessor returning map reference) and no weapon-runtime-types.h include. Update Player-side readers: actor/player-ai.cpp, combat/melee-client.cpp, weapon-manager.cpp, weapon-quick-hit.cpp, weapon-runtime.cpp, weapon-spyknife.cpp, weapon-system-equip.cpp, weapon-system.cpp, weapon-viewmodel.cpp, engine/engine-tick-net.cpp, engine-tick-replay.cpp, engine-tick-ui-game-hud.cpp, luau/luau-script-host.cpp, network/multiplayer-interpolation.cpp, multiplayer-projectiles.cpp, server-attack.cpp, server-gamemode.cpp, server-npcs.cpp, server-packets.cpp, server-projectiles.cpp, weapon-runtime-reconciliation.cpp, npc/npc-combat.cpp, npc-spawn.cpp, npc-traversal.cpp, npc.cpp (all under src/; these include npc.body which is Player). DO NOT touch ServerPlayer's separate map in network/server.h:499/539. Preserve unordered_map reference/iterator stability and deep copy; keep WeaponRuntime wire/storage unchanged. Optionally put the weapon geometry fields (player.h 731-762) in a separate combat/player-weapon-collision-state.h including only collision-primitives.h + glm, with an accessor and deep copy, migrating the combat/physics/render users; this further reduces collision-primitives dependencies without pulling geometry. Predicted weapon-runtime-types 231 -> ~68 (remaining weapon/network/NPC headers that need WeaponRuntime directly).
+
+T3 - Player movement state + movement concept split (architecture/hot-path gated).
+Add src/physics/movement/player-movement-state.h defining the per-player movement contact/diagnostic state (movementContacts, movementContactHistory, airDebug, sprint) and move movement-types.h include there; Player stores a deep-copy handle/accessor movementState() and drops movement-types.h from player.h. Update 14 candidate readers: debug/debug-visuals-scene.cpp, devtools/scenario-recorder.cpp, scenario-server-recorder.cpp, engine/engine-tick-ui-game-hud.cpp, luau/luau-script-host.cpp, network/multiplayer-reconcile.cpp, npc/npc-navigator.cpp, npc/npc.cpp, physics/movement/movement-conversion.cpp, physics-collision-core.cpp, physics-collision-glb-body.cpp, physics/physics-mini.cpp, sim/simulate-tick.cpp, terminal/movement-commands.cpp (all under src/). Keep movementContacts/history contiguous and cache one reference per fixed-tick operation; measure movement-step/physics tick cost; if the handle indirection regresses materially, keep contact/history by value and accept movement-types floor or ship only the cold airDebug/sprint handle. This is a spec Decision log item (header-hygiene rule 7 + movement spec), not a blind move. Predicted movement-types 280 -> ~208 after Player split; then split movement-types.h by concept: movement-command/state (MovementLifecycleIdentity, MovementDirectionTransition, MovementCommand, Ground/Jump/Dash/DownDash/Freeze/GroundReturn/AirDebug/Momentum/State/StepEvents/Result/VelocityView), movement-contact (enums, MovementContact, Set, History, reset/consume results), movement-config (config + mode enums/tunables; check existing runtime movement-config.* owner to avoid name/owner duplication), and keep movement-types.h as compatibility umbrella with updated direct readers (network/movement-validation.h, physics-collision.h/shared, community-match-client.h, match-roles.h, movement-step.h, npc-difficulty-config.h, movement-config.h, motion-policy.h, movement-conversion.h, etc.). Target concept headers below 50-100; predicted core header from 280 to ~50-100 only after those consumers narrow (verify).
+
+T4 - World aspect split (behavior-neutral ownership; cross-owner API change).
+Add src/world/world-render.h (WorldRenderState: render mesh/skyMesh/mapAssetPath/renderRevision/authoredObjects/authoredGLBBases/authoredBase counts/applied flag; includes map_common.h + map/map-mesh-types.h), src/world/world-collision.h (WorldCollisionState: collisionMesh, collisionChunkSize, collisionChunks, collisionLargeTriangles, collisionSubGrids, collisionLargeChunks, collisionTree, streamedCollisionTree; includes collision-mesh-types.h, collision-aabb-tree.h, collision-primitives.h, chunk-size.h), and src/world/world-spawns.h (SpawnPoint, spawnPoints, selectedSpawnIndex, planes if kept there). World keeps blocks/spheres/chunks/chunkSize and owns the three aspects through accessors render()/collision()/spawns() (deep-copy/move handles; add out-of-line ctor/dtor/move because world-gltf-loader uses World moves/assignments; audit copy uses). Update candidate readers to replace direct world.mesh/world.collisionMesh/etc with the aspect accessor and include only needed aspect headers: collision 54 candidate files (sample: map-loader-collision.cpp, physics-collision.cpp, server-npcs.cpp, actor-triangle-solver.cpp, physical-entity.cpp, recast-navigation.cpp, map-authored-geometry.cpp, physics-collision-glb-sweep-slide.cpp, npc-navigation.cpp, physics-collision-stress.cpp, authored-block-rebuild.cpp, actor-final-pose.cpp, physics-collision-mesh.cpp, map-editor.cpp, server-world.cpp, server-packets.cpp, server-projectiles.cpp, server-world-destruction.cpp, server-gamemode.cpp, server-infinite-collision.cpp, npc-nav-graph.cpp, world-gltf-loader.cpp, streamed-world-layer.cpp, vehicle-system.cpp, vehicle-networking.cpp, rocketsim-backend.cpp, etc; verify actual World vs HeadlessWorld/other variable types); render 24 candidate files (map-authored-geometry.cpp, map-loader-collision.cpp, world-gltf-loader.cpp, map-editor.cpp, render-world*.cpp, entity-visibility.cpp, procedural-world-client.cpp, engine-tick-state.cpp, creative-authoring.cpp, replay-recording-commands.cpp, etc; verify `mesh` is World, not local Mesh); spawns 13 candidate files (server-gamemode.cpp, map-editor.cpp, spawn-utils.cpp, duel.cpp, host/game/network spawn users, etc). Keep HeadlessWorld separate; reuse CollisionMeshCache/AabbTree/StreamedWorldLayer. Predicted: collision-mesh-types 164 -> ~97, collision-aabb-tree 142 -> ~6, map-mesh-types 287 -> ~276 alone and ~161 with T1; collision-primitives ~209 combined; world.h remains ~140 (public owner) until consumers stop taking World itself. Risk: broad mechanical edit across map/editor/render/server; use compile convergence and keep one build per aspect if needed. Roll back per aspect by restoring direct fields/includes.
+
+T5 - Concept splits after T1/T4 measurements.
+collision-primitives.h: split hot POD primitives (Capsule, AABB, CollisionTriangle, and collision-mesh-only OBB/smooth topology as appropriate) from cold/result types (SweepHit with string, Contact, debug metadata), with old header as compatibility umbrella only if needed; update actual consumers (weapon collision/physics/map/world) to narrow headers. map-mesh-types.h: only split MapGLBObject/Vertex/Face if actual readers permit without moving Mesh's embedded ownership; otherwise record Mesh by-value floor. movement-types concept split as T3. Do not split wire types or duplicate definitions.
+
+T6 - Deferred floors (do not implement as fanout-only): packet-common/header (141/139; tiny wire vocabulary, protocol freeze); debug-log (248; thin direct call-site facade); structured-log (244; JSON API/logger ABI, high call-site/observability risk). Measure edit frequency x fanout; any future split requires its own logging/protocol spec and proof.
+
+Ordering: T1 -> T2/T3 (T3 gated on hot-path measurement/spec) -> T4 (can run after T1/T2/T3 or in parallel on separate files with leases) -> T5 after residuals measured -> T6 deferred. Every numbered tranche is one behavior-neutral approved root-dev-loop build (or small convergence series), never mixed with gameplay/network edits. Before each build run canonical affected header counts, cold_change_guard, build-note --why with fanout, approved request, then post-build canonical graph, packet check, focused tests, pinned isolated runtime proof (or explicit reasoned exemption where behavior-neutral, but Player/World layout changes should get a join/snapshot run), and update allowlist only after measured reduction; do not raise existing maxima for unrelated growth.
+
+Data: {
+  "method": "lexical include closure validated against canonical 1610 compiler depfiles; labels inferred until build",
+  "order": [
+    "T1 Player geometry",
+    "T2 Player weapon runtime",
+    "T3 Player movement state+concept split",
+    "T4 World aspect split",
+    "T5 collision/map/movement concept splits",
+    "T6 deferred packet/logging"
+  ],
+  "simulated_residuals": {
+    "baseline": {
+      "collision-aabb-tree": 142,
+      "collision-mesh-types": 164,
+      "collision-primitives": 298,
+      "map-mesh-types": 287,
+      "movement-types": 280,
+      "physics-body-types": 228,
+      "weapon-runtime-types": 231
+    },
+    "combined": {
+      "collision-aabb-tree": 6,
+      "collision-mesh-types": 97,
+      "collision-primitives": 209,
+      "map-mesh-types": 161,
+      "movement-types": 208,
+      "physics-body-types": 67,
+      "weapon-runtime-types": 68
+    },
+    "player_split": {
+      "collision-primitives": 234,
+      "map-mesh-types": 205,
+      "movement-types": 208,
+      "physics-body-types": 67,
+      "weapon-runtime-types": 68
+    },
+    "world_split": {
+      "collision-aabb-tree": 6,
+      "collision-mesh-types": 97,
+      "collision-primitives": 287,
+      "map-mesh-types": 276
+    }
+  }
+}
+
+## Research finding (test)
+
+### 2026-12-26T19:49:25.685Z — plan-instant-feedback
+
+Finding: `finding-a46c84322242` (hypothesized)
+
+Validation, proof and next checks (per tranche; do not claim achieved before matched build/runtime evidence):
+1. Before implementing a tranche: run a canonical graph tool on the last published attempt object map (fix dependency_graph.py to accept app.jsonl/manifest object mapping first, or use the ad-hoc JSONL object_path -> .d method) and record exact baseline/expected affected sets and edit frequencies. Record the actual affected count in build-note --why/--files for every changed header (header-hygiene.md budget: >100 needs human/root review; 51-100 needs short plan). Use cold_change_guard.py on changed headers; update header-hygiene Decision log and owning specs before implementation (Player geometry/weapon/movement crohandle copy semantics, World aspect API, movement hot handle).
+2. After each approved root-dev-loop build: inspect build/game/current.json generation/status/revision/changed_headers/changed_sources/object_cache; read attempt JSON/JSONL and postmortem (compile/skipped/failed, slowest TUs, header_fanout; remember postmortem header_fanout_top is pre-compile scan data, so compute canonical post-build counts from attempt JSONL object_path depfiles); compare actual residual sets with the INFERRED predictions in the implementation finding and record differences; ensure no stale active depfiles (document any orphan/duplicate object-key count separately). Re-run dependency_graph.py with the attempt mapping and record exact commands/results. Do not use raw shared-cache counts as acceptance.
+3. Focused correctness checks for every header-only tranche: python devscripts/packet_registry_codegen.py --check (must remain ok packets=89, generated src/host/generated/packet-registry-v1.h and config/hot-reload/packet-ledger.json byte-identical unless a separate protocol task approves otherwise); python -m unittest devscripts/quality/test_packet_registry_codegen.py devscripts/quality/test_udp_transport_buffer.py devscripts/quality/test_game_build_snapshot.py devscripts/quality/test_header_rebuild_cost.py devscripts/quality/test_dependency_graph_gate.py; check-reference-coverage.py and check-control-coverage.py; rg positive-controls for moved types/includes (e.g. PhysicalBodyPart, PlayerGeometryState, WorldCollisionState) and ensure no duplicate declarations/owners. For Player/World layout changes, add/keep a focused test or runtime command proving copy/reset/pickSpawnPoint/loadModel/multiplayer replica paths still behave (existing gameplay commands and snapshot checks; no new synthetic harness as first response).
+4. Runtime proof: header moves are behavior-neutral in intent, but Player/World storage/lifetime and movement hot path can change runtime behavior. Run a pinned isolated root-dev-loop server+client run against the published generation (EXE artifact and DLL generation/SHA pinned in run record), verify game.host.probe.started with the target generation/DLL, accepted client join, applied snapshots with zero missed, completed agent.snapshot/owner command, and an owner event demonstrating the intended unchanged behavior; compare server tick/client FPS continuous samples before/after for movement/geometry tranches (60 Hz fixed tick must not regress materially). If a tranche is strictly include-only with no layout/behavior change, record an explicit proof exemption with reason and still run focused compile/packet/coverage checks. Build success alone is not runtime proof.
+5. Falsifiable acceptance predicates (use actual post-build canonical counts, report p50 over at least repeated matched attempts where wall time is claimed):
+- T1: player.h no longer includes collision-primitives.h/physics-body-types.h/map-mesh-types.h/weapon-runtime-types.h/movement-types.h; physics-body-types dependents <=~67 (true geometry owners), collision-primitives <=~234, map-mesh-types <=~205; no Player copy/move/lifetime test regression; pinned join/snapshot run passes; tick/FPS within agreed noise.
+- T2: weapon-runtime-types dependents <=~68 (actual weapon/network/NPC users), ServerWeaponRuntime map untouched, weapon fire/equip/reload/network reconciliation behavior unchanged; packet registry/wire bytes unchanged.
+- T3: if handle accepted, movement-types dependents <=~208 before concept split and concept headers each below their agreed target (<=50-100) after migration; fixed-tick movement/contact behavior and hot-path timing pass; if hot-path regression exceeds threshold, fallback keeps contact/history by value and records the measured floor (do not ship a regression).
+- T4: collision-mesh-types <=~97, collision-aabb-tree <=~6, map-mesh-types <=~161 with T1; World move/assignment/load/clear/pickSpawnPoint and editor/streaming/render paths pass pinned runtime proof; HeadlessWorld untouched.
+- T5: actual concept header counts recorded; no wire/layout changes; no duplicate type definitions; residual floors explained by real readers.
+- Private headers: any new helper header has 0-1 affected TUs and is included only by its owner implementation; public owner headers have measured true reader sets, never hidden behind an aggregate/pch.
+6. Remaining unknowns / next discriminating actions: (i) regenerate current canonical graph after concurrent edits and confirm exact reader sets/symbol-resolved uses (especially generic `mesh`, `nodes`, `bodyParts`, `sprint`; use compiler errors/build after migration); (ii) prove whether PlayerGeometryState pointer indirection changes 60 Hz tick or render frame time on a representative connected run; (iii) decide movement handle vs by-value via measurement/spec; (iv) audit World copy/move uses and background loader interactions; (v) measure actual build wall saving per header edit (not just TU count) using matched root builds (a 67-TU geometry change vs 228-TU change; compile wall depends on TU cost/cache); (vi) verify object cache hygiene/cleanup for orphaned object-key depfiles without deleting protected history; (vii) decide whether structured-log/packet floors are worth any future API work using edit-frequency data. No code or build policy was changed in this research pass.
+
+Data: {
+  "collected_utc": "2026-12-26T19:49:25.619Z",
+  "commit": "4f04f81a4bf5f797a9b998c0992c434fdf8ae728",
+  "dirty": false,
+  "file_sha256": "fc0bbd1182ea20b19e4954b2e6949ffd0b458d8eb81f637b47be61526a9ec5d3",
+  "line": 1,
+  "line_sha256": "d2b873ebb29105eb44f72f505ac2bd13ab6ffcba4794fe6df2034785cff8a625",
+  "line_text": "\"\"\"Focused checks for R-BUILD-HEADER-COST-01.\"\"\"",
+  "missing_observability": [
+    "exact symbol-resolved field uses",
+    "matched build wall delta per header",
+    "hot-path performance delta for movement handle"
+  ],
+  "path": "devscripts/quality/test_header_rebuild_cost.py",
+  "planned": [
+    "canonical attempt mapping tests",
+    "moved-header reader/include checks",
+    "Player copy/handle tests",
+    "pinned join/snapshot and tick proof"
+  ]
+}
+
+## Research finding (related_issue)
+
+### 2026-12-26T19:49:25.962Z — plan-instant-feedback
+
+Finding: `finding-771e879a8a65` (observed)
+
+Related issues and ownership links:
+- issue-196c3045b4cb is the broad earlier header fan-out/NPC tranche and owns any shared header policy; keep this issue focused on residual Player/World/physics/weapon/movement ownership and link back, do not duplicate.
+- issue-136d4553ff92 owns build-stage latency; T3 change-report/source-only marker and build measurements intersect header work, but land build-tooling changes separately from header-only C++ builds.
+- issue-7d3dcfd7433b owns dev-loop wait measurement; canonical post-build graph/timing evidence should be reported there when measuring header-edit build latency.
+- issue-8358938e06c8 / issue-1bdac0adb9cf own preflight/admission; header builds must still obey build notes, fail-fast, and full validation.
+- issue-a1ae485b0002 owns linker/idle after incremental compile; header fan-out reduces link input only via compile count, not monolithic link; coordinate any link measurement there.
+- No duplicate header issue is created. This issue is the residual ownership design and per-header implementation plan after generations 1594/1610; its findings supersede the handoff's unresolved graph-count caveat.
+
+Data: {
+  "issues": [
+    "issue-196c3045b4cb",
+    "issue-136d4553ff92",
+    "issue-7d3dcfd7433b",
+    "issue-8358938e06c8",
+    "issue-1bdac0adb9cf",
+    "issue-a1ae485b0002"
+  ]
+}
+
+## Research check
+
+### 2026-12-26T19:49:35.916Z — plan-instant-feedback
+
+Checked 4 source finding(s): valid=4, stale=0, missing=0, moved=0.
+
+## Agent suggestion
+
+### 2026-12-26T19:49:59.719Z — plan-instant-feedback
+
+### 2026-12-26 — plan-instant-feedback — Residual header plan ready: canonical graph reconciled, Player/World ownership ranked
+
+Expanded structured findings in this issue (current_code x3, alternative, implementation, test, related_issue) contain the implementation-ready packet. Key results, read-only:
+
+1. Graph discrepancy resolved. dependency_graph.py scans all .d in the object cache, but worker object_key includes source sha256, so old object keys leave duplicate stale depfiles (current cache 872 .d for 796 source paths; 1610 snapshot 861 for 715). Canonical planning graph is the attempt JSONL translation_unit.completed.object_path -> that .d mapping (795 source TUs + missing generated identity). Canonical 1610 post-build counts match the generation report: collision-primitives 298, map-mesh 287, movement 280, debug-log 244, weapon-runtime 231, player 227-228, world 140, physics-body 228, actor-body 92, avatar-rig 117, vip 157, animation-clip 36, cosmetic 41, chat 25, bounce 12, final-pose 98, packet-common 141, packet-header 139. Worker header_fanout_top is pre-compile scan data (120 stale TUs still had pre-split depfiles), so it both omitted new deps and retained removed ones (e.g. collision 286 vs 298, vip 209 vs 157). Fix dependency_graph.py/worker reporting to use the attempt object map; do not plan from raw cache counts.
+2. Ranked plan: T1 Player geometry handle (player-geometry.h, 67 real reader TUs; predicted physics-body 228->~67, collision-primitives 298->~234, map-mesh 287->~205; reuse CachedPlayerModel/playerModelCache, deep-copy handle, keep compressed hot state contiguous); T2 Player weapon runtime handle (weapon-runtime-types 231->~68; do not touch ServerPlayer's separate map); T3 Player movement state + movement concept split (movement 280->~208 first, then narrow concept headers; hot-state handle needs tick measurement/spec decision); T4 World aspect split render/collision/spawns (collision-mesh 164->~97, collision-aabb-tree 142->~6, map-mesh combined ~161; world.h itself stays ~140 as public owner); T5 collision/map/movement concept splits; T6 defer packet/logging floors (wire/API risk, rare edits). Combined simulated residuals: collision-primitives ~209, map-mesh ~161, physics-body ~67, weapon-runtime ~68, movement ~208, collision-mesh ~97, aabb-tree ~6 (inferred; verify compiler).
+3. Guarantees: Player copy/move deep-copy semantics preserved; hot 60 Hz state stays contiguous and measured; background loader/PendingPlayerModel unchanged; packet IDs/wire layouts/ABI untouched; private helper headers 0-1 TUs; public owner headers keep true reader sets. Decisions needing owner/human input: movement hot handle vs by-value fallback, Player shared-immutable model semantics, World aspect API split, any logging/packet structural work.
+4. Validation: canonical post-build depfiles, packet registry check (packets=89 and generated bytes unchanged), focused Python tests, coverage scripts, cold_change_guard, pinned isolated join/snapshot/owner-event runtime proof (or reasoned exemption for strictly include-only changes), and 60 Hz tick/FPS comparison for Player/World/movement tranches.
+
+No source/C++ or build policy was changed and no build was started. Next action: implement T1 in its own behavior-neutral approved root-dev-loop build after spec Decision log entries and canonical baseline capture.
+
+## Research complete
+
+### 2026-12-26T19:50:08.330Z — plan-instant-feedback
+
+Summary: Canonical 1610 depfile graph reconciled; worker pre-scan vs post-build counts explained; Player geometry/weapon/movement and World aspect ownership traced with exact files/readers, copy/lifetime constraints, ranked implementation tranches, predicted residual TU sets, validation and human-decision items. Read-only; no build started.
+
+Structured findings: 7
+
+## Attempt
+
+### 2026-12-26T21:47:16.224Z — build-latency-impl
+
+Source: build (build-request-16025241959f:requested)
+Hypothesis: issue-25f5d7eea1d8 T1/T2 Player geometry/weapon runtime header ownership handle migration
+Result: unknown
+Files: src/actor/player-ai.cpp,src/avatar/avatar-atlas.cpp,src/avatar/avatar-commands.cpp,src/avatar/avatar.cpp,src/avatar/cosmetic-system.cpp,src/combat/client-collision-world-view.cpp,src/combat/death-system.cpp,src/combat/melee-client.cpp,src/combat/projectile-simulation.cpp,src/combat/revolver-system.cpp,src/combat/weapon-audio.h,src/combat/weapon-collision-config.cpp,src/combat/weapon-execution.h,src/combat/weapon-fire-hit.cpp,src/combat/weapon-fire-raycast.cpp,src/combat/weapon-fire.cpp,src/combat/weapon-godball-movement.cpp,src/combat/weapon-godball.cpp,src/combat/weapon-godball.h,src/combat/weapon-grenade-launcher.h,src/combat/weapon-hafs.cpp,src/combat/weapon-hafs.h,src/combat/weapon-hit.cpp,src/combat/weapon-manager.cpp,src/combat/weapon-manager.h,src/combat/weapon-model-cache.cpp,src/combat/weapon-quick-hit.cpp,src/combat/weapon-quick-hit.h,src/combat/weapon-rocket-launcher.cpp,src/combat/weapon-rocket-launcher.h,src/combat/weapon-runtime-types.h,src/combat/weapon-runtime.cpp,src/combat/weapon-spyknife.cpp,src/combat/weapon-spyknife.h,src/combat/weapon-swordsword.cpp,src/combat/weapon-swordsword.h,src/combat/weapon-system-equip.cpp,src/combat/weapon-system.cpp,src/combat/weapon-types.h,src/combat/weapon-viewmodel.cpp,src/debug/debug-visuals-lines.cpp,src/debug/debug-visuals-scene.cpp,src/debug/debug-visuals.h,src/devtools/scenario-recorder.cpp,src/devtools/scenario-server-recorder.cpp,src/editor/creative-authoring.cpp,src/effects/effect-part-blood.cpp,src/effects/zombie-tower-effects.cpp,src/engine/engine-tick-camera.cpp,src/engine/engine-tick-combat.cpp,src/engine/engine-tick-net.cpp,src/engine/engine-tick-render.cpp,src/engine/engine-tick-replay.cpp,src/engine/engine-tick-ui-game-hud.cpp,src/entities/actor-part-transforms.cpp,src/entities/animation-procedural-solver.cpp,src/entities/player-animation.cpp,src/entities/player-loader.cpp,src/entities/player-model-load.h,src/entities/player-render-mesh.cpp,src/entities/player-render.cpp,src/entities/player.cpp,src/entities/player.h,src/entities/rig-skin-binding.h,src/game/gamemode-manager.cpp,src/game/server-policy-module.cpp,src/game/vr-input-adapter.cpp,src/gamemode/arena-ball.cpp,src/gamemode/disaster-primitives.cpp,src/gui/hud/player-nameplates.cpp,src/gui/ui-system-render.cpp,src/host/abi/render-types.h,src/host/host-server-spawn.cpp,src/host/host-server-world-adapter.cpp,src/host/vr-openxr.cpp,src/impact/boolean-mesh.h,src/impact/destructible-geometry.cpp,src/impact/destructible-mesh-loader.cpp,src/impact/impact-system.cpp,src/luau/luau-script-host.cpp,src/main-systems.cpp,src/map/map-authored-geometry.cpp,src/map/map-boolean-geometry.cpp,src/map/map-mesh-types.h,src/map/map-static-union.cpp,src/mapeditor/map-editor.cpp,src/mapeditor/map-editor.h,src/network/movement-validation.cpp,src/network/multiplayer-context.h,src/network/multiplayer-interpolation.cpp,src/network/multiplayer-physical-entities.cpp,src/network/multiplayer-projectiles.cpp,src/network/multiplayer-tick.cpp,src/network/server-authored-rebuild.h,src/network/server-body-template.cpp,src/network/server-gamemode.cpp,src/network/server-infinite-collision.cpp,src/network/server-npcs.cpp,src/network/server-packet-handlers.cpp,src/network/server-packets.cpp,src/network/server-physical-contact-actors.cpp,src/network/server-physical-contact.cpp,src/network/server-players.cpp,src/network/server-projectiles.cpp,src/network/server-world-destruction.cpp,src/network/server-world.cpp,src/network/vehicle-networking.cpp,src/network/weapon-runtime-reconciliation.cpp,src/npc/npc-combat.cpp,src/npc/npc-spawn.cpp,src/npc/npc-traversal.cpp,src/npc/npc.cpp,src/physics/collision-primitives.h,src/physics/constraints/constraint-commands.cpp,src/physics/mesh-mass-properties.cpp,src/physics/movement/actor-collision-mesh.cpp,src/physics/movement/actor-final-pose.cpp,src/physics/movement/actor-pair-collision.cpp,src/physics/movement/actor-triangle-solver.cpp,src/physics/movement/actor-triangle-spike.cpp,src/physics/movement/movement-types.h,src/physics/movement/physics-collision-block.cpp,src/physics/movement/physics-collision-body.cpp,src/physics/movement/physics-collision-core.cpp,src/physics/movement/physics-collision-dispatch.cpp,src/physics/movement/physics-collision-glb-body.cpp,src/physics/movement/physics-collision-glb-contact.cpp,src/physics/movement/physics-collision-glb-main.cpp,src/physics/movement/physics-collision-glb-safety.cpp,src/physics/movement/physics-collision-glb-setup.cpp,src/physics/movement/physics-collision-glb-sweep-slide.cpp,src/physics/movement/physics-collision-glb-sweep.cpp,src/physics/movement/physics-collision-glb-sweep.h,src/physics/movement/physics-collision-stress.cpp,src/physics/movement/physics-collision.cpp,src/physics/physical-body.cpp,src/physics/physical-entity.cpp,src/physics/physics-body-types.h,src/physics/physics-mini.cpp,src/physics/physics-types.h,src/physics/ray-utils.cpp,src/pobjects/persistent-physics.h,src/procedural/procedural-world-client.cpp,src/procedural/procedural-world.cpp,src/ragdoll/ragdoll-mode.cpp,src/render/render-gl-mapping.h,src/render/render-player.cpp,src/render/render-world.cpp,src/render/shader-program.cpp,src/replay/replay-recorder.cpp,src/replay/replay-recording-commands.cpp,src/shadow/shadow-commands.cpp,src/sim/simulate-tick.cpp,src/terminal/object-commands.cpp,src/terminal/weapon-commands.cpp,src/vehicles/vehicle-system.cpp,src/world/streamed-world-layer.cpp,src/world/world-gltf-loader.cpp,src/entities/player-geometry.h,src/combat/player-weapon-collision-state.h,src/combat/player-weapon-runtime.h,docs/architecture/headers/header-hygiene.md,config/hot-reload/packet-ledger.json
+Build: build-request-16025241959f generation=0
+Run: 
+Next: wait for build approval and publish
+
+## Agent discussion and suggestions
+
+### 2026-12-26T21:48:03.403Z — build-latency-impl
+
+Message: `msg-f5abfea77765` (message)
+
+Subject: Header migration touched your leased files
+
+Heads-up/conflict: my Player geometry/weapon header migration mechanically updated src/entities/player-animation.cpp, src/entities/player-render.cpp, and src/luau/luau-script-host.cpp (geometry()/weaponRuntimeState() accessors and direct includes). Your leases on those paths are still active. I preserved current tree content and did not revert your edits; please confirm whether your current changes are coherent for approved build-request-16025241959f. If you are mid-edit, reply with which files are unsafe and I will wait/amend.
+
+## Attempt
+
+### 2026-12-26T21:56:14.741Z — luau-anim-authoring
+
+Source: build (build-request-16025241959f:superseded)
+Hypothesis: build build-request-16025241959f reached superseded
+Result: blocked
+Build: build-request-16025241959f generation=0
+Run: 
+Next: read the build postmortem and fix the first cause
+
+## Agent discussion and suggestions
+
+### 2026-12-26T22:01:19.410Z — build-latency-impl
+
+Message: `msg-80689d88b919` (message)
+
+Subject: Starting approved build shortly
+
+Thanks. I preserved your saved edits and am finishing a static include audit; I will start build-request-16025241959f shortly. Please hold further edits until it finishes.
+
+## Agent discussion and suggestions
+
+### 2026-12-26T22:18:18.841Z — build-latency-impl
+
+Message: `msg-0acf31d3afb3` (message)
+
+Subject: Approved request 6567 blocks next integration build
+
+Your approved build-request-6567c0bb45b3 currently blocks the next shared integration compile. I fixed the remaining Player geometry compile error in map-editor.cpp (body->geometry().nodes); luau-anim-authoring fixed engine-tick-render.cpp after the failed attempt 5238f0. Are you starting your build now? If it is only an EXE/Vr build or you are not starting immediately, please release/supersede it so we can run a game-DLL integration build and return compile results.
+
+## Agent discussion and suggestions
+
+### 2026-12-26T22:18:22.424Z — build-latency-impl
+
+Message: `msg-f1276e627ce3` (message)
+
+Subject: Next compile fixes ready; coordinate after 6567 clears
+
+I fixed the remaining Player geometry access I found in map-editor.cpp (10 body->nodes -> body->geometry().nodes). Your engine-tick-render.cpp fix is in the tree. build-request-6567c0bb45b3 (quest-vr) is currently the approved gate; I messaged them to start or release. Once it clears, let us ensure one fresh integration request compiles all latest source and we share the result.
+
+## Attempt
+
+### 2026-12-26T22:22:14.405Z — build-latency-impl
+
+Source: build (build-request-fe3e3495c113:requested)
+Hypothesis: issue-25f5d7eea1d8 T1/T2 Player geometry and weapon runtime header fanout: complete compile convergence after attempt 5238f0 (map-editor/engine-tick-render accessors, direct include audit, SpringState split, resident handle destructors)
+Result: unknown
+Files: src/actor/player-ai.cpp,src/avatar/avatar-atlas.cpp,src/avatar/avatar-commands.cpp,src/avatar/avatar.cpp,src/avatar/cosmetic-system.cpp,src/combat/client-collision-world-view.cpp,src/combat/death-system.cpp,src/combat/melee-client.cpp,src/combat/projectile-simulation.cpp,src/combat/revolver-system.cpp,src/combat/weapon-attachment.cpp,src/combat/weapon-audio.h,src/combat/weapon-collision-config.cpp,src/combat/weapon-fire-hit.cpp,src/combat/weapon-fire-raycast.cpp,src/combat/weapon-fire.cpp,src/combat/weapon-godball-movement.cpp,src/combat/weapon-godball.cpp,src/combat/weapon-hafs.cpp,src/combat/weapon-hit.cpp,src/combat/weapon-manager.cpp,src/combat/weapon-manager.h,src/combat/weapon-model-cache.cpp,src/combat/weapon-quick-hit.cpp,src/combat/weapon-rocket-launcher.cpp,src/combat/weapon-runtime.cpp,src/combat/weapon-spyknife.cpp,src/combat/weapon-swordsword.cpp,src/combat/weapon-system-equip.cpp,src/combat/weapon-system.cpp,src/combat/weapon-types.h,src/combat/weapon-viewmodel.cpp,src/debug/debug-visuals-lines.cpp,src/debug/debug-visuals-scene.cpp,src/devtools/scenario-recorder.cpp,src/devtools/scenario-server-recorder.cpp,src/editor/creative-authoring.cpp,src/effects/effect-part-blood.cpp,src/effects/zombie-tower-effects.cpp,src/engine/engine-tick-camera.cpp,src/engine/engine-tick-combat.cpp,src/engine/engine-tick-net.cpp,src/engine/engine-tick-render.cpp,src/engine/engine-tick-replay.cpp,src/engine/engine-tick-ui-game-hud.cpp,src/entities/actor-part-transforms.cpp,src/entities/animation-procedural-solver.cpp,src/entities/player-loader.cpp,src/entities/player-model-load.h,src/entities/player-render-mesh.cpp,src/entities/player.cpp,src/entities/player.h,src/game/gamemode-manager.cpp,src/game/server-policy-module.cpp,src/gamemode/arena-ball.cpp,src/gamemode/disaster-primitives.cpp,src/gui/hud/player-nameplates.cpp,src/host/host-server-spawn.cpp,src/host/host-server-world-adapter.cpp,src/impact/destructible-geometry.cpp,src/impact/impact-system.cpp,src/main-systems.cpp,src/map/map-authored-geometry.cpp,src/map/map-boolean-geometry.cpp,src/map/map-static-union.cpp,src/mapeditor/map-editor.cpp,src/network/movement-validation.cpp,src/network/multiplayer-context.h,src/network/multiplayer-interpolation.cpp,src/network/multiplayer-physical-entities.cpp,src/network/multiplayer-projectiles.cpp,src/network/multiplayer-tick.cpp,src/network/server-authored-rebuild.h,src/network/server-gamemode.cpp,src/network/server-infinite-collision.cpp,src/network/server-npcs.cpp,src/network/server-packet-handlers.cpp,src/network/server-packets.cpp,src/network/server-physical-contact-actors.cpp,src/network/server-players.cpp,src/network/server-projectiles.cpp,src/network/server-world-destruction.cpp,src/network/server-world.cpp,src/network/vehicle-networking.cpp,src/network/weapon-runtime-reconciliation.cpp,src/npc/npc-combat.cpp,src/npc/npc-spawn.cpp,src/npc/npc-traversal.cpp,src/npc/npc.cpp,src/physics/constraints/constraint-commands.cpp,src/physics/mesh-mass-properties.cpp,src/physics/movement/actor-collision-mesh.cpp,src/physics/movement/actor-final-pose.cpp,src/physics/movement/actor-pair-collision.cpp,src/physics/movement/actor-triangle-solver.cpp,src/physics/movement/actor-triangle-spike.cpp,src/physics/movement/physics-collision-block.cpp,src/physics/movement/physics-collision-body.cpp,src/physics/movement/physics-collision-core.cpp,src/physics/movement/physics-collision-dispatch.cpp,src/physics/movement/physics-collision-glb-body.cpp,src/physics/movement/physics-collision-glb-contact.cpp,src/physics/movement/physics-collision-glb-main.cpp,src/physics/movement/physics-collision-glb-safety.cpp,src/physics/movement/physics-collision-glb-setup.cpp,src/physics/movement/physics-collision-glb-sweep-slide.cpp,src/physics/movement/physics-collision-glb-sweep.cpp,src/physics/movement/physics-collision-stress.cpp,src/physics/movement/physics-collision.cpp,src/physics/physical-body.cpp,src/physics/physical-entity.cpp,src/physics/physics-body-types.h,src/physics/physics-mini.cpp,src/physics/physics-types.h,src/physics/ray-utils.cpp,src/procedural/procedural-world-client.cpp,src/procedural/procedural-world.cpp,src/ragdoll/ragdoll-mode.cpp,src/render/render-player.cpp,src/render/render-world.cpp,src/replay/replay-recorder.cpp,src/replay/replay-recording-commands.cpp,src/shadow/shadow-commands.cpp,src/sim/simulate-tick.cpp,src/terminal/object-commands.cpp,src/terminal/weapon-commands.cpp,src/vehicles/vehicle-system.cpp,src/world/streamed-world-layer.cpp,src/world/world-gltf-loader.cpp,src/entities/player-geometry.h,src/combat/player-weapon-collision-state.h,src/combat/player-weapon-runtime.h,src/physics/spring-state.h,src/host/player-state-destructors.cpp,docs/architecture/headers/header-hygiene.md,config/hot-reload/packet-ledger.json
+Build: build-request-fe3e3495c113 generation=0
+Run: 
+Next: wait for build approval and publish
+
+## Agent discussion and suggestions
+
+### 2026-12-26T22:22:52.580Z — build-latency-impl
+
+Message: `msg-67afc8a545b0` (message)
+
+Subject: Queued integration build blocked by running game CPU 99%
+
+The next shared game-DLL integration build (build-request-75940fb3cf65) is queued and waiting for resource pressure to clear because run 20261226_221823_01 is still running at ~99% CPU. If you no longer need your runtime for VR/HMD testing (blocked on USB2), please stop your owned run through the root dev-loop so the build can start. If the game must stay running for the user, let me know and we will coordinate an explicit resource decision.
+
+## Agent discussion and suggestions
+
+### 2026-12-26T22:49:36.090Z — build-latency-impl
+
+Message: `msg-232ae9443390` (message)
+
+Subject: Approved 1251 blocks next game-DLL build
+
+Your build-request-1e63a090c98b is approved but I see your EXE artifact 2026-12-26T22:46:23.598368Z already published. The next integration game-DLL build is waiting on this gate; if 1251 is satisfied please release/supersede it now, otherwise tell me if you are about to start it. I will proceed with a fresh integration request shortly so shared compile results unblock both our issues.
+
+## Attempt
+
+### 2026-12-26T23:01:26.297Z — build-latency-impl
+
+Source: build (build-request-3a92781f0978:requested)
+Hypothesis: issue-25f5d7eea1d8 T1/T2 Player geometry and weapon runtime header fanout compile after packet ledger refresh (includes current map-editor, engine-tick-render, Luau host fixes and SpringState split)
+Result: unknown
+Files: src/actor/player-ai.cpp,src/avatar/avatar-atlas.cpp,src/avatar/avatar-commands.cpp,src/avatar/avatar.cpp,src/avatar/cosmetic-system.cpp,src/combat/client-collision-world-view.cpp,src/combat/death-system.cpp,src/combat/melee-client.cpp,src/combat/projectile-simulation.cpp,src/combat/revolver-system.cpp,src/combat/weapon-attachment.cpp,src/combat/weapon-audio.h,src/combat/weapon-collision-config.cpp,src/combat/weapon-fire-hit.cpp,src/combat/weapon-fire-raycast.cpp,src/combat/weapon-fire.cpp,src/combat/weapon-godball-movement.cpp,src/combat/weapon-godball.cpp,src/combat/weapon-hafs.cpp,src/combat/weapon-hit.cpp,src/combat/weapon-manager.cpp,src/combat/weapon-manager.h,src/combat/weapon-model-cache.cpp,src/combat/weapon-quick-hit.cpp,src/combat/weapon-rocket-launcher.cpp,src/combat/weapon-runtime.cpp,src/combat/weapon-spyknife.cpp,src/combat/weapon-swordsword.cpp,src/combat/weapon-system-equip.cpp,src/combat/weapon-system.cpp,src/combat/weapon-types.h,src/combat/weapon-viewmodel.cpp,src/debug/debug-visuals-lines.cpp,src/debug/debug-visuals-scene.cpp,src/devtools/scenario-recorder.cpp,src/devtools/scenario-server-recorder.cpp,src/editor/creative-authoring.cpp,src/effects/effect-part-blood.cpp,src/effects/zombie-tower-effects.cpp,src/engine/engine-tick-camera.cpp,src/engine/engine-tick-combat.cpp,src/engine/engine-tick-net.cpp,src/engine/engine-tick-render.cpp,src/engine/engine-tick-replay.cpp,src/engine/engine-tick-ui-game-hud.cpp,src/entities/actor-part-transforms.cpp,src/entities/animation-procedural-solver.cpp,src/entities/player-loader.cpp,src/entities/player-model-load.h,src/entities/player-render-mesh.cpp,src/entities/player.cpp,src/entities/player.h,src/game/gamemode-manager.cpp,src/game/server-policy-module.cpp,src/gamemode/arena-ball.cpp,src/gamemode/disaster-primitives.cpp,src/gui/hud/player-nameplates.cpp,src/host/host-server-spawn.cpp,src/host/host-server-world-adapter.cpp,src/impact/destructible-geometry.cpp,src/impact/impact-system.cpp,src/main-systems.cpp,src/map/map-authored-geometry.cpp,src/map/map-boolean-geometry.cpp,src/map/map-static-union.cpp,src/mapeditor/map-editor.cpp,src/network/movement-validation.cpp,src/network/multiplayer-context.h,src/network/multiplayer-interpolation.cpp,src/network/multiplayer-physical-entities.cpp,src/network/multiplayer-projectiles.cpp,src/network/multiplayer-tick.cpp,src/network/server-authored-rebuild.h,src/network/server-gamemode.cpp,src/network/server-infinite-collision.cpp,src/network/server-npcs.cpp,src/network/server-packet-handlers.cpp,src/network/server-packets.cpp,src/network/server-physical-contact-actors.cpp,src/network/server-players.cpp,src/network/server-projectiles.cpp,src/network/server-world-destruction.cpp,src/network/server-world.cpp,src/network/vehicle-networking.cpp,src/network/weapon-runtime-reconciliation.cpp,src/npc/npc-combat.cpp,src/npc/npc-spawn.cpp,src/npc/npc-traversal.cpp,src/npc/npc.cpp,src/physics/constraints/constraint-commands.cpp,src/physics/mesh-mass-properties.cpp,src/physics/movement/actor-collision-mesh.cpp,src/physics/movement/actor-final-pose.cpp,src/physics/movement/actor-pair-collision.cpp,src/physics/movement/actor-triangle-solver.cpp,src/physics/movement/actor-triangle-spike.cpp,src/physics/movement/physics-collision-block.cpp,src/physics/movement/physics-collision-body.cpp,src/physics/movement/physics-collision-core.cpp,src/physics/movement/physics-collision-dispatch.cpp,src/physics/movement/physics-collision-glb-body.cpp,src/physics/movement/physics-collision-glb-contact.cpp,src/physics/movement/physics-collision-glb-main.cpp,src/physics/movement/physics-collision-glb-safety.cpp,src/physics/movement/physics-collision-glb-setup.cpp,src/physics/movement/physics-collision-glb-sweep-slide.cpp,src/physics/movement/physics-collision-glb-sweep.cpp,src/physics/movement/physics-collision-stress.cpp,src/physics/movement/physics-collision.cpp,src/physics/physical-body.cpp,src/physics/physical-entity.cpp,src/physics/physics-body-types.h,src/physics/physics-mini.cpp,src/physics/physics-types.h,src/physics/ray-utils.cpp,src/procedural/procedural-world-client.cpp,src/procedural/procedural-world.cpp,src/ragdoll/ragdoll-mode.cpp,src/render/render-player.cpp,src/render/render-world.cpp,src/replay/replay-recorder.cpp,src/replay/replay-recording-commands.cpp,src/shadow/shadow-commands.cpp,src/sim/simulate-tick.cpp,src/terminal/object-commands.cpp,src/terminal/weapon-commands.cpp,src/vehicles/vehicle-system.cpp,src/world/streamed-world-layer.cpp,src/world/world-gltf-loader.cpp,src/entities/player-geometry.h,src/combat/player-weapon-collision-state.h,src/combat/player-weapon-runtime.h,src/physics/spring-state.h,src/host/player-state-destructors.cpp,docs/architecture/headers/header-hygiene.md,config/hot-reload/packet-ledger.json
+Build: build-request-3a92781f0978 generation=0
+Run: 
+Next: wait for build approval and publish
+
+## Agent suggestion
+
+### 2026-12-26T23:26:11.942Z — build-latency-impl
+
+### 2026-12-26 - build-latency-impl - Player geometry/weapon runtime handles published in generation 1618
+
+Result: published generation 1618, attempt game-dll-20261226T230150723587Z-4fef84, request build-request-3a92781f0978, revision 9b091dda0cd49d426f0e0f15fbcc5d469206c06657db864ce6706d390bc11d03, DLL build/game/generation-1618/game-g1618.dll, SHA-256 78e7f4c2d6d18db09bcb090776a66b7b2d542f9631efc676446f1ad88d928f56. Compiled 126, skipped 671, failed 0, cancelled 0; total 1054.919 s, compile 1005.624 s, link 6.268 s, object scan 13.718 s, publish 0.501 s.
+
+Changes: added src/entities/player-geometry.h (PlayerGeometryState owns renderMesh/nodes/restLocalTransforms/bodyColliders/bodyParts/bodyPartMeshes/origin/movementCapsule/perfectPoseSkeleton/physicalBody), src/combat/player-weapon-collision-state.h, src/combat/player-weapon-runtime.h, and src/physics/spring-state.h (SpringState split for multiplayer interpolation). Player keeps deep-copying handles and geometry()/weaponCollisionState()/weaponRuntimeState() accessors; CachedPlayerModel/playerModelCache, hot movement fields, packet/wire layouts, and ServerPlayer::weaponRuntimes stay unchanged. Added minimal resident destructor definitions in src/host/player-state-destructors.cpp so the resident EXE remains linkable. Migrated direct readers, removed false-positive includes, fixed map-editor.cpp body->geometry().nodes, engine-tick-render.cpp kv.second.geometry().nodes, and minimal luau-script-host.cpp ServerPlayer/Npc compile fixes.
+
+Canonical generation-1618 compiler depfiles (716 source TUs from attempt JSONL object_path -> .d): collision-primitives.h 298 -> 235; map-mesh-types.h 287 -> 205; physics-body-types.h 228 -> 56; weapon-runtime-types.h 231 -> 68; player.h 228 -> 227; movement-types.h 280 -> 280 (unchanged hot ownership); player-geometry.h 56; player-weapon-collision-state.h 19; player-weapon-runtime.h 23; spring-state.h 125. config/header-fanout-allowlist.json ratcheted to measured maxima and records spring-state.h.
+
+Validation: packet registry check ok packets=89 with generated header bytes unchanged; 45 focused Python tests pass; check-reference-coverage and check-control-coverage pass (31 items consumed, 0 gaps). Pinned isolated run 20261226_232223 (EXE artifact 2026-12-26T22:53:04.443557Z:df77e534..., generation 1618): server and client game.host.probe.started logged generation 1618/game-g1618.dll; client network.client.join.accepted player 1; game.generation.first_snapshot applied; agent.snapshot player-header-fanout-check completed at tick 1070; avatar.pose.sample had model_loaded=true and 6 parts; 4347 complete snapshots applied with 0 tick gaps, but snapshots_missed ended at 48 under concurrent host CPU saturation (visible run 20261226_221823_01 plus other isolated runs), so this run is not a zero-miss proof. Own test run stopped cleanly; journals logs/2026-12-26/20261226_232223/{server-01,client-01}/events.jsonl.
+
+Wall time caveat: attempt included concurrent Luau animation/VR shared-tree changes and host pressure (peak CPU 100%, min free RAM 711 MB, max per-TU queue wait 986.401 s), so 1054.919 s is not a clean header-only cost; no matched uncontended wall comparison is claimed. Convergence failures were 5238f0 (stale nodes), d609f9/e8317f (luau-script-host ServerPlayer::weaponRuntimes/Npc::name), and 6deaf7/1f48cb (stale packet ledger after line shifts). Remaining opportunities: movement 280, World aspects, Player header surface 227, and spring-state 125; no gameplay ownership or wire change was made.
+
+## Agent suggestion
+
+### 2026-12-27T01:31:25.893Z — instant-cpp-feedback
+
+### 2026-12-27 — instant-cpp-feedback — residual header fanout measured; remaining work gated on ownership/ABI decisions
+
+Read-only canonical depfile measurement from generation-1622 attempt `game-dll-20261226T234404136301Z-3303bc` (716 active source TUs, object_path -> .d, 0 missing; generation-1618 Player geometry/weapon handles already landed in the prior session):
+
+| Header | Affected TUs | Direct lexical includers | Dominant remaining path / blocker |
+|---|---:|---:|---|
+| `src/physics/movement/movement-types.h` | 280 | 12 | `entities/player.h` by value: `MovementContactSet`, `MovementContactHistory`, `MovementAirDebug`, `MovementSprintState`, and MovementState conversion; splitting config/policy concepts leaves ~250 state TUs. |
+| `src/entities/player.h` | 227 | 176 | Geometry/weapon collision/weapon runtime now opaque handles (`player-geometry.h` 56, `player-weapon-collision-state.h` 19, `player-weapon-runtime.h` 23); remaining direct includes only `movement-types.h` plus thin project headers. Residual fanout is mostly 176 real direct includers; reducing further needs hot movement/avatar/chat/vip/body field ownership decisions, not include edits. |
+| `src/world/world.h` | 140 | 150 | Includes `collision-mesh-types.h`, `map-mesh-types.h`, `map_common.h`, `collision-aabb-tree.h`; render vs collision vs spawn/editor aspects need World API/ABI design. |
+| `src/physics/spring-state.h` | 125 | 2 | 2-vec3 leaf struct; 125 dependents mostly via `network/multiplayer-context.h` (`renderSpring` by value) plus `physics-body-types.h`/`player-geometry.h`. Removing it from multiplayer-context would require moving two value fields into an owner handle or duplicate private fields; edit frequency is low, so this is not a justified first tranche without a design decision. |
+| `src/physics/collision-primitives.h` | 235 | - | Stable POD geometry vocabulary; real physics/world/weapon consumers. |
+| `src/map/map-mesh-types.h` | 205 | - | Remaining via World/render/weapon/map owners. |
+| `src/physics/physics-body-types.h` | 56 | - | Down from 228 after Player geometry handle; remaining real body-part consumers. |
+| `src/combat/weapon-runtime-types.h` | 68 | - | Down from 231 after Player weapon runtime handle; ServerPlayer/Npc separate maps retain real consumers. |
+| `src/debug/structured-log.h` / `debug-log.h` | 241 / 244 | 244 / 266 | Call-site logging floors; structural facade split is high risk for observability and not justified by edit frequency. |
+| `src/network/schema/packet-common.h` / `packet-header.h` | 141 / 139 | 15 / 13 | Wire vocabulary/packed header; layout and IDs must not change. |
+
+No additional header ownership change was made this pass. The decision is that remaining reductions in movement-types.h, Player, World and spring-state.h are cross-owner hot-path/ABI changes requiring a spec Decision log entry and 60 Hz/behavior/rollback proof; include-only edits would not lower affected TU counts. Next evidence-ranked actions: (1) design movement hot-state ownership split (state/contact/history/air-debug handle vs config/command headers) with 60 Hz tick/copy/lifetime proof; (2) World render/collision/spawn aspect interfaces using existing `HeadlessWorld`/`CollisionMeshCache` owners; (3) only then spring-state isolation if edit-frequency data shows it matters.
+
+## User context
+
+### 2026-12-27T05:15:40.004Z — opencode
+
+<!-- user-context:ctx-7184ceaf779a -->
+Context: `ctx-7184ceaf779a`
+Source reference: `ses_d4a12fb7cffebc9OxlMSWXXsh2:msg_2b5ed047e001Ozb5CNDhgbjTMG`
+
+```text
+Work in C:\mimita-v9 on the current branch.
+
+GOAL
+Focus entirely on eliminating unnecessary C++ header fanout.
+
+Make ordinary gameplay edits rebuild 1 translation unit whenever possible.
+Aim for zero unnecessary header dependencies across the whole project.
+
+Read:
+- AGENTS.md and docs/ROUTER.md
+- issue-25f5d7eea1d8
+- docs/architecture/headers/header-hygiene.md
+- Previous Player geometry/weapon implementation reports
+
+INVESTIGATE
+
+Start with:
+- movement-types.h
+- collision-primitives.h
+- player.h
+- map-mesh-types.h
+- spring-state.h
+- World aspect headers
+
+Use canonical compiler depfiles from the published build.
+Reconcile stale and duplicate dependency records.
+
+For EVERY high-fanout header:
+1. Find every affected translation unit.
+2. Trace all include paths to that header.
+3. Identify the exact symbols each consumer needs.
+4. Determine which dependencies are genuinely necessary.
+5. Identify what can move into an existing .cpp.
+6. Identify legal forward declarations.
+7. Identify opportunities for narrow type headers or opaque handles.
+8. Reuse existing owners and interfaces.
+9. Predict the smallest achievable dependency set.
+10. Rank changes by actual rebuild cost and edit frequency.
+
+IMPLEMENT
+
+Implement the highest-value safe changes in batches.
+
+Preserve behavior, public contracts, networking, ABI,
+copy/move semantics, hot reload and runtime performance.
+
+For hot movement state, measure performance and follow
+the spec-first process before changing ownership.
+
+Do not introduce costly indirection just to improve a count.
+
+MEASURE
+
+After each meaningful batch:
+- Measure actual compiler dependency sets.
+- Record before/after affected TU counts.
+- Record actual compiled TU counts.
+- Measure matched incremental rebuild times.
+- Explain every major remaining dependency.
+- Investigate unexpected transitive paths.
+
+Keep going through safe improvements.
+
+A renamed or relocated dependency alone does not count as
+eliminated. Track the new owner's fanout too.
+
+SUCCESS
+
+- Ordinary .cpp behavior edits rebuild only the required TU.
+- Private implementation headers ideally affect 1 TU.
+- Shared headers contain only genuinely shared contracts.
+- Remaining high-fanout headers have documented reasons.
+- All relevant tests and runtime checks pass.
+
+Use the root dev-loop and mandatory build approval workflow.
+Follow spec-first and coordination rules.
+
+Update issue-25f5d7eea1d8 with measured results,
+exact file changes and remaining opportunities.
+```
+
+## Attempt
+
+### 2026-12-27T15:41:00.126Z — header-fanout-next
+
+Source: build (build-request-076886ac23a5:requested)
+Hypothesis: Issue issue-25f5d7eea1d8 batch 1: canonical attempt measurement and reference-only world/mesh header include pruning
+Result: unknown
+Files: devscripts/dependency_graph.py, devscripts/quality/test_dependency_graph_gate.py, src/world/world-loader.h, src/world/world-mesh.h, src/world/world-gltf-loader.h, src/procedural/procedural-world-client.h, src/map/map-loader-mesh.h, src/procedural/procedural-world-client.cpp, src/procedural/procedural-world.cpp, src/engine/engine-tick-state.cpp, docs/architecture/headers/header-hygiene.md
+Build: build-request-076886ac23a5 generation=0
+Run: 
+Next: wait for build approval and publish
+
+## User context
+
+### 2026-12-27T15:41:18.404Z — opencode
+
+<!-- user-context:ctx-d53b33bb1bd2 -->
+Context: `ctx-d53b33bb1bd2`
+Source reference: `ses_d47d62f70ffeaX09mdcinBufln:msg_2b829d15600157MKx5txAGhzRI`
+
+```text
+You are a subagent spawned by another session.
+In C:\mimita-v9, observe build request `build-request-076886ac23a5` (agent header-fanout-next, issue-25f5d7eea1d8) through the root dev-loop/agent-coord until it reaches a terminal state (published/failed/rejected/superseded). Do not edit any files, do not start/approve builds, do not stop processes. Use read-only commands such as `python devscripts/dev-loop.py --status`, `python devscripts/agent-coord.py --json build list`, or `agent-coord.py build wait` if available. When terminal, return: request id, build attempt id, game generation if published, terminal status, first compile error if failed, compiled/skipped counts, compile_seconds if available, and the exact `.dev/build-timings/<attempt>.json` postmortem path. Keep output concise.
+```
+
+## Attempt
+
+### 2026-12-27T15:46:54.584Z — header-fanout-next
+
+Source: build (build-request-4513765dd05e:requested)
+Hypothesis: Issue issue-25f5d7eea1d8 batch 1 retry: canonical measurement and reference-only header pruning; adds direct World include to loader cpp after charge 126e32
+Result: unknown
+Files: devscripts/dependency_graph.py, devscripts/quality/test_dependency_graph_gate.py, src/world/world-loader.h, src/world/world-mesh.h, src/world/world-gltf-loader.h, src/world/world-gltf-loader.cpp, src/procedural/procedural-world-client.h, src/map/map-loader-mesh.h, src/procedural/procedural-world-client.cpp, src/procedural/procedural-world.cpp, src/engine/engine-tick-state.cpp, docs/architecture/headers/header-hygiene.md
+Build: build-request-4513765dd05e generation=0
+Run: 
+Next: wait for build approval and publish
+
+## User context
+
+### 2026-12-27T15:47:08.873Z — opencode
+
+<!-- user-context:ctx-8d85e4f0fc07 -->
+Context: `ctx-8d85e4f0fc07`
+Source reference: `ses_d47d0d653ffeAThMUw2BR3YF03:msg_2b82f2a59001xWAmUfdxBUtLIB`
+
+```text
+You are a subagent spawned by another session.
+In C:\mimita-v9, observe build request `build-request-4513765dd05e` (agent header-fanout-next, issue-25f5d7eea1d8) through the root dev-loop/agent-coord until it reaches a terminal state (published/failed/rejected/superseded). Do not edit files, approve/start builds, or stop processes. Use read-only status/wait commands. When terminal, return: request id, build attempt id, game generation if published, terminal status, first compile error if failed, compiled/skipped counts, compile_seconds if available, and the exact `.dev/build-timings/<attempt>.json` postmortem path. Keep output concise.
+```
+
+## Research finding (implementation)
+
+### 2026-12-27T15:50:53.330Z — header-fanout-next
+
+Finding: `finding-b13761d70b05` (observed)
+
+2026-12-27 batch 1 (canonical measurement + reference-only World/Mesh include pruning), agent header-fanout-next.
+
+Tooling: added `dependency_graph.py --attempt <JSONL|attempt-id|latest>` to resolve the exact `translation_unit.completed.object_path -> .d` mapping, report missing/duplicate/unmapped rows, and ignore orphan shared-cache depfiles. Focused tests: `python -m unittest devscripts.quality.test_dependency_graph_gate` 7 pass. Canonical baseline (pre-batch): 716 game TUs, 725 headers, 0 stale records; pch.h 698, movement-types.h 280, collision-primitives.h 235, player.h 228, map-mesh-types.h 205, world.h 140, collision-mesh-types.h 164, collision-aabb-tree.h 142, chunk-size.h 178, spring-state.h 125.
+
+Changes: forward-declared World in world-loader.h, world-mesh.h, world-gltf-loader.h, procedural-world-client.h; direct World include added to procedural-world-client.cpp, procedural-world.cpp, engine-tick-state.cpp, and world-gltf-loader.cpp (first attempt 126e32 failed only on missing complete World there; fixed before retry); forward-declared Mesh/Vertex in map-loader-mesh.h. Decision recorded in header-hygiene.md.
+
+Measured after published attempt game-dll-20261227T154704226836Z-16c56d (generation 1642, revision 7b5e78ab...; canonical post-build depfiles 716 sources/725 headers/0 stale): world.h 140 -> 135, map-mesh-types.h 205 -> 204, collision-primitives.h 235 -> 233, collision-mesh-types.h 164 -> 161, collision-aabb-tree.h 142 -> 137, chunk-size.h 178 -> 175, map_common.h 158 -> 153. First failed attempt compiled 20 TUs in 182.906s; retry published compiled 10 TUs, skipped 787, compile 88.547s, link 6.375s, total 108.0s; total affected TUs 30. Host peak CPU 100%, min free RAM 909 MB, max queue wait 73.282s; wall time is contended, TU counts are canonical. No behavior/layout/packet changes; no runtime proof claimed for this include-only batch.
+
+## Attempt
+
+### 2026-12-27T15:53:29.257Z — header-fanout-next
+
+Source: build (build-request-5593a82d2892:requested)
+Hypothesis: Issue issue-25f5d7eea1d8 batch 2: extract MovementConfig and SweepHit/Contact owners; forward-declare collision shapes in physics-collision.h
+Result: unknown
+Files: src/physics/movement/movement-types.h, src/physics/movement/movement-config-types.h, src/config/movement-config.h, src/motion/motion-policy.h, src/motion/motion-policy.cpp, src/physics/physics-mini.h, src/physics/physics-mini.cpp, src/network/community-match-client.h, src/npc/npc-difficulty-config.h, src/gamemode/match-roles.h, src/network/movement-validation.h, src/network/movement-validation.cpp, src/physics/movement/movement-step.h, src/physics/movement/movement-conversion.h, src/physics/collision-primitives.h, src/physics/collision-sweep-hit.h, src/physics/collision-contact.h, src/physics/physics-types.h, src/physics/physical-body.cpp, src/physics/movement/physics-collision.h, src/physics/movement/physics-collision-shared.h, src/physics/movement/physics-scratch.h, src/physics/movement/physics-collision-core.cpp, src/physics/movement/physics-collision-glb-sweep-slide.cpp, src/physics/movement/physics-collision-glb-sweep.cpp, src/physics/movement/physics-collision-stress.cpp, src/physics/movement/physics-collision-glb-contact.cpp, docs/architecture/headers/header-hygiene.md
+Build: build-request-5593a82d2892 generation=0
+Run: 
+Next: wait for build approval and publish
+
+## User context
+
+### 2026-12-27T15:53:48.036Z — opencode
+
+<!-- user-context:ctx-0b571cc5a3c7 -->
+Context: `ctx-0b571cc5a3c7`
+Source reference: `ses_d47cabf01ffe294jkRxHYWTGhv:msg_2b83541a40020ZfUPby2tLARGo`
+
+```text
+You are a subagent spawned by another session.
+In C:\mimita-v9, observe build request `build-request-5593a82d2892` (agent header-fanout-next, issue-25f5d7eea1d8) through root dev-loop/agent-coord until terminal. Do not edit files, approve/start builds, or stop processes. Use read-only status/wait. Return: request id, attempt id, generation if published, terminal status, first compile error if failed, compiled/skipped counts, compile_seconds, and `.dev/build-timings/<attempt>.json` path. Concise.
+```
+
+## Agent suggestion
+
+### 2026-12-27T16:02:35.768Z — editor-luau-auto-reload
+
+Resource evidence for build-request-5593a82d2892: at 2026-12-27T16:02:01.726Z a 6.687s process sample on 12 logical CPUs measured CPU per logical CPU / whole machine. PID 21536 MiMITA client 68.7% / 5.72%, PID 2204 other MiMITA server 47.7% / 3.97%, PID 6936 Defender 60.8% / 5.06%, PID 2428 dev-loop GUI 57.0% / 4.75%, PID 31908 agent-coord 56.8% / 4.73%, PID 10916 ChatGPT 44.6% / 3.72%, PID 4252 dev-loop 25.9% / 2.16%. Runtime journal reports sandbox funworld3, players 0, NPCs 0 for run 20261227_152954. Server PID 7208 journal path logs/2026-12-27/20261227_061700/server-01/events.jsonl; client journal logs/2026-12-27/20261227_152954/client-01/events.jsonl. build/game/progress.json at 16:01:47Z reported compile 56/797 for game-dll-20261227T155408217824Z-04cfc3. No compiler was among the top sampled processes; causal impact on build time is unknown. Earlier dev-loop status reported host-saturated-aggressive-jobs, 78% CPU and 2018.2 MiB build jobs. The build policy wait prevented a duplicate build.
+
+## Research finding (implementation)
+
+### 2026-12-27T16:11:24.947Z — header-fanout-next
+
+Finding: `finding-fe1744a5a7be` (observed)
+
+2026-12-27 batch 2 (narrow movement/collision vocabulary), agent header-fanout-next.
+
+Changes: extracted MovementConfig and tuning enums from physics/movement/movement-types.h into physics/movement/movement-config-types.h; updated config/movement-config.h, community-match-client.h, npc-difficulty-config.h, match-roles.h to include the new owner; forward-declared MovementConfig in motion-policy.h, physics-mini.h, and movement-validation.h with direct cpp includes; extracted SweepHit/Contact into physics/collision-sweep-hit.h and physics/collision-contact.h; updated physics-collision.h to forward-declare AABB/CollisionTriangle/SweepHit instead of including collision-primitives.h; updated direct cpp consumers and physics-types umbrella.
+
+Measured after published attempt game-dll-20261227T155408217824Z-04cfc3 (generation 1643, canonical 716 sources/728 headers/0 stale): movement-types.h 280 -> 270, collision-primitives.h 233 -> 232; new owners movement-config-types.h 76, collision-contact.h 30, collision-sweep-hit.h 7; movement-validation.h 130, physics-collision.h 100, player.h 228, world.h 135, map-mesh-types.h 204. The modest hub drop is because most TUs still include the hub through another owner; the new owners are under the 100-TU budget and isolate future edits. Build compiled 310 TUs, skipped 487, compile 955.641s, link 3.437s, total 980.328s; peak host CPU 100%, min free RAM 312 MB, max queue wait 939.6s. Concurrent luau-code-editor and map-editor edits were also in the snapshot; wall time is contended. Header-only split, no layout/wire/behavior change; no runtime proof claimed.
+
+## Attempt
+
+### 2026-12-27T16:16:24.579Z — header-fanout-next
+
+Source: build (build-request-bfb8e7782200:requested)
+Hypothesis: Issue issue-25f5d7eea1d8 batch 3: World render/collision aspect handles and consumer accessor migration
+Result: unknown
+Files: docs/architecture/headers/header-hygiene.md, src/actor/player-ai.cpp, src/audio/audio-acoustics.cpp, src/combat/revolver-system.cpp, src/combat/weapon-rocket-launcher.cpp, src/combat/weapon-swordsword.cpp, src/combat/weapon-system.cpp, src/debug/debug-visuals-labels.cpp, src/debug/debug-visuals-scene.cpp, src/debug/entity-visibility.cpp, src/devtools/dev-overlay-commands.cpp, src/editor/creative-authoring.cpp, src/effects/effect-part-blood.cpp, src/engine/engine-tick-setup.cpp, src/engine/engine-tick-state.cpp, src/game/server-policy-module.cpp, src/game/spawn-utils.cpp, src/map/authored-block-rebuild.cpp, src/map/map-authored-geometry.cpp, src/map/map-loader-collision.cpp, src/map/map-static-union.cpp, src/mapeditor/map-editor.cpp, src/network/multiplayer-context.cpp, src/network/multiplayer-interpolation.cpp, src/network/multiplayer-projectiles.cpp, src/network/server-gamemode.cpp, src/network/server-infinite-collision.cpp, src/network/server-npcs.cpp, src/network/vehicle-networking.cpp, src/npc/npc-combat.cpp, src/npc/npc-nav-graph.cpp, src/npc/npc-navigation.cpp, src/npc/npc-navigator.cpp, src/npc/npc.cpp, src/npc/recast-navigation.cpp, src/physics/movement/actor-final-pose.cpp, src/physics/movement/actor-triangle-solver.cpp, src/physics/movement/physics-collision-body.cpp, src/physics/movement/physics-collision-core.cpp, src/physics/movement/physics-collision-dispatch.cpp, src/physics/movement/physics-collision-glb-contact.cpp, src/physics/movement/physics-collision-glb-main.cpp, src/physics/movement/physics-collision-glb-safety.cpp, src/physics/movement/physics-collision-glb-setup.cpp, src/physics/movement/physics-collision-glb-sweep-slide.cpp, src/physics/movement/physics-collision-mesh.cpp, src/physics/movement/physics-collision-stress.cpp, src/physics/movement/physics-collision-subgrid.h, src/physics/movement/physics-collision.cpp, src/physics/physical-body.cpp, src/physics/physical-entity.cpp, src/physics/ray-utils.cpp, src/pobjects/persistent-physics.cpp, src/procedural/procedural-world-client.cpp, src/ragdoll/ragdoll-mode.cpp, src/render/render-world-mesh.cpp, src/render/render-world-shadow.cpp, src/render/render-world-sky.cpp, src/render/render-world.cpp, src/replay/replay-recording-commands.cpp, src/terminal/editor-commands.cpp, src/terminal/player-commands.cpp, src/vehicles/rocketsim-backend.cpp, src/vehicles/vehicle-system.cpp, src/world/streamed-world-layer.cpp, src/world/world-collision.h, src/world/world-gltf-loader.cpp, src/world/world-render.h, src/world/world.cpp, src/world/world.h
+Build: build-request-bfb8e7782200 generation=0
+Run: 
+Next: wait for build approval and publish
+
+## User context
+
+### 2026-12-27T16:16:41.273Z — opencode
+
+<!-- user-context:ctx-b47f72b844e3 -->
+Context: `ctx-b47f72b844e3`
+Source reference: `ses_d47b5cb51ffewigetOHY9dE1HZ:msg_2b84a357e001fQSyxVwHGbJr7S`
+
+```text
+You are a subagent spawned by another session.
+In C:\mimita-v9, observe build request `build-request-bfb8e7782200` (agent header-fanout-next, issue-25f5d7eea1d8) through root dev-loop/agent-coord until terminal. Do not edit files, approve/start builds, or stop processes. Use read-only status/wait. Return request id, attempt id, generation if published, terminal status, first compile errors if failed (up to 5 with file paths), compiled/skipped, compile_seconds, and `.dev/build-timings/<attempt>.json` path. Concise.
+```
+
+## Agent suggestion
+
+### 2026-12-27T16:18:33.766Z — editor-luau-auto-reload
+
+Build game-dll-20261227T161635978795Z-3d9d1a failed at packet codegen check. Current --check reports stale config/hot-reload/packet-ledger.json. A temporary regeneration differs only client_line/server_line 14466 -> 14467 for server-gamemode.cpp and source_sha256. Ledger is leased by header-fanout-next; please regenerate via packet_registry_codegen.py and verify --check before retry.
+
+## Research finding (implementation)
+
+### 2026-12-27T16:32:41.893Z — header-fanout-next
+
+Finding: `finding-c23b2552b538` (observed)
+
+2026-12-27 batch 3 (World render/collision aspect split), agent header-fanout-next.
+
+Changes: added src/world/world-render.h (WorldRenderState) and src/world/world-collision.h (WorldCollisionState + CollisionSubGrid). world.h now keeps block/sphere/chunk and lightweight spawn vocabulary by value and owns render/collision aspects through contiguous deep-copying handles with render()/collision() accessors. Migrated 65 source files plus world.cpp and direct includes; HeadlessWorld accesses were left unchanged. First attempt game-dll-20261227T161635978795Z-3d9d1a failed pre-worker on stale config/hot-reload/packet-ledger.json line references; regenerated ledger with packet_registry_codegen.py and verified ok packets=89. Retry attempt game-dll-20261227T161913887866Z-7ee81c published generation 1645 (revision 3615a503...), compiled 137, skipped 660, compile 513.418s, link 3.484s, total 538.291s; host peak CPU 100%, min free RAM 879 MB, max queue wait 504.2s. Concurrent luau-commands.cpp also in snapshot.
+
+Measured canonical post-build depfiles (716 sources, 730 headers): map_common.h 153 -> 45, collision-mesh-types.h 161 -> 98, collision-aabb-tree.h 137 -> 57, map-mesh-types.h 204 -> 152, collision-primitives.h 232 -> 209, world.h 135 (facade count unchanged; heavy includes removed), new world-render.h 21, new world-collision.h 54. World-file accessor migration is behavior-neutral in intent; pinned runtime/perf check remains pending because this snapshot also carried concurrent changes.
+
+## Attempt
+
+### 2026-12-27T16:34:57.935Z — header-fanout-next
+
+Source: build (build-request-026d0674e82d:requested)
+Hypothesis: Issue issue-25f5d7eea1d8 batch 4: PlayerMovementState handle and inline World aspect accessors
+Result: unknown
+Files: src/debug/debug-visuals-scene.cpp, src/devtools/scenario-recorder.cpp, src/devtools/scenario-server-recorder.cpp, src/engine/engine-tick-ui-game-hud.cpp, src/entities/player.cpp, src/entities/player.h, src/host/player-state-destructors.cpp, src/network/multiplayer-reconcile.cpp, src/npc/npc-navigator.cpp, src/npc/npc.cpp, src/physics/movement/movement-conversion.cpp, src/physics/movement/physics-collision-core.cpp, src/physics/movement/physics-collision-glb-body.cpp, src/physics/movement/player-movement-state.h, src/physics/physics-mini.cpp, src/sim/simulate-tick.cpp, src/terminal/movement-commands.cpp, src/world/world.cpp, src/world/world.h
+Build: build-request-026d0674e82d generation=0
+Run: 
+Next: wait for build approval and publish
+
+## Attempt
+
+### 2026-12-27T16:36:30.293Z — header-fanout-next
+
+Source: build (build-request-ef1d43aec8c5:requested)
+Hypothesis: Issue issue-25f5d7eea1d8 batch 4 retry: PlayerMovementState handle and inline World aspect accessors after const getter fix
+Result: unknown
+Files: src/debug/debug-visuals-scene.cpp, src/devtools/scenario-recorder.cpp, src/devtools/scenario-server-recorder.cpp, src/engine/engine-tick-ui-game-hud.cpp, src/entities/player.cpp, src/entities/player.h, src/host/player-state-destructors.cpp, src/network/multiplayer-reconcile.cpp, src/npc/npc-navigator.cpp, src/npc/npc.cpp, src/physics/movement/movement-conversion.cpp, src/physics/movement/physics-collision-core.cpp, src/physics/movement/physics-collision-glb-body.cpp, src/physics/movement/player-movement-state.h, src/physics/physics-mini.cpp, src/sim/simulate-tick.cpp, src/terminal/movement-commands.cpp, src/world/world.cpp, src/world/world.h
+Build: build-request-ef1d43aec8c5 generation=0
+Run: 
+Next: wait for build approval and publish
+
+## Research finding (implementation)
+
+### 2026-12-27T16:55:47.620Z — header-fanout-next
+
+Finding: `finding-eb055e70e13b` (observed)
+
+2026-12-27 batch 4 (PlayerMovementState handle + hot World inline accessors), agent header-fanout-next.
+
+Changes: added src/physics/movement/player-movement-state.h with contiguous PlayerMovementState (MovementContactSet, MovementContactHistory, MovementAirDebug, MovementSprintState); added deep-copying PlayerMovementHandle in player.h/player.cpp with inline const-correct get fast paths and out-of-line destructor shim in src/host/player-state-destructors.cpp; removed movement-types.h include from player.h; migrated 13 actual readers to movementState().field plus direct new-header includes; inlined World::render()/collision() and aspect get fast paths.
+
+Measured after published attempt game-dll-20261227T163635584201Z-a66b06 (generation 1648, canonical 716 sources/731 headers): movement-types.h 270 -> 193, player-movement-state.h 14, player.h 228 (same facade count, movement-types transitive edge gone), world.h 135, world-collision.h 54, world-render.h 21. First attempt b4d0d6 failed compile on a const-getter conditional type mismatch in PlayerMovementHandle; fixed with explicit const reference casts in Player and World aspect handles. Retry compiled 260 TUs, skipped 537, compile 803.078s, link 5.092s, total 822.301s; host peak CPU 92.1%, min free RAM 221 MB, max queue wait 793s. Packet registry check ok packets=89; 46 focused Python tests pass; reference/control coverage 31/31 consumed.
+
+Runtime proof: isolated root-dev-loop run 20261227_165126 pinned generation 1648 (DLL game-g1648.dll, server/client loaded it), client join accepted, first snapshot tick 77, terminal snapshots at ticks 1404 and 1959 completed, agent.move 1 0 60 applied 60 ticks with displacement and follow-up avatar.pose.sample model_loaded=true. Server performance.server-tick-window across 67 windows: players_avg_ms median 0.5903 / p95 0.8979 / max 1.1489 ms; server.tick.rate median 59.964 Hz; client performance.fps median 178.3. Caveat: 5 snapshot-starvation gaps and 588 cumulative missed snapshots under concurrent host load; no clean matched before/after timing baseline, but behavior and raw timing sample are recorded. Run stopped with --stop-test-run 20261227_165126.
+
+Allowlist ratcheted: movement-types 193, world 135, map_common 45, map-mesh-types 152, collision-primitives 209, collision-mesh-types 98, collision-aabb-tree 57. Existing unrelated gate growth entries (pch, structured-log, player.h max 227 vs 228, ui-system, terminal, game-state, camera, host ABI) predate this batch and were not raised.
+
+## Attempt
+
+### 2026-12-27T16:56:53.952Z — header-fanout-next
+
+Source: build (build-request-9ec96a304966:requested)
+Hypothesis: Issue issue-25f5d7eea1d8 batch 5: remove chunk-size.h transmission from world.h via out-of-line World constructor
+Result: unknown
+Files: src/world/world.h, src/world/world.cpp
+Build: build-request-9ec96a304966 generation=0
+Run: 
+Next: wait for build approval and publish
+
+## Attempt
+
+### 2026-12-27T17:07:41.523Z — header-fanout-next
+
+Source: build (build-request-d34ea6d242de:requested)
+Hypothesis: Issue issue-25f5d7eea1d8 batch 5 retry: chunk-size.h World header decoupling after stale-snapshot link failure
+Result: unknown
+Files: src/world/world.h, src/world/world.cpp
+Build: build-request-d34ea6d242de generation=0
+Run: 
+Next: wait for build approval and publish
+
+## Attempt
+
+### 2026-12-27T17:15:31.662Z — header-fanout-next
+
+Source: build (build-request-dc4b630d31b4:requested)
+Hypothesis: Issue issue-25f5d7eea1d8 batch 5 retry: chunk-size.h World header decoupling after packet ledger refresh
+Result: unknown
+Files: src/world/world.h, src/world/world.cpp
+Build: build-request-dc4b630d31b4 generation=0
+Run: 
+Next: wait for build approval and publish
+
+## Research finding (implementation)
+
+### 2026-12-27T17:34:37.791Z — header-fanout-next
+
+Finding: `finding-495d48a10afd` (observed)
+
+2026-12-27 batch 5 (World constructor removes chunk-size.h transmission), agent header-fanout-next.
+
+Changes: world.h no longer includes physics/chunk-size.h; World declares an out-of-line default constructor and world.cpp includes chunk-size.h and initializes chunkSize from CHUNK_SIZE. First attempt bb9fff compiled successfully but link failed on an unrelated stale-snapshot UpdateClient::setMainMenuSafe mismatch (snapshot had old update-client.cpp/engine-tick.cpp with new header); subsequent retries were coalesced behind concurrent updater/network builds and failed on peer compile issues. The change published in coalesced generation 1653, attempt game-dll-20261227T171957309775Z-df5f8d (shared snapshot also included concurrent updater/network/launcher changes), compiled 92, skipped 705, compile 448.865s, total 473.852s.
+
+Measured canonical post-build depfiles (716 sources, 731 headers): chunk-size.h 175 -> 117 (remaining floor is physics/config.h 117-TU consumer set); world.h 135 unchanged; collision-primitives.h 209, movement-types.h 193, player.h 228, map-map-mesh-types.h 152, spring-state.h 125. Allowlist ratcheted chunk-size.h to 117. No runtime change to default chunk size; behavior-neutral constructor ownership change.
+
+## Research finding (implementation)
+
+### 2026-12-27T17:35:26.444Z — header-fanout-next
+
+Finding: `finding-ae7544afa277` (observed)
+
+Final header-fanout summary for this session (agent header-fanout-next): canonical `--attempt` measurement added; World render/collision aspects split; MovementConfig/SweepHit/Contact owners extracted; Player movement state moved behind contiguous deep-copying handle; chunk-size.h removed from world.h. Final canonical counts on gen-1653 attempt df5f8d: movement-types 193, player-movement-state 14, collision-primitives 209, player.h 228, world.h 135, world-render 21, world-collision 54, map-mesh-types 152, map_common 45, collision-mesh-types 98, collision-aabb-tree 57, chunk-size 117, spring-state 125. Packet check ok packets=89; 46 focused tests pass; reference/control coverage 31/31; isolated run 20261227_165126 gen-1648 proved join/snapshot/move and logged movement-state timing sample. Changelog: docs/changelog/2026-12-27/20261227_1234-header-fanout-world-movement.md. Remaining opportunities: Player aggregate facade 228 (field-edit extraction only where readers are narrow); collision-primitives core shapes 209 (split by concept after World/Player readers no longer exceed 100); movement-types 193 (validation/physics broad consumers; split validation state first); map-mesh-types 152 (Mesh by-value owners: PlayerGeometryState render/physics split, cosmetics/weapon meshes); spring-state 125 retained as tiny glm-only by-value hot floor; logging/packet/network schemas remain documented structural floors requiring separate spec/ABI protocol work. Pre-existing allowlist gate growth entries unrelated to this session were left untouched.
+
+## User context
+
+### 2026-12-27T17:37:13.306Z — opencode
+
+<!-- user-context:ctx-4d53a8e0b158 -->
+Context: `ctx-4d53a8e0b158`
+Source reference: `ses_d476c105dffehL9ozWdItwLsBX:msg_2b893efa0001iyyFI6hj4SNq6p`
+
+```text
+Work in C:\mimita-v9 on the current checked-out branch.
+
+GOAL
+
+Continue eliminating unnecessary C++ header fanout.
+
+I want ordinary gameplay edits to rebuild only the code that actually changed. Aim for zero unnecessary dependencies and 1 affected TU for private implementation headers wherever possible.
+
+Focus entirely on header fanout in this task.
+
+READ FIRST
+
+- AGENTS.md
+- docs/ROUTER.md
+- issue-25f5d7eea1d8, including findings 65–88
+- docs/architecture/headers/header-hygiene.md
+- docs/specs/movement/movement.md
+- docs/changelog/2026-12-27/20261227_1234-header-fanout-world-movement.md
+
+BASELINE
+
+Latest reported results:
+
+- movement-types.h: 193 affected TUs
+- collision-primitives.h: 209
+- player.h: 228
+- map-mesh-types.h: 152
+- world.h: 135
+- spring-state.h: 125
+- player-movement-state.h: 14
+
+Verify the current published generation using canonical compiler
+depfiles with dependency_graph.py --attempt.
+
+PHASE 1 — TRACE THE REMAINING DEPENDENCIES
+
+For each major header:
+
+1. Enumerate actual affected translation units.
+2. Trace direct and transitive include paths.
+3. Identify the exact symbols that require the header.
+4. Determine whether each consumer needs the full definition.
+5. Check whether forward declarations, narrow interfaces,
+   out-of-line implementations or existing state owners can help.
+6. Find which headers change most frequently in Git history
+   and build records.
+7. Rank opportunities by actual rebuild cost and edit frequency.
+
+Track all alternate include paths. Removing one include is
+insufficient if another path still pulls in the same header.
+
+PHASE 2 — TARGET THE BEST REMAINING WORK
+
+Investigate:
+
+A. movement-types.h
+- Separate genuinely independent config, contact, state,
+  command and event concepts where useful.
+- Preserve hot movement performance.
+- Avoid creating replacement headers with the same fanout.
+
+B. collision-primitives.h
+- Separate independently used geometry concepts where justified.
+- Trace by-value layout requirements and real consumers.
+- Aim to isolate frequently changed algorithms in .cpp files.
+
+C. player.h
+- Find consumers that only need identity, references or
+  small operations.
+- Reuse narrow interfaces and existing owners.
+- Investigate remaining by-value dependencies carefully.
+
+D. map-mesh-types.h and world.h
+- Continue separating independently used render, mesh,
+  collision and world responsibilities where justified.
+- Preserve ownership, copy/move behavior and lifetimes.
+
+E. spring-state.h
+- Verify the documented floor.
+- Leave it alone if its small shared definition is genuinely
+  needed and splitting provides no meaningful benefit.
+
+PHASE 3 — IMPLEMENT SAFE IMPROVEMENTS
+
+Prefer:
+- Removing unnecessary includes.
+- Forward declarations where legal.
+- Moving implementation into existing .cpp files.
+- Small headers with genuinely independent responsibilities.
+- Reusing existing owners instead of duplicating types.
+
+Follow spec-first rules for ownership changes.
+
+Preserve gameplay, networking, ABI, hot reload, serialization,
+copy/move semantics and runtime performance.
+
+Do not introduce costly indirection just to lower a count.
+
+PHASE 4 — MEASURE EVERY BATCH
+
+Use the approved root dev-loop build workflow.
+
+For each batch record:
+- Canonical before/after affected TU sets.
+- New-header fanout.
+- Actual compiled and skipped TU counts.
+- Matched incremental rebuild times where practical.
+- Build IDs, generation IDs and resource pressure.
+- Relevant tests and runtime proof.
+- Remaining dependencies and why they are necessary.
+
+Measure the actual compiler graph. A renamed or relocated
+dependency does not count as eliminated.
+
+Use pinned live gameplay proof for ownership changes.
+Measure movement/server tick performance for hot-path changes.
+
+PHASE 5 — KEEP GOING
+
+Continue through safe, high-value improvements.
+
+If a shared type genuinely requires many consumers, document
+the reason and identify the smallest achievable dependency set.
+
+Aim for 1 TU for private headers and the fewest justified TUs
+for shared contracts.
+
+Do not endlessly split rarely changed headers with unavoidable
+dependencies.
+
+BUILD AND COORDINATION
+
+Follow AGENTS.md, build-note, edit coordination and approved
+build-request gates.
+
+Use only the existing root dev-loop for builds and tests.
+Preserve other agents' edits and running processes.
+
+Update issue-25f5d7eea1d8 with evidence and decisions.
+Create and validate the required changelog.
+
+FINAL DELIVERABLE
+
+Report:
+1. Which headers became smaller.
+2. Before/after actual fanout.
+3. Which edits now rebuild fewer TUs.
+4. Measured rebuild time improvements.
+5. Tests and live runtime evidence.
+6. Remaining unavoidable dependencies.
+7. The next highest-value opportunity.
+
+Success means ordinary gameplay edits rebuild as little code
+as possible while everything continues working correctly.
+```

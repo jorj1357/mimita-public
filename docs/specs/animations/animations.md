@@ -2794,3 +2794,59 @@ custom animation/network protocol beyond the existing snapshot + map-config
 owners is introduced; rejected alternatives were a second clip packet, a
 per-client local-only animation table, and encoding clip names in the
 existing 32-byte avatar field.
+
+### 2026-12-26 — R-ANIM-LUA-03 full Luau skeleton ownership
+
+Context: `ctx-27ebf1d28afe` (`issue-aba1be512746`). This rule supersedes the
+fixed six-part procedural interpretation for actors explicitly claimed by a
+Luau script while keeping the existing R-ANIM-LUA-01/02 policy path intact as
+a compatibility surface.
+
+- A server world script may call `mimita.animation.claim(actor_id, options)`
+  for a live player or NPC. Claiming selects **full Luau ownership** for that
+  actor: legacy state selection, clips, weapon/ADS pose, idle sway, AimBody,
+  procedural foot fallback, ragdoll capture and recovery contribute no pose.
+- Claim carries an optional neutral pose keyed by stable rig node name. Until
+  the script submits a pose the final owner writes that neutral pose. No legacy
+  pose is held during claim, reload or an invalid save.
+- `mimita.animation.set_pose(actor_id, {parts=...})` submits the complete
+  owned-node local pose for the current fixed tick. Node names resolve against
+  the live skeleton, including arbitrary extra rig nodes. Each node supports
+  local rotation (Euler XYZ degrees), translation and scale. Unknown nodes,
+  unsupported spaces, non-finite values and out-of-range values reject the
+  whole intent atomically; the previous valid pose remains.
+- The single writer remains `Player::updateProceduralAnimation`; its
+  Luau-owned branch runs before legacy freeze and ragdoll branches, writes the
+  skeleton local transforms once, updates world transforms once and returns.
+  No second pose writer is introduced.
+- Ownership and pose are server-authoritative. Luau execution, validation and
+  application happen on the server fixed tick. Replication and client
+  convergence remain a separate proof requirement until a pose snapshot path
+  is implemented and measured; legacy client pose recomputation must not be
+  counted as Luau ownership proof.
+- Evidence comes from the owners doing the work. The Luau capability emits
+  `anim.script.evaluated` for an accepted callback sample. The final skeleton
+  owner emits `anim.script.pose_applied` with requested and applied local/world
+  transforms, parent transform, quaternion/Euler, errors, rig hash, script
+  hash, revision, pose intent id and `legacy_contribution=0`. The renderer emits
+  `anim.script.render_consumed` with the render frame id and the pose identity
+  it consumed. Lifecycle evidence uses `anim.script.activated` and
+  `luau.animation.pose_rejected` / `luau.animation.claim_rejected`.
+- Invalid saves keep the previous valid script VM and therefore its claims and
+  poses. A valid replacement closes the old script's claims into neutral hold
+  before the new script claims and submits.
+- Good events: claim revision matches the saved script hash; applied node
+  transforms match requested within declared tolerance; render consumption
+  references the same revision/intent and a later frame id than application;
+  legacy sentinels do not move a claimed limb. Bad events: any legacy weight,
+  a requested value reported as applied without reading the skeleton, rejected
+  intent changing one node, or a render event emitted without a real draw call.
+- Decision: reuse the existing project script file/watch/compile/reload owners
+  and the existing final pose owner. Rejected alternatives were a second
+  per-actor animation runtime, a client-side pose evaluator, extending the
+  fixed `animation.procedural` six-part schema, and storing poses in animation
+  JSON. Falsifiable check: on one published generation, claim a player and NPC
+  from a project script, save a limb-angle edit through the in-game editor,
+  observe hash A -> B, a new revision, a changed applied skeleton transform
+  and a rendered frame consuming it with no rebuild and no animation JSON
+  change.

@@ -1,3 +1,4 @@
+// Build-latency private-header measurement comment 2026-12-27.
 #pragma once
 
 namespace NpcKillfeedLog {

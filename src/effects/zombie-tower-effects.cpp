@@ -8,6 +8,7 @@
 // 2026-11-22: repeat snapshot build while sampling live resource pressure.
 // 2026-11-22: verify persisted manifest reuse after a failed candidate.
 // 2026-11-22: compare compiler contention with the live server at lower OS priority.
+// 2026-12-26: T1 measurement after coalescing dev-loop build state writes.
 ZombieTowerEffects& ZombieTowerEffects::instance()
 {
     static ZombieTowerEffects effects;

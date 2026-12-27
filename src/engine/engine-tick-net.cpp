@@ -1,5 +1,7 @@
 // build cache refresh 2026-11-25
 // 07 21 2026, 17 10
+#include "combat/player-weapon-runtime.h"
+#include "entities/player-geometry.h"
 #include "entities/avatar-rig.h"
 #include "game/duel.h"
 #include "network/schema/packet-session.h"
@@ -277,10 +279,10 @@ void engineTickNet(Engine& engine, float dt)
                                  part.worldTransform[3].z}},
                         {"quat", {q.w, q.x, q.y, q.z}}});
                 };
-                for (size_t i = 0; i < player.physicalBody.parts.size() && i < 6; ++i)
-                    addPart(player.physicalBody.parts[i]);
-                for (size_t i = 0; i < player.physicalBody.extraParts.size() && i < 6; ++i)
-                    addPart(player.physicalBody.extraParts[i]);
+                for (size_t i = 0; i < player.geometry().physicalBody.parts.size() && i < 6; ++i)
+                    addPart(player.geometry().physicalBody.parts[i]);
+                for (size_t i = 0; i < player.geometry().physicalBody.extraParts.size() && i < 6; ++i)
+                    addPart(player.geometry().physicalBody.extraParts[i]);
                 StructuredLogger::instance().writeEvent(
                     StructuredCategory::Avatar, StructuredLevel::Important,
                     "avatar.pose.live", player.avatarName(),
@@ -538,8 +540,8 @@ void engineTickNet(Engine& engine, float dt)
             if (weaponId == "unknown" || weaponId == "none") continue;
             const WeaponDefinition* def = WeaponRegistry::instance().get(weaponId);
             if (!def) continue;
-            auto rtIt = player.weaponRuntimes.find(weaponId);
-            if (rtIt != player.weaponRuntimes.end())
+            auto rtIt = player.weaponRuntimeState().runtimes.find(weaponId);
+            if (rtIt != player.weaponRuntimeState().runtimes.end())
             {
                 float ammoBefore = (float)rtIt->second.currentAmmo;
                 float cdBefore = rtIt->second.fireCooldown;
@@ -618,8 +620,8 @@ void engineTickNet(Engine& engine, float dt)
             bool keepReloading = false;
             if (weaponId)
             {
-                auto rtIt = player.weaponRuntimes.find(*weaponId);
-                if (rtIt != player.weaponRuntimes.end())
+                auto rtIt = player.weaponRuntimeState().runtimes.find(*weaponId);
+                if (rtIt != player.weaponRuntimeState().runtimes.end())
                     keepReloading = rtIt->second.isReloading;
             }
             MimitaNet::reconcileAuthoritativeWeaponRuntime(
@@ -646,7 +648,7 @@ void engineTickNet(Engine& engine, float dt)
                        spawn.health, spawn.weaponCount);
 
             // Reset temporary local weapon-runtime state before applying authoritative entries
-            player.weaponRuntimes.clear();
+            player.weaponRuntimeState().runtimes.clear();
             if (glm::length(player.vel) > 0.001f || glm::length(player.externalImpulse) > 0.001f ||
                 !mpContext.pendingKnockbacks.empty())
                 Debug::warn(Debug::Category::Networking,
@@ -733,7 +735,7 @@ void engineTickNet(Engine& engine, float dt)
                     spawn.equippedWeaponDefNetworkId);
                 const WeaponDefinition* def = weaponId
                     ? WeaponRegistry::instance().get(*weaponId) : nullptr;
-                if (def && player.weaponRuntimes.find(def->id) != player.weaponRuntimes.end() &&
+                if (def && player.weaponRuntimeState().runtimes.find(def->id) != player.weaponRuntimeState().runtimes.end() &&
                     (mpContext.communityWeaponSetId <= 0 ||
                      MimitaNet::CommunityServerConfig::instance().weaponAllowed(
                          mpContext.communityWeaponSetId, def->id))) {
@@ -767,7 +769,7 @@ void engineTickNet(Engine& engine, float dt)
                 const int choice = match.fighterWeaponChoice();
                 const WeaponDefinition* selected =
                     WeaponRegistry::instance().get(MimitaNet::CommunityMatchClient::fighterWeaponId(choice));
-                if (selected && player.weaponRuntimes.find(selected->id) != player.weaponRuntimes.end()) {
+                if (selected && player.weaponRuntimeState().runtimes.find(selected->id) != player.weaponRuntimeState().runtimes.end()) {
                     weapons.equip(player, selected->slot);
                     Debug::log(Debug::Category::Weapons,
                         "[JUGGERNAUT CHOICE APPLY] player=%u choice=%d weapon=%s nativeSlot=%d spawnGen=%u\n",
@@ -905,7 +907,12 @@ void engineTickNet(Engine& engine, float dt)
                             nlohmann::json{{"required_map_id", mpContext.requiredMapId},
                                            {"previous_map_path", oldMap},
                                            {"loaded_map_path", requiredPath},
-                                           {"duration_ms", loadElapsedMs}},
+                                           {"duration_ms", loadElapsedMs},
+                                           {"map_fetch_ms", 0},
+                                           {"map_load_ms", loadElapsedMs},
+                                           {"source", "server_required_local_asset"},
+                                           {"join_request_id", mpContext.joinRequestId},
+                                           {"notice_id", mpContext.joinNoticeId}},
                             __FILE__, __LINE__, __FUNCTION__);
                     }
                     printf("[CLIENT MAP SWITCH] old=%s new=%s attempts=%u\n",
@@ -1047,6 +1054,7 @@ void engineTickNet(Engine& engine, float dt)
                     mpContext.clientMapReadySent = true;
                     mpContext.clientMapReadySentForPlayerId = mpContext.localPlayerId;
                     mpContext.clientMapReadySentForMap = mpContext.requiredMapId;
+                    mpContext.mapReadySentMs = now;
                     MimitaNet::mpLogConnectStage(mpContext, "map_ready", "sent",
                         0, 0, "",
                         "client reported the authoritative map as ready");
@@ -1063,7 +1071,9 @@ void engineTickNet(Engine& engine, float dt)
                         context, "network.client.map.ready_sent", "sent", "ok",
                         "client_map_ready", "network.server.map.ready_received",
                         mpContext.tick,
-                        nlohmann::json{{"required_map_id", mpContext.requiredMapId}},
+                        nlohmann::json{{"required_map_id", mpContext.requiredMapId},
+                                       {"join_request_id", mpContext.joinRequestId},
+                                       {"notice_id", mpContext.joinNoticeId}},
                         __FILE__, __LINE__, __FUNCTION__);
                 } else {
                     static thread_local uint64_t lastRetryLogMs = 0;

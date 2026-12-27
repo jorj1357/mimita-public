@@ -80,10 +80,20 @@ or GL call is made from a worker thread. The desktop GLFW window and its GL
 context remain owned by `renderer.cpp`; creating XR graphics-bound resources
 happens only after `renderDeviceAcquire` has made that context current.
 
+On Windows the renderer requests an OpenGL 4.0 core context first and
+falls back to 3.3 for desktop use if creation fails. The XR owner checks the
+actual current context against the runtime minimum. The reported maximum is
+the highest tested version, so a newer compatible context is attempted with
+a diagnostic flag. Log actual, minimum and maximum-tested versions once per
+probe as `vr.graphics.checked`. Invalid or below-minimum contexts fall back
+to desktop with a graphics failure. Session creation remains authoritative
+for compatibility.
+
+
 The OpenXR loader is a vendored dependency (`external/openxr/`) loaded by the
 resident owner. The runtime is selected by the OpenXR loader from the registry,
 not hard-coded to a vendor DLL. The owner checks graphics requirements
-(`xrGetOpenXRGraphicsRequirementsKHR` for `XR_KHR_opengl_enable` or the active
+(`xrGetOpenGLGraphicsRequirementsKHR` for `XR_KHR_opengl_enable` or the active
 binding) before creating the session/swapchains. It uses
 `XR_KHR_opengl_enable` with the existing WGL OpenGL context. A D3D11/Vulkan
 backend requires a separate reviewed decision and is not a silent fallback.
@@ -690,3 +700,35 @@ context `ctx-564bfdeb8506`):
 - Physical Quest Link verification, stereo display acceptance, full parity
   rows, Gate 1 technical review and Gate 2 human review remain open. This slice
   must not mark either gate passed.
+- Pinned fallback evidence after the slice: EXE artifact
+  `2026-12-26T19:31:39.657758Z` SHA-256 `006e0efbe08ab1a296edf948ced331eeb6c0a892a041538168e728799fadc7f5`
+  with game generation 1612, isolated run `20261226_193254`, client journal
+  `logs/2026-12-26/20261226_193254/client-01/events.jsonl`: one
+  `vr.session.failed` at `system_get` with `xr_result=-35`, `reason=hmd_unavailable`;
+  one `vr.launch.resolved` desktop/auto/hmd_unavailable at `elapsed_since_launch_ms=1337.99`
+  with runtime `Oculus` version `1.210.0`; no `vr.bridge.init`; terminal `vr status`
+  and `vr 0` completed; manual `vr 1` emitted one repeated
+  `vr.session.failed` with `repeat_count=2`, no `vr.session.changed`, and no
+  extra `vr.launch.resolved`. No stereo view, controller, UI or parity proof was
+  obtained because no headset was available.
+
+
+### 2026-12-26 — OpenGL graphics requirements on Quest Link
+
+Decision under R-VR-PC-01. Live run `20261226_214842` failed at
+`graphics_requirements`. A separate Oculus OpenXR query returned minimum 4.0
+and maximum tested 4.6. Request 4.0 with a 3.3 desktop fallback, record the
+actual context and runtime versions, and allow a newer version to be tried.
+The OpenXR maximum describes tested support. Verify with a pinned headset run
+and successful session creation and stereo submission. Issue
+`issue-8109043933b1`.
+
+
+### 2026-12-26 — OpenXR action names
+
+Under R-VR-PC-01 and R-VR-PC-04, actionName is a single path atom such as
+`trigger_left`. Device binding paths retain their full `/user/hand/...` form.
+Run `20261226_221823_01` detected Meta Quest 3S and passed the GL 4.0 check
+before xrCreateAction returned XR_ERROR_PATH_FORMAT_INVALID (-21). Use short,
+unique action names and report that error by name. Verify session creation,
+stereo submissions and controller input on the next pinned run.

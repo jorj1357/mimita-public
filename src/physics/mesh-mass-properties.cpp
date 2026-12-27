@@ -6,6 +6,7 @@
 * Does NOT own entities, gameplay mass, or motion.
 */
 
+#include "physics/collision-primitives.h"
 #include "physics/mesh-mass-properties.h"
 
 #include <algorithm>

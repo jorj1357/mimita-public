@@ -6,6 +6,7 @@
 * owners and the replay-capture schema-v2 stream.
 * DOES NOT own replay ring storage, capture schema internals or export encoding.
 */
+#include "map/map-mesh-types.h"
 #include "replay/replay-capture.h"
 #include "replay/replay.h"
 #include "replay/replay-io.h"
@@ -27,6 +28,7 @@
 #include "terminal/terminal-state.h"
 #include "world/world.h"
 
+#include "world/world-render.h"
 namespace {
 // Verification/inspection open and read recording + journal files. OS file
 // opens can stall for seconds on Windows (observed >17s CreateFileA in
@@ -75,7 +77,7 @@ bool startInteractiveRecording(ReplayRecorder& recorder,
     ReplayWorldMetadata replayWorld;
     replayWorld.mapAssetId = "map:active";
     replayWorld.mapPath = mapPath;
-    for (const Mesh::Batch& batch : THE_WORLD.mesh.batches) {
+    for (const Mesh::Batch& batch : THE_WORLD.render().mesh.batches) {
         const std::string materialName = batch.materialName.empty() ? "default" : batch.materialName;
         bool alreadyRegistered = false;
         for (const ReplayMaterialReference& material : replayWorld.materials) {

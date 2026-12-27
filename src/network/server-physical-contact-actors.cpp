@@ -1,6 +1,8 @@
 // Actor adapters for the shared physical-contact weapon owner. Equipped clip
 // profiles provide a fixed-tick pose; rendering and contact share attachment
 // geometry, and every actor pair submits the same typed damage request.
+#include "network/movement-validation-types.h"
+#include "entities/player-geometry.h"
 #include "network/schema/packet-ids.h"
 #include "network/schema/packet-common.h"
 #include "network/schema/packet-combat.h"
@@ -384,7 +386,7 @@ bool preparePose(ActorView& actor, const std::string& avatar, uint32_t tick)
                 append(replicatedPose->limbs[i].hitCenter,
                        replicatedPose->limbs[i].hitHalf);
     }
-    if (target.bodyParts.empty()) for (const auto& part : pose.physicalBody.parts) {
+    if (target.bodyParts.empty()) for (const auto& part : pose.geometry().physicalBody.parts) {
         glm::vec3 low(std::numeric_limits<float>::max()), high = -low;
         for (int corner = 0; corner < 8; ++corner) {
             const glm::vec3 local((corner & 1) ? part.collider.localMax.x : part.collider.localMin.x,
@@ -542,7 +544,7 @@ void tickServerAnimatedPhysicalContactWeapons(SOCKET sock,
         WeaponAttachmentPose attachment;
         bool valid = attacker.ref.npc && attacker.ref.npc->replayControlled &&
             attacker.ref.npc->hasReplayWeaponShape;
-        if (!valid) for (const auto& part : state.pose->physicalBody.parts) if (part.name == "rightArm") {
+        if (!valid) for (const auto& part : state.pose->geometry().physicalBody.parts) if (part.name == "rightArm") {
             valid = resolveWeaponAttachment(*def, part, attacker.scale, attachment,
                                             actionRotation, actionOffset); break;
         }

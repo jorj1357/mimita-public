@@ -8,6 +8,7 @@
 * Does NOT produce per-frame log spam — uses throttled debug logging.
 */
 
+#include "entities/player-geometry.h"
 #include "entities/player-animation-types.h"
 #include "gamemode-manager.h"
 #include "game/resident-state-module.h"
@@ -38,7 +39,7 @@ using namespace MimitaNet;
 // ── Arm pose for bomb holder ──────────────────────────────────────────
 void setArmToWeaponPose(Player& p, bool hasBomb) {
     if (!hasBomb) return;
-    for (PhysicalBodyPart& part : p.physicalBody.parts) {
+    for (PhysicalBodyPart& part : p.geometry().physicalBody.parts) {
         if (part.name == "rightArm") {
             WeaponPoseConfig* revPose = nullptr;
             auto it = gPlayerProcedural.weaponPoses.find("revolver");

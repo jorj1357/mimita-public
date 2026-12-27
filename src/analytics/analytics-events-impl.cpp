@@ -1,12 +1,15 @@
+// Owner rule R-ANALYTICS-PRIVACY-01
 #include "analytics/analytics-manager.h"
 
 #include "analytics/analytics-events.h"
 #include "game/version.h"
 
 #include <algorithm>
+#include <cstdint>
 #include <cstdio>
 #include <ctime>
 #include <filesystem>
+#include <fstream>
 #include <iomanip>
 #include <sstream>
 #include <nlohmann/json.hpp>
@@ -23,16 +26,6 @@ std::string dateToday()
     char buf[16]{};
     std::snprintf(buf, sizeof(buf), "%04d-%02d-%02d",
                   tm.tm_year + 1900, tm.tm_mon + 1, tm.tm_mday);
-    return buf;
-}
-
-std::string isoNow()
-{
-    std::time_t t = std::time(nullptr);
-    std::tm tm{};
-    gmtime_s(&tm, &t);
-    char buf[32]{};
-    std::strftime(buf, sizeof(buf), "%Y-%m-%dT%H:%M:%SZ", &tm);
     return buf;
 }
 
@@ -63,26 +56,25 @@ int daysBetween(const std::string& from, const std::string& to)
 
 }
 
-void AnalyticsManager::track(const std::string& eventName, const json& properties)
+void AnalyticsManager::track(const std::string& eventName, const json&)
 {
     if (!enabled() || !AnalyticsEvents::isKnown(eventName))
         return;
 
-    json event;
-    event["event_name"] = eventName;
-    event["event_category"] = AnalyticsEvents::categoryFor(eventName);
-    event["anonymous_id"] = mConfig.anonymousId;
-    event["session_id"] = mSessionId;
-    event["client_event_id"] =
-        mSessionId + "-" + std::to_string(++mEventCounter);
-    event["username"] = mUsername;
-    event["app_version"] = MIMITA_VERSION_STRING;
-    event["occurred_at"] = isoNow();
-    event["properties"] = properties.is_object() ? properties : json::object();
-    if (!mAccountId.empty())
-        event["account_id"] = mAccountId;
-
-    mUploader.enqueue(event);
+    // Crash summaries intentionally omit player and session identifiers.
+    if (eventName == "crash_detected") {
+        std::uint32_t code = 0;
+        std::ifstream marker("config/analytics-crash-code.bin", std::ios::binary);
+        marker.read(reinterpret_cast<char*>(&code), sizeof(code));
+        json details = {{"reason", "previous_run_unclean_shutdown"}};
+        if (marker.gcount() == sizeof(code) && code != 0)
+            details["exception_code"] = code;
+        mUploader.enqueue({
+            {"event_name", eventName},
+            {"app_version", MIMITA_VERSION_STRING},
+            {"properties", details}
+        });
+    }
 }
 
 void AnalyticsManager::trackMovement(const std::string& eventName)
@@ -153,14 +145,7 @@ void AnalyticsManager::startSessionIfAllowed()
 
 void AnalyticsManager::postConsent()
 {
-    json body;
-    body["anonymous_id"] = mConfig.anonymousId;
-    body["username"] = mUsername;
-    body["analytics_enabled"] = mConfig.analyticsEnabled;
-    body["permanently_disabled"] = mConfig.permanentlyDisabled;
-    if (!mAccountId.empty())
-        body["account_id"] = mAccountId;
-    AnalyticsUploader::postJson(mConfig.consentEndpoint, body);
+    // Consent is stored locally. No identifier or consent event is uploaded.
 }
 
 void AnalyticsManager::sendReturnEvents()

@@ -551,6 +551,16 @@ void NotificationSystem::pushImportant(const std::string& title,
     pushWithAccent(title, message, durationTicks, {}, Accent::Important);
 }
 
+bool NotificationSystem::pushImportantAction(const std::string& title,
+                                             const std::string& message,
+                                             uint64_t durationTicks,
+                                             const Action& action,
+                                             bool instantText)
+{
+    return pushWithAccent(title, message, durationTicks, action,
+                          Accent::Important, instantText);
+}
+
 void NotificationSystem::pushHotReload(const std::string& title,
                                        const std::string& message,
                                        uint64_t durationTicks)
@@ -623,13 +633,85 @@ void NotificationSystem::pushTip(bool force)
     push(title, tip, duration, a);
 }
 
+bool NotificationSystem::hasVisibleAction(const std::string& actionId) const
+{
+    if (!mEnabled || tempMuted()) return false;
+    const uint64_t now = nowTick();
+    for (auto it = mNotifications.rbegin(); it != mNotifications.rend(); ++it) {
+        if (it->action.id != actionId || it->action.type == ActionType::None)
+            continue;
+        if (!it->visibleActionable) continue;
+        if (it->lastRenderedTick != 0 && now - it->lastRenderedTick <= 30)
+            return true;
+    }
+    return false;
+}
+
+bool NotificationSystem::withdrawNotice(const std::string& noticeId,
+                                        const std::string& reason)
+{
+    if (noticeId.empty()) return false;
+    const size_t before = mNotifications.size();
+    mNotifications.erase(
+        std::remove_if(mNotifications.begin(), mNotifications.end(),
+            [&](const Notification& n) { return n.action.noticeId == noticeId; }),
+        mNotifications.end());
+    const bool removed = mNotifications.size() != before;
+    if (removed)
+    {
+        StructuredLogger::instance().writeEvent(
+            StructuredCategory::Gui, StructuredLevel::Important,
+            "ui.server-notice.withdrawn", noticeId,
+            "server notice withdrawn before activation", 0,
+            {{"notice_id", noticeId}, {"reason", reason}},
+            __FILE__, __LINE__, __func__);
+    }
+    return removed;
+}
+
 bool NotificationSystem::activateLatestJoinAction()
 {
-    for (auto it = mNotifications.rbegin(); it != mNotifications.rend(); ++it) {
-        if (it->action.type == ActionType::Callback && it->action.label == "JOIN") {
-            if (it->action.callback) it->action.callback();
-            return true;
+    pruneExpired();
+    if (!mEnabled || tempMuted()) return false;
+    const uint64_t now = nowTick();
+    for (size_t idx = mNotifications.size(); idx > 0; --idx) {
+        Notification& n = mNotifications[idx - 1];
+        if (n.action.id != "join_server" || n.action.type != ActionType::Callback)
+            continue;
+        const bool recentRender = n.visibleActionable &&
+            n.lastRenderedTick != 0 && now - n.lastRenderedTick <= 30;
+        if (!recentRender) {
+            StructuredLogger::instance().writeEvent(
+                StructuredCategory::Gui, StructuredLevel::Errors,
+                "ui.server-notice.activation-rejected",
+                n.action.noticeId, "join hotkey ignored for non-visible notice",
+                n.lastRenderedTick, {{"notice_id", n.action.noticeId},
+                                     {"room_code", n.action.payload},
+                                     {"reason_code", "not_visible"},
+                                     {"key", "K"}},
+                __FILE__, __LINE__, __func__);
+            return false;
         }
+        const std::string noticeId = n.action.noticeId;
+        const std::string roomCode = n.action.payload;
+        auto callback = n.action.callback;
+        const uint64_t displayedTick = n.startTick;
+        mNotifications.erase(mNotifications.begin() + (long)(idx - 1));
+        StructuredLogger::instance().writeEvent(
+            StructuredCategory::Gui, StructuredLevel::Important,
+            "ui.server-notice.activated", noticeId,
+            "K selected the displayed join notice", now,
+            {{"notice_id", noticeId},
+             {"room_code", roomCode},
+             {"action_id", "join_server"},
+             {"input_source", "key"},
+             {"key", "K"},
+             {"displayed", true},
+             {"display_to_activation_ms",
+              (uint64_t)((now >= displayedTick ? now - displayedTick : 0) * 1000 / 60)}},
+            __FILE__, __LINE__, __func__);
+        if (callback) callback();
+        return true;
     }
     return false;
 }
@@ -1028,18 +1110,59 @@ void NotificationSystem::render(bool inGameplay)
 
         if (actionEl && notif.action.type != ActionType::None) {
             GuiElement tmp = *actionEl;
+            if (!notif.action.id.empty())
+                tmp.id = "notification_" + notif.action.id +
+                    (notif.action.noticeId.empty() ? "" : "_" + notif.action.noticeId);
             tmp.text = notif.action.label.empty() ? "OPEN" : notif.action.label;
             UIRect r = {box.x + w - padX - actionW,
                         box.y + L.panelH - padY - actionH, actionW, actionH};
             UIButtonState s = drawGuiElement(nullptr, tmp, nullptr, &r);
+            notif.visibleActionable = true;
+            notif.lastRenderedTick = nowTick();
+            if (!notif.displayedLogged) {
+                notif.displayedLogged = true;
+                const uint64_t elapsedTicks = nowTick() >= notif.startTick
+                    ? nowTick() - notif.startTick : 0;
+                StructuredLogger::instance().writeEvent(
+                    StructuredCategory::Gui, StructuredLevel::Important,
+                    "ui.server-notice.displayed", notif.action.noticeId,
+                    "server notice rendered with a working action", nowTick(),
+                    {{"notice_id", notif.action.noticeId},
+                     {"room_code", notif.action.payload},
+                     {"action_id", notif.action.id.empty() ? "open" : notif.action.id},
+                     {"hotkey", notif.action.hotkey},
+                     {"widget_id", tmp.id},
+                     {"clickable", mouseUnlocked},
+                     {"in_gameplay", inGameplay},
+                     {"action_rect", {{"x", r.x}, {"y", r.y}, {"w", r.w}, {"h", r.h}}},
+                     {"display_delay_ms", elapsedTicks * 1000 / 60},
+                     {"message_bytes", notif.message.size()}},
+                    __FILE__, __LINE__, __func__);
+            }
             if (mouseUnlocked && s.clicked) {
-                if (notif.action.type == ActionType::OpenUrl && !notif.action.payload.empty())
-                    ShellExecuteA(nullptr, "open", notif.action.payload.c_str(),
+                const Action action = notif.action;
+                const uint64_t elapsedTicks = nowTick() >= notif.startTick
+                    ? nowTick() - notif.startTick : 0;
+                StructuredLogger::instance().writeEvent(
+                    StructuredCategory::Gui, StructuredLevel::Important,
+                    "ui.server-notice.activated", action.noticeId,
+                    "click selected the displayed server notice action", nowTick(),
+                    {{"notice_id", action.noticeId},
+                     {"room_code", action.payload},
+                     {"action_id", action.id.empty() ? "open" : action.id},
+                     {"input_source", "click"},
+                     {"displayed", true},
+                     {"display_to_activation_ms", elapsedTicks * 1000 / 60}},
+                    __FILE__, __LINE__, __func__);
+                if (action.type == ActionType::OpenUrl && !action.payload.empty())
+                    ShellExecuteA(nullptr, "open", action.payload.c_str(),
                                   nullptr, nullptr, SW_SHOWNORMAL);
-                else if (notif.action.type == ActionType::Callback && notif.action.callback)
-                    notif.action.callback();
+                else if (action.type == ActionType::Callback && action.callback)
+                    action.callback();
                 toRemove.push_back(i);
             }
+        } else {
+            notif.visibleActionable = false;
         }
     }
 

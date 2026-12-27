@@ -1,4 +1,5 @@
 #include "debug/npckillfeed-log.h"
+// Build-latency source-only marker validation comment 2 2026-12-27.
 
 #include <cstdarg>
 #include <cstdio>

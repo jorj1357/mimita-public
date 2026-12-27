@@ -17,6 +17,9 @@ struct CoordinatorLookupResult
     int players = 0;
     int maxPlayers = 0;
     bool passwordProtected = false;
+    int protocolVersion = 0;
+    std::string contentSchema;
+    bool ready = true;
     std::string status;
     bool isIce = false;
 };
@@ -36,6 +39,8 @@ struct ServerListEntry
     std::string publicIp;
     int port = 0;
     bool isIce = false;
+    int protocolVersion = 0;
+    std::string contentSchema;
 };
 
 // ── ICE: host registration ───────────────────────────────────────────
@@ -49,6 +54,8 @@ struct IceHostMetadata
     bool discordNotification = true;
     std::string hostPlayerName;
     int port = 1357;
+    int protocolVersion = 0;
+    std::string contentSchema;
 };
 
 struct IceHostResult {
@@ -116,6 +123,7 @@ const std::string& getCoordinatorUrl();
 IceHostResult coordinatorIceHost(const std::string& hostSessionId, const std::string& iceDescription,
     const IceHostMetadata& metadata = IceHostMetadata{});
 IceHostResult coordinatorIceHostPeer(const std::string& roomCode, const std::string& hostSessionId, const std::string& iceDescription);
+bool coordinatorIceReady(const std::string& roomCode, const std::string& hostSessionId);
 
 // Legacy ICE API (deprecated, kept for test compatibility)
 struct IceJoinResult {

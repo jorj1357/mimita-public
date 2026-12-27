@@ -8,6 +8,7 @@
 * Does NOT own projectile flight, actor damage authority, or rendering.
 */
 
+#include "physics/collision-primitives.h"
 #include "impact/impact-system.h"
 
 #include <algorithm>

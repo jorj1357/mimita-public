@@ -70,6 +70,80 @@ def parse_depfile(path: Path, prefixes: tuple[str, ...] = REPO_PREFIXES) -> tupl
     return target, dependencies
 
 
+def resolve_attempt_path(value: str) -> Path:
+    raw = Path(value)
+    if raw.is_file():
+        return raw
+    if not raw.is_absolute():
+        candidate = ROOT / raw
+        if candidate.is_file():
+            return candidate
+    directory = ROOT / ".dev" / "build-timings"
+    if value.lower() == "latest" and directory.is_dir():
+        candidates = [
+            path for path in directory.glob("game-dll-*.jsonl")
+            if not path.name.endswith(".resource.jsonl")
+        ]
+        if candidates:
+            return max(candidates, key=lambda path: path.stat().st_mtime)
+    if directory.is_dir():
+        exact = directory / f"{value}.jsonl"
+        if exact.is_file():
+            return exact
+        matches = [
+            path for path in directory.glob(f"*{value}*.jsonl")
+            if not path.name.endswith(".resource.jsonl")
+        ]
+        if len(matches) == 1:
+            return matches[0]
+    raise FileNotFoundError(f"attempt JSONL not found: {value}")
+
+
+def load_attempt_depfiles(path: Path) -> tuple[list[Path], dict]:
+    """Resolve exact compiler depfiles from translation_unit.completed rows."""
+    rows = 0
+    depfiles: list[Path] = []
+    missing: list[str] = []
+    unmapped_rows = 0
+    attempt_id = ""
+    with path.open("r", encoding="utf-8", errors="replace") as stream:
+        for line in stream:
+            try:
+                event = json.loads(line)
+            except json.JSONDecodeError:
+                continue
+            if event.get("event") != "translation_unit.completed":
+                continue
+            rows += 1
+            if not attempt_id:
+                attempt_id = str(event.get("build_attempt_id", ""))
+            object_path = str(event.get("object_path", ""))
+            source_path = str(event.get("path", ""))
+            if not object_path:
+                unmapped_rows += 1
+                continue
+            obj = Path(object_path)
+            if not obj.is_absolute():
+                obj = ROOT / obj
+            depfile = obj.with_suffix(".d")
+            if depfile.is_file():
+                depfiles.append(depfile)
+            else:
+                missing.append(source_path or str(obj))
+    unique = sorted(set(depfiles))
+    info = {
+        "path": relative(path) or str(path),
+        "build_attempt_id": attempt_id,
+        "rows": rows,
+        "depfiles": len(unique),
+        "duplicate_depfile_rows": len(depfiles) - len(unique),
+        "missing_depfiles": len(missing),
+        "missing_examples": missing[:5],
+        "unmapped_rows": unmapped_rows,
+    }
+    return unique, info
+
+
 def discover_depfiles(paths: list[str], scan_all: bool = False) -> list[Path]:
     if paths:
         result = []
@@ -363,6 +437,15 @@ def write_report(graph: dict, path: Path) -> None:
 
 def print_summary(graph: dict, top: int) -> None:
     counts = graph["counts"]
+    attempt = graph.get("attempt")
+    if attempt:
+        print(
+            "[DEPENDENCY GRAPH] canonical_attempt="
+            f"{attempt.get('build_attempt_id') or attempt.get('path')} "
+            f"rows={attempt.get('rows', 0)} "
+            f"missing_depfiles={attempt.get('missing_depfiles', 0)} "
+            f"duplicate_rows={attempt.get('duplicate_depfile_rows', 0)}"
+        )
     print(
         f"[DEPENDENCY GRAPH] revision={graph['revision'] or 'unknown'} "
         f"depfiles={counts['depfiles']} sources={counts['sources']} "
@@ -469,6 +552,8 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--top", type=int, default=20, help="number of rows to print")
     parser.add_argument("--all", action="store_true",
                         help="scan every build .d file and include external/header dependencies")
+    parser.add_argument("--attempt", default="",
+                        help="use exact depfiles from an attempt JSONL, attempt id, or 'latest'")
     parser.add_argument("--json", default="", help="write the report to a custom path")
     parser.add_argument("--write", action="store_true", help="write the default JSON report")
     parser.add_argument("--gate", action="store_true",
@@ -484,12 +569,25 @@ def main(argv: list[str] | None = None) -> int:
     if args.usage_json and not (args.usage or args.usage_top is not None):
         parser.error("--usage-json requires --usage or --usage-top")
 
-    depfiles = discover_depfiles(args.paths, args.all)
+    attempt_info = None
+    if args.attempt:
+        if args.paths:
+            parser.error("--attempt cannot be combined with explicit .d paths")
+        try:
+            attempt_path = resolve_attempt_path(args.attempt)
+            depfiles, attempt_info = load_attempt_depfiles(attempt_path)
+        except (OSError, ValueError) as error:
+            print(f"[DEPENDENCY GRAPH] {error}", file=sys.stderr)
+            return 1
+    else:
+        depfiles = discover_depfiles(args.paths, args.all)
     if not depfiles:
         print("[DEPENDENCY GRAPH] no .d files found; compile first", file=sys.stderr)
         return 1
 
     graph = build_graph(depfiles, load_owners(), ALL_REPO_PREFIXES if args.all else REPO_PREFIXES)
+    if attempt_info is not None:
+        graph["attempt"] = attempt_info
 
     if args.usage_top is not None:
         targets = [row["path"] for row in graph["fan_in"]

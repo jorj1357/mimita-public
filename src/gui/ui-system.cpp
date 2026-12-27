@@ -378,8 +378,23 @@ void uiEndFrame()
         Debug::logThrottled(Debug::Category::Render, "ui-frame-complete", DebugConfig::PRINT_INTERVAL, "[UI] Render pass complete drawCalls=%d widgets=%d warnings=%zu\n", gDrawCalls, gWidgets, gWarnings.size());
     if (gOwnsHoverInput)
         gMousePrev = gMouseDown;
-    if (gOwnsHoverInput)
-        UiInputOwnership::instance().endFrame();
+    if (gOwnsHoverInput) {
+        auto& ownership = UiInputOwnership::instance();
+        ownership.endFrame();
+        const std::string pointerOwner = ownership.pointerOwner(gWindow);
+        const bool textHover = pointerOwner.rfind("ui.text:", 0) == 0;
+        static bool previousTextHover = false;
+        if (textHover || previousTextHover) ownership.applyCursor(gWindow);
+        if (textHover != previousTextHover) {
+            StructuredLogger::instance().writeEvent(
+                StructuredCategory::Gui, StructuredLevel::Important,
+                "ui.cursor.text_hover", "R-EDITOR-TEXT-01",
+                "text hover cursor changed", 0,
+                nlohmann::json{{"hovered", textHover}, {"owner", pointerOwner}},
+                __FILE__, __LINE__, __FUNCTION__);
+            previousTextHover = textHover;
+        }
+    }
     if (gOwnsHoverInput && gMouseClickEdgeFramesRemaining > 0 &&
         gMouseDown && gMousePrev) {
         --gMouseClickEdgeFramesRemaining;

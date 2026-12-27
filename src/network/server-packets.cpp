@@ -8,6 +8,8 @@
 * Does NOT bypass lifecycle, ownership, or movement validation before mutating players.
 */
 
+#include "network/movement-validation.h"
+#include "physics/collision-primitives.h"
 #include "physics/collision-constants.h"
 #include "combat/weapon-definition.h"
 #include "network/schema/packet-session.h"
@@ -2676,6 +2678,9 @@ void handleJoinRequest(SOCKET sock, const sockaddr_in& from, const char* buffer,
                  nlohmann::json{{"player_id", id}, {"packet_bytes", sizeof(accept)},
                                 {"total_packets_out", totalPacketsOut},
                                 {"spawned", p.spawned}});
+    const std::string joinTokenFingerprint =
+        avatarSha256Hex(reinterpret_cast<const uint8_t*>(joinTokenStr.data()),
+                        joinTokenStr.size()).substr(0, 12);
     {
         NetworkEvents::Context context;
         context.role = "server";
@@ -2692,7 +2697,27 @@ void handleJoinRequest(SOCKET sock, const sockaddr_in& from, const char* buffer,
             nlohmann::json{{"assigned_player_id", id},
                            {"map", getServerMapId()},
                            {"spawned", p.spawned},
-                           {"packet_bytes", sizeof(accept)}},
+                           {"packet_bytes", sizeof(accept)},
+                           {"join_token_fingerprint", joinTokenFingerprint}},
+            __FILE__, __LINE__, __FUNCTION__);
+    }
+    const char* mutation = std::getenv("MIMITA_TEST_MUTATION");
+    const bool omitPlayerRegistered = mutation &&
+        std::strcmp(mutation, "omit_player_registered") == 0;
+    if (!omitPlayerRegistered)
+    {
+        StructuredLogger::instance().writeEvent(
+            StructuredCategory::Network, StructuredLevel::Important,
+            "network.server.player.registered", std::to_string(id),
+            "server registered the accepted player before map readiness",
+            tick,
+            nlohmann::json{{"player_id", id},
+                           {"name", p.name},
+                           {"map", getServerMapId()},
+                           {"room_code", getServerCoordinatorCode()},
+                           {"spawned", p.spawned},
+                           {"players", players.size()},
+                           {"join_token_fingerprint", joinTokenFingerprint}},
             __FILE__, __LINE__, __FUNCTION__);
     }
     sendStoredAvatarManifestsToPlayer(sock, p, players, totalPacketsOut);

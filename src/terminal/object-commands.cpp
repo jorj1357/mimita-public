@@ -8,6 +8,7 @@
 * own physics, or implement rendering.
 */
 
+#include "physics/collision-primitives.h"
 #include "terminal/object-commands.h"
 
 #include <algorithm>

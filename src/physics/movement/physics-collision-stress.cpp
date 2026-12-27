@@ -1,3 +1,4 @@
+#include "entities/player-geometry.h"
 #include <cstdio>
 #include <cmath>
 #include <vector>
@@ -6,8 +7,10 @@
 #include <glm/glm.hpp>
 #include "physics/config.h"
 #include "world/world.h"
+#include "world/world-collision.h"
 #include "entities/player.h"
 #include "map/map-loader-collision.h"
+#include "physics/collision-sweep-hit.h"
 #include "physics/movement/physics-collision.h"
 #include "physics/movement/physics-collision-shared.h"
 #include "physics/movement/physics-collision-glb-sweep.h"
@@ -23,7 +26,7 @@ static void addStressTriangle(World& world, glm::vec3 a, glm::vec3 b, glm::vec3 
     tri.b = b;
     tri.c = c;
     tri.normal = glm::normalize(n);
-    world.collisionMesh.triangles.push_back(tri);
+    world.collision().collisionMesh.triangles.push_back(tri);
 }
 
 static void addStressQuad(World& world, glm::vec3 a, glm::vec3 b, glm::vec3 c, glm::vec3 d)
@@ -351,7 +354,7 @@ bool collisionStressSelfTest(std::string* outSummary)
             arm.collider.triangles.push_back(tri);
             arm.collider.localMin = glm::vec3(-1.0f, 0.0f, -0.2f);
             arm.collider.localMax = glm::vec3(1.0f, 1.0f, 0.3f);
-            meshPlayer.physicalBody.parts.push_back(arm);
+            meshPlayer.geometry().physicalBody.parts.push_back(arm);
 
             std::vector<RecoveryContact> meshContacts =
                 collectBodyMeshContacts(meshPlayer, meshWorld);
@@ -395,7 +398,7 @@ bool collisionStressSelfTest(std::string* outSummary)
             sweptArm.previousWorldTransform[3].x = -1.0f;
             sweptArm.worldTransform = glm::mat4(1.0f);
             sweptArm.worldTransform[3].x = 1.0f;
-            sweptPlayer.physicalBody.parts.push_back(sweptArm);
+            sweptPlayer.geometry().physicalBody.parts.push_back(sweptArm);
 
             const std::vector<RecoveryContact> sweptContacts =
                 collectBodyMeshContacts(sweptPlayer, sweptWorld);
@@ -423,7 +426,7 @@ bool collisionStressSelfTest(std::string* outSummary)
             leavingArm.worldTransform[3].x = -1.0f;
             Player leavingPlayer(false);
             leavingPlayer.pos = glm::vec3(0.0f, 0.0f, 1.0f);
-            leavingPlayer.physicalBody.parts.push_back(leavingArm);
+            leavingPlayer.geometry().physicalBody.parts.push_back(leavingArm);
             const std::vector<RecoveryContact> leavingContacts =
                 collectBodyMeshContacts(leavingPlayer, sweptWorld);
             const bool leavingOk = leavingContacts.empty();
@@ -625,7 +628,7 @@ bool collisionSubGridSelfTest(std::string* outSummary)
 
     // Dense cluster of tiny triangles packed into one 6-unit chunk (~9600 tris).
     World world;
-    world.collisionChunkSize = 6.0f;
+    world.collision().collisionChunkSize = 6.0f;
     constexpr int GRID = 40;
     for (int x = 0; x < GRID; ++x)
     for (int y = 0; y < GRID; ++y)
@@ -637,20 +640,20 @@ bool collisionSubGridSelfTest(std::string* outSummary)
         tri.b = glm::vec3(p0.x + 0.1f, p0.y, p0.z);
         tri.c = glm::vec3(p0.x, p0.y + 0.1f, p0.z);
         tri.normal = glm::vec3(0.0f, 0.0f, 1.0f);
-        world.collisionMesh.triangles.push_back(tri);
+        world.collision().collisionMesh.triangles.push_back(tri);
     }
 
     buildCollisionChunks(world, nullptr);
 
-    check(!world.collisionChunks.empty(), "chunks built");
-    check(!world.collisionSubGrids.empty(), "subgrids built");
-    check(!world.collisionMesh.triangles.empty(), "dense triangles present");
+    check(!world.collision().collisionChunks.empty(), "chunks built");
+    check(!world.collision().collisionSubGrids.empty(), "subgrids built");
+    check(!world.collision().collisionMesh.triangles.empty(), "dense triangles present");
 
     // Brute-force reference using the same overlap filter as the broadphase.
     auto bruteForce = [&](const AABB& q, float expansion) {
         std::vector<int> out;
-        for (int i = 0; i < (int)world.collisionMesh.triangles.size(); ++i) {
-            AABB tb = makeTriangleAABB(world.collisionMesh.triangles[i]);
+        for (int i = 0; i < (int)world.collision().collisionMesh.triangles.size(); ++i) {
+            AABB tb = makeTriangleAABB(world.collision().collisionMesh.triangles[i]);
             tb.min -= glm::vec3(expansion);
             tb.max += glm::vec3(expansion);
             if (overlaps(q, tb))
@@ -684,11 +687,11 @@ bool collisionSubGridSelfTest(std::string* outSummary)
     {
         std::vector<int> small;
         appendChunkTrianglesForAABB(world, queries[0], expansion, small, "subgridSelftestSmall");
-        const float ratio = (float)small.size() / (float)world.collisionMesh.triangles.size();
+        const float ratio = (float)small.size() / (float)world.collision().collisionMesh.triangles.size();
         char name[128];
         std::snprintf(name, sizeof(name),
             "small query returns %zu/%zu tris (%.2f%% of world)",
-            small.size(), world.collisionMesh.triangles.size(), ratio * 100.0f);
+            small.size(), world.collision().collisionMesh.triangles.size(), ratio * 100.0f);
         check(!small.empty() && ratio < 0.5f, name);
     }
 
@@ -698,7 +701,7 @@ bool collisionSubGridSelfTest(std::string* outSummary)
     // (not the coarse fallback grid).
     {
         World longWorld;
-        longWorld.collisionChunkSize = 6.0f;
+        longWorld.collision().collisionChunkSize = 6.0f;
 
         // Index 0: long and narrow (x spans 4000 units, y/z within 0.5).
         CollisionTriangle longTri;
@@ -707,7 +710,7 @@ bool collisionSubGridSelfTest(std::string* outSummary)
         longTri.c = glm::vec3(    0.0f,  0.5f, 0.0f);
         longTri.normal = glm::normalize(
             glm::cross(longTri.b - longTri.a, longTri.c - longTri.a));
-        longWorld.collisionMesh.triangles.push_back(longTri);
+        longWorld.collision().collisionMesh.triangles.push_back(longTri);
 
         // Index 1: huge flat triangle whose coarse span exceeds the fallback cap
         // (it would have been an always-scanned entry before this change).
@@ -717,17 +720,17 @@ bool collisionSubGridSelfTest(std::string* outSummary)
         hugeTri.c = glm::vec3(    0.0f,  2000.0f, 0.0f);
         hugeTri.normal = glm::normalize(
             glm::cross(hugeTri.b - hugeTri.a, hugeTri.c - hugeTri.a));
-        longWorld.collisionMesh.triangles.push_back(hugeTri);
+        longWorld.collision().collisionMesh.triangles.push_back(hugeTri);
 
         buildCollisionChunks(longWorld, nullptr);
 
-        check(longWorld.collisionTree.ids.size() ==
-                  longWorld.collisionMesh.triangles.size(),
+        check(longWorld.collision().collisionTree.ids.size() ==
+                  longWorld.collision().collisionMesh.triangles.size(),
               "world tree indexes every collision triangle");
 
         // The huge triangle must not be in the coarse fallback grid.
         bool hugeInCoarseGrid = false;
-        for (const auto& kv : longWorld.collisionLargeChunks)
+        for (const auto& kv : longWorld.collision().collisionLargeChunks)
             for (int triIndex : kv.second)
                 if (triIndex == 1) hugeInCoarseGrid = true;
         check(!hugeInCoarseGrid,
@@ -742,8 +745,8 @@ bool collisionSubGridSelfTest(std::string* outSummary)
         };
         auto bruteForceLong = [&](const AABB& q) {
             std::vector<int> out;
-            for (int i = 0; i < (int)longWorld.collisionMesh.triangles.size(); ++i) {
-                const AABB& tb = longWorld.collisionMesh.triangleAABBs[i];
+            for (int i = 0; i < (int)longWorld.collision().collisionMesh.triangles.size(); ++i) {
+                const AABB& tb = longWorld.collision().collisionMesh.triangleAABBs[i];
                 if (overlaps(q, tb))
                     out.push_back(i);
             }

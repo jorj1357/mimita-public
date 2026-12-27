@@ -1,4 +1,5 @@
 // 2026-10-23
+#include "physics/collision-primitives.h"
 #include "physics/collision-constants.h"
 #include "physics/config.h"
 #include "map/map-mesh-types.h"
@@ -46,6 +47,8 @@
 #include "world/texture-store.h"
 #include "world/world.h"
 
+#include "world/world-collision.h"
+#include "world/world-render.h"
 namespace {
 
 // Recorded by the headless authored apply so the incremental NPC mirror can
@@ -101,19 +104,19 @@ int resolveGLBOverrideIndex(
 
 void refreshBatchesForVertexRange(World& world, size_t first, size_t last)
 {
-    last = std::min(last, world.mesh.verts.size());
+    last = std::min(last, world.render().mesh.verts.size());
     if (first >= last)
         return;
-    for (Mesh::Batch& batch : world.mesh.batches) {
+    for (Mesh::Batch& batch : world.render().mesh.batches) {
         const size_t batchLast = std::min(
-            batch.first + batch.count, world.mesh.verts.size());
+            batch.first + batch.count, world.render().mesh.verts.size());
         if (batchLast <= first || batch.first >= last || batch.first >= batchLast)
             continue;
         glm::vec3 boundsMin(std::numeric_limits<float>::max());
         glm::vec3 boundsMax(std::numeric_limits<float>::lowest());
         for (size_t i = batch.first; i < batchLast; ++i) {
-            boundsMin = glm::min(boundsMin, world.mesh.verts[i].pos);
-            boundsMax = glm::max(boundsMax, world.mesh.verts[i].pos);
+            boundsMin = glm::min(boundsMin, world.render().mesh.verts[i].pos);
+            boundsMax = glm::max(boundsMax, world.render().mesh.verts[i].pos);
         }
         batch.boundsMin = boundsMin;
         batch.boundsMax = boundsMax;
@@ -497,7 +500,7 @@ void appendShapeMesh(World& world, const AuthoredBlock& block)
     // Curved-shape points and extrusion length are already metres.
     const glm::mat4 transform = blockPlacement(block);
     const glm::mat3 normalMatrix = glm::transpose(glm::inverse(glm::mat3(transform)));
-    const size_t objectFirst = world.mesh.verts.size();
+    const size_t objectFirst = world.render().mesh.verts.size();
     Mesh::Batch batch;
     batch.materialName = block.material.empty() ? "default" : block.material;
     batch.texture = resolveBlockTexture(block.material);
@@ -525,15 +528,15 @@ void appendShapeMesh(World& world, const AuthoredBlock& block)
             const float u = useX ? vertex.pos.y : vertex.pos.x;
             const float v = useY ? vertex.pos.z : vertex.pos.z;
             vertex.uv = glm::vec2(u, v) * 0.25f;
-            world.mesh.verts.push_back(vertex);
+            world.render().mesh.verts.push_back(vertex);
             boundsMin = glm::min(boundsMin, vertex.pos);
             boundsMax = glm::max(boundsMax, vertex.pos);
         }
     }
-    batch.count = world.mesh.verts.size() - batch.first;
+    batch.count = world.render().mesh.verts.size() - batch.first;
     batch.boundsMin = boundsMin;
     batch.boundsMax = boundsMax;
-    world.mesh.batches.push_back(std::move(batch));
+    world.render().mesh.batches.push_back(std::move(batch));
 
     MapGLBObject object;
     object.id = "block:" + block.id;
@@ -541,10 +544,10 @@ void appendShapeMesh(World& world, const AuthoredBlock& block)
     object.collision = block.collision;
     object.transform = transform;
     object.vertexFirst = objectFirst;
-    object.vertexCount = world.mesh.verts.size() - objectFirst;
+    object.vertexCount = world.render().mesh.verts.size() - objectFirst;
     object.boundsMin = boundsMin;
     object.boundsMax = boundsMax;
-    world.authoredObjects.push_back(std::move(object));
+    world.render().authoredObjects.push_back(std::move(object));
 }
 
 void appendBooleanShapeMesh(World& world, const AuthoredBlock& block)
@@ -564,7 +567,7 @@ void appendBooleanShapeMesh(World& world, const AuthoredBlock& block)
     const glm::mat4 transform = blockPlacement(block);
     const glm::mat3 normalMatrix =
         glm::transpose(glm::inverse(glm::mat3(transform)));
-    const size_t objectFirst = world.mesh.verts.size();
+    const size_t objectFirst = world.render().mesh.verts.size();
     glm::vec3 boundsMin(std::numeric_limits<float>::max());
     glm::vec3 boundsMax(std::numeric_limits<float>::lowest());
 
@@ -588,7 +591,7 @@ void appendBooleanShapeMesh(World& world, const AuthoredBlock& block)
         batch.tint = block.color;
         batch.opacity = block.opacity;
         batch.doubleSided = true;
-        batch.first = world.mesh.verts.size();
+        batch.first = world.render().mesh.verts.size();
         batch.boundsMin = glm::vec3(std::numeric_limits<float>::max());
         batch.boundsMax = glm::vec3(std::numeric_limits<float>::lowest());
         batch.hasBounds = true;
@@ -607,18 +610,18 @@ void appendBooleanShapeMesh(World& world, const AuthoredBlock& block)
                 vertex.normal = length > 1e-8f
                     ? transformed / length : source.normal;
                 vertex.uv = source.uv * block.uvScale;
-                world.mesh.verts.push_back(vertex);
+                world.render().mesh.verts.push_back(vertex);
                 batch.boundsMin = glm::min(batch.boundsMin, vertex.pos);
                 batch.boundsMax = glm::max(batch.boundsMax, vertex.pos);
                 boundsMin = glm::min(boundsMin, vertex.pos);
                 boundsMax = glm::max(boundsMax, vertex.pos);
             }
         }
-        batch.count = world.mesh.verts.size() - batch.first;
+        batch.count = world.render().mesh.verts.size() - batch.first;
         if (batch.count > 0)
-            world.mesh.batches.push_back(std::move(batch));
+            world.render().mesh.batches.push_back(std::move(batch));
     }
-    if (world.mesh.verts.size() == objectFirst)
+    if (world.render().mesh.verts.size() == objectFirst)
         return;
 
     MapGLBObject object;
@@ -627,10 +630,10 @@ void appendBooleanShapeMesh(World& world, const AuthoredBlock& block)
     object.collision = block.collision;
     object.transform = transform;
     object.vertexFirst = objectFirst;
-    object.vertexCount = world.mesh.verts.size() - objectFirst;
+    object.vertexCount = world.render().mesh.verts.size() - objectFirst;
     object.boundsMin = boundsMin;
     object.boundsMax = boundsMax;
-    world.authoredObjects.push_back(std::move(object));
+    world.render().authoredObjects.push_back(std::move(object));
 }
 
 void appendBlockMesh(World& world, const AuthoredBlock& block)
@@ -687,7 +690,7 @@ void appendBlockMesh(World& world, const AuthoredBlock& block)
     };
     std::vector<FaceRange> faceRanges;
 
-    const size_t objectFirst = world.mesh.verts.size();
+    const size_t objectFirst = world.render().mesh.verts.size();
     glm::vec3 objectBoundsMin(std::numeric_limits<float>::max());
     glm::vec3 objectBoundsMax(std::numeric_limits<float>::lowest());
 
@@ -707,20 +710,20 @@ void appendBlockMesh(World& world, const AuthoredBlock& block)
 
     Mesh::Batch uniformBatch;
     if (uniformMaterial)
-        uniformBatch = makeBatch(faceMaterial[0], world.mesh.verts.size());
+        uniformBatch = makeBatch(faceMaterial[0], world.render().mesh.verts.size());
 
     const int order[6] = {0, 1, 2, 0, 2, 3};
     for (int face = 0; face < 6; ++face) {
         const mimita_world_rendering::MeshFaceV1& faceMesh = result.faces[face];
         Mesh::Batch batch = uniformMaterial
             ? Mesh::Batch{}
-            : makeBatch(faceMaterial[face], world.mesh.verts.size());
+            : makeBatch(faceMaterial[face], world.render().mesh.verts.size());
         FaceRange range;
         range.index = face;
         range.material = faceMaterial[face];
         range.normal = glm::vec3(faceMesh.normal[0], faceMesh.normal[1],
                                  faceMesh.normal[2]);
-        range.first = world.mesh.verts.size();
+        range.first = world.render().mesh.verts.size();
         for (int i : order) {
             Vertex v;
             v.pos = glm::vec3(faceMesh.positions[i][0],
@@ -728,30 +731,30 @@ void appendBlockMesh(World& world, const AuthoredBlock& block)
                               faceMesh.positions[i][2]);
             v.normal = range.normal;
             v.uv = glm::vec2(faceMesh.uv[i][0], faceMesh.uv[i][1]);
-            world.mesh.verts.push_back(v);
+            world.render().mesh.verts.push_back(v);
             objectBoundsMin = glm::min(objectBoundsMin, v.pos);
             objectBoundsMax = glm::max(objectBoundsMax, v.pos);
         }
-        range.count = world.mesh.verts.size() - range.first;
+        range.count = world.render().mesh.verts.size() - range.first;
         faceRanges.push_back(range);
         if (!uniformMaterial) {
-            batch.count = world.mesh.verts.size() - batch.first;
-            for (size_t i = batch.first; i < world.mesh.verts.size(); ++i) {
-                batch.boundsMin = glm::min(batch.boundsMin, world.mesh.verts[i].pos);
-                batch.boundsMax = glm::max(batch.boundsMax, world.mesh.verts[i].pos);
+            batch.count = world.render().mesh.verts.size() - batch.first;
+            for (size_t i = batch.first; i < world.render().mesh.verts.size(); ++i) {
+                batch.boundsMin = glm::min(batch.boundsMin, world.render().mesh.verts[i].pos);
+                batch.boundsMax = glm::max(batch.boundsMax, world.render().mesh.verts[i].pos);
             }
-            world.mesh.batches.push_back(std::move(batch));
+            world.render().mesh.batches.push_back(std::move(batch));
         }
     }
     if (uniformMaterial) {
-        uniformBatch.count = world.mesh.verts.size() - uniformBatch.first;
-        for (size_t i = uniformBatch.first; i < world.mesh.verts.size(); ++i) {
+        uniformBatch.count = world.render().mesh.verts.size() - uniformBatch.first;
+        for (size_t i = uniformBatch.first; i < world.render().mesh.verts.size(); ++i) {
             uniformBatch.boundsMin = glm::min(uniformBatch.boundsMin,
-                                              world.mesh.verts[i].pos);
+                                              world.render().mesh.verts[i].pos);
             uniformBatch.boundsMax = glm::max(uniformBatch.boundsMax,
-                                              world.mesh.verts[i].pos);
+                                              world.render().mesh.verts[i].pos);
         }
-        world.mesh.batches.push_back(std::move(uniformBatch));
+        world.render().mesh.batches.push_back(std::move(uniformBatch));
     }
 
     nlohmann::json faces = nlohmann::json::array();
@@ -773,10 +776,10 @@ void appendBlockMesh(World& world, const AuthoredBlock& block)
                        {"block", block.id},
                        {"uniform_material", uniformMaterial},
                        {"face_count", faceRanges.size()},
-                       {"vertex_count", world.mesh.verts.size() - objectFirst},
+                       {"vertex_count", world.render().mesh.verts.size() - objectFirst},
                        {"batch_count", uniformMaterial ? 1 : 6},
                        {"faces", faces},
-                       {"render_revision", world.renderRevision}},
+                       {"render_revision", world.render().renderRevision}},
         __FILE__, __LINE__, __FUNCTION__);
 
     MapGLBObject object;
@@ -785,10 +788,10 @@ void appendBlockMesh(World& world, const AuthoredBlock& block)
     object.collision = block.collision;
     object.transform = transform;
     object.vertexFirst = objectFirst;
-    object.vertexCount = world.mesh.verts.size() - objectFirst;
+    object.vertexCount = world.render().mesh.verts.size() - objectFirst;
     object.boundsMin = objectBoundsMin;
     object.boundsMax = objectBoundsMax;
-    world.authoredObjects.push_back(std::move(object));
+    world.render().authoredObjects.push_back(std::move(object));
 }
 
 void appendAuthoredChunkParts(World& world, const MapObjectiveConfig& config)
@@ -1094,20 +1097,20 @@ static void applyGLBObjectOverridesWithRecovery(
 {
     std::vector<bool> claimed(overrides.size(), false);
     std::vector<std::string> objectIds;
-    objectIds.reserve(world.mesh.objects.size());
-    for (const MapGLBObject& object : world.mesh.objects)
+    objectIds.reserve(world.render().mesh.objects.size());
+    for (const MapGLBObject& object : world.render().mesh.objects)
         objectIds.push_back(object.id);
     bool geometryChanged = false;
-    for (MapGLBObject& object : world.mesh.objects) {
+    for (MapGLBObject& object : world.render().mesh.objects) {
         glm::vec3 target = object.basePosition;
         glm::vec3 rotation(0.0f);
         glm::vec3 scale(1.0f);
         GLBObjectAuthoredV2& state = MapGLBAuthoredState::instance().ensure(
-            &world.mesh, object.id, object.transform, object.basePosition);
+            &world.render().mesh, object.id, object.transform, object.basePosition);
 
         // Resident bases survive hot generation swaps. Prefer them over the
         // hot DLL's MapGLBAuthoredState, which is recreated empty on unload.
-        AuthoredGLBBase& residentBase = world.authoredGLBBases[object.id];
+        AuthoredGLBBase& residentBase = world.render().authoredGLBBases[object.id];
         if (residentBase.positions.size() == object.vertexCount &&
             !residentBase.positions.empty()) {
             if (state.basePositions.size() != object.vertexCount) {
@@ -1150,12 +1153,12 @@ static void applyGLBObjectOverridesWithRecovery(
         // path (buildCollisionMeshFromRenderMesh) excludes deleted/collision=false
         // nodes directly, including open geometry with solidId 0.
         object.collision = !(state.deleted || !state.collision);
-        const size_t first = std::min(object.vertexFirst, world.mesh.verts.size());
+        const size_t first = std::min(object.vertexFirst, world.render().mesh.verts.size());
         const size_t last = std::min(object.vertexFirst + object.vertexCount,
-                                     world.mesh.verts.size());
+                                     world.render().mesh.verts.size());
         const bool rangeValid =
-            object.vertexFirst < world.mesh.verts.size() &&
-            object.vertexFirst + object.vertexCount <= world.mesh.verts.size();
+            object.vertexFirst < world.render().mesh.verts.size() &&
+            object.vertexFirst + object.vertexCount <= world.render().mesh.verts.size();
         glm::mat4 transform = glm::translate(glm::mat4(1.0f), target);
         transform = glm::rotate(transform, glm::radians(rotation.z),
                                 glm::vec3(0, 0, 1));
@@ -1180,12 +1183,12 @@ static void applyGLBObjectOverridesWithRecovery(
             if (recover)
                 state.baseTransform = inverse * object.transform;
             const size_t firstBase = std::min(object.vertexFirst,
-                                              world.mesh.verts.size());
+                                              world.render().mesh.verts.size());
             const size_t lastBase = std::min(
                 object.vertexFirst + object.vertexCount,
-                world.mesh.verts.size());
+                world.render().mesh.verts.size());
             for (size_t i = firstBase; i < lastBase; ++i) {
-                const Vertex& current = world.mesh.verts[i];
+                const Vertex& current = world.render().mesh.verts[i];
                 state.basePositions.push_back(
                     recover ? glm::vec3(inverse * glm::vec4(current.pos, 1.0f))
                             : current.pos);
@@ -1207,21 +1210,21 @@ static void applyGLBObjectOverridesWithRecovery(
             const glm::vec3 base =
                 local < state.basePositions.size()
                     ? state.basePositions[local]
-                    : world.mesh.verts[i].pos;
+                    : world.render().mesh.verts[i].pos;
             const glm::vec3 normal =
                 local < state.baseNormals.size()
                     ? state.baseNormals[local]
-                    : world.mesh.verts[i].normal;
-            world.mesh.verts[i].pos =
+                    : world.render().mesh.verts[i].normal;
+            world.render().mesh.verts[i].pos =
                 glm::vec3(transform * glm::vec4(base, 1.0f));
             const glm::mat3 normalMatrix(transform);
             const glm::vec3 transformed = normalMatrix * normal;
             if (glm::dot(transformed, transformed) > 0.000001f)
-                world.mesh.verts[i].normal = glm::normalize(transformed);
+                world.render().mesh.verts[i].normal = glm::normalize(transformed);
             object.boundsMin = glm::min(object.boundsMin,
-                                        world.mesh.verts[i].pos);
+                                        world.render().mesh.verts[i].pos);
             object.boundsMax = glm::max(object.boundsMax,
-                                        world.mesh.verts[i].pos);
+                                        world.render().mesh.verts[i].pos);
         }
         if (!rangeValid) {
             object.boundsMin = object.basePosition;
@@ -1260,7 +1263,7 @@ static void applyGLBObjectOverridesWithRecovery(
     }
     logUnmatchedGLBOverrides(overrides, claimed, "client");
     if (geometryChanged)
-        world.renderRevision++;
+        world.render().renderRevision++;
 }
 
 void applyGLBObjectOverrides(World& world,
@@ -1269,7 +1272,7 @@ void applyGLBObjectOverrides(World& world,
     // This public path is also used by the map editor. If the authored state was
     // lost across a hot generation swap, recover pristine bases before applying.
     applyGLBObjectOverridesWithRecovery(
-        world, overrides, world.authoredGeometryApplied);
+        world, overrides, world.render().authoredGeometryApplied);
 }
 
 void applyGLBObjectClones(World& world,
@@ -1281,22 +1284,22 @@ void applyGLBObjectClones(World& world,
         const std::string sourceId =
             !override.source.empty() ? override.source : override.id;
         MapGLBObject* source = nullptr;
-        for (MapGLBObject& object : world.mesh.objects)
+        for (MapGLBObject& object : world.render().mesh.objects)
             if (object.id == sourceId) { source = &object; break; }
         if (!source)
-            for (MapGLBObject& object : world.authoredObjects)
+            for (MapGLBObject& object : world.render().authoredObjects)
                 if (object.id == sourceId) { source = &object; break; }
         if (!source || source->vertexCount == 0)
             continue;
         const GLBObjectAuthoredV2* sourceState =
-            MapGLBAuthoredState::instance().find(&world.mesh, source->id);
+            MapGLBAuthoredState::instance().find(&world.render().mesh, source->id);
         const std::vector<glm::vec3>* basePositions =
             sourceState && !sourceState->basePositions.empty()
                 ? &sourceState->basePositions : nullptr;
         const std::vector<glm::vec3>* baseNormals =
             sourceState && !sourceState->baseNormals.empty()
                 ? &sourceState->baseNormals : nullptr;
-        const size_t first = world.mesh.verts.size();
+        const size_t first = world.render().mesh.verts.size();
         glm::mat4 transform = glm::translate(glm::mat4(1.0f), override.position);
         transform = glm::rotate(transform, glm::radians(override.rotation.z),
                                 glm::vec3(0, 0, 1));
@@ -1323,16 +1326,16 @@ void applyGLBObjectClones(World& world,
         for (size_t i = 0; i < source->vertexCount; ++i) {
             const glm::vec3 base = basePositions && i < basePositions->size()
                 ? (*basePositions)[i]
-                : world.mesh.verts[source->vertexFirst + i].pos;
+                : world.render().mesh.verts[source->vertexFirst + i].pos;
             const glm::vec3 normal = baseNormals && i < baseNormals->size()
                 ? (*baseNormals)[i]
-                : world.mesh.verts[source->vertexFirst + i].normal;
-            Vertex vertex = world.mesh.verts[source->vertexFirst + i];
+                : world.render().mesh.verts[source->vertexFirst + i].normal;
+            Vertex vertex = world.render().mesh.verts[source->vertexFirst + i];
             vertex.pos = glm::vec3(transform * glm::vec4(base, 1.0f));
             const glm::vec3 transformed = glm::mat3(transform) * normal;
             if (glm::dot(transformed, transformed) > 0.000001f)
                 vertex.normal = glm::normalize(transformed);
-            world.mesh.verts.push_back(vertex);
+            world.render().mesh.verts.push_back(vertex);
             clone.boundsMin = glm::min(clone.boundsMin, vertex.pos);
             clone.boundsMax = glm::max(clone.boundsMax, vertex.pos);
         }
@@ -1341,7 +1344,7 @@ void applyGLBObjectClones(World& world,
             ? "default" : clone.materialName;
         batch.first = first;
         batch.count = clone.vertexCount;
-        for (const Mesh::Batch& sourceBatch : world.mesh.batches)
+        for (const Mesh::Batch& sourceBatch : world.render().mesh.batches)
             if (sourceBatch.first <= source->vertexFirst &&
                 sourceBatch.first + sourceBatch.count > source->vertexFirst) {
                 batch.texture = sourceBatch.texture;
@@ -1349,9 +1352,9 @@ void applyGLBObjectClones(World& world,
                     batch.materialName = sourceBatch.materialName;
                 break;
             }
-        world.mesh.batches.push_back(batch);
+        world.render().mesh.batches.push_back(batch);
         GLBObjectAuthoredV2& state = MapGLBAuthoredState::instance().ensure(
-            &world.mesh, clone.id, clone.transform, clone.basePosition);
+            &world.render().mesh, clone.id, clone.transform, clone.basePosition);
         state.position = override.position;
         state.rotation = override.rotation;
         state.scale = override.scale;
@@ -1364,7 +1367,7 @@ void applyGLBObjectClones(World& world,
         state.authoredCollisionHidden = state.deleted || !state.collision;
         clone.collision = override.collision && !override.deleted;
         const std::string cloneId = clone.id;
-        world.authoredObjects.push_back(std::move(clone));
+        world.render().authoredObjects.push_back(std::move(clone));
         StructuredLogger::instance().writeEvent(
             StructuredCategory::World, StructuredLevel::Important,
             "map.glb-object.clone.created", sourceId,
@@ -1372,7 +1375,7 @@ void applyGLBObjectClones(World& world,
             nlohmann::json{{"source", sourceId},
                            {"clone", cloneId},
                            {"vertex_first", first},
-                           {"vertex_count", world.authoredObjects.back().vertexCount}},
+                           {"vertex_count", world.render().authoredObjects.back().vertexCount}},
             __FILE__, __LINE__, __FUNCTION__);
     }
 }
@@ -1555,20 +1558,20 @@ void applyGLBObjectOverrides(MimitaNet::HeadlessWorld& world,
 
 void clearAuthoredMapGeometry(World& world)
 {
-    if (!world.authoredGeometryApplied) return;
-    if (world.mesh.verts.size() < world.authoredBaseVertexCount ||
-        world.mesh.batches.size() < world.authoredBaseBatchCount) {
-        world.authoredGeometryApplied = false;
+    if (!world.render().authoredGeometryApplied) return;
+    if (world.render().mesh.verts.size() < world.render().authoredBaseVertexCount ||
+        world.render().mesh.batches.size() < world.render().authoredBaseBatchCount) {
+        world.render().authoredGeometryApplied = false;
         return;
     }
-    world.mesh.verts.resize(world.authoredBaseVertexCount);
-    world.mesh.batches.resize(world.authoredBaseBatchCount);
-    world.authoredObjects.clear();
+    world.render().mesh.verts.resize(world.render().authoredBaseVertexCount);
+    world.render().mesh.batches.resize(world.render().authoredBaseBatchCount);
+    world.render().authoredObjects.clear();
     // Collision is intentionally left intact: presentation-only rebuilds
     // (material/color/opacity/shape-preview) must not wipe the client's
     // collision mesh or leave collisionChunks pointing at freed triangles.
     // A full collision rebuild clears and rebuilds it below.
-    world.renderRevision++;
+    world.render().renderRevision++;
 }
 
 bool applyAuthoredMapGeometry(World& world, const std::string& mapId,
@@ -1577,13 +1580,13 @@ bool applyAuthoredMapGeometry(World& world, const std::string& mapId,
     if (!ensureMapLoaded(mapId)) return false;
     const MapObjectiveConfig& config = MapConfigRegistry::instance().current();
 
-    const bool recoveringBases = world.authoredGeometryApplied;
-    if (world.authoredGeometryApplied)
+    const bool recoveringBases = world.render().authoredGeometryApplied;
+    if (world.render().authoredGeometryApplied)
         clearAuthoredMapGeometry(world);
     else {
-        world.authoredBaseVertexCount = world.mesh.verts.size();
-        world.authoredBaseBatchCount = world.mesh.batches.size();
-        world.authoredGeometryApplied = true;
+        world.render().authoredBaseVertexCount = world.render().mesh.verts.size();
+        world.render().authoredBaseBatchCount = world.render().mesh.batches.size();
+        world.render().authoredGeometryApplied = true;
     }
 
     applyGLBObjectOverridesWithRecovery(world, config.glbObjects, recoveringBases);
@@ -1618,18 +1621,18 @@ bool applyAuthoredMapGeometry(World& world, const std::string& mapId,
         buildCollisionMeshFromRenderMesh(world);
         if (CollisionLodConfig::instance().staticSolidUnion())
             unionStaticSolidGroups(
-                world.collisionMesh.triangles, world.collisionMesh.solidIds,
+                world.collision().collisionMesh.triangles, world.collision().collisionMesh.solidIds,
                 CollisionLodConfig::instance().staticSolidUnionMaxTriangles(),
                 &unionStats,
                 CollisionLodConfig::instance().staticSolidUnionMaxSolids(),
-                &world.collisionMesh.triangleOwner);
+                &world.collision().collisionMesh.triangleOwner);
         if (options.staticFaceRemoval && CollisionLodConfig::instance().staticFaceRemoval())
             removeFullyCoveredStaticTriangles(
-                world.collisionMesh.triangles, world.collisionMesh.solidIds,
-                &removalStats, &world.collisionMesh.triangleOwner);
+                world.collision().collisionMesh.triangles, world.collision().collisionMesh.solidIds,
+                &removalStats, &world.collision().collisionMesh.triangleOwner);
         buildCollisionChunks(world, nullptr);
     }
-    world.renderRevision++;
+    world.render().renderRevision++;
     StructuredLogger::instance().writeEvent(
         StructuredCategory::World, StructuredLevel::Important,
         "map-authored-geometry.applied", mapId,
@@ -1639,8 +1642,8 @@ bool applyAuthoredMapGeometry(World& world, const std::string& mapId,
                        {"applied_count", added},
                        {"world_mode", config.worldMode},
                        {"chunk_count", config.chunks.size()},
-                       {"render_vertices", world.mesh.verts.size()},
-                       {"collision_triangles", world.collisionMesh.triangles.size()},
+                       {"render_vertices", world.render().mesh.verts.size()},
+                       {"collision_triangles", world.collision().collisionMesh.triangles.size()},
                        {"glb_override_count", config.glbObjects.size()},
                        {"static_union_solids", unionStats.unionSolids},
                        {"static_union_output_triangles", unionStats.unionOutputTriangles},
@@ -1649,12 +1652,12 @@ bool applyAuthoredMapGeometry(World& world, const std::string& mapId,
                        {"static_removed_triangles", removalStats.removedTriangles},
                        {"static_removal_fallback", removalStats.fallback},
                        {"rebuild_collision", options.rebuildCollision},
-                       {"render_revision", world.renderRevision}},
+                       {"render_revision", world.render().renderRevision}},
         __FILE__, __LINE__, __FUNCTION__);
     printf("[MAP AUTHORED] map=%s blocks=%zu applied=%zu verts=%zu tris=%zu revision=%llu\n",
            mapId.c_str(), config.blocks.size(), added,
-           world.mesh.verts.size(), world.collisionMesh.triangles.size(),
-           (unsigned long long)world.renderRevision);
+           world.render().mesh.verts.size(), world.collision().collisionMesh.triangles.size(),
+           (unsigned long long)world.render().renderRevision);
     return true;
 }
 
@@ -2216,30 +2219,30 @@ bool authoredMapGeometrySelfTest(std::string& report)
     if (registry.current().blocks.size() != 1) fail("block was not parsed");
 
     World world;
-    world.mesh.verts.push_back({{0, 0, 0}, {0, 0, 1}, {0, 0}});
-    world.mesh.verts.push_back({{1, 0, 0}, {0, 0, 1}, {1, 0}});
-    world.mesh.verts.push_back({{0, 1, 0}, {0, 0, 1}, {0, 1}});
+    world.render().mesh.verts.push_back({{0, 0, 0}, {0, 0, 1}, {0, 0}});
+    world.render().mesh.verts.push_back({{1, 0, 0}, {0, 0, 1}, {1, 0}});
+    world.render().mesh.verts.push_back({{0, 1, 0}, {0, 0, 1}, {0, 1}});
     Mesh::Batch base;
     base.first = 0;
     base.count = 3;
-    world.mesh.batches.push_back(base);
+    world.render().mesh.batches.push_back(base);
     CollisionTriangle tri;
     tri.a = {0, 0, 0};
     tri.b = {1, 0, 0};
     tri.c = {0, 1, 0};
     tri.normal = {0, 0, 1};
-    world.collisionMesh.triangles.push_back(tri);
+    world.collision().collisionMesh.triangles.push_back(tri);
     buildCollisionChunks(world, nullptr);
 
-    const size_t baseVerts = world.mesh.verts.size();
-    const size_t baseTris = world.collisionMesh.triangles.size();
+    const size_t baseVerts = world.render().mesh.verts.size();
+    const size_t baseTris = world.collision().collisionMesh.triangles.size();
     if (!applyAuthoredMapGeometry(world, mapId)) fail("applyAuthoredMapGeometry failed");
-    if (world.mesh.verts.size() != baseVerts + 36) fail("authored block mesh count");
-    if (world.collisionMesh.triangles.size() != baseTris + 12) fail("authored block collision count");
-    if (world.authoredBaseVertexCount != baseVerts) fail("authored base vertex count");
+    if (world.render().mesh.verts.size() != baseVerts + 36) fail("authored block mesh count");
+    if (world.collision().collisionMesh.triangles.size() != baseTris + 12) fail("authored block collision count");
+    if (world.render().authoredBaseVertexCount != baseVerts) fail("authored base vertex count");
 
     if (!applyAuthoredMapGeometry(world, mapId)) fail("authored rebuild failed");
-    if (world.mesh.verts.size() != baseVerts + 36) fail("authored rebuild duplicated geometry");
+    if (world.render().mesh.verts.size() != baseVerts + 36) fail("authored rebuild duplicated geometry");
 
     // Authored spawnpoint entities extend the headless spawn list once per
     // rebuild and never duplicate the GLB base entries.
@@ -2259,13 +2262,13 @@ bool authoredMapGeometrySelfTest(std::string& report)
     // collision refresh, and restore when the override is removed (undo).
     {
         World glbWorld;
-        glbWorld.mesh.verts.push_back({{0, 0, 0}, {0, 0, 1}, {0, 0}});
-        glbWorld.mesh.verts.push_back({{1, 0, 0}, {0, 0, 1}, {1, 0}});
-        glbWorld.mesh.verts.push_back({{0, 1, 0}, {0, 0, 1}, {0, 1}});
+        glbWorld.render().mesh.verts.push_back({{0, 0, 0}, {0, 0, 1}, {0, 0}});
+        glbWorld.render().mesh.verts.push_back({{1, 0, 0}, {0, 0, 1}, {1, 0}});
+        glbWorld.render().mesh.verts.push_back({{0, 1, 0}, {0, 0, 1}, {0, 1}});
         Mesh::Batch batch;
         batch.first = 0;
         batch.count = 3;
-        glbWorld.mesh.batches.push_back(batch);
+        glbWorld.render().mesh.batches.push_back(batch);
         MapGLBObject object;
         object.id = "node:0";
         object.name = "SyntheticNode";
@@ -2275,23 +2278,23 @@ bool authoredMapGeometrySelfTest(std::string& report)
         object.boundsMax = glm::vec3(1.0f, 1.0f, 0.0f);
         object.vertexFirst = 0;
         object.vertexCount = 3;
-        glbWorld.mesh.objects.push_back(object);
+        glbWorld.render().mesh.objects.push_back(object);
         buildCollisionMeshFromRenderMesh(glbWorld);
         buildCollisionChunks(glbWorld, nullptr);
         const AABB oldBounds{object.boundsMin, object.boundsMax};
         std::vector<MapGLBObjectOverride> overrides;
         overrides.push_back({"node:0", "SyntheticNode", glm::vec3(5.0f, 0.0f, 0.0f)});
         applyGLBObjectOverrides(glbWorld, overrides);
-        if (std::abs(glbWorld.mesh.verts[0].pos.x - 5.0f) > 0.001f)
+        if (std::abs(glbWorld.render().mesh.verts[0].pos.x - 5.0f) > 0.001f)
             fail("glb override did not translate render vertices");
-        const AABB movedBounds{glbWorld.mesh.objects[0].boundsMin,
-                               glbWorld.mesh.objects[0].boundsMax};
+        const AABB movedBounds{glbWorld.render().mesh.objects[0].boundsMin,
+                               glbWorld.render().mesh.objects[0].boundsMax};
         updateCollisionForMovedObject(glbWorld, oldBounds, movedBounds);
-        if (glbWorld.collisionMesh.triangles.empty() ||
-            std::abs(glbWorld.collisionMesh.triangles[0].a.x - 5.0f) > 0.001f)
+        if (glbWorld.collision().collisionMesh.triangles.empty() ||
+            std::abs(glbWorld.collision().collisionMesh.triangles[0].a.x - 5.0f) > 0.001f)
             fail("glb override did not update collision");
         applyGLBObjectOverrides(glbWorld, {});
-        if (std::abs(glbWorld.mesh.verts[0].pos.x) > 0.001f)
+        if (std::abs(glbWorld.render().mesh.verts[0].pos.x) > 0.001f)
             fail("removing glb override did not restore the base position");
     }
     std::error_code ec;
@@ -2309,7 +2312,7 @@ void setNodeCollisionHidden(World& world, const MapGLBObject& object,
 {
     if (object.collisionSolidId == 0)
         return;
-    CollisionMeshCache& collision = world.collisionMesh;
+    CollisionMeshCache& collision = world.collision().collisionMesh;
     if (collision.hidden.size() != collision.triangles.size())
         collision.hidden.assign(collision.triangles.size(), 0);
     const uint8_t value = hidden ? 1 : 0;
@@ -2324,15 +2327,15 @@ void setNodeCollisionHidden(World& world, const MapGLBObject& object,
 bool hideDestructibleMapNode(World& world, int nodeIndex,
                             unsigned int* textureHandle)
 {
-    const auto object = std::find_if(world.mesh.objects.begin(),
-        world.mesh.objects.end(), [nodeIndex](const MapGLBObject& candidate) {
+    const auto object = std::find_if(world.render().mesh.objects.begin(),
+        world.render().mesh.objects.end(), [nodeIndex](const MapGLBObject& candidate) {
             return candidate.nodeIndex == nodeIndex;
         });
-    if (object == world.mesh.objects.end() || object->vertexCount == 0 ||
-        object->vertexFirst + object->vertexCount > world.mesh.verts.size())
+    if (object == world.render().mesh.objects.end() || object->vertexCount == 0 ||
+        object->vertexFirst + object->vertexCount > world.render().mesh.verts.size())
         return false;
     if (textureHandle)
-        for (const Mesh::Batch& batch : world.mesh.batches)
+        for (const Mesh::Batch& batch : world.render().mesh.batches)
             if (batch.first <= object->vertexFirst &&
                 batch.first + batch.count > object->vertexFirst)
             {
@@ -2351,18 +2354,18 @@ bool hideDestructibleMapNode(World& world, int nodeIndex,
         "world.destructible-map-hide", std::to_string(nodeIndex),
         "authored map node hidden without a full-map rebuild", 0,
         {{"node", nodeIndex}, {"solid", object->collisionSolidId},
-         {"hidden_triangles", world.collisionMesh.hidden.size()},
+         {"hidden_triangles", world.collision().collisionMesh.hidden.size()},
          {"ms", ms}});
     return true;
 }
 
 bool restoreDestructibleMapNode(World& world, int nodeIndex)
 {
-    const auto object = std::find_if(world.mesh.objects.begin(),
-        world.mesh.objects.end(), [nodeIndex](const MapGLBObject& candidate) {
+    const auto object = std::find_if(world.render().mesh.objects.begin(),
+        world.render().mesh.objects.end(), [nodeIndex](const MapGLBObject& candidate) {
             return candidate.nodeIndex == nodeIndex;
         });
-    if (object == world.mesh.objects.end() || !object->hidden)
+    if (object == world.render().mesh.objects.end() || !object->hidden)
         return false;
     const auto start = std::chrono::steady_clock::now();
     object->hidden = false;

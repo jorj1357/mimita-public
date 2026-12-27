@@ -3,9 +3,10 @@
 // 2026-11-28T21:45Z M1 build revision: force the animation editor shell into a
 // fresh whole-game revision after generation 835 no-op'd without compiling it.
 // R-MAP-EDITOR-SCRIPT-01: open child scripts and expose their source file.
-#include "entities/actor-body.h"
-#include "physics/physics-body-types.h"
 #include "physics/collision-primitives.h"
+#include "physics/physics-body-types.h"
+#include "entities/player-geometry.h"
+#include "entities/actor-body.h"
 #include "physics/config.h"
 #include "video/video-presentation.h"
 #include "mapeditor/map-editor.h"
@@ -53,6 +54,14 @@
 #include <unordered_map>
 #include <unordered_set>
 #include <vector>
+
+#if defined(_WIN32)
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include <windows.h>
+#include <shellapi.h>
+#endif
 
 #include <GLFW/glfw3.h>
 #include <nlohmann/json.hpp>
@@ -116,6 +125,8 @@
 #include "world/world-gltf-loader.h"
 #include "worldgen/worldgen-library.h"
 #include "world/world.h"
+#include "world/world-collision.h"
+#include "world/world-render.h"
 #include "worldproject/world-project-store.h"
 #include "worldproject/world-project-sha256.h"
 
@@ -198,6 +209,20 @@ std::vector<MimitaWorldProject::WorldProjectScriptDocument> explorerScripts;
 double explorerNextRefresh = 0.0;
 double explorerLastClick = -1.0;
 std::string explorerLastScript;
+// R-CODE-EXPLORER-SELECTION-01: project rows have no world transform.
+std::vector<ProjectRow> explorerSelection;
+std::string explorerAnchor;
+std::string explorerHover;
+std::string projectRowIdentity(const ProjectRow& row)
+{
+    return std::to_string(static_cast<int>(row.kind)) + ":" + row.key;
+}
+bool projectRowSelected(const ProjectRow& row)
+{
+    const std::string id = projectRowIdentity(row);
+    return std::any_of(explorerSelection.begin(), explorerSelection.end(),
+        [&](const ProjectRow& selected) { return projectRowIdentity(selected) == id; });
+}
 double attachmentLastClick = -1.0;
 std::string attachmentLastClickedId;
 bool explorerMenu = false;
@@ -206,6 +231,21 @@ glm::vec2 explorerMenuPos{};
 bool explorerIsOpen(const std::string& key)
 {
     return MapEditor::instance().explorerSectionOpen(key);
+}
+
+// R-EDITOR-SCRIPT-FILE-01: select the editable file in the OS file manager.
+bool revealScriptFile(const std::filesystem::path& file)
+{
+    std::error_code ec;
+    if (!std::filesystem::is_regular_file(file, ec)) return false;
+#if defined(_WIN32)
+    const std::wstring args = L"/select,\"" + file.wstring() + L"\"";
+    const HINSTANCE result = ShellExecuteW(nullptr, L"open", L"explorer.exe",
+                                          args.c_str(), nullptr, SW_SHOWNORMAL);
+    return reinterpret_cast<INT_PTR>(result) > 32;
+#else
+    return false;
+#endif
 }
 
 std::vector<ProjectRow> projectExplorerRows(bool& showWorld)
@@ -220,6 +260,8 @@ std::vector<ProjectRow> projectExplorerRows(bool& showWorld)
         explorerHead.clear();
         explorerScripts.clear();
         editor.clearExplorerExpanded();
+        explorerSelection.clear();
+        explorerAnchor.clear();
         explorerNextRefresh = 0;
         explorerMenu = false;
     }
@@ -244,8 +286,16 @@ std::vector<ProjectRow> projectExplorerRows(bool& showWorld)
             if (script.context == "server")
                 rows.push_back({ProjectRowKind::Script, script.scriptId, script.scriptId, 2, false});
     }
-    for (const char* section : {"2D", "Audio", "Code", "Video", "3D"})
-        rows.push_back({ProjectRowKind::Section, section, section, 1, std::string(section) == "3D"});
+    for (const char* section : {"2D", "Audio", "Code", "Video", "3D"}) {
+        const std::string key = section;
+        rows.push_back({ProjectRowKind::Section, section, section, 1,
+                        key == "3D" || key == "Code"});
+        if (key == "Code" && explorerIsOpen("Code"))
+            for (const auto& script : explorerScripts)
+                if (script.context != "server")
+                    rows.push_back({ProjectRowKind::Script, script.scriptId,
+                                    script.scriptId + " (" + script.context + ")", 2, false});
+    }
     showWorld = explorerIsOpen("3D");
     return rows;
 }
@@ -352,8 +402,8 @@ nlohmann::json editorSceneFields(const std::string& projectId,
     uint64_t renderRevision = 0;
     uint64_t collisionTriangles = 0;
     if (mimita::game::worldPtr()) {
-        renderRevision = mimita::game::worldPtr()->renderRevision;
-        collisionTriangles = mimita::game::worldPtr()->collisionMesh.triangles.size();
+        renderRevision = mimita::game::worldPtr()->render().renderRevision;
+        collisionTriangles = mimita::game::worldPtr()->collision().collisionMesh.triangles.size();
     }
     return nlohmann::json{
         {"project_id", projectId}, {"map_id", mapId},
@@ -910,6 +960,8 @@ void MapEditor::notify(const std::string& message)
 
 void MapEditor::clearSelection()
 {
+    explorerSelection.clear();
+    explorerAnchor.clear();
     mSelection.clear();
     mHoverValid = false;
     mHoverAxis = -1;
@@ -917,6 +969,8 @@ void MapEditor::clearSelection()
 
 void MapEditor::selectOnly(const EditorObjectRef& ref)
 {
+    explorerSelection.clear();
+    explorerAnchor.clear();
     // R-MAP-EDITOR-AUTHORED-ACTOR-01: commit before changing the field owner.
     for (auto& entry : gActorFieldInputs) {
         if (!entry.second.focused) continue;
@@ -1256,7 +1310,7 @@ MapGLBObject* MapEditor::mapObjectFor(const EditorObjectRef& ref) const
 {
     if (ref.kind != EditorObjectKind::MapGLBObject || !mimita::game::worldPtr())
         return nullptr;
-    for (MapGLBObject& object : mimita::game::worldPtr()->mesh.objects)
+    for (MapGLBObject& object : mimita::game::worldPtr()->render().mesh.objects)
         if (object.id == ref.id)
             return &object;
     return nullptr;
@@ -1654,9 +1708,9 @@ void MapEditor::setObjectPosition(const EditorObjectRef& ref, const glm::vec3& p
         const glm::vec3 delta = position - oldPosition;
         if (glm::dot(delta, delta) <= 1e-10f) return;
         const size_t last = std::min(object->vertexFirst + object->vertexCount,
-                                     mimita::game::worldPtr()->mesh.verts.size());
+                                     mimita::game::worldPtr()->render().mesh.verts.size());
         for (size_t i = object->vertexFirst; i < last; ++i)
-            mimita::game::worldPtr()->mesh.verts[i].pos += delta;
+            mimita::game::worldPtr()->render().mesh.verts[i].pos += delta;
         object->transform[3] += glm::vec4(delta, 0.0f);
         object->boundsMin += delta;
         object->boundsMax += delta;
@@ -1706,7 +1760,7 @@ void MapEditor::syncGLBOverridesFromWorld()
 {
     if (!mimita::game::worldPtr()) return;
     auto& reg = MapConfigRegistry::instance();
-    for (const MapGLBObject& object : mimita::game::worldPtr()->mesh.objects) {
+    for (const MapGLBObject& object : mimita::game::worldPtr()->render().mesh.objects) {
         const glm::vec3 current(object.transform[3]);
         if (glm::length(current - object.basePosition) <= 0.0001f)
             reg.removeGLBObjectOverride(object.id);
@@ -1722,7 +1776,7 @@ void MapEditor::applyGLBOverridesToWorld()
     AABB oldBounds;
     oldBounds.min = glm::vec3(std::numeric_limits<float>::max());
     oldBounds.max = glm::vec3(std::numeric_limits<float>::lowest());
-    for (const MapGLBObject& object : mimita::game::worldPtr()->mesh.objects) {
+    for (const MapGLBObject& object : mimita::game::worldPtr()->render().mesh.objects) {
         glm::vec3 target = object.basePosition;
         for (const MapGLBObjectOverride& override :
              MapConfigRegistry::instance().glbObjects()) {
@@ -1742,7 +1796,7 @@ void MapEditor::applyGLBOverridesToWorld()
     AABB newBounds;
     newBounds.min = glm::vec3(std::numeric_limits<float>::max());
     newBounds.max = glm::vec3(std::numeric_limits<float>::lowest());
-    for (const MapGLBObject& object : mimita::game::worldPtr()->mesh.objects) {
+    for (const MapGLBObject& object : mimita::game::worldPtr()->render().mesh.objects) {
         newBounds.min = glm::min(newBounds.min, object.boundsMin);
         newBounds.max = glm::max(newBounds.max, object.boundsMax);
     }
@@ -2037,7 +2091,7 @@ bool MapEditor::pickAtRay(glm::vec3 origin, glm::vec3 direction,
         }
     }
     if (mimita::game::worldPtr()) {
-        for (const auto& object : mimita::game::worldPtr()->mesh.objects) {
+        for (const auto& object : mimita::game::worldPtr()->render().mesh.objects) {
             const MapGLBObjectOverride* override =
                 MapConfigRegistry::instance().findGLBObjectOverride(object.id);
             if (object.hidden || (override && (override->deleted || !override->visible)))
@@ -2351,7 +2405,7 @@ bool MapEditor::rayEditorSurface(const glm::vec3& origin,
         found = true;
     }
     if (mimita::game::worldPtr()) {
-        const auto& mesh = mimita::game::worldPtr()->collisionMesh;
+        const auto& mesh = mimita::game::worldPtr()->collision().collisionMesh;
         const int limit = std::min((int)mesh.triangles.size(), 200000);
         for (int i = 0; i < limit; ++i) {
             const CollisionTriangle& tri = mesh.triangles[i];
@@ -2418,7 +2472,7 @@ bool MapEditor::findVertexSnap(const glm::vec3& sourceWorld,
     std::vector<int> candidates;
     appendChunkTrianglesForAABB(*mimita::game::worldPtr(), query, 0.0f,
                                 candidates, "map-editor-gizmo-snap");
-    const auto& triangles = mimita::game::worldPtr()->collisionMesh.triangles;
+    const auto& triangles = mimita::game::worldPtr()->collision().collisionMesh.triangles;
     for (int index : candidates) {
         if (index < 0 || index >= (int)triangles.size()) continue;
         const CollisionTriangle& tri = triangles[index];
@@ -2572,8 +2626,8 @@ glm::vec3 MapEditor::nearestWorldVertex(const glm::vec3& nearPoint, float maxDis
     float best = maxDistance;
     glm::vec3 bestVertex = nearPoint;
     for (int index : candidates) {
-        if (index < 0 || index >= (int)mimita::game::worldPtr()->collisionMesh.triangles.size()) continue;
-        const CollisionTriangle& tri = mimita::game::worldPtr()->collisionMesh.triangles[index];
+        if (index < 0 || index >= (int)mimita::game::worldPtr()->collision().collisionMesh.triangles.size()) continue;
+        const CollisionTriangle& tri = mimita::game::worldPtr()->collision().collisionMesh.triangles[index];
         const glm::vec3 verts[3] = {tri.a, tri.b, tri.c};
         for (const glm::vec3& vertex : verts) {
             const float distance = glm::length(vertex - nearPoint);
@@ -3932,6 +3986,56 @@ void MapEditor::copySelection()
     notify("copied " + describeSelection());
 }
 
+// R-MAP-EDITOR-DELETE-03 / R-MAP-EDITOR-SPAWN-02: one manifest owner
+// for inherited spawn edits and deletion.
+template <typename SpawnId>
+static MapSpawnManifestEntry* ensureEditorSpawnEntry(
+    MapConfigRegistry& reg, const World* world, const SpawnPoint* spawn,
+    const std::string& id, const SpawnId& makeId)
+{
+    if (!reg.hasCompleteSpawnManifest()) {
+        std::vector<MapSpawnManifestEntry> merged =
+            reg.spawnManifestEntries();
+        if (world) {
+            for (size_t i = 0; i < world->spawnPoints.size(); ++i) {
+                const SpawnPoint& point = world->spawnPoints[i];
+                const std::string id = makeId(i);
+                const std::string sourceId = point.stableId.empty()
+                    ? id : point.stableId;
+                if (reg.findSpawnManifestEntry(sourceId, id))
+                    continue;
+                MapSpawnManifestEntry entry;
+                entry.id = id;
+                entry.sourceNodeId = sourceId;
+                entry.sourceNodeIndex = point.nodeIndex;
+                entry.source = "map_glb";
+                entry.enabled = true;
+                entry.position = point.position;
+                entry.yaw = glm::degrees(glm::eulerAngles(point.rotation).z);
+                entry.tag = point.tag;
+                merged.push_back(std::move(entry));
+            }
+        }
+        reg.spawnManifestMutable() = std::move(merged);
+        reg.currentMutable().spawnManifestComplete = true;
+    }
+    MapSpawnManifestEntry* entry =
+        reg.findSpawnManifestEntryMutable(spawn->stableId, id);
+    if (!entry) {
+        MapSpawnManifestEntry created;
+        created.id = id;
+        created.sourceNodeId = spawn->stableId.empty()
+            ? id : spawn->stableId;
+        created.sourceNodeIndex = spawn->nodeIndex;
+        created.position = spawn->position;
+        created.yaw = glm::degrees(glm::eulerAngles(spawn->rotation).z);
+        created.tag = spawn->tag;
+        reg.spawnManifestMutable().push_back(created);
+        entry = &reg.spawnManifestMutable().back();
+    }
+    return entry;
+}
+
 void MapEditor::deleteSelection()
 {
     if (mBooleanPreviewValid)
@@ -3942,7 +4046,9 @@ void MapEditor::deleteSelection()
         mBooleanPreviewOperandId.clear();
         mBooleanPreviewBlock = AuthoredBlock{};
     }
-    if (containsLiveActor(mSelection)) {
+    const size_t liveActors = std::count_if(mSelection.begin(), mSelection.end(),
+        [](const EditorObjectRef& ref) { return ref.kind == EditorObjectKind::Actor; });
+    if (liveActors && liveActors == mSelection.size()) {
         notify("live actors are read-only");
         return;
     }
@@ -3951,7 +4057,7 @@ void MapEditor::deleteSelection()
         return;
     }
     pushUndo("delete " + describeSelection());
-    const std::string description = describeSelection();
+
     struct DeletedRef {
         std::string kind;
         std::string id;
@@ -3962,6 +4068,8 @@ void MapEditor::deleteSelection()
     };
     std::vector<DeletedRef> deleted;
     for (const auto& ref : mSelection) {
+        // Runtime actors are not authored objects and must survive deletion.
+        if (ref.kind == EditorObjectKind::Actor) continue;
         if (ref.kind == EditorObjectKind::Folder) {
             MapConfigRegistry& registry = MapConfigRegistry::instance();
             const MapObjectGroup* folder = registry.findObjectGroup(ref.id);
@@ -4107,6 +4215,17 @@ void MapEditor::deleteSelection()
             }
             registry.deleteBlock(ref.id);
             deleted.push_back({"block", ref.id, "", 0, 0, 0});
+        } else if (ref.kind == EditorObjectKind::SpawnPoint) {
+            const SpawnPoint* spawn = spawnPointFor(ref);
+            if (!spawn) continue;
+            MapConfigRegistry& reg = MapConfigRegistry::instance();
+            MapSpawnManifestEntry* entry = ensureEditorSpawnEntry(
+                reg, mimita::game::worldPtr(), spawn, ref.id,
+                [this](size_t i) { return spawnPointId(i); });
+            entry->enabled = false;
+            entry->orphaned = false;
+            reg.markChanged();
+            deleted.push_back({"spawnpoint", ref.id, "", 0, 0, 0});
         } else if (ref.kind == EditorObjectKind::MapGLBObject) {
             MapGLBObject* object = mapObjectFor(ref);
             if (!object) continue;
@@ -4232,7 +4351,14 @@ void MapEditor::deleteSelection()
              {"result", "applied"}},
             __FILE__, __LINE__, __FUNCTION__);
     }
-    notify("deleted " + description);
+    notify("deleted " + std::to_string(deleted.size()) + " object(s)" +
+        (liveActors ? "; skipped " + std::to_string(liveActors) + " live actor(s)" : ""));
+    if (liveActors)
+        StructuredLogger::instance().writeEvent(
+            StructuredCategory::World, StructuredLevel::Important,
+            "map-editor.delete.skipped", mapId(), "live actors remain read-only", 0,
+            {{"map_id", mapId()}, {"skipped_live_actors", liveActors},
+             {"deleted_count", deleted.size()}}, __FILE__, __LINE__, __func__);
 }
 
 void MapEditor::cutSelection()
@@ -4725,7 +4851,7 @@ bool MapEditor::resolveObjectPath(const std::string& rawInput,
             addMatch(EditorObjectKind::ChunkSpawn, chunk.id + "/" + spawn.id);
     }
     if (const World* world = mimita::game::worldPtr()) {
-        for (const MapGLBObject& object : world->mesh.objects)
+        for (const MapGLBObject& object : world->render().mesh.objects)
             addMatch(EditorObjectKind::MapGLBObject, object.id);
         for (size_t i = 0; i < world->spawnPoints.size(); ++i)
             addMatch(EditorObjectKind::SpawnPoint, spawnPointId(i));
@@ -5433,7 +5559,7 @@ void MapEditor::buildEditorObjectsUncached(std::vector<EditorObjectRef>& out) co
             append(EditorObjectKind::PayloadRoutePoint, route.id);
     }
     if (mimita::game::worldPtr()) {
-        for (const auto& object : mimita::game::worldPtr()->mesh.objects) {
+        for (const auto& object : mimita::game::worldPtr()->render().mesh.objects) {
             const MapGLBObjectOverride* override =
                 MapConfigRegistry::instance().findGLBObjectOverride(object.id);
             const bool deleted = override && override->deleted;
@@ -5664,7 +5790,7 @@ void MapEditor::collectEditorObjects(std::vector<EditorObjectRef>& out) const
     const World* world = mimita::game::worldPtr();
     const size_t spawnCount = world ? world->spawnPoints.size() : 0;
     const uint64_t worldStamp = world
-        ? (world->renderRevision ^ (static_cast<uint64_t>(world->mesh.objects.size()) << 32))
+        ? (world->render().renderRevision ^ (static_cast<uint64_t>(world->render().mesh.objects.size()) << 32))
         : 0;
     const bool hit = mExplorerCacheValid &&
         mExplorerCacheFilter == mOutlinerFilter &&
@@ -5885,7 +6011,7 @@ bool MapEditor::setSelectedChunkPartMaterial(const std::string& material)
     reg.markChanged();
     rebuildAuthoredRenderGeometry();
     const auto renderRevision = mimita::game::worldPtr()
-        ? mimita::game::worldPtr()->renderRevision : 0;
+        ? mimita::game::worldPtr()->render().renderRevision : 0;
     for (const EditorObjectRef& ref : changed) {
         nlohmann::json fields = {
             {"project_id", currentWorldProjectId()}, {"map_id", mapId()},
@@ -5966,7 +6092,7 @@ bool MapEditor::setSelectedCollision(bool enabled)
     rebuildGeometry();
     if (dirty()) autosave();
     const uint64_t renderRevision = mimita::game::worldPtr()
-        ? mimita::game::worldPtr()->renderRevision : 0;
+        ? mimita::game::worldPtr()->render().renderRevision : 0;
     for (const EditorObjectRef& ref : changed) {
         std::string chunkId;
         std::string itemId;
@@ -6081,47 +6207,9 @@ bool MapEditor::setSelectedEnabled(bool enabled)
                 (existing->enabled && !existing->orphaned);
             if (current == enabled) continue;
             if (changed.empty()) pushUndo("set selection enabled");
-            if (!reg.hasCompleteSpawnManifest()) {
-                std::vector<MapSpawnManifestEntry> merged =
-                    reg.spawnManifestEntries();
-                const World* world = mimita::game::worldPtr();
-                if (world) {
-                    for (size_t i = 0; i < world->spawnPoints.size(); ++i) {
-                        const SpawnPoint& point = world->spawnPoints[i];
-                        const std::string id = spawnPointId(i);
-                        const std::string sourceId = point.stableId.empty()
-                            ? id : point.stableId;
-                        if (reg.findSpawnManifestEntry(sourceId, id))
-                            continue;
-                        MapSpawnManifestEntry entry;
-                        entry.id = id;
-                        entry.sourceNodeId = sourceId;
-                        entry.sourceNodeIndex = point.nodeIndex;
-                        entry.source = "map_glb";
-                        entry.enabled = true;
-                        entry.position = point.position;
-                        entry.yaw = glm::degrees(glm::eulerAngles(point.rotation).z);
-                        entry.tag = point.tag;
-                        merged.push_back(std::move(entry));
-                    }
-                }
-                reg.spawnManifestMutable() = std::move(merged);
-                reg.currentMutable().spawnManifestComplete = true;
-            }
-            MapSpawnManifestEntry* entry =
-                reg.findSpawnManifestEntryMutable(spawn->stableId, ref.id);
-            if (!entry) {
-                MapSpawnManifestEntry created;
-                created.id = ref.id;
-                created.sourceNodeId = spawn->stableId.empty()
-                    ? ref.id : spawn->stableId;
-                created.sourceNodeIndex = spawn->nodeIndex;
-                created.position = spawn->position;
-                created.yaw = glm::degrees(glm::eulerAngles(spawn->rotation).z);
-                created.tag = spawn->tag;
-                reg.spawnManifestMutable().push_back(created);
-                entry = &reg.spawnManifestMutable().back();
-            }
+            MapSpawnManifestEntry* entry = ensureEditorSpawnEntry(
+                reg, mimita::game::worldPtr(), spawn, ref.id,
+                [this](size_t i) { return spawnPointId(i); });
             entry->enabled = enabled;
             entry->orphaned = false;
             changed.push_back(ref);
@@ -8080,9 +8168,9 @@ bool applyPropertyAnimationTracks(bool captureAuthored, bool markDirty,
                         {"value", collisionValue},
                         {"tick", tick},
                         {"render_revision", mimita::game::worldPtr()
-                            ? mimita::game::worldPtr()->renderRevision : 0},
+                            ? mimita::game::worldPtr()->render().renderRevision : 0},
                         {"collision_triangles", mimita::game::worldPtr()
-                            ? mimita::game::worldPtr()->collisionMesh.triangles.size() : 0},
+                            ? mimita::game::worldPtr()->collision().collisionMesh.triangles.size() : 0},
                         {"synchronous", true}});
             }
         } else {
@@ -8572,7 +8660,7 @@ void MapEditor::setGridVisible(bool visible)
          {"extent_m", MapEditorConfig::instance().data().gridExtentM},
          {"major_every", MapEditorConfig::instance().data().gridMajorEvery},
          {"render_revision", mimita::game::worldPtr()
-             ? mimita::game::worldPtr()->renderRevision : 0},
+             ? mimita::game::worldPtr()->render().renderRevision : 0},
          {"result", "applied"}},
         __FILE__, __LINE__, __FUNCTION__);
     notify(std::string("grid ") + (visible ? "on" : "off"));
@@ -10011,11 +10099,11 @@ std::vector<std::string> MapEditor::animationPartNames() const
                     names.push_back(part.name);
             }
         };
-        append(animationTargetPlayer()->physicalBody.parts);
-        append(animationTargetPlayer()->physicalBody.extraParts);
+        append(animationTargetPlayer()->geometry().physicalBody.parts);
+        append(animationTargetPlayer()->geometry().physicalBody.extraParts);
         // R-ANIM-EDITOR-TARGET-01: arbitrary skeleton/rig nodes are selectable
         // targets, not only the physical avatar parts.
-        for (const TransformNode& node : animationTargetPlayer()->nodes) {
+        for (const TransformNode& node : animationTargetPlayer()->geometry().nodes) {
             if (node.name.empty()) continue;
             const std::string base = playerBodyPartBaseName(node.name);
             if (!base.empty() &&
@@ -10552,8 +10640,8 @@ bool MapEditor::animationNewClip(const std::string& clip, int durationTicks,
         }
     };
     if (animationTargetPlayer() != nullptr) {
-        seedParts(animationTargetPlayer()->physicalBody.parts);
-        seedParts(animationTargetPlayer()->physicalBody.extraParts);
+        seedParts(animationTargetPlayer()->geometry().physicalBody.parts);
+        seedParts(animationTargetPlayer()->geometry().physicalBody.extraParts);
     }
     if (draft.tracks.empty()) {
         for (const char* part : {"torso", "head", "leftArm", "rightArm",
@@ -10677,10 +10765,10 @@ static const PhysicalBodyPart* animationPartByName(Player* player,
 {
     if (player == nullptr || name.empty())
         return nullptr;
-    for (const PhysicalBodyPart& part : player->physicalBody.parts)
+    for (const PhysicalBodyPart& part : player->geometry().physicalBody.parts)
         if (part.name == name)
             return &part;
-    for (const PhysicalBodyPart& part : player->physicalBody.extraParts)
+    for (const PhysicalBodyPart& part : player->geometry().physicalBody.extraParts)
         if (part.name == name)
             return &part;
     return nullptr;
@@ -12642,13 +12730,50 @@ void MapEditor::updateInput(GLFWwindow* window, float dt)
             const auto rows = projectExplorerRows(showWorld);
             const auto& item = rows[(size_t)projectRow];
             const double now = glfwGetTime();
-            if (item.expandable) {
+            const bool ctrl = InputRouter::keyDown(GLFW_KEY_LEFT_CONTROL) ||
+                              InputRouter::keyDown(GLFW_KEY_RIGHT_CONTROL);
+            const bool shift = InputRouter::keyDown(GLFW_KEY_LEFT_SHIFT) ||
+                               InputRouter::keyDown(GLFW_KEY_RIGHT_SHIFT);
+            const float rowLeft = screenWidth() - MapEditorConfig::instance().data().outlinerWidth + 12.0f;
+            if (item.expandable && screenCursor.x < rowLeft + item.depth * 14.0f + 26.0f) {
                 setExplorerSectionOpen(item.key, !explorerIsOpen(item.key));
-            } else if (item.kind == ProjectRowKind::Script) {
-                if (explorerLastScript == item.key && now - explorerLastClick < 0.4)
-                    openWorldProjectScript(explorerProjectId(), item.key);
-                explorerLastScript = item.key;
-                explorerLastClick = now;
+            } else {
+                auto previous = explorerSelection;
+                const std::string anchor = explorerAnchor;
+                clearSelection();
+                const std::string id = projectRowIdentity(item);
+                if (shift && !anchor.empty()) {
+                    int anchorRow = -1;
+                    for (size_t i = 0; i < rows.size(); ++i)
+                        if (projectRowIdentity(rows[i]) == anchor) anchorRow = (int)i;
+                    if (anchorRow >= 0) {
+                        const int lo = std::min(anchorRow, projectRow);
+                        const int hi = std::max(anchorRow, projectRow);
+                        explorerSelection.assign(rows.begin() + lo, rows.begin() + hi + 1);
+                        explorerAnchor = anchor;
+                    }
+                }
+                if (explorerSelection.empty()) {
+                    if (ctrl) {
+                        explorerSelection = std::move(previous);
+                        auto it = std::find_if(explorerSelection.begin(), explorerSelection.end(),
+                            [&](const ProjectRow& row) { return projectRowIdentity(row) == id; });
+                        if (it == explorerSelection.end()) explorerSelection.push_back(item);
+                        else explorerSelection.erase(it);
+                    } else explorerSelection.push_back(item);
+                    explorerAnchor = id;
+                }
+                StructuredLogger::instance().writeEvent(
+                    StructuredCategory::World, StructuredLevel::Important,
+                    "map-editor.explorer.selection", item.key, "project explorer selection changed", 0,
+                    {{"kind", (int)item.kind}, {"key", item.key}, {"selected", projectRowSelected(item)},
+                     {"count", explorerSelection.size()}}, __FILE__, __LINE__, __FUNCTION__);
+                if (item.kind == ProjectRowKind::Script) {
+                    if (explorerLastScript == item.key && now - explorerLastClick < 0.4)
+                        openWorldProjectScript(explorerProjectId(), item.key);
+                    explorerLastScript = item.key;
+                    explorerLastClick = now;
+                } else explorerLastScript.clear();
             }
             mLeftPrev = leftDown;
             return;
@@ -12665,6 +12790,8 @@ void MapEditor::updateInput(GLFWwindow* window, float dt)
                                    InputRouter::keyDown(GLFW_KEY_RIGHT_SHIFT);
                 const bool alt = InputRouter::keyDown(GLFW_KEY_LEFT_ALT) ||
                                  InputRouter::keyDown(GLFW_KEY_RIGHT_ALT);
+                explorerSelection.clear();
+                explorerAnchor.clear();
                 const EditorObjectRef clicked = objects[(size_t)index];
                 if (clicked.kind == EditorObjectKind::Attachment) {
                     const MapAttachment* child = attachmentFor(clicked);
@@ -12805,8 +12932,8 @@ void MapEditor::updateInput(GLFWwindow* window, float dt)
                     }
                 }
             };
-            testParts(target->physicalBody.parts);
-            testParts(target->physicalBody.extraParts);
+            testParts(target->geometry().physicalBody.parts);
+            testParts(target->geometry().physicalBody.extraParts);
             if (!selected.empty() && animationSelectPart(selected)) {
                 StructuredLogger::instance().writeEvent(
                     StructuredCategory::Animation, StructuredLevel::Important,
@@ -13197,7 +13324,7 @@ void MapEditor::selectAllEdit()
     for (const auto& route : MapConfigRegistry::instance().current().payload.route)
         mSelection.push_back({EditorObjectKind::PayloadRoutePoint, route.id});
     if (mimita::game::worldPtr())
-        for (const auto& object : mimita::game::worldPtr()->mesh.objects)
+        for (const auto& object : mimita::game::worldPtr()->render().mesh.objects)
             mSelection.push_back({EditorObjectKind::MapGLBObject, object.id});
     for (const auto& chunk : MapConfigRegistry::instance().current().chunks)
         if (chunk.enabled)
@@ -14182,18 +14309,18 @@ int MapEditor::bindActorModelParts(const std::string& actorId, bool autoBind)
         if (valid)
             nodeBounds[part.nodeIndex] = {mn, mx};
     };
-    for (std::size_t i = 0; i < body->physicalBody.parts.size(); ++i)
-        addBounds(body->physicalBody.parts[i], body->physicalBody.partMeshes, i);
-    for (std::size_t i = 0; i < body->physicalBody.extraParts.size(); ++i)
-        addBounds(body->physicalBody.extraParts[i], body->physicalBody.extraPartMeshes, i);
+    for (std::size_t i = 0; i < body->geometry().physicalBody.parts.size(); ++i)
+        addBounds(body->geometry().physicalBody.parts[i], body->geometry().physicalBody.partMeshes, i);
+    for (std::size_t i = 0; i < body->geometry().physicalBody.extraParts.size(); ++i)
+        addBounds(body->geometry().physicalBody.extraParts[i], body->geometry().physicalBody.extraPartMeshes, i);
 
-    const int nodeCount = static_cast<int>(body->nodes.size());
+    const int nodeCount = static_cast<int>(body->geometry().nodes.size());
     std::unordered_map<int, int> depthByNode;
     std::function<int(int, int)> nodeDepth = [&](int node, int guard) -> int {
         if (node < 0 || node >= nodeCount || guard > 128) return 0;
         auto it = depthByNode.find(node);
         if (it != depthByNode.end()) return it->second;
-        const int parent = body->nodes[node].parent;
+        const int parent = body->geometry().nodes[node].parent;
         const int d = parent >= 0 ? nodeDepth(parent, guard + 1) + 1 : 0;
         depthByNode[node] = d;
         return d;
@@ -14208,7 +14335,7 @@ int MapEditor::bindActorModelParts(const std::string& actorId, bool autoBind)
     for (const auto& entry : nodeBounds) {
         const int i = entry.first;
         if (i < 0 || i >= nodeCount) continue;
-        std::string source = body->nodes[i].name;
+        std::string source = body->geometry().nodes[i].name;
         std::string base = playerBodyPartBaseName(source);
         if (base.empty()) base = "part_" + std::to_string(i);
         rawNodes.push_back({i, source, base});
@@ -14237,12 +14364,12 @@ int MapEditor::bindActorModelParts(const std::string& actorId, bool autoBind)
         part.boundsMax = bounds.second;
         part.centerLocal = (part.boundsMin + part.boundsMax) * 0.5f;
         std::string path = raw.baseName;
-        int cursor = body->nodes[raw.nodeIndex].parent;
+        int cursor = body->geometry().nodes[raw.nodeIndex].parent;
         int guard = 0;
         while (cursor >= 0 && cursor < nodeCount && guard++ < 64) {
-            const std::string pname = playerBodyPartBaseName(body->nodes[cursor].name);
-            path = (pname.empty() ? body->nodes[cursor].name : pname) + "/" + path;
-            cursor = body->nodes[cursor].parent;
+            const std::string pname = playerBodyPartBaseName(body->geometry().nodes[cursor].name);
+            path = (pname.empty() ? body->geometry().nodes[cursor].name : pname) + "/" + path;
+            cursor = body->geometry().nodes[cursor].parent;
         }
         part.nodePath = path;
         catalog.push_back(std::move(part));
@@ -14251,14 +14378,14 @@ int MapEditor::bindActorModelParts(const std::string& actorId, bool autoBind)
     for (int i = 0; i < static_cast<int>(catalog.size()); ++i)
         nodeToCatalog[catalog[i].nodeIndex] = i;
     for (CatalogPart& part : catalog) {
-        int cursor = body->nodes[part.nodeIndex].parent;
+        int cursor = body->geometry().nodes[part.nodeIndex].parent;
         int guard = 0;
         while (cursor >= 0 && cursor < nodeCount && guard++ < 64) {
             if (nodeToCatalog.count(cursor)) {
                 part.parentNode = cursor;
                 break;
             }
-            cursor = body->nodes[cursor].parent;
+            cursor = body->geometry().nodes[cursor].parent;
         }
     }
     std::sort(catalog.begin(), catalog.end(),
@@ -14404,7 +14531,7 @@ int MapEditor::bindActorModelParts(const std::string& actorId, bool autoBind)
         doc["source_node_index"] = part.nodeIndex;
         doc["source_node_path"] = part.nodePath;
         doc["source_parent_node"] = part.parentNode;
-        doc["source_direct_parent"] = body->nodes[part.nodeIndex].parent;
+        doc["source_direct_parent"] = body->geometry().nodes[part.nodeIndex].parent;
         doc["source_avatar"] = body->avatarName();
         doc["source_model"] = body->renderModelKey();
         doc["pivot_local"] = {part.centerLocal.x, part.centerLocal.y, part.centerLocal.z};
@@ -16971,15 +17098,15 @@ unsigned int MapEditor::moduleWorldObjectCount() const
 {
     if (!mimita::game::worldPtr() || !WORLD_LOADED)
         return 0;
-    return static_cast<unsigned int>(mimita::game::worldPtr()->mesh.objects.size());
+    return static_cast<unsigned int>(mimita::game::worldPtr()->render().mesh.objects.size());
 }
 
 bool MapEditor::moduleWorldObjectAt(unsigned int index,
                                     MapEditorWorldObjectView& out) const
 {
-    if (!mimita::game::worldPtr() || !WORLD_LOADED || index >= mimita::game::worldPtr()->mesh.objects.size())
+    if (!mimita::game::worldPtr() || !WORLD_LOADED || index >= mimita::game::worldPtr()->render().mesh.objects.size())
         return false;
-    const MapGLBObject& object = mimita::game::worldPtr()->mesh.objects[index];
+    const MapGLBObject& object = mimita::game::worldPtr()->render().mesh.objects[index];
     std::snprintf(out.id, sizeof(out.id), "%s", object.id.c_str());
     std::snprintf(out.name, sizeof(out.name), "%s", object.name.c_str());
     out.nodeIndex = object.nodeIndex;
@@ -17000,8 +17127,8 @@ bool MapEditor::moduleMapBounds(glm::vec3& outMin, glm::vec3& outMax) const
 {
     if (!mimita::game::worldPtr() || !WORLD_LOADED)
         return false;
-    outMin = mimita::game::worldPtr()->collisionMesh.boundsMin;
-    outMax = mimita::game::worldPtr()->collisionMesh.boundsMax;
+    outMin = mimita::game::worldPtr()->collision().collisionMesh.boundsMin;
+    outMax = mimita::game::worldPtr()->collision().collisionMesh.boundsMax;
     return true;
 }
 
@@ -17039,9 +17166,9 @@ bool MapEditor::setSelectedPosition(const glm::vec3& position)
                        {"snap_enabled", mGridSnap},
                        {"snap_increment_m", mSnapGrid},
                        {"render_revision", mimita::game::worldPtr()
-                           ? mimita::game::worldPtr()->renderRevision : 0},
+                           ? mimita::game::worldPtr()->render().renderRevision : 0},
                        {"collision_triangles", mimita::game::worldPtr()
-                           ? mimita::game::worldPtr()->collisionMesh.triangles.size() : 0},
+                           ? mimita::game::worldPtr()->collision().collisionMesh.triangles.size() : 0},
                        {"revision", MapConfigRegistry::instance().revision()}},
         __FILE__, __LINE__, __FUNCTION__);
     if (primary.kind == EditorObjectKind::GoalVolume) {
@@ -17368,11 +17495,11 @@ void MapEditor::renderWorld(Camera& camera)
                                     if (p.nodeIndex == nodeIndex) return &p;
                                 return static_cast<const PhysicalBodyPart*>(nullptr);
                             };
-                            boundPart = findNode(body->physicalBody.parts);
-                            if (!boundPart) boundPart = findNode(body->physicalBody.extraParts);
+                            boundPart = findNode(body->geometry().physicalBody.parts);
+                            if (!boundPart) boundPart = findNode(body->geometry().physicalBody.extraParts);
                         } else {
                             const std::string role = doc.value("role", child.name);
-                            for (const PhysicalBodyPart& p : body->physicalBody.parts)
+                            for (const PhysicalBodyPart& p : body->geometry().physicalBody.parts)
                                 if (playerBodyPartBaseName(p.name) == role) {
                                     boundPart = &p; break;
                                 }
@@ -17427,7 +17554,7 @@ void MapEditor::renderWorld(Camera& camera)
                                               actor->position.z}},
                                 {"yaw", actor->yaw},
                                 {"model_loaded", body->modelLoaded},
-                                {"part_count", body->physicalBody.parts.size()},
+                                {"part_count", body->geometry().physicalBody.parts.size()},
                                 {"animation", preset ? preset->animation
                                                      : std::string()},
                                 {"source", "map_editor_preview"}},
@@ -17797,7 +17924,7 @@ void MapEditor::renderWorld(Camera& camera)
                      {"enabled", goal.enabled},
                      {"revision", MapConfigRegistry::instance().revision()},
                      {"render_revision", mimita::game::worldPtr()
-                         ? mimita::game::worldPtr()->renderRevision : 0},
+                         ? mimita::game::worldPtr()->render().renderRevision : 0},
                      {"result", "applied"}},
                     __FILE__, __LINE__, __func__);
             }
@@ -17843,7 +17970,7 @@ void MapEditor::renderWorld(Camera& camera)
     }
 
     if (mimita::game::worldPtr()) {
-        for (const auto& object : mimita::game::worldPtr()->mesh.objects) {
+        for (const auto& object : mimita::game::worldPtr()->render().mesh.objects) {
             const MapGLBObjectOverride* override =
                 MapConfigRegistry::instance().findGLBObjectOverride(object.id);
             if (override && override->deleted) continue;
@@ -18095,7 +18222,7 @@ void MapEditor::renderUI(GLFWwindow* window)
         mSelection.size(), MapConfigRegistry::instance().current().blocks.size(),
         MapConfigRegistry::instance().current().payload.route.size(),
         MapConfigRegistry::instance().current().entities.size(),
-        mimita::game::worldPtr() ? mimita::game::worldPtr()->mesh.objects.size() : 0);
+        mimita::game::worldPtr() ? mimita::game::worldPtr()->render().mesh.objects.size() : 0);
     const UIRect summaryRect = rectOf(
         "map-editor.summary", {26.0f, 52.0f, 0.0f, 0.0f});
     uiDrawText(line, summaryRect.x, summaryRect.y,
@@ -18215,8 +18342,8 @@ void MapEditor::renderUI(GLFWwindow* window)
                  nullptr, nullptr, 0.26f).clicked)
         sEditorSettingsOpen = !sEditorSettingsOpen;
     if (sEditorSettingsOpen) {
-        UiInputOwnership::instance().registerRegion("map.settings.panel", {610.0f, 204.0f, 280.0f, 120.0f}, 3);
-        uiDrawRect({610.0f, 204.0f, 280.0f, 120.0f}, {0.05f, 0.07f, 0.10f, 0.97f}, "map-settings-bg");
+        UiInputOwnership::instance().registerRegion("map.settings.panel", {610.0f, 204.0f, 280.0f, 154.0f}, 3);
+        uiDrawRect({610.0f, 204.0f, 280.0f, 154.0f}, {0.05f, 0.07f, 0.10f, 0.97f}, "map-settings-bg");
         if (uiButton(window, autoRevealSelection() ? "Auto reveal: ON" : "Auto reveal: OFF",
                      {620.0f, 214.0f, 160.0f, 26.0f}, actionColor, "map-auto-reveal",
                      nullptr, nullptr, nullptr, nullptr, 0.24f).clicked) {
@@ -18233,6 +18360,12 @@ void MapEditor::renderUI(GLFWwindow* window)
         char scaleText[24];
         std::snprintf(scaleText, sizeof(scaleText), "%.2fx", editorGizmoScale());
         uiDrawText(scaleText, 666.0f, 282.0f, 0.24f, text);
+        if (uiButton(window, LuauCodeEditor::luaAutoReloadEnabled()
+                         ? "Lua auto reload: ON" : "Lua auto reload: OFF",
+                     {620.0f, 318.0f, 190.0f, 28.0f}, actionColor,
+                     "map-lua-auto-reload", nullptr, nullptr, nullptr, nullptr, 0.24f).clicked)
+            LuauCodeEditor::setLuaAutoReloadEnabled(
+                !LuauCodeEditor::luaAutoReloadEnabled());
     }
     const char* toolNames[] = {"1 Select", "2 Move", "3 Scale", "4 Rotate"};
     for (int i = 0; i < 4; ++i) {
@@ -18355,11 +18488,44 @@ void MapEditor::renderUI(GLFWwindow* window)
         cfg.scrollbarWidth, cfg.scrollbarInset);
     const int firstRow = std::max(0, (int)(mOutlinerScroll.scrollY / cfg.rowHeight) - 1);
     const int visibleRows = (int)(listH / cfg.rowHeight) + 3;
+    const glm::vec2 listCursor = cursorScreen(nullptr, mMouseX, mMouseY);
+    int hoveredRow = -1;
+    if (!explorerMenu && listCursor.x >= listRect.x && listCursor.x < listRect.x + listRect.w - scrollbarSpace &&
+        listCursor.y >= listY && listCursor.y < listY + listH) {
+        const int candidate = (int)std::floor((listCursor.y - listY + mOutlinerScroll.scrollY) / cfg.rowHeight);
+        if (candidate >= 0 && candidate < totalRows) hoveredRow = candidate;
+    }
+    std::string hoverKey;
+    if (hoveredRow >= 0 && hoveredRow < projectRowCount)
+        hoverKey = projectRowIdentity(projectRows[(size_t)hoveredRow]);
+    if (hoverKey != explorerHover) {
+        explorerHover = hoverKey;
+        StructuredLogger::instance().writeEvent(
+            StructuredCategory::World, StructuredLevel::Important,
+            "map-editor.explorer.hover", hoverKey, "project explorer hover changed", 0,
+            {{"key", hoverKey}}, __FILE__, __LINE__, __FUNCTION__);
+    }
+    auto drawHoverBorder = [&](int row, float rowY) {
+        if (row != hoveredRow) return;
+        const UIRect r{px + 8.0f, rowY, listRect.w - scrollbarSpace - 8.0f, cfg.rowHeight - 2.0f};
+        const glm::vec4 color = outlineOf("map-editor.row-hover", {0.55f, 0.80f, 1.0f, 1.0f});
+        const float thickness = 2.0f;
+        uiDrawRect({r.x, r.y, r.w, thickness}, color, "map-editor-hover-top");
+        uiDrawRect({r.x, r.y + r.h - thickness, r.w, thickness}, color, "map-editor-hover-bottom");
+        uiDrawRect({r.x, r.y + thickness, thickness, r.h - 2 * thickness}, color, "map-editor-hover-left");
+        uiDrawRect({r.x + r.w - thickness, r.y + thickness, thickness, r.h - 2 * thickness}, color, "map-editor-hover-right");
+    };
     for (int row = firstRow; row < firstRow + visibleRows; ++row) {
         if (row < 0 || row >= totalRows) break;
         const float rowY = listY + row * cfg.rowHeight - mOutlinerScroll.scrollY;
         if (row < projectRowCount) {
             const auto& item = projectRows[(size_t)row];
+            if (projectRowSelected(item)) {
+                const UIRect rect{px + 8.0f, rowY, listRect.w - scrollbarSpace - 8.0f, cfg.rowHeight - 2.0f};
+                uiDrawRect(rect, bgOf("map-editor.row-selected", {0.24f, 0.42f, 0.68f, 0.9f}), "map-editor-row-selected");
+                uiDrawRectOutline(rect, outlineOf("map-editor.row-selected", {0.65f, 0.85f, 1.0f, 1.0f}), "map-editor-row-selected-outline");
+            }
+            drawHoverBorder(row, rowY);
             const std::string prefix = item.expandable ? (explorerIsOpen(item.key) ? "[-] " : "[+] ") : "    ";
             const std::string label = prefix + item.label;
             uiDrawText(label.c_str(), px + 12.0f + item.depth * 14.0f,
@@ -18378,6 +18544,7 @@ void MapEditor::renderUI(GLFWwindow* window)
                 outlineOf("map-editor.row-selected", {0.65f, 0.85f, 1.0f, 1.0f}),
                 "map-editor-row-selected-outline");
         }
+        drawHoverBorder(row, rowY);
         glm::vec4 color = selected ? glm::vec4(1, 0.95f, 0.55f, 1) : text;
         if (!selected) {
             switch (ref.kind) {
@@ -18623,7 +18790,73 @@ void MapEditor::renderUI(GLFWwindow* window)
     uiDrawRect({px + 4.0f, propY, pw - 8.0f, propH},
         bgOf("map-editor.properties", {0.03f, 0.04f, 0.06f, 0.9f}),
         "map-editor-properties");
-    if (mSelection.empty()) {
+    if (!explorerSelection.empty()) {
+        const ProjectRow& selected = explorerSelection.back();
+        uiDrawText(("SELECTED  " + selected.label).c_str(), px + 10.0f, propY + 8.0f, cfg.rowScale, text);
+        uiDrawText(("Project  " + explorerProjectId()).c_str(), px + 10.0f, propY + 32.0f, cfg.rowScale, dim);
+        if (explorerSelection.size() > 1)
+            uiDrawText((std::to_string(explorerSelection.size()) + " rows selected").c_str(),
+                px + 10.0f, propY + 56.0f, cfg.rowScale, dim);
+        if (selected.kind == ProjectRowKind::Script) {
+            for (const auto& script : explorerScripts) {
+                if (script.scriptId != selected.key) continue;
+                uiDrawText(("Path  " + script.path).c_str(), px + 10.0f, propY + 56.0f, cfg.rowScale, dim);
+                uiDrawText(("Context  " + script.context).c_str(), px + 10.0f, propY + 80.0f, cfg.rowScale, dim);
+                if (uiButton(window, "Open Script", {px + 10.0f, propY + 108.0f, 110.0f, 22.0f},
+                    {0.16f, 0.28f, 0.40f, 0.95f}, "mapeditor_open_project_script").clicked)
+                    openWorldProjectScript(explorerProjectId(), selected.key);
+
+                const bool reveal = uiButton(window, "Open in File Explorer",
+                    {px + 10.0f, propY + 136.0f, 168.0f, 22.0f},
+                    {0.16f, 0.28f, 0.40f, 0.95f}, "mapeditor_reveal_script_file").clicked;
+                const bool copy = uiButton(window, "Copy Path",
+                    {px + 10.0f, propY + 164.0f, 110.0f, 22.0f},
+                    {0.16f, 0.28f, 0.40f, 0.95f}, "mapeditor_copy_script_file").clicked;
+                if (reveal || copy) {
+                    // R-EDITOR-SCRIPT-FILE-01: use the store's readable working file.
+                    namespace fs = std::filesystem;
+                    const std::string projectId = explorerProjectId();
+                    const fs::path name = fs::path(script.path).filename();
+                    std::error_code ec;
+                    fs::path file;
+                    std::string absolutePath;
+                    bool ok = false;
+                    std::string reason;
+                    if (!MimitaWorldProject::WorldProjectStore::validProjectId(projectId)
+                        || name.empty() || name.extension() != ".luau") {
+                        reason = "invalid_script_path";
+                    } else {
+                        file = fs::absolute(fs::path(
+                            MimitaWorldProject::WorldProjectStore::instance().root())
+                            / projectId / "working" / "scripts" / name, ec);
+                        const auto utf8 = file.u8string();
+                        absolutePath.assign(utf8.begin(), utf8.end());
+                        if (ec || !fs::is_regular_file(file, ec)) {
+                            reason = "file_missing";
+                        } else if (copy) {
+                            ok = mimita::game::hostClipboardSet(absolutePath);
+                            if (!ok) reason = "clipboard_failed";
+                        } else {
+                            ok = revealScriptFile(file);
+                            if (!ok) reason = "explorer_failed";
+                        }
+                    }
+                    StructuredLogger::instance().writeEvent(
+                        StructuredCategory::World, StructuredLevel::Important,
+                        ok ? (copy ? "code_editor.script_file.path_copied"
+                                   : "code_editor.script_file.revealed")
+                           : "code_editor.script_file.action_failed",
+                        script.scriptId, ok ? "script file action completed" : reason, 0,
+                        {{"world_id", projectId}, {"script_id", script.scriptId},
+                         {"absolute_path", absolutePath}, {"reason", reason}},
+                        __FILE__, __LINE__, __func__);
+                    notify(ok ? (copy ? "Copied script path" : "Opened script in File Explorer")
+                              : "Script file action failed: " + reason);
+                }
+                break;
+            }
+        }
+    } else if (mSelection.empty()) {
         uiDrawText("select an object to edit properties", px + 10.0f, propY + 10.0f,
             cfg.rowScale, dim);
         uiDrawText("search filters the list; Ctrl+click multi-selects",
@@ -19006,6 +19239,23 @@ void MapEditor::renderUI(GLFWwindow* window)
             copyObjectPath(ref);
         }
         const MapAttachment* selectedAttachment = attachmentFor(ref);
+        if (selectedAttachment && selectedAttachment->type == "Script" &&
+            uiButton(window, "Explorer",
+                     {px + pw - 296.0f, propY + 5.0f, 76.0f, 22.0f},
+                     bgOf("map-editor.property-button", {0.16f, 0.28f, 0.40f, 0.95f}),
+                     "mapeditor_script_reveal_source", nullptr, nullptr, nullptr,
+                     nullptr, 0.22f).clicked) {
+            std::string sourcePath;
+            const bool ok = prepareWorldProjectAttachmentScript(ref.id, sourcePath)
+                && revealScriptFile(std::filesystem::path(sourcePath));
+            StructuredLogger::instance().writeEvent(
+                StructuredCategory::World, StructuredLevel::Important,
+                ok ? "code_editor.script_file.revealed" : "code_editor.script_file.action_failed",
+                ref.id, ok ? "script file revealed" : "explorer_failed", 0,
+                {{"script_id", "attach_" + ref.id}, {"absolute_path", sourcePath}},
+                __FILE__, __LINE__, __func__);
+            notify(ok ? "Opened script in File Explorer" : "Could not open script in File Explorer");
+        }
         if (selectedAttachment && selectedAttachment->type == "Script" &&
             uiButton(window, "Copy Source",
                      {px + pw - 216.0f, propY + 5.0f, 106.0f, 22.0f},

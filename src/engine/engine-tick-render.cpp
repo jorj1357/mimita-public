@@ -8,6 +8,8 @@
 * Does NOT advance replay export job state or encode video frames.
 * Does NOT own menus, terminal rendering, or UI input.
 */
+#include "map/map-mesh-types.h"
+#include "entities/player-geometry.h"
 #include "physics/config.h"
 #include "video/video-presentation.h"
 #include "engine/engine-tick-render.h"
@@ -246,10 +248,10 @@ static void renderReplayActors(
                 if (!outfitToUse.empty()) {
                     std::uint32_t tex = gTextures.getPath(outfitToUse);
                     if (tex) {
-                        for (auto& mesh : actor->physicalBody.partMeshes)
+                        for (auto& mesh : actor->geometry().physicalBody.partMeshes)
                             for (auto& batch : mesh.batches)
                                 batch.texture = tex;
-                        actor->bodyPartMeshes = actor->physicalBody.partMeshes;
+                        actor->geometry().bodyPartMeshes = actor->geometry().physicalBody.partMeshes;
                     }
                 }
             }
@@ -913,7 +915,7 @@ void engineTickRender(Engine& engine, float dt, bool& worldPassRan)
                                 {"missing", actorPartStats.missing},
                                 {"model_loaded", kv.second.modelLoaded},
                                 {"render_model_key", kv.second.renderModelKey()},
-                                {"node_count", kv.second.nodes.size()},
+                                {"node_count", kv.second.geometry().nodes.size()},
                                 {"first_source_model", firstSourceModel},
                                 {"first_source_node", firstSourceNode}},
                             __FILE__, __LINE__, __FUNCTION__);

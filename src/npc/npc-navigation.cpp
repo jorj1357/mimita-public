@@ -10,6 +10,7 @@ static constexpr float COVER_CHECK_DIST = 4.0f;
 
 #include "physics/movement/physics-collision.h"
 #include "world/world.h"
+#include "world/world-collision.h"
 #include "npc/npc-internal.h"
 #include "npc/npc-difficulty-config.h"
 
@@ -39,8 +40,8 @@ static bool rayHitsAny(glm::vec3 origin, glm::vec3 dir, float maxDist,
     const glm::vec3 rayMin = glm::min(origin, rayEnd) - glm::vec3(0.05f);
     const glm::vec3 rayMax = glm::max(origin, rayEnd) + glm::vec3(0.05f);
     for (int ti : candidates) {
-        if (ti < 0 || ti >= (int)world.collisionMesh.triangles.size()) continue;
-        const CollisionTriangle& tri = world.collisionMesh.triangles[ti];
+        if (ti < 0 || ti >= (int)world.collision().collisionMesh.triangles.size()) continue;
+        const CollisionTriangle& tri = world.collision().collisionMesh.triangles[ti];
         const glm::vec3 triMin = glm::min(tri.a, glm::min(tri.b, tri.c));
         const glm::vec3 triMax = glm::max(tri.a, glm::max(tri.b, tri.c));
         if (triMax.x < rayMin.x || triMin.x > rayMax.x ||
@@ -82,10 +83,10 @@ static bool hasGroundSupport(const Npc& npc, glm::vec3 moveDir,
 
     for (int ti : candidates)
     {
-        if (ti < 0 || ti >= (int)world.collisionMesh.triangles.size())
+        if (ti < 0 || ti >= (int)world.collision().collisionMesh.triangles.size())
             continue;
         float hitT = 0.0f;
-        if (rayTriangleIntersect(origin, down, world.collisionMesh.triangles[ti],
+        if (rayTriangleIntersect(origin, down, world.collision().collisionMesh.triangles[ti],
                                  probeDepth + 1.0f, hitT))
             bestZ = std::max(bestZ, origin.z - hitT);
     }
@@ -138,10 +139,10 @@ float NpcNavigation::groundHeightAt(const World& world, const glm::vec3& pos, fl
     float bestZ = NOT_FOUND;
     for (int ti : candidates)
     {
-        if (ti < 0 || ti >= (int)world.collisionMesh.triangles.size())
+        if (ti < 0 || ti >= (int)world.collision().collisionMesh.triangles.size())
             continue;
         float t;
-        if (rayTriangleIntersect(origin, down, world.collisionMesh.triangles[ti], searchDist, t))
+        if (rayTriangleIntersect(origin, down, world.collision().collisionMesh.triangles[ti], searchDist, t))
         {
             const float z = origin.z - t;
             if (z > bestZ)
@@ -173,10 +174,10 @@ bool NpcNavigation::groundNormalAt(const World& world, const glm::vec3& pos,
     float bestZ = NOT_FOUND;
     for (int ti : candidates)
     {
-        if (ti < 0 || ti >= (int)world.collisionMesh.triangles.size())
+        if (ti < 0 || ti >= (int)world.collision().collisionMesh.triangles.size())
             continue;
         float t;
-        const CollisionTriangle& tri = world.collisionMesh.triangles[ti];
+        const CollisionTriangle& tri = world.collision().collisionMesh.triangles[ti];
         if (rayTriangleIntersect(origin, down, tri, searchDist, t))
         {
             const float z = origin.z - t;
@@ -346,9 +347,9 @@ glm::vec3 NpcNavigation::unstuckDirection(const Npc& npc, unsigned int& rng, con
         float closest = 10.0f;
         for (int ti : candidates)
         {
-            if (ti < 0 || ti >= (int)world.collisionMesh.triangles.size()) continue;
+            if (ti < 0 || ti >= (int)world.collision().collisionMesh.triangles.size()) continue;
             float t;
-            if (rayTriangleIntersect(origin, testDir, world.collisionMesh.triangles[ti], 10.0f, t))
+            if (rayTriangleIntersect(origin, testDir, world.collision().collisionMesh.triangles[ti], 10.0f, t))
                 closest = std::min(closest, t);
         }
         if (closest > best.maxDist)
@@ -444,8 +445,8 @@ glm::vec3 NpcNavigation::findCoverDirection(const Npc& npc, glm::vec3 threatPos,
 
         for (int ti : allCandidates)
         {
-            if (ti < 0 || ti >= (int)world.collisionMesh.triangles.size()) continue;
-            const CollisionTriangle& tri = world.collisionMesh.triangles[ti];
+            if (ti < 0 || ti >= (int)world.collision().collisionMesh.triangles.size()) continue;
+            const CollisionTriangle& tri = world.collision().collisionMesh.triangles[ti];
             glm::vec3 e1 = tri.b - tri.a;
             glm::vec3 e2 = tri.c - tri.a;
             glm::vec3 pVec = glm::cross(toThreatFromCover, e2);

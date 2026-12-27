@@ -7,7 +7,6 @@
 #include <GLFW/glfw3.h>
 #include "camera.h"
 #include "entities/player.h"
-#include "world/world.h"
 #include "npc/npc.h"
 #include "combat/weapon-system.h"
 #include "combat/weapon-registry.h"

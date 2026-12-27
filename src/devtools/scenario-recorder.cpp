@@ -1,6 +1,7 @@
 // Cache-refresh edit (2026-12-10, rpg-luau-cont): force this TU to rebuild
 // after a stale cached object caused undefined ScenarioRecorder::instance()
 // at link (attempt game-dll-20261210T183852811363Z-7e59c0). Behavior-neutral.
+#include "entities/player-geometry.h"
 #include "physics/movement/actor-final-pose-state.h"
 #include "devtools/scenario-recorder.h"
 #include "game/job-bridge-module.h"
@@ -34,6 +35,7 @@
 #include "devtools/scenario-tracks.h"
 #include "devtools/terminal.h"
 #include "entities/player.h"
+#include "physics/movement/player-movement-state.h"
 #include "input/input-frame.h"
 #include "network/multiplayer-context.h"
 #include "terminal/terminal-state.h"
@@ -153,7 +155,7 @@ void appendBodyParts(const Player& player,
                      std::vector<ScenarioTracks::BodyPartBox>& out)
 {
     out.clear();
-    for (const PhysicalBodyPart& part : player.physicalBody.parts)
+    for (const PhysicalBodyPart& part : player.geometry().physicalBody.parts)
     {
         glm::vec3 low(std::numeric_limits<float>::max());
         glm::vec3 high = -low;
@@ -233,7 +235,7 @@ void resolveActorShape(const Player& player,
         actionRotation = action->weaponPoseRotation;
         actionOffset = action->weaponPoseOffset;
     }
-    for (const PhysicalBodyPart& part : player.physicalBody.parts)
+    for (const PhysicalBodyPart& part : player.geometry().physicalBody.parts)
     {
         if (part.name != "rightArm")
             continue;
@@ -491,10 +493,10 @@ nlohmann::json ScenarioRecorder::playerEvidenceJson(const Player& player,
                                                     const World& world) const
 {
     nlohmann::json contacts = nlohmann::json::array();
-    const size_t maxContacts = std::min<size_t>(player.movementContacts.size(), 32);
+    const size_t maxContacts = std::min<size_t>(player.movementState().movementContacts.size(), 32);
     for (size_t i = 0; i < maxContacts; ++i)
     {
-        const MovementContact& contact = player.movementContacts[i];
+        const MovementContact& contact = player.movementState().movementContacts[i];
         contacts.push_back({
             {"contact_id", contact.contactId},
             {"source_event_id", contact.sourceEventId},
@@ -548,9 +550,9 @@ nlohmann::json ScenarioRecorder::playerEvidenceJson(const Player& player,
             return out;
         }()},
         {"contacts", std::move(contacts)},
-        {"contact_count", player.movementContacts.size()},
-        {"duplicate_contact_count", player.movementContacts.duplicateCount},
-        {"overflow_contact_count", player.movementContacts.overflowCount},
+        {"contact_count", player.movementState().movementContacts.size()},
+        {"duplicate_contact_count", player.movementState().movementContacts.duplicateCount},
+        {"overflow_contact_count", player.movementState().movementContacts.overflowCount},
         {"equipped_weapon", player.equippedWeaponId},
         {"equipped_slot", player.equippedSlot}
     };
@@ -740,10 +742,10 @@ void ScenarioRecorder::captureTick(const InputFrame& frame,
 
     nlohmann::json collisionContacts = nlohmann::json::array();
     const size_t maxCollisionContacts =
-        std::min<size_t>(player.movementContacts.size(), 8);
+        std::min<size_t>(player.movementState().movementContacts.size(), 8);
     for (size_t i = 0; i < maxCollisionContacts; ++i)
     {
-        const MovementContact& contact = player.movementContacts[i];
+        const MovementContact& contact = player.movementState().movementContacts[i];
         collisionContacts.push_back({
             {"kind", static_cast<int>(contact.kind)},
             {"source", static_cast<int>(contact.source)},
@@ -761,9 +763,9 @@ void ScenarioRecorder::captureTick(const InputFrame& frame,
         {"on_ground", player.ground.onGround},
         {"stable_on_ground", player.ground.stableOnGround},
         {"has_world_contact", player.ground.hasWorldContact},
-        {"contact_count", player.movementContacts.size()},
-        {"duplicate_contact_count", player.movementContacts.duplicateCount},
-        {"overflow_contact_count", player.movementContacts.overflowCount},
+        {"contact_count", player.movementState().movementContacts.size()},
+        {"duplicate_contact_count", player.movementState().movementContacts.duplicateCount},
+        {"overflow_contact_count", player.movementState().movementContacts.overflowCount},
         {"contacts", std::move(collisionContacts)}
     };
 
@@ -834,7 +836,7 @@ void ScenarioRecorder::captureTick(const InputFrame& frame,
             std::isfinite(player.vel.x) && std::isfinite(player.vel.y) &&
             std::isfinite(player.vel.z);
         const bool contactsPresent =
-            !player.ground.hasWorldContact || !player.movementContacts.empty();
+            !player.ground.hasWorldContact || !player.movementState().movementContacts.empty();
         nlohmann::json missing = nlohmann::json::array();
         if (!actorEvidence["body_parts"].is_array() || parts.empty())
             missing.push_back("body_parts");
@@ -857,7 +859,7 @@ void ScenarioRecorder::captureTick(const InputFrame& frame,
                            {"client_tick", clientTick},
                            {"server_tick", serverTick},
                            {"body_part_count", parts.is_array() ? parts.size() : 0},
-                           {"contact_count", player.movementContacts.size()},
+                           {"contact_count", player.movementState().movementContacts.size()},
                            {"has_world_contact", player.ground.hasWorldContact},
                            {"grounded", player.ground.onGround},
                            {"position", ScenarioTracks::vec3Json(player.pos)},

@@ -24,6 +24,7 @@
 #include "physics/movement/physics-collision.h"
 #include "world/world.h"
 
+#include "world/world-collision.h"
 extern Renderer* gRenderer;
 
 struct DebugTextLabel
@@ -97,7 +98,7 @@ bool projectToScreenUnclamped(const Camera& camera, glm::vec3 worldPos,
 static bool labelOccludedByWorld(const Camera& camera, glm::vec3 worldPos)
 {
     const World* world = mimita::game::worldPtr();
-    if (!world || world->collisionMesh.triangles.empty()) return false;
+    if (!world || world->collision().collisionMesh.triangles.empty()) return false;
     glm::vec3 dir = worldPos - camera.pos;
     const float maxDist = glm::length(dir);
     if (maxDist < 0.75f) return false;
@@ -109,7 +110,7 @@ static bool labelOccludedByWorld(const Camera& camera, glm::vec3 worldPos)
     candidates.clear();
     appendChunkTrianglesForAABB(*world, rayBounds, 0.1f, candidates,
                                 "debugLabelOcclusion");
-    const auto& triangles = world->collisionMesh.triangles;
+    const auto& triangles = world->collision().collisionMesh.triangles;
     for (int ti : candidates) {
         if (ti < 0 || ti >= (int)triangles.size()) continue;
         const CollisionTriangle& tri = triangles[ti];

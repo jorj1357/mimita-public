@@ -8,6 +8,7 @@
 * DOES NOT mutate player combat, movement, or account state.
 */
 
+#include "entities/player-geometry.h"
 #include "player-nameplates.h"
 #include "healthbar-config.h"
 #include "debug/structured-log.h"
@@ -51,7 +52,7 @@ glm::vec3 playerHealthbarAnchor(
     if (usedHeadTransform)
         *usedHeadTransform = false;
 
-    for (const PhysicalBodyPart& part : player.physicalBody.parts)
+    for (const PhysicalBodyPart& part : player.geometry().physicalBody.parts)
     {
         if (part.name != "head")
             continue;

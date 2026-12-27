@@ -11,6 +11,7 @@
 * Does NOT affect rendering, effects, or client prediction state.
 */
 
+#include "physics/collision-primitives.h"
 #include "client-collision-world-view.h"
 
 #include <algorithm>

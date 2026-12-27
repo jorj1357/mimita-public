@@ -9,6 +9,7 @@
 * handler returns EXCEPTION_CONTINUE_SEARCH.
 * Does NOT handle structured exceptions raised inside the handler itself.
 */
+// Owner rule R-ANALYTICS-PRIVACY-01
 #include "debug/crash-handler.h"
 
 #define WIN32_LEAN_AND_MEAN
@@ -826,6 +827,14 @@ LONG WINAPI crashHandler(EXCEPTION_POINTERS* ex)
 
     // Gather exception info
     DWORD code = ex->ExceptionRecord->ExceptionCode;
+    // Best effort, local only. The next launch can report this code after consent.
+    HANDLE codeFile = CreateFileA("config\\analytics-crash-code.bin", GENERIC_WRITE,
+        0, nullptr, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
+    if (codeFile != INVALID_HANDLE_VALUE) {
+        DWORD written = 0;
+        WriteFile(codeFile, &code, sizeof(code), &written, nullptr);
+        CloseHandle(codeFile);
+    }
     void* address = ex->ExceptionRecord->ExceptionAddress;
 
     char moduleName[256];

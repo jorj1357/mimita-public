@@ -1,3 +1,4 @@
+#include "entities/player-geometry.h"
 #include "combat/revolver-system.h"
 #include "game/resident-state-module.h"
 #include "game/gl-resource-bridge-module.h"
@@ -43,6 +44,7 @@ bool serverAuthHits()
 #include "replay/replay.h"
 #include "world/texture-store.h"
 #include "world/world.h"
+#include "world/world-collision.h"
 #include "render/render-command.h"
 #include "render/world-shader.h"
 
@@ -166,7 +168,7 @@ void RevolverSystem::update(const Camera& camera, Player& player, float dt)
     loadHeldModel();
     mTime += dt;
     player.updateModelWorldTransforms();
-    for (const PhysicalBodyPart& part : player.physicalBody.parts) {
+    for (const PhysicalBodyPart& part : player.geometry().physicalBody.parts) {
         if (part.name != "rightArm")
             continue;
 
@@ -195,7 +197,7 @@ void RevolverSystem::update(const Camera& camera, Player& player, float dt)
     
     // Apply recoil to player procedural animation (additive)
     if (player.equippedSlot == 1 && mRecoil > 0.01f) {
-        for (PhysicalBodyPart& part : player.physicalBody.parts) {
+        for (PhysicalBodyPart& part : player.geometry().physicalBody.parts) {
             if (part.name == "rightArm") {
                 // Additive recoil on top of procedural pose
                 part.pose.rotationEuler.x -= mRecoil * 4.0f;
@@ -255,7 +257,7 @@ RevolverShotResult RevolverSystem::fire(const Camera& camera, Player& shooter, N
     playWorldSound("revolvershoot", mMuzzle, rndVolume, rndPitch, 80.0f);
 
     float cameraNearest = MAX_SHOT_DISTANCE;
-    for (const CollisionTriangle& tri : world.collisionMesh.triangles) {
+    for (const CollisionTriangle& tri : world.collision().collisionMesh.triangles) {
         float distance = 0.0f;
         if (rayTriangle(camera.pos, camera.front, tri, distance))
             cameraNearest = std::min(cameraNearest, distance);
@@ -263,7 +265,7 @@ RevolverShotResult RevolverSystem::fire(const Camera& camera, Player& shooter, N
     for (Npc& npc : npcs.all()) {
         if (npc.body.currentHp <= 0) continue;
         npc.body.updateModelWorldTransforms();
-        for (const PhysicalBodyPart& part : npc.body.physicalBody.parts) {
+        for (const PhysicalBodyPart& part : npc.body.geometry().physicalBody.parts) {
             glm::vec3 localCenter = (part.collider.localMin + part.collider.localMax) * 0.5f;
             glm::vec3 center = glm::vec3(part.worldTransform * glm::vec4(localCenter, 1.0f));
             glm::vec3 half = glm::max((part.collider.localMax - part.collider.localMin) * 0.5f, glm::vec3(0.12f));
@@ -283,7 +285,7 @@ RevolverShotResult RevolverSystem::fire(const Camera& camera, Player& shooter, N
     float nearest = MAX_SHOT_DISTANCE;
     bool hitWorld = false;
     glm::vec3 worldNormal = -shotDirection;
-    for (const CollisionTriangle& tri : world.collisionMesh.triangles) {
+    for (const CollisionTriangle& tri : world.collision().collisionMesh.triangles) {
         float distance = 0.0f;
         if (rayTriangle(mMuzzle, shotDirection, tri, distance) && distance < nearest) {
             nearest = distance;
@@ -299,7 +301,7 @@ RevolverShotResult RevolverSystem::fire(const Camera& camera, Player& shooter, N
     for (Npc& npc : npcs.all()) {
         if (npc.body.currentHp <= 0) continue;
         npc.body.updateModelWorldTransforms();
-        for (const PhysicalBodyPart& part : npc.body.physicalBody.parts) {
+        for (const PhysicalBodyPart& part : npc.body.geometry().physicalBody.parts) {
             glm::vec3 localCenter = (part.collider.localMin + part.collider.localMax) * 0.5f;
             glm::vec3 center = glm::vec3(part.worldTransform * glm::vec4(localCenter, 1.0f));
             glm::vec3 half = (part.collider.localMax - part.collider.localMin) * 0.5f;

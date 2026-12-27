@@ -6,6 +6,11 @@
  * just all objects are point + line between points + faces between lines 3 dimesnions
  */
 
+#include "map/map-mesh-types.h"
+#include "physics/collision-primitives.h"
+#include "world/world.h"
+#include "world/world-collision.h"
+#include "world/world-render.h"
 #include "world-gltf-loader.h"
 #include "analytics/analytics-manager.h"
 #include "map/map_loader.h"
@@ -75,24 +80,24 @@ bool loadWorldFromGLB(World& world, const char* path,
         __FILE__, __LINE__, __FUNCTION__);
 
     World candidate;
-    candidate.renderRevision = world.renderRevision + 1;
-    candidate.mapAssetPath = path ? path : "";
+    candidate.render().renderRevision = world.render().renderRevision + 1;
+    candidate.render().mapAssetPath = path ? path : "";
     StaticUnionStats topStaticStats;
     StaticUnionStats topUnionStats;
 
     Debug::log(Debug::Category::GLB, "[WORLD GLB] before loadGLB\n");
 
     auto tStart = std::chrono::steady_clock::now();
-    candidate.mesh = loadGLB(resolvedPath.c_str(), true, &candidate.skyMesh,
+    candidate.render().mesh = loadGLB(resolvedPath.c_str(), true, &candidate.render().skyMesh,
                               &timing, &metrics, "wallv2");
     timing.parse_glb = msSince(tStart);
 
     Debug::log(Debug::Category::GLB, "[WORLD GLB] after loadGLB\n");
 
-    if (candidate.mesh.verts.empty())
+    if (candidate.render().mesh.verts.empty())
     {
         Debug::warn(Debug::Category::World, "[MAP LOAD PHASE] GLB produced no renderable vertices path=%s", path);
-        releaseMeshGLResources(candidate.mesh);
+        releaseMeshGLResources(candidate.render().mesh);
         StructuredLogger::instance().writeEvent(
             StructuredCategory::World, StructuredLevel::Errors,
             "map.load-failed", "map-load", "render_geometry_empty", 0,
@@ -105,43 +110,43 @@ bool loadWorldFromGLB(World& world, const char* path,
         return false;
     }
 
-    metrics.finalExpandedVertexCount = candidate.mesh.verts.size();
-    metrics.renderTriangleCount = candidate.mesh.verts.size() / 3;
+    metrics.finalExpandedVertexCount = candidate.render().mesh.verts.size();
+    metrics.renderTriangleCount = candidate.render().mesh.verts.size() / 3;
 
     tStart = std::chrono::steady_clock::now();
     buildCollisionMeshFromRenderMesh(candidate);
     if (CollisionLodConfig::instance().staticSolidUnion())
         unionStaticSolidGroups(
-            candidate.collisionMesh.triangles, candidate.collisionMesh.solidIds,
+            candidate.collision().collisionMesh.triangles, candidate.collision().collisionMesh.solidIds,
             CollisionLodConfig::instance().staticSolidUnionMaxTriangles(),
             &topUnionStats,
             CollisionLodConfig::instance().staticSolidUnionMaxSolids(),
-            &candidate.collisionMesh.triangleOwner);
-    topStaticStats.inputTriangles = static_cast<uint32_t>(candidate.collisionMesh.triangles.size());
+            &candidate.collision().collisionMesh.triangleOwner);
+    topStaticStats.inputTriangles = static_cast<uint32_t>(candidate.collision().collisionMesh.triangles.size());
     if (CollisionLodConfig::instance().staticFaceRemoval())
         removeFullyCoveredStaticTriangles(
-            candidate.collisionMesh.triangles, candidate.collisionMesh.solidIds,
-            &topStaticStats, &candidate.collisionMesh.triangleOwner);
+            candidate.collision().collisionMesh.triangles, candidate.collision().collisionMesh.solidIds,
+            &topStaticStats, &candidate.collision().collisionMesh.triangleOwner);
     timing.collision_triangles = msSince(tStart);
-    metrics.collisionTriangleCount = candidate.collisionMesh.triangles.size();
+    metrics.collisionTriangleCount = candidate.collision().collisionMesh.triangles.size();
 
     tStart = std::chrono::steady_clock::now();
     buildCollisionChunks(candidate, &metrics);
     timing.collision_chunks = msSince(tStart);
-    metrics.collisionChunkCount = candidate.collisionChunks.size();
+    metrics.collisionChunkCount = candidate.collision().collisionChunks.size();
 
     tStart = std::chrono::steady_clock::now();
     extractSpawnPointsFromGLB(candidate, path);
     double spawnTime = msSince(tStart);
 
     const auto unloadStarted = std::chrono::steady_clock::now();
-    releaseMeshGLResources(world.mesh);
+    releaseMeshGLResources(world.render().mesh);
     world = std::move(candidate);
     // Authored GLB state is keyed by the stable &World.mesh address and node:N.
     // A new map reuses that address, so stale entries from the previous map
     // would otherwise move the new map's nodes to the old map's coordinates.
-    MapGLBAuthoredState::instance().clear(&world.mesh);
-    world.authoredGLBBases.clear();
+    MapGLBAuthoredState::instance().clear(&world.render().mesh);
+    world.render().authoredGLBBases.clear();
     applyAuthoredMapGeometry(
         world, authoredMapId.empty() ? mapIdFromAssetPath(path ? path : "")
                                      : authoredMapId);
@@ -190,16 +195,16 @@ bool loadWorldFromGLB(World& world, const char* path,
            (unsigned long long)metrics.largestPrimitiveIndexCount);
 
     printf("[WORLD GLB] load success path=%s revision=%llu spawns=%zu\n",
-           path, (unsigned long long)world.renderRevision,
+           path, (unsigned long long)world.render().renderRevision,
            world.spawnPoints.size());
     AnalyticsManager::instance().trackMapLoaded(
         path,
-        (int)world.collisionMesh.triangles.size(),
+        (int)world.collision().collisionMesh.triangles.size(),
         (int)world.spawnPoints.size());
     nlohmann::json surfaceMaterials = nlohmann::json::object();
     int untexturedBatches = 0;
     int defaultMaterialBatches = 0;
-    for (const Mesh::Batch& batch : world.mesh.batches)
+    for (const Mesh::Batch& batch : world.render().mesh.batches)
     {
         const std::string material =
             batch.materialName.empty() ? "default" : batch.materialName;
@@ -216,7 +221,7 @@ bool loadWorldFromGLB(World& world, const char* path,
         "render surface material coverage", 0,
         nlohmann::json{
             {"requested_path", path ? path : ""},
-            {"batches", world.mesh.batches.size()},
+            {"batches", world.render().mesh.batches.size()},
             {"untextured_batches", untexturedBatches},
             {"default_material_batches", defaultMaterialBatches},
             {"materials", surfaceMaterials}},
@@ -230,7 +235,7 @@ bool loadWorldFromGLB(World& world, const char* path,
     if (resolvedPath.find("rl_arena") != std::string::npos)
     {
         for (const CollisionTriangle& triangle :
-             world.collisionMesh.triangles)
+             world.collision().collisionMesh.triangles)
         {
             const glm::vec3 n = triangle.normal;
             if (std::fabs(n.x) >= 0.9f)
@@ -254,7 +259,7 @@ bool loadWorldFromGLB(World& world, const char* path,
             {"render_vertices", metrics.finalExpandedVertexCount},
             {"render_triangles", metrics.renderTriangleCount},
             {"collision_normals", normalBuckets},
-            {"collision_triangles", world.collisionMesh.triangles.size()},
+            {"collision_triangles", world.collision().collisionMesh.triangles.size()},
             {"collision_triangles_initial", topStaticStats.inputTriangles},
             {"static_union_solids", topUnionStats.unionSolids},
             {"static_union_output_triangles", topUnionStats.unionOutputTriangles},
@@ -264,14 +269,14 @@ bool loadWorldFromGLB(World& world, const char* path,
             {"static_removal_fallback", topStaticStats.fallback},
             {"collision_chunks", metrics.collisionChunkCount},
             {"spawn_points", world.spawnPoints.size()},
-            {"glb_objects", world.mesh.objects.size()},
-            {"render_revision", world.renderRevision},
-            {"bounds_min", {world.collisionMesh.boundsMin.x,
-                             world.collisionMesh.boundsMin.y,
-                             world.collisionMesh.boundsMin.z}},
-            {"bounds_max", {world.collisionMesh.boundsMax.x,
-                             world.collisionMesh.boundsMax.y,
-                             world.collisionMesh.boundsMax.z}}},
+            {"glb_objects", world.render().mesh.objects.size()},
+            {"render_revision", world.render().renderRevision},
+            {"bounds_min", {world.collision().collisionMesh.boundsMin.x,
+                             world.collision().collisionMesh.boundsMin.y,
+                             world.collision().collisionMesh.boundsMin.z}},
+            {"bounds_max", {world.collision().collisionMesh.boundsMax.x,
+                             world.collision().collisionMesh.boundsMax.y,
+                             world.collision().collisionMesh.boundsMax.z}}},
         __FILE__, __LINE__, __FUNCTION__);
     MimitaImpact::preloadDestructibleGLB(resolvedPath);
     return true;
@@ -407,49 +412,49 @@ bool loadWorldTemplate(const char* path, World& outTemplate)
     const std::string resolvedPath = resolveAssetPath(path);
 
     World candidate;
-    candidate.renderRevision = outTemplate.renderRevision + 1;
-    candidate.mapAssetPath = path ? path : "";
-    candidate.mesh = loadGLB(resolvedPath.c_str(), true, &candidate.skyMesh,
+    candidate.render().renderRevision = outTemplate.render().renderRevision + 1;
+    candidate.render().mapAssetPath = path ? path : "";
+    candidate.render().mesh = loadGLB(resolvedPath.c_str(), true, &candidate.render().skyMesh,
                              &timing, &metrics);
 
-    if (candidate.mesh.verts.empty())
+    if (candidate.render().mesh.verts.empty())
     {
         Debug::warn(Debug::Category::World,
                     "[PROCEDURAL] room template produced no verts path=%s", path);
-        releaseMeshGLResources(candidate.mesh);
+        releaseMeshGLResources(candidate.render().mesh);
         return false;
     }
 
     buildCollisionMeshFromRenderMesh(candidate);
     if (CollisionLodConfig::instance().staticSolidUnion())
         unionStaticSolidGroups(
-            candidate.collisionMesh.triangles, candidate.collisionMesh.solidIds,
+            candidate.collision().collisionMesh.triangles, candidate.collision().collisionMesh.solidIds,
             CollisionLodConfig::instance().staticSolidUnionMaxTriangles(),
             nullptr,
             CollisionLodConfig::instance().staticSolidUnionMaxSolids(),
-            &candidate.collisionMesh.triangleOwner);
+            &candidate.collision().collisionMesh.triangleOwner);
     if (CollisionLodConfig::instance().staticFaceRemoval())
         removeFullyCoveredStaticTriangles(
-            candidate.collisionMesh.triangles, candidate.collisionMesh.solidIds,
-            nullptr, &candidate.collisionMesh.triangleOwner);
+            candidate.collision().collisionMesh.triangles, candidate.collision().collisionMesh.solidIds,
+            nullptr, &candidate.collision().collisionMesh.triangleOwner);
     buildCollisionChunks(candidate, nullptr);
 
-    releaseMeshGLResources(outTemplate.mesh);
+    releaseMeshGLResources(outTemplate.render().mesh);
     outTemplate = std::move(candidate);
 
     Debug::log(Debug::Category::World,
         "[PROCEDURAL] room template loaded path=%s verts=%zu collisionTris=%zu textures=%zu\n",
-        path, outTemplate.mesh.verts.size(),
-        outTemplate.collisionMesh.triangles.size(),
-        outTemplate.mesh.ownedTextures.size());
+        path, outTemplate.render().mesh.verts.size(),
+        outTemplate.collision().collisionMesh.triangles.size(),
+        outTemplate.render().mesh.ownedTextures.size());
     return true;
 }
 
 void appendWorldInstanceNoRebuild(World& target, const World& templateWorld,
                                   const glm::mat4& transform)
 {
-    const Mesh& src = templateWorld.mesh;
-    Mesh& dst = target.mesh;
+    const Mesh& src = templateWorld.render().mesh;
+    Mesh& dst = target.render().mesh;
 
     const size_t vertBase = dst.verts.size();
     const glm::mat3 normalMatrix =
@@ -495,8 +500,8 @@ void appendWorldInstanceNoRebuild(World& target, const World& templateWorld,
     }
 
     // Collision triangles from the template's already-decimated collision mesh.
-    CollisionMeshCache& dc = target.collisionMesh;
-    const CollisionMeshCache& sc = templateWorld.collisionMesh;
+    CollisionMeshCache& dc = target.collision().collisionMesh;
+    const CollisionMeshCache& sc = templateWorld.collision().collisionMesh;
     const bool hadTriangles = !dc.triangles.empty();
     glm::vec3 lo = hadTriangles ? dc.boundsMin : glm::vec3(FLT_MAX);
     glm::vec3 hi = hadTriangles ? dc.boundsMax : glm::vec3(-FLT_MAX);
@@ -540,7 +545,7 @@ void appendWorldInstanceNoRebuild(World& target, const World& templateWorld,
 void commitWorldInstanceBatch(World& target)
 {
     buildCollisionChunks(target, nullptr);
-    target.renderRevision += 1;
+    target.render().renderRevision += 1;
 }
 
 void appendWorldInstance(World& target, const World& templateWorld,
@@ -553,13 +558,13 @@ void appendWorldInstance(World& target, const World& templateWorld,
 void truncateWorldInstances(World& target, size_t baseVertCount,
                             size_t baseBatchCount, size_t baseCollisionCount)
 {
-    Mesh& mesh = target.mesh;
+    Mesh& mesh = target.render().mesh;
     if (baseVertCount < mesh.verts.size())
         mesh.verts.resize(baseVertCount);
     if (baseBatchCount < mesh.batches.size())
         mesh.batches.resize(baseBatchCount);
 
-    CollisionMeshCache& c = target.collisionMesh;
+    CollisionMeshCache& c = target.collision().collisionMesh;
     if (baseCollisionCount < c.triangles.size())
         c.triangles.resize(baseCollisionCount);
     if (c.solidIds.size() > baseCollisionCount)
@@ -590,6 +595,6 @@ void truncateWorldInstances(World& target, size_t baseVertCount,
     }
 
     buildCollisionChunks(target, nullptr);
-    target.renderRevision += 1;
+    target.render().renderRevision += 1;
 }
 

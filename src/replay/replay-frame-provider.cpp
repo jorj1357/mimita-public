@@ -57,7 +57,6 @@
 #include "replay/replay-world.h"
 #include "terminal/terminal-state.h"
 #include "world/world-gltf-loader.h"
-#include "world/world.h"
 
 using json = nlohmann::json;
 namespace fs = std::filesystem;

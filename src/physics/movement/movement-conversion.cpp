@@ -13,6 +13,7 @@
 #include <cmath>
 
 #include "entities/player.h"
+#include "physics/movement/player-movement-state.h"
 #include "config/movement-config.h"
 #include "config/size-scaling-config.h"
 #include "network/server.h"
@@ -116,7 +117,7 @@ MovementState movementStateFromPlayer(const Player& player,
     state.externalImpulse = player.externalImpulse;
     state.externalImpulseCarryTimerSeconds = player.externalImpulseCarryTimer;
     state.externalImpulseMagnitude = player.externalImpulseMagnitude;
-    state.airDebug = player.airDebug;
+    state.airDebug = player.movementState().airDebug;
     state.lastInputMoveAxes = movementClampUnitOrZero(player.inputWishMove);
     state.yaw = player.yaw;
     state.sizeScale = player.sizeScale;
@@ -175,8 +176,8 @@ MovementState movementStateFromPlayer(const Player& player,
     state.groundReturn.available = player.groundReturn.available;
     state.groundReturn.charges = player.groundReturn.charges;
     state.groundReturn.rechargeTimerSeconds = player.groundReturn.rechargeTimer;
-    state.sprint = player.sprint;
-    state.contactHistory = player.movementContactHistory;
+    state.sprint = player.movementState().sprint;
+    state.contactHistory = player.movementState().movementContactHistory;
     return state;
 }
 
@@ -188,7 +189,7 @@ void applyMovementStateToPlayer(const MovementState& state, Player& player)
     player.externalImpulse = state.externalImpulse;
     player.externalImpulseCarryTimer = state.externalImpulseCarryTimerSeconds;
     player.externalImpulseMagnitude = state.externalImpulseMagnitude;
-    player.airDebug = state.airDebug;
+    player.movementState().airDebug = state.airDebug;
     player.inputWishMove = movementClampUnitOrZero(state.lastInputMoveAxes);
     player.yaw = state.yaw;
     player.sizeScale = state.sizeScale;
@@ -246,8 +247,8 @@ void applyMovementStateToPlayer(const MovementState& state, Player& player)
     player.groundReturn.available = state.groundReturn.available;
     player.groundReturn.charges = state.groundReturn.charges;
     player.groundReturn.rechargeTimer = state.groundReturn.rechargeTimerSeconds;
-    player.sprint = state.sprint;
-    player.movementContactHistory = state.contactHistory;
+    player.movementState().sprint = state.sprint;
+    player.movementState().movementContactHistory = state.contactHistory;
     player.syncLegacyStateToLayers();
 }
 

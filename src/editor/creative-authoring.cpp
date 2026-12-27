@@ -3,6 +3,7 @@
 // the in-game command surface. It never edits files directly: buffer edits go
 // through LuauCodeEditor, world edits through MapEditor/MapConfigRegistry, and
 // physics through PhysicalEntitySystem/ConstraintSystem.
+#include "map/map-mesh-types.h"
 #include "editor/creative-authoring.h"
 
 #include <algorithm>
@@ -29,6 +30,7 @@
 #include "physics/constraints/constraint-system.h"
 #include "physics/physical-entity.h"
 #include "world/world.h"
+#include "world/world-render.h"
 #include "worldproject/world-project-sha256.h"
 #include "worldproject/world-project-store.h"
 
@@ -525,7 +527,7 @@ bool describeObject(const std::string& kind, const std::string& id, json& out)
         const MapGLBObject* meshObject = nullptr;
         if (worldIsLoaded()) {
             for (const MapGLBObject& object :
-                 mimita::game::worldPtr()->mesh.objects) {
+                 mimita::game::worldPtr()->render().mesh.objects) {
                 if (object.id == id) { meshObject = &object; break; }
             }
         }
@@ -662,7 +664,7 @@ bool findIdentityByRawId(const std::string& id, std::string& kind, std::string& 
         if (route.id == id) { kind = "route"; foundId = id; return true; }
     if (worldIsLoaded()) {
         const World& world = *mimita::game::worldPtr();
-        for (const MapGLBObject& object : world.mesh.objects)
+        for (const MapGLBObject& object : world.render().mesh.objects)
             if (object.id == id) { kind = "glb"; foundId = id; return true; }
         for (std::size_t i = 0; i < world.spawnPoints.size(); ++i)
             if (inheritedSpawnId(world, i) == id) {
@@ -2245,7 +2247,7 @@ void registerCreativeAuthoringCommands()
                 std::vector<std::string> glbOrder;
                 if (worldIsLoaded()) {
                     for (const MapGLBObject& object :
-                         mimita::game::worldPtr()->mesh.objects) {
+                         mimita::game::worldPtr()->render().mesh.objects) {
                         if (glbById.find(object.id) == glbById.end())
                             glbOrder.push_back(object.id);
                         glbById[object.id] = glbMeshObjectJson(object);

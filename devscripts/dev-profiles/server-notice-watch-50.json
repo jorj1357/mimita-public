@@ -1,0 +1,21 @@
+{
+  "name": "server-notice-watch-50",
+  "launch_mode": 82,
+  "launch_visibility": "hidden",
+  "map": "grasslands",
+  "map_selection": "configured",
+  "allowed_maps_file": "config/gamemode-good-maps.json",
+  "mode": "rpg",
+  "gamemode": "rpg",
+  "weapon_set": 35,
+  "npc_count": 0,
+  "auto_map_rotation": false,
+  "discord_notification": false,
+  "host_player_name": "Notice Watcher Host",
+  "client_name": "Notice Watcher",
+  "server_name": "Watcher Home",
+  "server_bind": "127.0.0.1:0",
+  "require_client_connection": true,
+  "max_mimita_processes": 2,
+  "badconn_preset": "17"
+}

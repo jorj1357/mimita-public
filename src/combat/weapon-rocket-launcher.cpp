@@ -11,9 +11,10 @@
 * Does NOT implement movement, spawn, or respawn policy.
 */
 
+#include "physics/collision-primitives.h"
+#include "entities/player-geometry.h"
 #include "combat/weapon-runtime-types.h"
 #include "combat/weapon-definition.h"
-#include "physics/collision-primitives.h"
 #include "physics/config.h"
 #include "weapon-rocket-launcher.h"
 #include "replay/replay-capture.h"
@@ -42,6 +43,7 @@
 #include "replay/replay.h"
 #include "npc/npc.h"
 #include "world/world.h"
+#include "world/world-collision.h"
 #include "physics/movement/physics-collision.h"
 #include "combat/projectile-render.h"
 
@@ -104,9 +106,9 @@ static bool findNearestWorldSurface(const World& world, const glm::vec3& point,
     float nearestSq = maxDistance * maxDistance;
     outTriangleIndex = -1;
     for (const int index : candidates) {
-        if (index < 0 || static_cast<size_t>(index) >= world.collisionMesh.triangles.size())
+        if (index < 0 || static_cast<size_t>(index) >= world.collision().collisionMesh.triangles.size())
             continue;
-        const auto& triangle = world.collisionMesh.triangles[static_cast<size_t>(index)];
+        const auto& triangle = world.collision().collisionMesh.triangles[static_cast<size_t>(index)];
         const glm::vec3 candidate = closestPointOnTriangle(
             point, triangle.a, triangle.b, triangle.c);
         const float distanceSq = glm::dot(candidate - point, candidate - point);
@@ -584,8 +586,8 @@ void update(
             if (maxDist > 0.001f) {
                 float nearest = maxDist;
                 for (size_t triangleIndex = 0;
-                     triangleIndex < world.collisionMesh.triangles.size(); ++triangleIndex) {
-                    const CollisionTriangle& tri = world.collisionMesh.triangles[triangleIndex];
+                     triangleIndex < world.collision().collisionMesh.triangles.size(); ++triangleIndex) {
+                    const CollisionTriangle& tri = world.collision().collisionMesh.triangles[triangleIndex];
                     float t;
                     if (WeaponFire::rayTriangle(rocket.position, rayDir, tri, t) && t < nearest) {
                         nearest = t;
@@ -641,7 +643,7 @@ void update(
                 for (Npc& npc : npcs.all()) {
                     if (npc.body.currentHp <= 0) continue;
                     npc.body.updateModelWorldTransforms();
-                    for (const PhysicalBodyPart& part : npc.body.physicalBody.parts) {
+                    for (const PhysicalBodyPart& part : npc.body.geometry().physicalBody.parts) {
                         glm::vec3 localCenter = (part.collider.localMin + part.collider.localMax) * 0.5f;
                         glm::vec3 center = glm::vec3(part.worldTransform * glm::vec4(localCenter, 1.0f));
                         glm::vec3 half = (part.collider.localMax - part.collider.localMin) * 0.5f;

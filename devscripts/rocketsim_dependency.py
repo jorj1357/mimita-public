@@ -56,7 +56,11 @@ def _hidden_subprocess_kwargs() -> dict:
     }
 
 
-def _source_identity(source_root: Path) -> tuple[str, str, list[Path]]:
+def _source_identity(source_root: Path,
+                     cache_path: Path | None = None
+                     ) -> tuple[str, str, list[Path], bool]:
+    from dependency_cache import source_tree_identity
+
     git = subprocess.run(
         ["git", "-C", str(source_root), "rev-parse", "HEAD"],
         stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
@@ -91,7 +95,6 @@ def _source_identity(source_root: Path) -> tuple[str, str, list[Path]]:
     if not sources:
         raise RocketSimDependencyError("pinned RocketSim/Bullet source list is empty")
 
-    digest = hashlib.sha256()
     hashed_files = sorted(
         {*sources,
          *[path for suffix in ("*.h", "*.hpp", "*.inl")
@@ -100,13 +103,38 @@ def _source_identity(source_root: Path) -> tuple[str, str, list[Path]]:
            for path in bullet.rglob(suffix)],
          *license_files},
         key=lambda path: path.as_posix().lower())
-    for path in hashed_files:
-        relative = path.relative_to(source_root).as_posix()
-        digest.update(relative.encode("utf-8"))
-        digest.update(b"\0")
-        digest.update(_sha256(path).encode("ascii"))
-        digest.update(b"\n")
-    return revision, digest.hexdigest(), sources
+    source_hash, cache_hit = source_tree_identity(
+        hashed_files, source_root, cache_path, revision)
+    return revision, source_hash, sources, cache_hit
+
+
+def _cached_tool_version(tool: str, run_tool: Callable,
+                         cache_path: Path | None) -> str:
+    from dependency_cache import tool_probe
+
+    def probe() -> str:
+        return _tool_version(tool, run_tool)
+
+    value, _ = tool_probe(cache_path, tool, "version", probe)
+    return value
+
+
+def _cached_compiler_target(compiler: str, run_tool: Callable,
+                            cache_path: Path | None) -> str:
+    from dependency_cache import tool_probe
+
+    def probe() -> str:
+        result = run_tool(
+            [compiler, "-dumpmachine"], stdout=subprocess.PIPE,
+            stderr=subprocess.STDOUT, text=True)
+        if result.returncode != 0:
+            raise RocketSimDependencyError(
+                "could not identify MinGW target: "
+                f"{(result.stdout or '')[-800:]}")
+        return (result.stdout or "").strip()
+
+    target, _ = tool_probe(cache_path, compiler, "dumpmachine", probe)
+    return target
 
 
 def ensure_rocketsim_library(*, repo_root: Path, compiler: str, jobs: int,
@@ -125,18 +153,22 @@ def ensure_rocketsim_library(*, repo_root: Path, compiler: str, jobs: int,
             f"pinned RocketSim checkout not found: {source_root}; set "
             "MIMITA_ROCKETSIM_ROOT to the existing pinned checkout")
 
-    revision, source_hash, sources = _source_identity(source_root)
+    dependency_root = repo_root / "build" / "dependencies" / "rocketsim"
+    probe_cache_path = repo_root / "build" / "dependencies" / "tool-probes.json"
+    revision, source_hash, sources, source_identity_cache_hit = (
+        _source_identity(source_root,
+                         dependency_root / "source-identity-cache.json"))
     compiler = str(Path(compiler).resolve())
     archiver = str((Path(compiler).parent / "ar.exe").resolve())
     if not Path(archiver).is_file():
         raise RocketSimDependencyError(f"MinGW archiver missing: {archiver}")
-    compiler_version = _tool_version(compiler, run_build_tool)
-    archiver_version = _tool_version(archiver, run_build_tool)
-    target_result = run_build_tool(
-        [compiler, "-dumpmachine"], stdout=subprocess.PIPE,
-        stderr=subprocess.STDOUT, text=True)
-    target = (target_result.stdout or "").strip()
-    if target_result.returncode != 0 or "mingw" not in target.lower():
+    compiler_version = _cached_tool_version(
+        compiler, run_build_tool, probe_cache_path)
+    archiver_version = _cached_tool_version(
+        archiver, run_build_tool, probe_cache_path)
+    target = _cached_compiler_target(
+        compiler, run_build_tool, probe_cache_path)
+    if "mingw" not in target.lower():
         raise RocketSimDependencyError(
             f"configured compiler is not a MinGW target compiler: {target!r}")
     if "x86_64" not in target.lower():
@@ -159,7 +191,6 @@ def ensure_rocketsim_library(*, repo_root: Path, compiler: str, jobs: int,
     identity_bytes = json.dumps(identity, sort_keys=True,
                                 separators=(",", ":")).encode("utf-8")
     cache_key = hashlib.sha256(identity_bytes).hexdigest()
-    dependency_root = repo_root / "build" / "dependencies" / "rocketsim"
     cache_dir = dependency_root / cache_key
     archive = cache_dir / "libRocketSim.a"
     metadata_path = cache_dir / "dependency.json"
@@ -262,6 +293,7 @@ def ensure_rocketsim_library(*, repo_root: Path, compiler: str, jobs: int,
         "library": str(archive),
         "library_sha256": library_hash,
         "cache_hit": cache_hit,
+        "source_identity_cache_hit": source_identity_cache_hit,
         "source_count": len(sources),
         "build_seconds": build_seconds,
         "identity_header": str(identity_header),

@@ -19,6 +19,7 @@
 #include "network/ice-transport.h"
 #include "network/ice/ice-config.h"
 #include "network/coordinator-client.h"
+#include "network/schema/packet-header.h"
 #include "debug/structured-log.h"
 
 #include <algorithm>
@@ -343,6 +344,8 @@ bool initServerIceListener(ListenServerState& state)
     metadata.discordNotification = state.discordNotification;
     metadata.hostPlayerName = state.hostPlayerName;
     metadata.port = state.port;
+    metadata.protocolVersion = (int)PROTOCOL_VERSION;
+    metadata.contentSchema = "packet-registry-v1";
 
     const uint64_t roomRegistrationStartedMs = nowMs();
     auto hostResult = coordinatorIceHost(state.iceSessionId, agent->localSdp(), metadata);

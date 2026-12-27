@@ -1,5 +1,9 @@
 // Bloodtest presentation fade pass 2026-11-25
+// Build-latency matched measurement marker 2026-12-27 (comment-only).
+#include "entities/player-geometry.h"
 #include "entities/actor-body.h"
+#include "entities/luau-animation-authoring.h"
+#include "input/input-router.h"
 #include "avatar/avatar.h"
 #include "player.h"
 #include <cstdint>
@@ -104,7 +108,7 @@ glm::mat4 playerRenderPartTransform(const Player& player, const PhysicalBodyPart
             diag.lastSampleMs = nowInterpMs;
             std::uint32_t parts = 0;
             std::uint32_t withPrevious = 0;
-            for (const PhysicalBodyPart& bodyPart : player.physicalBody.parts) {
+            for (const PhysicalBodyPart& bodyPart : player.geometry().physicalBody.parts) {
                 if (bodyPart.nodeIndex < 0)
                     continue;
                 ++parts;
@@ -293,10 +297,10 @@ void Player::render(mimita::game::render::ShaderProgram& shader,
     {
         static std::unordered_set<std::string> loggedLayerActors;
         const std::string actorKey = username.empty() ? "local" : username;
-        if (!physicalBody.parts.empty() && loggedLayerActors.insert(actorKey).second) {
+        if (!geometry().physicalBody.parts.empty() && loggedLayerActors.insert(actorKey).second) {
             int authoredMeat = 0;
             int authoredBone = 0;
-            for (const PhysicalBodyPart& part : physicalBody.parts) {
+            for (const PhysicalBodyPart& part : geometry().physicalBody.parts) {
                 if (!part.layerMeshes[1].verts.empty()) ++authoredMeat;
                 if (!part.layerMeshes[2].verts.empty()) ++authoredBone;
             }
@@ -305,7 +309,7 @@ void Player::render(mimita::game::render::ShaderProgram& shader,
                 "bloodtest.body.layer.ready", actorKey,
                 "body damage layers ready for render", 0,
                 nlohmann::json{{"actor", actorKey},
-                               {"parts", (int)physicalBody.parts.size()},
+                               {"parts", (int)geometry().physicalBody.parts.size()},
                                {"meat_layers", authoredMeat},
                                {"bone_layers", authoredBone}});
         }
@@ -331,7 +335,7 @@ void Player::applyReplayPose(
         glm::rotate(glm::mat4(1.0f), glm::radians(rootYaw), glm::vec3(0, 0, 1));
     std::array<bool, ReplayActorState::MAX_BODY_PARTS> applied{};
     for (int pass = 0; pass < 2; ++pass) {
-    for (PhysicalBodyPart& bodyPart : physicalBody.parts) {
+    for (PhysicalBodyPart& bodyPart : geometry().physicalBody.parts) {
         const ReplayBodyPartState* found = nullptr;
         for (uint8_t i = 0; i < partCount; ++i) {
             if (parts[i].partId == partIdFromName(bodyPart.name.c_str())) {
@@ -344,8 +348,8 @@ void Player::applyReplayPose(
         glm::mat4 parentWorld = root;
         if (found->parentPartId != 0xFF) {
             bool parentApplied = false;
-            for (size_t i = 0; i < physicalBody.parts.size(); ++i) {
-                const PhysicalBodyPart& parent = physicalBody.parts[i];
+            for (size_t i = 0; i < geometry().physicalBody.parts.size(); ++i) {
+                const PhysicalBodyPart& parent = geometry().physicalBody.parts[i];
                 if (i < applied.size() &&
                     partIdFromName(parent.name.c_str()) == found->parentPartId && applied[i]) {
                     parentWorld = parent.worldTransform;
@@ -360,7 +364,7 @@ void Player::applyReplayPose(
             * glm::mat4_cast(found->rotation)
             * glm::scale(glm::mat4(1.0f), found->scale);
         bodyPart.worldTransform = parentWorld * local;
-        const size_t bodyPartIndex = (size_t)(&bodyPart - physicalBody.parts.data());
+        const size_t bodyPartIndex = (size_t)(&bodyPart - geometry().physicalBody.parts.data());
         if (bodyPartIndex < applied.size())
             applied[bodyPartIndex] = true;
 
@@ -397,6 +401,8 @@ void Player::renderCurrentPose(mimita::game::render::ShaderProgram& shader,
     // drawn. The vehicle renderer draws the car.
     if (hideBodyWhileSeated && seatedVehicleId != 0 && !outlinePass)
         return;
+    if (!outlinePass)
+        LuauAnim::noteRendered(*this, InputRouter::frameId());
     auto logRagdollPath = [&](uint32_t stage, const char* event,
                               const char* reason, const nlohmann::json& fields) {
         if (!dead || !ragdollModeActive) return;
@@ -416,28 +422,28 @@ void Player::renderCurrentPose(mimita::game::render::ShaderProgram& shader,
         if (DebugConfig::DEBUG_PERF_MODEL && !perfModelLogged) {
             perfModelLogged = true;
             int totalTris = 0, totalBatches = 0, totalVerts = 0;
-            for (size_t pi = 0; pi < physicalBody.partMeshes.size(); ++pi) {
-                const Mesh& pm = physicalBody.partMeshes[pi];
+            for (size_t pi = 0; pi < geometry().physicalBody.partMeshes.size(); ++pi) {
+                const Mesh& pm = geometry().physicalBody.partMeshes[pi];
                 int tris = (int)pm.verts.size() / 3;
                 totalTris += tris;
                 totalVerts += (int)pm.verts.size();
                 totalBatches += (int)pm.batches.size();
                 printf("[PERF MODEL] part=%s verts=%zu tris=%d batches=%zu\n",
-                       physicalBody.parts[pi].name.c_str(), pm.verts.size(), tris, pm.batches.size());
+                       geometry().physicalBody.parts[pi].name.c_str(), pm.verts.size(), tris, pm.batches.size());
             }
             printf("[PERF MODEL] total: %d vertices, %d triangles, %d batches across %zu parts\n",
-                   totalVerts, totalTris, totalBatches, physicalBody.partMeshes.size());
+                   totalVerts, totalTris, totalBatches, geometry().physicalBody.partMeshes.size());
         } else if (!DebugConfig::DEBUG_PERF_MODEL) {
             perfModelLogged = false;
         }
     }
 
     const bool renderPhysicalParts =
-        !physicalBody.parts.empty() &&
-        physicalBody.partMeshes.size() == physicalBody.parts.size();
+        !geometry().physicalBody.parts.empty() &&
+        geometry().physicalBody.partMeshes.size() == geometry().physicalBody.parts.size();
     const bool renderExtraParts =
-        !physicalBody.extraParts.empty() &&
-        physicalBody.extraPartMeshes.size() == physicalBody.extraParts.size();
+        !geometry().physicalBody.extraParts.empty() &&
+        geometry().physicalBody.extraPartMeshes.size() == geometry().physicalBody.extraParts.size();
     if (modelLoaded && (renderPhysicalParts || renderExtraParts))
     {
         size_t drawableParts = 0;
@@ -566,14 +572,14 @@ void Player::renderCurrentPose(mimita::game::render::ShaderProgram& shader,
         r::activeTexture(0);
         static thread_local std::vector<mimita_actor_rendering::PartV1> planParts;
         static thread_local std::vector<std::uint8_t> planMask;
-        planParts.resize(physicalBody.parts.size());
-        planMask.resize(physicalBody.parts.size());
-        for (size_t i = 0; i < physicalBody.parts.size(); ++i) {
-            const auto& part = physicalBody.parts[i];
+        planParts.resize(geometry().physicalBody.parts.size());
+        planMask.resize(geometry().physicalBody.parts.size());
+        for (size_t i = 0; i < geometry().physicalBody.parts.size(); ++i) {
+            const auto& part = geometry().physicalBody.parts[i];
             const ActorBodyPart kind = actorBodyPartFromName(part.name);
             planParts[i] = {
-                (part.nodeIndex >= 0 && part.nodeIndex < (int)perfectPoseSkeleton.nodes.size()) ? 1u : 0u,
-                i < physicalBody.partMeshes.size() ? (std::uint32_t)physicalBody.partMeshes[i].verts.size() : 0u,
+                (part.nodeIndex >= 0 && part.nodeIndex < (int)geometry().perfectPoseSkeleton.nodes.size()) ? 1u : 0u,
+                i < geometry().physicalBody.partMeshes.size() ? (std::uint32_t)geometry().physicalBody.partMeshes[i].verts.size() : 0u,
                 part.name == "head" ? 1u : 0u,
                 (std::uint32_t)(kind == ActorBodyPart::Unknown ? ActorBodyLayer::Skin : body->layer(kind))};
         }
@@ -591,7 +597,7 @@ void Player::renderCurrentPose(mimita::game::render::ShaderProgram& shader,
         bool combinedDrawn = false;
         bool allPartsSkin = true;
         if (!moduleDrawPlan) {
-            for (const PhysicalBodyPart& part : physicalBody.parts)
+            for (const PhysicalBodyPart& part : geometry().physicalBody.parts)
             {
                 const ActorBodyPart actorPart = actorBodyPartFromName(part.name);
                 if (actorPart == ActorBodyPart::Unknown)
@@ -616,9 +622,9 @@ void Player::renderCurrentPose(mimita::game::render::ShaderProgram& shader,
             (!whiteOverride || outlinePass) && !DebugConfig::DEBUG_CULL &&
             !rigSkinHasAny(this)) {
             bool validPartSet = true;
-            for (const PhysicalBodyPart& part : physicalBody.parts) {
+            for (const PhysicalBodyPart& part : geometry().physicalBody.parts) {
                 if (part.nodeIndex >= 0 &&
-                    part.nodeIndex < static_cast<int>(perfectPoseSkeleton.nodes.size()))
+                    part.nodeIndex < static_cast<int>(geometry().perfectPoseSkeleton.nodes.size()))
                     continue;
                 validPartSet = false;
                 break;
@@ -645,12 +651,12 @@ void Player::renderCurrentPose(mimita::game::render::ShaderProgram& shader,
         static std::int32_t sHoleLoc[8] = {-1, -1, -1, -1, -1, -1, -1, -1};
         if (uHoleCountLoc < 0)
             uHoleCountLoc = shader.uniform("uHoleCount");
-        for (size_t i = 0; i < physicalBody.parts.size(); ++i)
+        for (size_t i = 0; i < geometry().physicalBody.parts.size(); ++i)
         {
             if (moduleDrawPlan && !planMask[i]) continue;
-            const PhysicalBodyPart& part = physicalBody.parts[i];
-            const Mesh& mesh = physicalBody.partMeshes[i];
-            if (part.nodeIndex < 0 || part.nodeIndex >= (int)perfectPoseSkeleton.nodes.size() || mesh.verts.empty())
+            const PhysicalBodyPart& part = geometry().physicalBody.parts[i];
+            const Mesh& mesh = geometry().physicalBody.partMeshes[i];
+            if (part.nodeIndex < 0 || part.nodeIndex >= (int)geometry().perfectPoseSkeleton.nodes.size() || mesh.verts.empty())
                 continue;
             if (!moduleDrawPlan && hideHead && part.name == "head")
                 continue;
@@ -659,6 +665,8 @@ void Player::renderCurrentPose(mimita::game::render::ShaderProgram& shader,
                 ? ActorBodyLayer::Skin : body->layer(actorPart);
             if (!moduleDrawPlan && layer == ActorBodyLayer::Destroyed)
                 continue;
+            if (!outlinePass)
+                LuauAnim::noteRendered(*this, InputRouter::frameId());
             const Mesh* drawMesh = &mesh;
             glm::vec3 layerTint(1.0f);
             if (layer == ActorBodyLayer::Meat || layer == ActorBodyLayer::Bone)
@@ -785,11 +793,11 @@ void Player::renderCurrentPose(mimita::game::render::ShaderProgram& shader,
 
         // Render-only rig parts (wings/stinger/tail). Drawn after physical
         // parts with their own node world transform; never simulated.
-        for (size_t i = 0; i < physicalBody.extraParts.size(); ++i)
+        for (size_t i = 0; i < geometry().physicalBody.extraParts.size(); ++i)
         {
-            const PhysicalBodyPart& part = physicalBody.extraParts[i];
-            const Mesh& mesh = physicalBody.extraPartMeshes[i];
-            if (part.nodeIndex < 0 || part.nodeIndex >= (int)perfectPoseSkeleton.nodes.size() || mesh.verts.empty())
+            const PhysicalBodyPart& part = geometry().physicalBody.extraParts[i];
+            const Mesh& mesh = geometry().physicalBody.extraPartMeshes[i];
+            if (part.nodeIndex < 0 || part.nodeIndex >= (int)geometry().perfectPoseSkeleton.nodes.size() || mesh.verts.empty())
                 continue;
             if (rigSkinFind(this, part.name) != nullptr)
                 continue;
@@ -798,7 +806,7 @@ void Player::renderCurrentPose(mimita::game::render::ShaderProgram& shader,
             drawableBatches += mesh.batches.size();
             drawableVertices += mesh.verts.size();
 
-            uploadBodyPartMeshPart(mesh, (int)(physicalBody.parts.size() + i), renderUploadKey());
+            uploadBodyPartMeshPart(mesh, (int)(geometry().physicalBody.parts.size() + i), renderUploadKey());
 
             const glm::mat4 model = playerRenderPartTransform(*this, part);
             r::uniformMatrix4fv(uModelLoc, 1, &model[0][0]);
@@ -860,7 +868,7 @@ void Player::renderCurrentPose(mimita::game::render::ShaderProgram& shader,
                 ? outlineColor
                 : glm::vec4(0.95f, 0.72f, 0.25f, deathAlpha);
             if (drawSkinnedRigParts(*this, shader, outlinePass, skinColor)) {
-                drawableParts += physicalBody.extraParts.size();
+                drawableParts += geometry().physicalBody.extraParts.size();
                 diagRenderCountPlayerDraw();
             }
             r::uniform1i(shader.uniform("uHoleCount"), 0);
@@ -890,15 +898,15 @@ void Player::renderCurrentPose(mimita::game::render::ShaderProgram& shader,
         return;
     }
 
-    if (modelLoaded && !renderMesh.verts.empty())
+    if (modelLoaded && !geometry().renderMesh.verts.empty())
     {
         if (dead && ragdollModeActive)
             logRagdollPath(
                 2u, "ragdoll.render.path", "fallback render mesh path selected",
                 {{"actor_id", username}, {"path", "render_mesh"},
-                 {"vertices", renderMesh.verts.size()}, {"batches", renderMesh.batches.size()},
+                 {"vertices", geometry().renderMesh.verts.size()}, {"batches", geometry().renderMesh.batches.size()},
                  {"shader_program", shader.program()}, {"position", {pos.x, pos.y, pos.z}}});
-        const std::uint32_t meshVao = uploadPlayerMeshIfNeeded(renderMesh, renderUploadKey());
+        const std::uint32_t meshVao = uploadPlayerMeshIfNeeded(geometry().renderMesh, renderUploadKey());
 
         glm::mat4 model =
             glm::translate(glm::mat4(1.0f), pos) *
@@ -936,7 +944,7 @@ void Player::renderCurrentPose(mimita::game::render::ShaderProgram& shader,
         }
         r::activeTexture(0);
         r::bindVertexArray(meshVao);
-        for (const Mesh::Batch& batch : renderMesh.batches)
+        for (const Mesh::Batch& batch : geometry().renderMesh.batches)
         {
             bindAvatarTexture(*this, batch, username, "renderMesh");
             r::drawArrays(r::Primitive::Triangles,
@@ -1011,18 +1019,18 @@ void Player::renderDepth(mimita::game::render::ShaderProgram& shadowShader, cons
     std::int32_t loc = shadowShader.uniform("uLightMVP");
 
     const bool havePhysicalParts =
-        !physicalBody.parts.empty() &&
-        physicalBody.partMeshes.size() == physicalBody.parts.size();
+        !geometry().physicalBody.parts.empty() &&
+        geometry().physicalBody.partMeshes.size() == geometry().physicalBody.parts.size();
     const bool haveExtraParts =
-        !physicalBody.extraParts.empty() &&
-        physicalBody.extraPartMeshes.size() == physicalBody.extraParts.size();
+        !geometry().physicalBody.extraParts.empty() &&
+        geometry().physicalBody.extraPartMeshes.size() == geometry().physicalBody.extraParts.size();
     if (modelLoaded && (havePhysicalParts || haveExtraParts))
     {
-        for (size_t i = 0; i < physicalBody.parts.size(); ++i)
+        for (size_t i = 0; i < geometry().physicalBody.parts.size(); ++i)
         {
-            const PhysicalBodyPart& part = physicalBody.parts[i];
-            const Mesh& mesh = physicalBody.partMeshes[i];
-            if (part.nodeIndex < 0 || part.nodeIndex >= (int)perfectPoseSkeleton.nodes.size() || mesh.verts.empty())
+            const PhysicalBodyPart& part = geometry().physicalBody.parts[i];
+            const Mesh& mesh = geometry().physicalBody.partMeshes[i];
+            if (part.nodeIndex < 0 || part.nodeIndex >= (int)geometry().perfectPoseSkeleton.nodes.size() || mesh.verts.empty())
                 continue;
 
             uploadBodyPartMeshPart(mesh, (int)i, renderUploadKey());
@@ -1041,9 +1049,9 @@ void Player::renderDepth(mimita::game::render::ShaderProgram& shadowShader, cons
         return;
     }
 
-    if (modelLoaded && !renderMesh.verts.empty())
+    if (modelLoaded && !geometry().renderMesh.verts.empty())
     {
-        const std::uint32_t meshVao = uploadPlayerMeshIfNeeded(renderMesh, renderUploadKey());
+        const std::uint32_t meshVao = uploadPlayerMeshIfNeeded(geometry().renderMesh, renderUploadKey());
 
         glm::mat4 modelMat =
             glm::translate(glm::mat4(1.0f), pos) *
@@ -1054,7 +1062,7 @@ void Player::renderDepth(mimita::game::render::ShaderProgram& shadowShader, cons
             r::uniformMatrix4fv(loc, 1, &mvp[0][0]);
 
         r::bindVertexArray(meshVao);
-        for (const Mesh::Batch& batch : renderMesh.batches)
+        for (const Mesh::Batch& batch : geometry().renderMesh.batches)
             r::drawArrays(r::Primitive::Triangles,
                           static_cast<std::int32_t>(batch.first),
                           static_cast<std::int32_t>(batch.count));

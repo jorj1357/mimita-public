@@ -9,9 +9,10 @@
 
 #pragma once
 
-#include "world/world.h"
 #include <cstdint>
 #include <string>
+
+struct World;
 
 struct MapLoadTiming {
     double read_glb = 0;

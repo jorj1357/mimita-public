@@ -288,3 +288,174 @@
 }
 
 .portfolioPage .portfolio-feature video { aspect-ratio: 1; max-height: 55vh; }
+
+
+/* Tune artwork size and motion in data/portfolio-motion.js. */
+.portfolioPage::before { background: none; }
+.portfolio-ornaments {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  overflow: hidden;
+  pointer-events: none;
+  contain: strict;
+}
+.portfolioPage > .portfolio-screen { position: relative; z-index: 1; }
+/* Mode 2 blends the artwork with the entire reading surface, including video. */
+.portfolio-ornaments.overlay-mode { z-index: 3; mix-blend-mode: difference; }
+.portfolio-ornaments.overlay-mode .portfolio-fall { opacity: 1; }
+
+.portfolio-fall {
+  position: absolute;
+  left: var(--x);
+  top: calc(var(--size) * -1.6);
+  width: var(--size);
+  height: var(--size);
+  opacity: var(--ornament-opacity);
+  mix-blend-mode: difference;
+  animation: portfolio-fall var(--duration) linear var(--delay) infinite;
+}
+.portfolio-fall img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  animation: portfolio-spin var(--spin-duration) linear infinite;
+  animation-direction: var(--spin-direction);
+  transform: rotate(var(--angle));
+}
+.portfolio-fall .invert-ornament { filter: invert(1); }
+@keyframes portfolio-fall {
+  from { transform: translate3d(0, 0, 0); }
+  to { transform: translate3d(var(--drift), calc(100vh + var(--size) * 3.2), 0); }
+}
+@keyframes portfolio-spin {
+  from { transform: rotate(var(--angle)); }
+  to { transform: rotate(calc(var(--angle) + 360deg)); }
+}
+.motion-paused .portfolio-fall { animation: none; top: var(--still-y); }
+.motion-paused .portfolio-fall img { animation: none; }
+.portfolio-motion-toggle {
+  color: #f06a6a;
+  background: #101010;
+  border: 1px solid #777;
+  padding: 2px 8px;
+  font: inherit;
+  cursor: pointer;
+}
+.portfolioPage .portfolio-header { flex-wrap: wrap; gap: 8px; }
+.portfolioPage .portfolio-block > p,
+.portfolioPage .featured-projects article {
+  background: #101010;
+  border: 1px solid #696969;
+  padding: 10px 14px;
+}
+.portfolioPage .portfolio-block > p { margin: 8px 12px; }
+.portfolioPage .featured-projects article { margin: 10px 12px; }
+.portfolioPage .portfolio-block h2,
+.portfolioPage .portfolio-title {
+  background-image: linear-gradient(90deg, #050505 45%, rgba(5,5,5,.78)),
+    url("/portfolio-ornaments/ornament-3.webp");
+  background-position: right center;
+  background-size: auto, auto 240%;
+}
+.portfolioPage .portfolio-header,
+.portfolioPage .portfolio-title,
+.portfolioPage .portfolio-feature,
+.portfolioPage .portfolio-project-video,
+.portfolioPage .portfolio-block h2 {
+  border: 2px solid #f00;
+  border-radius: 0;
+  box-shadow: none;
+  text-shadow: none;
+}
+.portfolioPage footer.portfolio-header { margin: 24px 0 0; }
+.portfolioPage .featured-projects h4 { color: #fff; font-size: clamp(21px, 2.5vw, 30px); margin: 10px 0; }
+.spotify-embed { display: grid; gap: 6px; margin: 10px 0; max-width: 520px; }
+.spotify-embed iframe { border: 0; border-radius: 10px; width: 100%; }
+.spotify-embed a { display: inline-flex; align-items: center; gap: 8px; width: fit-content; }
+.spotify-embed img { width: 22px; height: 22px; object-fit: contain; }
+.spotify-embed button {
+  font: inherit;
+  color: #e1e6ff;
+  background: #181818;
+  border: 1px solid #777;
+  padding: 8px 12px;
+  cursor: pointer;
+  text-align: left;
+}
+
+/* Professional mode */
+.portfolioPage:is(.portfolio-mode-3, .portfolio-mode-4) { background: #484848; }
+.portfolioPage:is(.portfolio-mode-3, .portfolio-mode-4)::before {
+  z-index: -2;
+  background: #a0a0a0 url("/portfolio-ornaments/ornament-1.webp") center / 100% 100% no-repeat;
+  filter: brightness(.45);
+}
+:is(.portfolio-mode-3, .portfolio-mode-4) .portfolio-fall { mix-blend-mode: normal; opacity: .8; }
+:is(.portfolio-mode-3, .portfolio-mode-4) .portfolio-fall img { filter: grayscale(1) brightness(.14); }
+:is(.portfolio-mode-3, .portfolio-mode-4) .portfolio-fall .invert-ornament { filter: invert(1) grayscale(1) brightness(.14); }
+:is(.portfolio-mode-3, .portfolio-mode-4) .portfolio-header,
+:is(.portfolio-mode-3, .portfolio-mode-4) .portfolio-title,
+:is(.portfolio-mode-3, .portfolio-mode-4) .portfolio-block h2,
+:is(.portfolio-mode-3, .portfolio-mode-4) .portfolio-feature,
+:is(.portfolio-mode-3, .portfolio-mode-4) .silent-video {
+  background-color: #080808;
+  background-image: linear-gradient(90deg, rgba(5,5,5,.9) 25%, rgba(5,5,5,.12) 85%),
+    url("/portfolio-ornaments/ornament-3.webp");
+  background-repeat: no-repeat;
+  background-position: right center;
+  background-size: auto, auto 180%;
+  border: 2px solid #f00;
+}
+:is(.portfolio-mode-3, .portfolio-mode-4) .portfolio-feature,
+:is(.portfolio-mode-3, .portfolio-mode-4) .silent-video { padding: 6px; }
+:is(.portfolio-mode-3, .portfolio-mode-4) .portfolio-block > p,
+:is(.portfolio-mode-3, .portfolio-mode-4) .featured-projects article,
+:is(.portfolio-mode-3, .portfolio-mode-4) .featured-projects details > p {
+  background-color: #101010;
+  background-image: linear-gradient(90deg, rgba(12,12,12,.88) 10%, rgba(12,12,12,.28) 85%),
+    url("/portfolio-ornaments/ornament-3.webp");
+  background-position: right center;
+  background-size: auto, 75% 150%;
+  background-repeat: no-repeat;
+}
+:is(.portfolio-mode-3, .portfolio-mode-4) .featured-projects article { border: 2px solid #f00; }
+
+
+/* R-PORTFOLIO-ART-04. Two stationary layers behind each panel's content. */
+.portfolioPage.portfolio-mode-4 [data-panel-art] {
+  position: relative;
+  isolation: isolate;
+  overflow: clip;
+  background-image: none;
+}
+.portfolio-mode-4 [data-panel-art]::before,
+.portfolio-mode-4 [data-panel-art]::after {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  pointer-events: none;
+  aspect-ratio: 1;
+  background: var(--art-image) center / contain no-repeat;
+  width: var(--art-width);
+  left: var(--art-x);
+  top: var(--art-y);
+  transform: translate(-50%, -50%) rotate(var(--art-angle));
+  filter: invert(1) grayscale(1) brightness(.65);
+  opacity: .32;
+}
+.portfolio-mode-4 [data-panel-art]::before {
+  --art-image: var(--panel-art-0-image);
+  --art-width: var(--panel-art-0-width);
+  --art-x: var(--panel-art-0-x);
+  --art-y: var(--panel-art-0-y);
+  --art-angle: var(--panel-art-0-angle);
+}
+.portfolio-mode-4 [data-panel-art]::after {
+  --art-image: var(--panel-art-1-image);
+  --art-width: var(--panel-art-1-width);
+  --art-x: var(--panel-art-1-x);
+  --art-y: var(--panel-art-1-y);
+  --art-angle: var(--panel-art-1-angle);
+}

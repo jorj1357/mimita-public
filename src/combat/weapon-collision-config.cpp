@@ -1,3 +1,4 @@
+#include "combat/player-weapon-collision-state.h"
 #include "combat/weapon-collision-debug.h"
 #include "weapon-collision-config.h"
 
@@ -254,14 +255,14 @@ void WeaponCollisionJsonConfig::applyCollisionConfig(Player& player) {
     const WeaponDefinition* definition = WeaponRegistry::instance().get(weaponId);
     if (definition && definition->grenadeEffect.enabled) {
         const bool hadCollider = player.collision.hasWeaponCollisionCapsule ||
-            !player.weaponColliderMesh.empty() ||
+            !player.weaponCollisionState().weaponColliderMesh.empty() ||
             !player.weaponCollisionDebug->capsules.empty();
         const bool changedWeapon = player.weaponCollisionDebug->weaponId != weaponId;
         player.collision.hasWeaponCollisionCapsule = false;
-        player.weaponCollisionCapsule = Capsule{};
-        player.weaponColliderMesh.clear();
-        player.weaponColliderMeshPath.clear();
-        player.weaponCollisionName.clear();
+        player.weaponCollisionState().weaponCollisionCapsule = Capsule{};
+        player.weaponCollisionState().weaponColliderMesh.clear();
+        player.weaponCollisionState().weaponColliderMeshPath.clear();
+        player.weaponCollisionState().weaponCollisionName.clear();
         player.weaponCollisionDebug.reset();
         player.weaponCollisionDebug->weaponId = weaponId;
         player.weaponCollisionDebug->capsuleMode = true;
@@ -279,7 +280,7 @@ void WeaponCollisionJsonConfig::applyCollisionConfig(Player& player) {
     }
 
     const bool wasJsonMesh = player.weaponCollisionDebug->usesJsonMesh &&
-        player.weaponColliderMeshPath == "__weaponcollisions_json_boxes__";
+        player.weaponCollisionState().weaponColliderMeshPath == "__weaponcollisions_json_boxes__";
     player.weaponCollisionDebug->usesJsonMesh = false;
     player.weaponCollisionDebug->bounceMode = WeaponBounceMode::InheritActor;
     player.weaponCollisionDebug->playerBounce = 0.0f;
@@ -302,10 +303,10 @@ void WeaponCollisionJsonConfig::applyCollisionConfig(Player& player) {
         // Explicitly zero hitbox (used by `nothing`). Clear any collision state
         // left by the previous equipped weapon instead of silently keeping it.
         player.collision.hasWeaponCollisionCapsule = false;
-        player.weaponCollisionCapsule = Capsule{};
-        player.weaponColliderMesh.clear();
-        player.weaponColliderMeshPath.clear();
-        player.weaponCollisionName.clear();
+        player.weaponCollisionState().weaponCollisionCapsule = Capsule{};
+        player.weaponCollisionState().weaponColliderMesh.clear();
+        player.weaponCollisionState().weaponColliderMeshPath.clear();
+        player.weaponCollisionState().weaponCollisionName.clear();
         dbg = WeaponCollisionRuntimeDebug{};
         dbg.weaponId = weaponId;
         dbg.capsuleMode = true;
@@ -316,10 +317,10 @@ void WeaponCollisionJsonConfig::applyCollisionConfig(Player& player) {
 
     if (!entry->collidesWithWorld) {
         player.collision.hasWeaponCollisionCapsule = false;
-        player.weaponCollisionCapsule = Capsule{};
-        player.weaponColliderMesh.clear();
-        player.weaponColliderMeshPath.clear();
-        player.weaponCollisionName.clear();
+        player.weaponCollisionState().weaponCollisionCapsule = Capsule{};
+        player.weaponCollisionState().weaponColliderMesh.clear();
+        player.weaponCollisionState().weaponColliderMeshPath.clear();
+        player.weaponCollisionState().weaponCollisionName.clear();
         dbg = WeaponCollisionRuntimeDebug{};
         dbg.weaponId = weaponId;
         dbg.visibleFromConfig = entry->visible;
@@ -340,7 +341,7 @@ void WeaponCollisionJsonConfig::applyCollisionConfig(Player& player) {
         dbg.capsuleMode = true;
         dbg.fromJsonConfig = true;
         dbg.valid = player.collision.hasWeaponCollisionCapsule ||
-                    !player.weaponColliderMesh.empty();
+                    !player.weaponCollisionState().weaponColliderMesh.empty();
         dbg.spheres.clear();
         dbg.capsules.clear();
         dbg.boxes.clear();
@@ -383,13 +384,13 @@ void WeaponCollisionJsonConfig::applyCollisionConfig(Player& player) {
                 if (len > 0.000001f) { t.normal = n / len; out.push_back(t); }
             }
         };
-        player.weaponColliderMesh.clear();
+        player.weaponCollisionState().weaponColliderMesh.clear();
         for (const auto& box : entry->boxes)
-            if (box.enabled) buildBox(box, player.weaponColliderMesh);
-        player.weaponColliderMeshPath = "__weaponcollisions_json_boxes__";
+            if (box.enabled) buildBox(box, player.weaponCollisionState().weaponColliderMesh);
+        player.weaponCollisionState().weaponColliderMeshPath = "__weaponcollisions_json_boxes__";
         if (!wasJsonMesh)
-            player.previousWeaponModelTransform = player.weaponModelTransform;
-        dbg.valid = !player.weaponColliderMesh.empty();
+            player.weaponCollisionState().previousWeaponModelTransform = player.weaponCollisionState().weaponModelTransform;
+        dbg.valid = !player.weaponCollisionState().weaponColliderMesh.empty();
         dbg.fromJsonConfig = false;
         dbg.capsuleMode = false;
         dbg.usesJsonMesh = dbg.valid;
@@ -434,7 +435,7 @@ void WeaponCollisionJsonConfig::applyCollisionConfig(Player& player) {
         for (const auto& cc : entry->capsules)
             if (cc.enabled) allCapsules.push_back(&cc);
 
-        const glm::mat4& weaponXform = player.weaponCollisionWorld;
+        const glm::mat4& weaponXform = player.weaponCollisionState().weaponCollisionWorld;
 
         for (size_t i = 0; i < allCapsules.size(); ++i) {
             const WeaponCollisionCapsuleConfig* cc = allCapsules[i];
@@ -472,9 +473,9 @@ void WeaponCollisionJsonConfig::applyCollisionConfig(Player& player) {
 
             // First capsule is the primary (backward compat)
             if (i == 0) {
-                player.weaponGripLocal = localStart;
-                player.weaponMuzzleLocal = localEnd;
-                player.weaponRadiusLocal = localRadius;
+                player.weaponCollisionState().weaponGripLocal = localStart;
+                player.weaponCollisionState().weaponMuzzleLocal = localEnd;
+                player.weaponCollisionState().weaponRadiusLocal = localRadius;
                 player.collision.hasWeaponCollisionCapsule = true;
                 dbg.capsule = debugCap;
             }
@@ -519,7 +520,7 @@ void WeaponCollisionJsonConfig::applyCollisionConfig(Player& player) {
     for (int i = 0; i < oldCount && i < 256; ++i)
         oldPrevCenter[i] = dbg.spheres[i].currentCenter;
 
-    const glm::mat4& weaponXform = player.weaponCollisionWorld;
+    const glm::mat4& weaponXform = player.weaponCollisionState().weaponCollisionWorld;
 
     // Transform a local-space point to world space
     auto toWorld = [&](const glm::vec3& local) -> glm::vec3 {

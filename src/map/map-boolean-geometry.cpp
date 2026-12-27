@@ -1,3 +1,4 @@
+#include "physics/collision-primitives.h"
 #include "map/map-boolean-geometry.h"
 
 #include <algorithm>

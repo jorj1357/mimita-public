@@ -1,5 +1,10 @@
+#include "combat/player-weapon-runtime.h"
+#include "combat/player-weapon-collision-state.h"
+#include "entities/player-geometry.h"
 #include "entities/avatar-rig.h"
+#include "entities/luau-animation-authoring.h"
 #include "player.h"
+#include <cstring>
 
 // 2026-11-28 M3: foot-IK axis calibration + terminal animation edit commands.
 
@@ -260,7 +265,7 @@ static float pointSegmentDistance(const glm::vec3& p, const glm::vec3& a,
 // weapon is mounted on.
 static glm::vec3 bodyPartHandWorld(const Player& player, const char* name)
 {
-    for (const PhysicalBodyPart& part : player.physicalBody.parts) {
+    for (const PhysicalBodyPart& part : player.geometry().physicalBody.parts) {
         if (part.name != name)
             continue;
         const glm::vec3 boundsSize = part.collider.localMax - part.collider.localMin;
@@ -408,6 +413,541 @@ static glm::mat4 poseMatrix(const ProceduralPose& pose)
     return m;
 }
 
+// ── R-ANIM-LUA-03: full Luau skeleton ownership ───────────────────────────
+namespace LuauAnim {
+namespace {
+
+struct OwnedActor
+{
+    bool active = false;
+    std::uint32_t actorId = 0;
+    std::string actorKind;
+    std::string actorName;
+    Player* player = nullptr;
+    std::string scriptId;
+    std::string sourceHash;
+    std::string rigHash;
+    std::uint64_t revision = 0;
+    std::uint64_t acceptedTick = 0;
+    bool hasPose = false;
+    std::uint64_t lastSubmittedTick = 0;
+    std::uint64_t poseRevision = 0;
+    std::string intentId;
+    std::vector<PartPose> neutral;
+    std::vector<PartPose> pose;
+    bool samplePending = true;
+    std::uint64_t sampleTick = 0;
+    bool scriptClosed = false;
+    std::uint64_t lastRenderedRevision = 0;
+    bool lastRenderedHadPose = false;
+};
+
+std::unordered_map<std::uint32_t, OwnedActor> gOwned;
+std::uint64_t gNextRevision = 0;
+std::uint64_t gNextIntent = 0;
+std::unordered_map<const Player*, std::uint32_t> gPointerActor;
+
+OwnedActor* findByPlayer(const Player* player)
+{
+    if (!player) return nullptr;
+    const auto ptr = gPointerActor.find(player);
+    if (ptr == gPointerActor.end()) return nullptr;
+    const auto it = gOwned.find(ptr->second);
+    return it == gOwned.end() || !it->second.active ? nullptr : &it->second;
+}
+
+void hashBytes(std::uint64_t& h, const void* data, std::size_t size)
+{
+    const auto* bytes = static_cast<const unsigned char*>(data);
+    for (std::size_t i = 0; i < size; ++i)
+    {
+        h ^= bytes[i];
+        h *= 1099511628211ull;
+    }
+}
+
+std::string computeRigHash(const Player& player)
+{
+    std::uint64_t h = 1469598103934665603ull;
+    const auto& nodes = player.geometry().perfectPoseSkeleton.nodes;
+    const auto& rests = player.geometry().perfectPoseSkeleton.restLocalTransforms;
+    for (std::size_t i = 0; i < nodes.size(); ++i)
+    {
+        hashBytes(h, nodes[i].name.data(), nodes[i].name.size());
+        hashBytes(h, &nodes[i].parent, sizeof(nodes[i].parent));
+        if (i < rests.size())
+            hashBytes(h, &rests[i], sizeof(glm::mat4));
+    }
+    char text[32]{};
+    std::snprintf(text, sizeof(text), "%016llx", static_cast<unsigned long long>(h));
+    return text;
+}
+
+int resolveNode(const Player& player, const std::string& name)
+{
+    const auto& nodes = player.geometry().perfectPoseSkeleton.nodes;
+    for (std::size_t i = 0; i < nodes.size(); ++i)
+        if (nodes[i].name == name)
+            return static_cast<int>(i);
+    for (const PhysicalBodyPart& part : player.geometry().physicalBody.parts)
+        if (part.name == name && part.nodeIndex >= 0 &&
+            part.nodeIndex < static_cast<int>(nodes.size()))
+            return part.nodeIndex;
+    for (const PhysicalBodyPart& part : player.geometry().physicalBody.extraParts)
+        if (part.name == name && part.nodeIndex >= 0 &&
+            part.nodeIndex < static_cast<int>(nodes.size()))
+            return part.nodeIndex;
+    return -1;
+}
+
+bool validateParts(const Player& player, std::vector<PartPose>& parts,
+                   std::string& error)
+{
+    if (parts.size() > 64)
+    {
+        error = "pose exceeds 64 parts";
+        return false;
+    }
+    for (PartPose& part : parts)
+    {
+        if (part.name.empty() || part.name.size() > 96)
+        {
+            error = "invalid rig node name";
+            return false;
+        }
+        if (part.space != "local")
+        {
+            error = "unsupported coordinate space: " + part.space;
+            return false;
+        }
+        if (!part.hasRotation && !part.hasTranslation && !part.hasScale)
+        {
+            error = "part has no authored channel: " + part.name;
+            return false;
+        }
+        const glm::vec3 r = part.rotation;
+        const glm::vec3 t = part.translation;
+        const glm::vec3 s = part.scale;
+        if (!std::isfinite(r.x) || !std::isfinite(r.y) || !std::isfinite(r.z) ||
+            !std::isfinite(t.x) || !std::isfinite(t.y) || !std::isfinite(t.z) ||
+            !std::isfinite(s.x) || !std::isfinite(s.y) || !std::isfinite(s.z))
+        {
+            error = "non-finite pose value: " + part.name;
+            return false;
+        }
+        if (std::fabs(r.x) > 3600.0f || std::fabs(r.y) > 3600.0f ||
+            std::fabs(r.z) > 3600.0f)
+        {
+            error = "rotation exceeds authored range: " + part.name;
+            return false;
+        }
+        if (glm::length(t) > 20.0f)
+        {
+            error = "translation exceeds authored range: " + part.name;
+            return false;
+        }
+        if (s.x < 0.01f || s.y < 0.01f || s.z < 0.01f ||
+            s.x > 100.0f || s.y > 100.0f || s.z > 100.0f)
+        {
+            error = "scale outside 0.01..100: " + part.name;
+            return false;
+        }
+        const int node = resolveNode(player, part.name);
+        if (node < 0)
+        {
+            error = "unknown rig node: " + part.name;
+            return false;
+        }
+        part.nodeIndex = node;
+    }
+    return true;
+}
+
+void applyPartChannels(ProceduralPose& target, const PartPose& part)
+{
+    if (part.hasRotation) target.rotationEuler = part.rotation;
+    if (part.hasTranslation) target.translation = part.translation;
+    if (part.hasScale) target.scale = part.scale;
+}
+
+glm::quat quatFromMat4(const glm::mat4& m)
+{
+    const glm::mat3 r(m);
+    const float det = glm::determinant(r);
+    if (!std::isfinite(det) || std::fabs(det) < 1e-10f)
+        return glm::quat(1.0f, 0.0f, 0.0f, 0.0f);
+    return glm::normalize(glm::quat_cast(r));
+}
+
+float quatAngleDeg(const glm::quat& a, const glm::quat& b)
+{
+    const float d = std::fabs(glm::clamp(glm::dot(a, b), -1.0f, 1.0f));
+    return glm::degrees(2.0f * std::acos(d));
+}
+
+std::string vec3Text(const glm::vec3& v)
+{
+    char text[96]{};
+    std::snprintf(text, sizeof(text), "%.6f,%.6f,%.6f", v.x, v.y, v.z);
+    return text;
+}
+
+} // namespace
+
+RigInfo describeRig(const Player* player)
+{
+    RigInfo info;
+    if (!player)
+    {
+        info.reason = "actor has no live skeleton";
+        return info;
+    }
+    const auto& nodes = player->geometry().perfectPoseSkeleton.nodes;
+    if (nodes.empty())
+    {
+        info.reason = "actor skeleton is not loaded";
+        return info;
+    }
+    info.accepted = true;
+    info.rigHash = computeRigHash(*player);
+    info.nodes.reserve(nodes.size());
+    for (const TransformNode& node : nodes)
+        info.nodes.push_back(node.name);
+    return info;
+}
+
+ClaimOutcome claimActor(std::uint32_t actorId,
+                        const std::string& actorKind,
+                        const std::string& actorName,
+                        Player* player,
+                        const std::string& scriptId,
+                        const std::string& sourceHash,
+                        std::uint64_t tick,
+                        const std::vector<PartPose>& neutral)
+{
+    ClaimOutcome out;
+    if (!player || actorId == 0 || sourceHash.empty())
+    {
+        out.reason = !player ? "actor has no live skeleton" : "invalid claim";
+        return out;
+    }
+    std::vector<PartPose> checkedNeutral = neutral;
+    std::string error;
+    if (!validateParts(*player, checkedNeutral, error))
+    {
+        out.reason = error;
+        return out;
+    }
+    const std::string rigHash = computeRigHash(*player);
+    auto it = gOwned.find(actorId);
+    const bool sameActivation =
+        it != gOwned.end() && it->second.active &&
+        it->second.scriptId == scriptId &&
+        it->second.sourceHash == sourceHash &&
+        it->second.player == player &&
+        it->second.rigHash == rigHash;
+    if (sameActivation)
+    {
+        out.accepted = true;
+        out.activated = false;
+        out.revision = it->second.revision;
+        out.rigHash = rigHash;
+        return out;
+    }
+
+    OwnedActor& state = gOwned[actorId];
+    if (state.player && state.player != player)
+        gPointerActor.erase(state.player);
+    state = OwnedActor{};
+    state.active = true;
+    state.actorId = actorId;
+    state.actorKind = actorKind;
+    state.actorName = actorName;
+    state.player = player;
+    state.scriptId = scriptId;
+    state.sourceHash = sourceHash;
+    state.rigHash = rigHash;
+    state.revision = ++gNextRevision;
+    state.acceptedTick = tick;
+    state.neutral = std::move(checkedNeutral);
+    state.hasPose = false;
+    state.pose.clear();
+    state.samplePending = true;
+    state.sampleTick = 0;
+    gPointerActor[player] = actorId;
+
+    out.accepted = true;
+    out.activated = true;
+    out.revision = state.revision;
+    out.rigHash = rigHash;
+    return out;
+}
+
+SubmitOutcome submitPose(std::uint32_t actorId,
+                         const std::string& scriptId,
+                         const std::string& sourceHash,
+                         std::uint64_t tick,
+                         std::vector<PartPose> parts,
+                         double evalMs)
+{
+    SubmitOutcome out;
+    auto it = gOwned.find(actorId);
+    if (it == gOwned.end() || !it->second.active)
+    {
+        out.reason = "actor is not claimed by Luau animation";
+        return out;
+    }
+    OwnedActor& state = it->second;
+    if (state.scriptClosed || state.scriptId != scriptId ||
+        state.sourceHash != sourceHash)
+    {
+        out.reason = "stale script revision";
+        return out;
+    }
+    if (!state.player)
+    {
+        out.reason = "actor has no live skeleton";
+        return out;
+    }
+    std::string error;
+    if (!validateParts(*state.player, parts, error))
+    {
+        out.reason = error;
+        return out;
+    }
+    const std::string rigHash = computeRigHash(*state.player);
+    if (rigHash != state.rigHash)
+    {
+        out.reason = "rig changed while claimed; re-claim required";
+        return out;
+    }
+
+    const bool firstPose = !state.hasPose;
+    state.pose = std::move(parts);
+    state.hasPose = true;
+    state.lastSubmittedTick = tick;
+    state.poseRevision += 1;
+    state.intentId = "pose-" + std::to_string(++gNextIntent);
+    const bool intervalSample = tick % 30 == 0;
+    const bool due = state.samplePending || firstPose || intervalSample;
+    if (due)
+    {
+        state.samplePending = true;
+        state.sampleTick = tick;
+    }
+    out.accepted = true;
+    out.sampleDue = due;
+    out.revision = state.revision;
+    out.poseRevision = state.poseRevision;
+    out.intentId = state.intentId;
+    out.rigHash = rigHash;
+    (void)evalMs;
+    return out;
+}
+
+void closeScript(const std::string& scriptId)
+{
+    for (auto& entry : gOwned)
+    {
+        OwnedActor& state = entry.second;
+        if (!state.active || state.scriptId != scriptId) continue;
+        state.scriptClosed = true;
+        state.hasPose = false;
+        state.pose.clear();
+        state.intentId.clear();
+        state.poseRevision = 0;
+        state.samplePending = true;
+        state.lastRenderedRevision = 0;
+        state.lastRenderedHadPose = false;
+    }
+}
+
+bool applyOwnedPose(Player& player)
+{
+    OwnedActor* state = findByPlayer(&player);
+    if (!state) return false;
+
+    auto& skeleton = player.geometry().perfectPoseSkeleton;
+    const std::size_t nodeCount = skeleton.nodes.size();
+    std::vector<ProceduralPose> finalPose(nodeCount);
+    for (const PartPose& part : state->neutral)
+        if (part.nodeIndex >= 0 && part.nodeIndex < static_cast<int>(nodeCount))
+            applyPartChannels(finalPose[static_cast<std::size_t>(part.nodeIndex)], part);
+    for (const PartPose& part : state->pose)
+        if (part.nodeIndex >= 0 && part.nodeIndex < static_cast<int>(nodeCount))
+            applyPartChannels(finalPose[static_cast<std::size_t>(part.nodeIndex)], part);
+
+    for (std::size_t i = 0; i < nodeCount; ++i)
+    {
+        const glm::mat4 rest = i < skeleton.restLocalTransforms.size()
+            ? skeleton.restLocalTransforms[i] : glm::mat4(1.0f);
+        skeleton.nodes[i].localTransform = rest * poseMatrix(finalPose[i]);
+    }
+    auto applyPart = [&](PhysicalBodyPart& part) {
+        if (part.nodeIndex < 0 || part.nodeIndex >= static_cast<int>(nodeCount))
+            return;
+        const ProceduralPose& pose =
+            finalPose[static_cast<std::size_t>(part.nodeIndex)];
+        part.pose = pose;
+        part.perfectPose = pose;
+        part.translationSpring.value = pose.translation;
+        part.translationSpring.velocity = glm::vec3(0.0f);
+        part.rotationSpring.value = pose.rotationEuler;
+        part.rotationSpring.velocity = glm::vec3(0.0f);
+    };
+    for (PhysicalBodyPart& part : player.geometry().physicalBody.parts) applyPart(part);
+    for (PhysicalBodyPart& part : player.geometry().physicalBody.extraParts) applyPart(part);
+    player.updateModelWorldTransforms();
+
+    const std::uint32_t tick = static_cast<std::uint32_t>(player.movementSimulationTick);
+    // Bounded: applied evidence is driven by the sample request set by the API
+    // owner, never once per applied frame. Activation always samples.
+    static std::unordered_map<std::uint32_t, std::uint64_t> lastEmittedTick;
+    if (state->samplePending && lastEmittedTick[state->actorId] != tick)
+    {
+        state->samplePending = false;
+        lastEmittedTick[state->actorId] = tick;
+        nlohmann::json partsJson = nlohmann::json::array();
+        auto addNode = [&](int nodeIndex) {
+            if (nodeIndex < 0 || nodeIndex >= static_cast<int>(nodeCount)) return;
+            for (const auto& existing : partsJson)
+                if (existing.value("node_index", -1) == nodeIndex) return;
+            const TransformNode& node = skeleton.nodes[static_cast<std::size_t>(nodeIndex)];
+            const glm::mat4 rest = nodeIndex < static_cast<int>(skeleton.restLocalTransforms.size())
+                ? skeleton.restLocalTransforms[static_cast<std::size_t>(nodeIndex)]
+                : glm::mat4(1.0f);
+            const ProceduralPose& fp = finalPose[static_cast<std::size_t>(nodeIndex)];
+            const glm::mat4 expectedLocal = rest * poseMatrix(fp);
+            const glm::quat expectedQ = quatFromMat4(expectedLocal);
+            const glm::quat actualQ = quatFromMat4(node.localTransform);
+            const glm::quat worldQ = quatFromMat4(node.worldTransform);
+            const glm::vec3 worldPos(node.worldTransform[3]);
+            const glm::vec3 localPos(node.localTransform[3]);
+            const glm::vec3 expectedPos(expectedLocal[3]);
+            const bool authored = std::any_of(
+                state->pose.begin(), state->pose.end(),
+                [&](const PartPose& p) { return p.nodeIndex == nodeIndex; });
+            const int parent = node.parent;
+            nlohmann::json parentJson = nullptr;
+            if (parent >= 0 && parent < static_cast<int>(nodeCount))
+            {
+                const TransformNode& pn = skeleton.nodes[static_cast<std::size_t>(parent)];
+                parentJson = {
+                    {"node", pn.name},
+                    {"index", parent},
+                    {"local_translation", vec3Text(glm::vec3(pn.localTransform[3]))},
+                    {"world_translation", vec3Text(glm::vec3(pn.worldTransform[3]))}};
+            }
+            partsJson.push_back({
+                {"node", node.name},
+                {"node_index", nodeIndex},
+                {"parent", parent >= 0 && parent < static_cast<int>(nodeCount)
+                    ? skeleton.nodes[static_cast<std::size_t>(parent)].name : std::string()},
+                {"parent_index", parent},
+                {"parent_transform", parentJson},
+                {"space", "local"},
+                {"source", authored ? "luau_pose" : "luau_neutral"},
+                {"requested_rotation_deg",
+                 {fp.rotationEuler.x, fp.rotationEuler.y, fp.rotationEuler.z}},
+                {"requested_translation",
+                 {fp.translation.x, fp.translation.y, fp.translation.z}},
+                {"requested_scale", {fp.scale.x, fp.scale.y, fp.scale.z}},
+                {"requested_local_quat", {expectedQ.w, expectedQ.x, expectedQ.y, expectedQ.z}},
+                {"expected_local_translation", vec3Text(expectedPos)},
+                {"applied_local_quat", {actualQ.w, actualQ.x, actualQ.y, actualQ.z}},
+                {"applied_local_translation", vec3Text(localPos)},
+                {"applied_local_euler_deg",
+                 [&]() {
+                     const glm::vec3 e = AnimRotation::eulerXyzDegreesFromQuat(actualQ);
+                     return nlohmann::json::array({e.x, e.y, e.z});
+                 }()},
+                {"applied_world_quat", {worldQ.w, worldQ.x, worldQ.y, worldQ.z}},
+                {"applied_world_translation", vec3Text(worldPos)},
+                {"applied_actor_relative_translation", vec3Text(worldPos - player.pos)},
+                {"angular_error_deg", quatAngleDeg(expectedQ, actualQ)},
+                {"position_error_m", glm::length(expectedPos - localPos)},
+                {"legacy_contribution", 0.0f}});
+        };
+        for (const char* name : {"head", "torso", "leftArm", "rightArm", "leftLeg", "rightLeg"})
+            addNode(resolveNode(player, name));
+        for (const PartPose& p : state->neutral) addNode(p.nodeIndex);
+        for (const PartPose& p : state->pose) addNode(p.nodeIndex);
+        if (partsJson.size() > 24) partsJson.erase(partsJson.begin() + 24, partsJson.end());
+
+        StructuredLogger::instance().writeEvent(
+            StructuredCategory::Avatar, StructuredLevel::Important,
+            "anim.script.pose_applied",
+            state->actorName.empty() ? player.username : state->actorName,
+            "Luau-owned pose validated and applied to the final skeleton",
+            tick,
+            {{"actor_id", state->actorId},
+             {"actor", state->actorName.empty() ? player.username : state->actorName},
+             {"actor_kind", state->actorKind},
+             {"avatar", player.avatarName()},
+             {"rig_hash", state->rigHash},
+             {"owner_mode", "luau_full"},
+             {"owned_channels", "all_local_rotation_translation_scale"},
+             {"legacy_contribution", 0.0f},
+             {"script_id", state->scriptId},
+             {"script_hash", state->sourceHash},
+             {"revision", state->revision},
+             {"pose_revision", state->poseRevision},
+             {"pose_intent_id", state->intentId.empty() ? "neutral-hold" : state->intentId},
+             {"tick", tick},
+             {"has_pose", state->hasPose},
+             {"script_closed", state->scriptClosed},
+             {"parts", partsJson}});
+    }
+    return true;
+}
+
+void noteRendered(const Player& player, std::uint64_t frameId)
+{
+    OwnedActor* state = findByPlayer(&player);
+    if (!state)
+    {
+        // The presentation copy of the local player is a distinct Player
+        // instance from the authoritative owner that applied the pose.
+        for (auto& entry : gOwned)
+        {
+            OwnedActor& candidate = entry.second;
+            if (candidate.active && candidate.actorKind == "player" &&
+                candidate.player && candidate.player->username == player.username)
+            {
+                state = &candidate;
+                break;
+            }
+        }
+    }
+    if (!state) return;
+    if (state->lastRenderedRevision == state->revision &&
+        state->lastRenderedHadPose == state->hasPose)
+        return;
+    state->lastRenderedRevision = state->revision;
+    state->lastRenderedHadPose = state->hasPose;
+    StructuredLogger::instance().writeEvent(
+        StructuredCategory::Rendering, StructuredLevel::Important,
+        "anim.script.render_consumed",
+        state->actorName.empty() ? player.username : state->actorName,
+        "renderer consumed the applied Luau-owned skeleton pose",
+        static_cast<std::uint32_t>(player.movementSimulationTick),
+        {{"run_seed", "anim.script"},
+         {"render_frame_id", frameId},
+         {"actor_id", state->actorId},
+         {"actor", state->actorName.empty() ? player.username : state->actorName},
+         {"actor_kind", state->actorKind},
+         {"rig_hash", state->rigHash},
+         {"script_hash", state->sourceHash},
+         {"revision", state->revision},
+         {"pose_revision", state->poseRevision},
+         {"pose_intent_id", state->intentId.empty() ? "neutral-hold" : state->intentId},
+         {"tick", static_cast<std::uint32_t>(player.movementSimulationTick)},
+         {"source", "Player::renderCurrentPose"},
+         {"has_pose", state->hasPose}});
+}
+
+} // namespace LuauAnim
+
 static float mapRuntimeTickToAuthoredTick(const AnimClip& clip, float runtimeTick)
 {
     if (!clip.hasMeleePhaseTimeline)
@@ -543,7 +1083,7 @@ void Player::updateProceduralAnimation(float dt, const glm::vec3& camForward, co
                  {"mode", MimitaNet::CommunityMatchClient::instance().mode()},
                  {"authored_only", animationSet ? animationSet->authoredOnly : false},
                  {"set_valid", animationSet ? animationSet->valid : false},
-                 {"runtime_count", weaponRuntimes.size()},
+                 {"runtime_count", weaponRuntimeState().runtimes.size()},
                  {"uses_melee_authored", usesMeleeAuthoredPose()},
                  {"crouching", crouching},
                  {"on_ground", ground.onGround},
@@ -580,8 +1120,8 @@ void Player::updateProceduralAnimation(float dt, const glm::vec3& camForward, co
          !meleeExclusivePose && !collisionPoseOnly)
             ? &scriptMotionPolicy->animation : nullptr;
 
-    if (perfectPoseSkeleton.nodes.empty() ||
-        perfectPoseSkeleton.restLocalTransforms.size() != perfectPoseSkeleton.nodes.size())
+    if (geometry().perfectPoseSkeleton.nodes.empty() ||
+        geometry().perfectPoseSkeleton.restLocalTransforms.size() != geometry().perfectPoseSkeleton.nodes.size())
     {
         static uint64_t lastAnimEarlySkelLogMs = 0;
         uint64_t nowSkel = nowMs();
@@ -592,14 +1132,16 @@ void Player::updateProceduralAnimation(float dt, const glm::vec3& camForward, co
                 "modelLoaded=%d nodes=%zu restTransforms=%zu physicalParts=%zu "
                 "movementPressed=%d\n",
                 username.c_str(), (int)modelLoaded,
-                perfectPoseSkeleton.nodes.size(),
-                perfectPoseSkeleton.restLocalTransforms.size(),
-                physicalBody.parts.size(),
+                geometry().perfectPoseSkeleton.nodes.size(),
+                geometry().perfectPoseSkeleton.restLocalTransforms.size(),
+                geometry().physicalBody.parts.size(),
                 (int)movementPressed);
             lastAnimEarlySkelLogMs = nowSkel;
         }
         return;
     }
+    if (LuauAnim::applyOwnedPose(*this))
+        return;
     if (proceduralFrozen && !meleeExclusivePose) {
         updateModelWorldTransforms();
         static uint64_t lastAnimEarlyFrozenLogMs = 0;
@@ -625,13 +1167,13 @@ void Player::updateProceduralAnimation(float dt, const glm::vec3& camForward, co
         loggedSkeleton = true;
         Debug::log(Debug::Category::Animation,
             "[ANIM PROFILE] entity=%s single global animation profile (gPlayerProcedural) nodes=%zu bodyParts=%zu\n",
-            username.c_str(), perfectPoseSkeleton.nodes.size(), physicalBody.parts.size());
-        for (const PhysicalBodyPart& bp : physicalBody.parts) {
+            username.c_str(), geometry().perfectPoseSkeleton.nodes.size(), geometry().physicalBody.parts.size());
+        for (const PhysicalBodyPart& bp : geometry().physicalBody.parts) {
             Debug::log(Debug::Category::Animation,
                 "[ANIM BONE] %s -> nodeIndex=%d name=%s\n",
                 bp.name.c_str(), bp.nodeIndex,
-                bp.nodeIndex >= 0 && bp.nodeIndex < (int)perfectPoseSkeleton.nodes.size()
-                    ? perfectPoseSkeleton.nodes[bp.nodeIndex].name.c_str() : "INVALID");
+                bp.nodeIndex >= 0 && bp.nodeIndex < (int)geometry().perfectPoseSkeleton.nodes.size()
+                    ? geometry().perfectPoseSkeleton.nodes[bp.nodeIndex].name.c_str() : "INVALID");
         }
     }
 
@@ -928,8 +1470,8 @@ void Player::updateProceduralAnimation(float dt, const glm::vec3& camForward, co
 
     // Tool equip clip (owned by the weapon animation profile).
     const WeaponRuntime* preRuntime = nullptr;
-    auto preRuntimeIt = weaponRuntimes.find(equippedWeaponId);
-    if (preRuntimeIt != weaponRuntimes.end())
+    auto preRuntimeIt = weaponRuntimeState().runtimes.find(equippedWeaponId);
+    if (preRuntimeIt != weaponRuntimeState().runtimes.end())
         preRuntime = &preRuntimeIt->second;
     if (preRuntime) {
         auto equipIt = preRuntime->customFloats.find("equipTimer");
@@ -1886,8 +2428,8 @@ void Player::updateProceduralAnimation(float dt, const glm::vec3& camForward, co
     std::string weaponId = equippedWeaponId;
     std::string poseLookupId = weaponId;
     const WeaponRuntime* currentWeaponRuntime = nullptr;
-    auto runtimeIt = weaponRuntimes.find(weaponId);
-    if (runtimeIt != weaponRuntimes.end())
+    auto runtimeIt = weaponRuntimeState().runtimes.find(weaponId);
+    if (runtimeIt != weaponRuntimeState().runtimes.end())
         currentWeaponRuntime = &runtimeIt->second;
     bool isReloading = currentWeaponRuntime && currentWeaponRuntime->isReloading;
     {
@@ -2142,9 +2684,9 @@ void Player::updateProceduralAnimation(float dt, const glm::vec3& camForward, co
         // physical poses after the previous animation tick. Restore the script
         // frame (torso with this tick's look pose, legs with the previous
         // script pose) before the solver samples parent world transforms.
-        for (PhysicalBodyPart& part : physicalBody.parts) {
+        for (PhysicalBodyPart& part : geometry().physicalBody.parts) {
             if (part.nodeIndex < 0 ||
-                part.nodeIndex >= (int)perfectPoseSkeleton.nodes.size())
+                part.nodeIndex >= (int)geometry().perfectPoseSkeleton.nodes.size())
                 continue;
             if (part.name == "torso") {
                 part.pose.rotationEuler = procTargets[1].rotation;
@@ -2152,8 +2694,8 @@ void Player::updateProceduralAnimation(float dt, const glm::vec3& camForward, co
                 part.pose.scale = procTargets[1].scale;
             }
             const glm::mat4 restM =
-                perfectPoseSkeleton.restLocalTransforms[part.nodeIndex];
-            perfectPoseSkeleton.nodes[part.nodeIndex].localTransform =
+                geometry().perfectPoseSkeleton.restLocalTransforms[part.nodeIndex];
+            geometry().perfectPoseSkeleton.nodes[part.nodeIndex].localTransform =
                 restM * poseMatrix(part.pose);
         }
     }
@@ -2203,9 +2745,9 @@ void Player::updateProceduralAnimation(float dt, const glm::vec3& camForward, co
     }
 
     // === PERFECT POSE GENERATION ===
-    for (PhysicalBodyPart& part : physicalBody.parts)
+    for (PhysicalBodyPart& part : geometry().physicalBody.parts)
     {
-        if (part.nodeIndex < 0 || part.nodeIndex >= (int)perfectPoseSkeleton.nodes.size())
+        if (part.nodeIndex < 0 || part.nodeIndex >= (int)geometry().perfectPoseSkeleton.nodes.size())
             continue;
 
         ProceduralPose target;
@@ -2466,7 +3008,7 @@ void Player::updateProceduralAnimation(float dt, const glm::vec3& camForward, co
         }
 
         // Apply to skeleton for rendering
-        glm::mat4 restM = perfectPoseSkeleton.restLocalTransforms[part.nodeIndex];
+        glm::mat4 restM = geometry().perfectPoseSkeleton.restLocalTransforms[part.nodeIndex];
         if (crouchSocketBlend > 0.001f &&
             (part.name == "leftLeg" || part.name == "rightLeg")) {
             const float lift = animSettings.crouchLegSocketLiftM * crouchSocketBlend;
@@ -3043,9 +3585,9 @@ void Player::updateProceduralAnimation(float dt, const glm::vec3& camForward, co
                 aimBodyConfig.setApplied(aimBodyPitch);
             }
         }
-        perfectPoseSkeleton.nodes[part.nodeIndex].localTransform = restM * poseM;
+        geometry().perfectPoseSkeleton.nodes[part.nodeIndex].localTransform = restM * poseM;
 
-        for (BodyPart& legacyPart : bodyParts)
+        for (BodyPart& legacyPart : geometry().bodyParts)
         {
             if (legacyPart.nodeIndex != part.nodeIndex)
                 continue;
@@ -3067,15 +3609,15 @@ void Player::updateProceduralAnimation(float dt, const glm::vec3& camForward, co
         if ((adsPose.blend > 0.001f || adsPose.lastWanted) &&
             (stateChanged || nowEmitMs - adsPose.lastEmitMs >= 500)) {
             glm::vec3 muzzleWorld = glm::vec3(
-                weaponModelTransform * glm::vec4(weaponMuzzleLocal, 1.0f));
+                weaponCollisionState().weaponModelTransform * glm::vec4(weaponCollisionState().weaponMuzzleLocal, 1.0f));
             const glm::vec3 gripWorld = glm::vec3(
-                weaponModelTransform * glm::vec4(weaponGripLocal, 1.0f));
+                weaponCollisionState().weaponModelTransform * glm::vec4(weaponCollisionState().weaponGripLocal, 1.0f));
             const glm::vec3 rightHand = bodyPartHandWorld(*this, "rightArm");
             const glm::vec3 leftHand = bodyPartHandWorld(*this, "leftArm");
             float sightAlignment = -1.0f;
             const glm::vec3 camForwardN = glm::length(camForward) > 1e-5f
                 ? glm::normalize(camForward) : glm::vec3(0.0f);
-            if (glm::length(weaponMuzzleLocal) > 1e-4f &&
+            if (glm::length(weaponCollisionState().weaponMuzzleLocal) > 1e-4f &&
                 glm::length(camForwardN) > 0.5f) {
                 const glm::vec3 toMuzzle = muzzleWorld - camPos;
                 const float along = glm::max(0.0f, glm::dot(toMuzzle, camForwardN));
@@ -3111,9 +3653,9 @@ void Player::updateProceduralAnimation(float dt, const glm::vec3& camForward, co
 
     // Render-only rig parts (wings/stinger/tail): animated by the same clip
     // overlay, drawn by the renderer, never simulated.
-    for (PhysicalBodyPart& part : physicalBody.extraParts)
+    for (PhysicalBodyPart& part : geometry().physicalBody.extraParts)
     {
-        if (part.nodeIndex < 0 || part.nodeIndex >= (int)perfectPoseSkeleton.nodes.size())
+        if (part.nodeIndex < 0 || part.nodeIndex >= (int)geometry().perfectPoseSkeleton.nodes.size())
             continue;
 
         ProceduralPose target;
@@ -3152,8 +3694,8 @@ void Player::updateProceduralAnimation(float dt, const glm::vec3& camForward, co
             springVec3(part.rotationSpring, target.rotationEuler, 80.0f, 14.0f, dt);
         part.pose.scale = target.scale;
 
-        const glm::mat4 restM = perfectPoseSkeleton.restLocalTransforms[part.nodeIndex];
-        perfectPoseSkeleton.nodes[part.nodeIndex].localTransform =
+        const glm::mat4 restM = geometry().perfectPoseSkeleton.restLocalTransforms[part.nodeIndex];
+        geometry().perfectPoseSkeleton.nodes[part.nodeIndex].localTransform =
             restM * poseMatrix(part.pose);
     }
 
@@ -3161,18 +3703,18 @@ void Player::updateProceduralAnimation(float dt, const glm::vec3& camForward, co
     // physical or render part still accept authored overlay tracks. Nodes with
     // no overlay entry keep their rest transform unchanged.
     {
-        std::vector<bool> handled(perfectPoseSkeleton.nodes.size(), false);
-        for (const PhysicalBodyPart& part : physicalBody.parts)
+        std::vector<bool> handled(geometry().perfectPoseSkeleton.nodes.size(), false);
+        for (const PhysicalBodyPart& part : geometry().physicalBody.parts)
             if (part.nodeIndex >= 0 && part.nodeIndex < (int)handled.size())
                 handled[(size_t)part.nodeIndex] = true;
-        for (const PhysicalBodyPart& part : physicalBody.extraParts)
+        for (const PhysicalBodyPart& part : geometry().physicalBody.extraParts)
             if (part.nodeIndex >= 0 && part.nodeIndex < (int)handled.size())
                 handled[(size_t)part.nodeIndex] = true;
-        for (int i = 0; i < (int)perfectPoseSkeleton.nodes.size(); ++i) {
+        for (int i = 0; i < (int)geometry().perfectPoseSkeleton.nodes.size(); ++i) {
             if (handled[(size_t)i]) continue;
-            if (i >= (int)perfectPoseSkeleton.restLocalTransforms.size()) break;
+            if (i >= (int)geometry().perfectPoseSkeleton.restLocalTransforms.size()) break;
             std::string base;
-            if (i < (int)nodes.size()) base = playerBodyPartBaseName(nodes[(size_t)i].name);
+            if (i < (int)geometry().nodes.size()) base = playerBodyPartBaseName(geometry().nodes[(size_t)i].name);
             if (base.empty()) continue;
             const AnimOverlayResult* overlay = animOverlay.find(base);
             if (overlay == nullptr) continue;
@@ -3180,8 +3722,8 @@ void Player::updateProceduralAnimation(float dt, const glm::vec3& camForward, co
             pose.translation = overlay->translation;
             pose.rotationEuler = overlay->rotation;
             pose.scale = overlay->scale;
-            const glm::mat4 restM = perfectPoseSkeleton.restLocalTransforms[(size_t)i];
-            perfectPoseSkeleton.nodes[(size_t)i].localTransform =
+            const glm::mat4 restM = geometry().perfectPoseSkeleton.restLocalTransforms[(size_t)i];
+            geometry().perfectPoseSkeleton.nodes[(size_t)i].localTransform =
                 restM * poseMatrix(pose);
         }
     }
@@ -3372,7 +3914,7 @@ void Player::updateProceduralAnimation(float dt, const glm::vec3& camForward, co
             const PhysicalBodyPart* torso = nullptr;
             const PhysicalBodyPart* leftLeg = nullptr;
             const PhysicalBodyPart* rightLeg = nullptr;
-            for (const PhysicalBodyPart& part : physicalBody.parts) {
+            for (const PhysicalBodyPart& part : geometry().physicalBody.parts) {
                 if (part.name == "leftArm") leftArm = &part;
                 if (part.name == "rightArm") rightArm = &part;
                 if (part.name == "head") head = &part;
@@ -3383,7 +3925,7 @@ void Player::updateProceduralAnimation(float dt, const glm::vec3& camForward, co
             Debug::log(Debug::Category::Animation,
                 "[ANIM] state=%s weapon=%s usePose=%d equipped=%d skeleton=%zu nodes move01=%.2f\n",
                 activeAnim.c_str(), weaponId.c_str(), (int)hasWeaponPose, (int)weaponEquipped,
-                perfectPoseSkeleton.nodes.size(), move01);
+                geometry().perfectPoseSkeleton.nodes.size(), move01);
             if (head)
                 Debug::log(Debug::Category::Animation,
                     "[ANIM] head perfectPose trans=(%.3f %.3f %.3f) rot=(%.1f %.1f %.1f)\n",
@@ -3428,7 +3970,7 @@ void Player::updateProceduralAnimation(float dt, const glm::vec3& camForward, co
             armDebugTimer = 0.5f;
             printf("[ANIM_ARMS] state=%s weaponEquipped=%d hasWeaponPose=%d weapon=%s\n",
                    activeAnim.c_str(), (int)weaponEquipped, (int)hasWeaponPose, weaponId.c_str());
-            for (const PhysicalBodyPart& part : physicalBody.parts) {
+            for (const PhysicalBodyPart& part : geometry().physicalBody.parts) {
                 if (part.name != "leftArm" && part.name != "rightArm") continue;
                 printf("[ANIM_ARMS]   %s:\n", part.name.c_str());
                 glm::vec3 animTrans(0.0f);
@@ -3464,7 +4006,7 @@ void Player::updateProceduralAnimation(float dt, const glm::vec3& camForward, co
             }
             const PhysicalBodyPart* leftArm = nullptr;
             const PhysicalBodyPart* rightArm = nullptr;
-            for (const PhysicalBodyPart& part : physicalBody.parts) {
+            for (const PhysicalBodyPart& part : geometry().physicalBody.parts) {
                 if (part.name == "leftArm") leftArm = &part;
                 if (part.name == "rightArm") rightArm = &part;
             }
@@ -3488,7 +4030,7 @@ void Player::updateProceduralAnimation(float dt, const glm::vec3& camForward, co
             printf("[ANIM] state=%s tick=%.2f move01=%.2f keyframes=%zu\n",
                    activeAnim.c_str(), tickTime, move01,
                    activeClip ? activeClip->keyframes.size() : 0);
-            for (const PhysicalBodyPart& part : physicalBody.parts) {
+            for (const PhysicalBodyPart& part : geometry().physicalBody.parts) {
                 printf("[ANIM]   perfectPose %s trans=(%.3f %.3f %.3f) rot=(%.1f %.1f %.1f)\n",
                        part.name.c_str(),
                        part.perfectPose.translation.x, part.perfectPose.translation.y, part.perfectPose.translation.z,
@@ -3524,7 +4066,7 @@ void Player::updateProceduralAnimation(float dt, const glm::vec3& camForward, co
                 return nlohmann::json{n.w, n.x, n.y, n.z};
             };
             nlohmann::json partsJson = nlohmann::json::object();
-            for (const PhysicalBodyPart& part : physicalBody.parts) {
+            for (const PhysicalBodyPart& part : geometry().physicalBody.parts) {
                 if (part.name != "leftArm" && part.name != "rightArm" &&
                     part.name != "head")
                     continue;
@@ -3598,7 +4140,7 @@ void Player::updateProceduralAnimation(float dt, const glm::vec3& camForward, co
             glm::vec3 rightWorldFoot(0.0f);
             glm::vec3 leftWorldHip(0.0f);
             glm::vec3 rightWorldHip(0.0f);
-            for (const PhysicalBodyPart& part : physicalBody.parts) {
+            for (const PhysicalBodyPart& part : geometry().physicalBody.parts) {
                 const glm::vec3& p = part.pose.translation;
                 const glm::vec3& r = part.pose.rotationEuler;
                 const glm::vec3& s = part.pose.scale;

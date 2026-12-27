@@ -178,6 +178,11 @@
       "textColor": [0.9, 0.95, 1.0, 1.0]
     },
     {
+      "id": "map-editor.row-hover",
+      "type": "panel",
+      "outlineColor": [0.55, 0.8, 1.0, 1.0]
+    },
+    {
       "id": "map-editor.row-selected",
       "type": "panel",
       "backgroundColor": [0.24, 0.42, 0.68, 0.9],

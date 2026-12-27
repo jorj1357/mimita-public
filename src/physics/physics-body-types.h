@@ -8,6 +8,7 @@
 #include <glm/glm.hpp>
 
 #include "physics/collision-primitives.h"
+#include "physics/spring-state.h"
 
 struct TransformNode
 {
@@ -32,12 +33,6 @@ struct Collider
     std::vector<glm::vec3> samplePoints;
     glm::vec3 localMin{0.0f};
     glm::vec3 localMax{0.0f};
-};
-
-struct SpringState
-{
-    glm::vec3 value{0.0f};
-    glm::vec3 velocity{0.0f};
 };
 
 struct ProceduralPose

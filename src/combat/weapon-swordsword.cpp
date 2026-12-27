@@ -1,3 +1,5 @@
+#include "combat/player-weapon-collision-state.h"
+#include "entities/player-geometry.h"
 #include "combat/weapon-collision-debug.h"
 #include "combat/weapon-runtime-types.h"
 #include "combat/weapon-definition.h"
@@ -28,6 +30,7 @@
 #include "world/world.h"
 
 
+#include "world/world-collision.h"
 extern TextureStore gTextures;
 
 namespace WeaponSwordsword {
@@ -146,7 +149,7 @@ static void checkCapsuleHits(SwordswordState& state, const WeaponDefinition& def
         auto& cd = state.hitCooldowns[npc.id];
         if (cd > 0.0f) continue;
 
-        for (const auto& part : npc.body.physicalBody.parts) {
+        for (const auto& part : npc.body.geometry().physicalBody.parts) {
             glm::vec3 localCenter = (part.collider.localMin + part.collider.localMax) * 0.5f;
             glm::vec3 worldCenter = glm::vec3(part.worldTransform * glm::vec4(localCenter, 1.0f));
             glm::vec3 halfSize = glm::max((part.collider.localMax - part.collider.localMin) * 0.5f, glm::vec3(0.12f));
@@ -411,8 +414,8 @@ static void checkWorldCollision(SwordswordState& state, const WeaponDefinition& 
         candidates.clear();
         appendChunkTrianglesForAABB(const_cast<World&>(world), bounds, 0.1f, candidates, "swordswordWorldCheck");
         for (int triIdx : candidates) {
-            if (triIdx < 0 || triIdx >= (int)world.collisionMesh.triangles.size()) continue;
-            const CollisionTriangle& tri = world.collisionMesh.triangles[triIdx];
+            if (triIdx < 0 || triIdx >= (int)world.collision().collisionMesh.triangles.size()) continue;
+            const CollisionTriangle& tri = world.collision().collisionMesh.triangles[triIdx];
             glm::vec3 closest = tri.a;
             float minD = glm::length(ws.currentCenter - tri.a);
             float d;
@@ -475,8 +478,8 @@ void update(SwordswordState& state, const WeaponDefinition& def,
         state.worldHitCooldown -= dt;
 
     // Save previous capsule positions
-    state.prevWeaponGrip = owner.weaponCollisionCapsule.a;
-    state.prevWeaponTip = owner.weaponCollisionCapsule.b;
+    state.prevWeaponGrip = owner.weaponCollisionState().weaponCollisionCapsule.a;
+    state.prevWeaponTip = owner.weaponCollisionState().weaponCollisionCapsule.b;
 
     // Decay cooldowns
     for (auto it = state.hitCooldowns.begin(); it != state.hitCooldowns.end(); ) {
@@ -544,7 +547,7 @@ void update(SwordswordState& state, const WeaponDefinition& def,
         state.animTimer = state.stateTimer / slashActive;
 
         // Weapon speed from capsule movement
-        glm::vec3 curTip = owner.weaponCollisionCapsule.b;
+        glm::vec3 curTip = owner.weaponCollisionState().weaponCollisionCapsule.b;
         state.swordVelocity = (curTip - state.prevWeaponTip) / std::max(dt, 0.0001f);
         state.swordSpeed = glm::length(state.swordVelocity);
 
@@ -583,7 +586,7 @@ void update(SwordswordState& state, const WeaponDefinition& def,
         state.stateTimer += dt;
         state.animTimer = state.stateTimer / lungeActive;
 
-        glm::vec3 curTip = owner.weaponCollisionCapsule.b;
+        glm::vec3 curTip = owner.weaponCollisionState().weaponCollisionCapsule.b;
         state.swordVelocity = (curTip - state.prevWeaponTip) / std::max(dt, 0.0001f);
         state.swordSpeed = glm::length(state.swordVelocity);
 

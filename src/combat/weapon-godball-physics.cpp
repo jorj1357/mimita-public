@@ -18,10 +18,8 @@
 #include "devtools/terminal.h"
 #include "effects/effect-part.h"
 #include "effects/hit-effects.h"
-#include "entities/player.h"
 #include "npc/npc.h"
 #include "ui/hitmarker.h"
-#include "world/world.h"
 
 namespace WeaponGodball {
 static void renderRopeCylinders(const Camera& camera, const glm::vec3& handPos,

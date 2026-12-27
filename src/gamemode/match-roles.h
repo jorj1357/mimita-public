@@ -15,7 +15,7 @@
 #include <unordered_map>
 #include <optional>
 
-#include "physics/movement/movement-types.h"
+#include "physics/movement/movement-config-types.h"
 #include "npc/npc-movement-policy.h"
 #include "npc/npc-navigation-settings.h"
 

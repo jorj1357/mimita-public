@@ -2592,6 +2592,12 @@ commit/submission with counts only (never text content). The temporary
 existing launch/session and VR runtime events. No raw pose stream, typed text,
 or per-frame journal line is emitted.
 
+2026-12-26 graphics probe addition (R-VR-PC-01): `vr.graphics.checked`
+once per successful OpenXR graphics-requirements query, with `actual_gl`,
+`minimum_gl`, `maximum_tested_gl`, `valid_version`, `meets_minimum` and
+`newer_than_tested`. A newer-than-tested version is attempted; an invalid
+or below-minimum context produces `vr.session.failed`.
+
 ## R-CRASH-EVIDENCE-01 — automatic crash evidence
 
 The resident crash handler records the fault context and best-effort stack,

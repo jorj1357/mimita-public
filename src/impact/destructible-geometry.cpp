@@ -7,6 +7,7 @@
 * Does NOT decide cut size/damage (ImpactSystem) or own rigid-body motion.
 */
 
+#include "physics/collision-primitives.h"
 #include "impact/destructible-geometry.h"
 
 #include <algorithm>

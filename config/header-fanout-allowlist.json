@@ -50,8 +50,8 @@
     },
     {
       "path": "src/combat/weapon-runtime-types.h",
-      "max": 231,
-      "reason": "measured gen-1594 fan-out 235 in issue-25f5d7eea1d8 split; intentional floor/owner vocabulary; ratcheted to measured gen-1610 fan-out (issue-25f5d7eea1d8)"
+      "max": 68,
+      "reason": "measured gen-1594 fan-out 235 in issue-25f5d7eea1d8 split; intentional floor/owner vocabulary; ratcheted to measured gen-1618 fan-out 68 after Player weapon runtime handle (issue-25f5d7eea1d8)"
     },
     {
       "path": "src/combat/weapon-spyknife.h",
@@ -115,8 +115,8 @@
     },
     {
       "path": "src/entities/player.h",
-      "max": 228,
-      "reason": "baseline fan-out; split intentionally; ratcheted to measured gen-1610 fan-out (issue-25f5d7eea1d8)"
+      "max": 227,
+      "reason": "baseline fan-out; split intentionally; ratcheted to measured gen-1618 fan-out 227 after Player geometry/weapon handles (issue-25f5d7eea1d8)"
     },
     {
       "path": "src/game/game-state.h",
@@ -160,13 +160,13 @@
     },
     {
       "path": "src/map/map-mesh-types.h",
-      "max": 287,
-      "reason": "mesh vocabulary split from map_common; keep below 400; ratcheted to measured gen-1610 fan-out (issue-25f5d7eea1d8)"
+      "max": 152,
+      "reason": "mesh vocabulary split from map_common; ratcheted to measured gen-1645 fan-out 152 after World render handle (issue-25f5d7eea1d8)"
     },
     {
       "path": "src/map/map_common.h",
-      "max": 158,
-      "reason": "baseline fan-out; split intentionally; ratcheted to measured gen-1594 fan-out (issue-25f5d7eea1d8)"
+      "max": 45,
+      "reason": "ratcheted to measured gen-1645 fan-out 45 after World render handle (issue-25f5d7eea1d8)"
     },
     {
       "path": "src/network/connection-state.h",
@@ -330,13 +330,13 @@
     },
     {
       "path": "src/physics/chunk-size.h",
-      "max": 178,
-      "reason": "measured gen-1594 fan-out 178 in issue-25f5d7eea1d8 split; intentional floor/owner vocabulary"
+      "max": 117,
+      "reason": "ratcheted to measured gen-1653 fan-out 117 after removing world.h include via out-of-line World constructor (issue-25f5d7eea1d8)"
     },
     {
       "path": "src/physics/collision-mesh-types.h",
-      "max": 164,
-      "reason": "measured gen-1594 fan-out 164 in issue-25f5d7eea1d8 split; intentional floor/owner vocabulary"
+      "max": 98,
+      "reason": "measured gen-1645 fan-out 98 after World collision handle (issue-25f5d7eea1d8)"
     },
     {
       "path": "src/physics/collision-owner-kind.h",
@@ -345,8 +345,8 @@
     },
     {
       "path": "src/physics/collision-primitives.h",
-      "max": 298,
-      "reason": "measured gen-1594 fan-out 300 in issue-25f5d7eea1d8 split; intentional floor/owner vocabulary; ratcheted to measured gen-1610 fan-out (issue-25f5d7eea1d8)"
+      "max": 209,
+      "reason": "measured gen-1645 fan-out 209 after World collision handle and narrow sweep/contact split (issue-25f5d7eea1d8)"
     },
     {
       "path": "src/physics/config.h",
@@ -365,18 +365,23 @@
     },
     {
       "path": "src/physics/movement/collision-aabb-tree.h",
-      "max": 142,
-      "reason": "baseline fan-out; split intentionally; ratcheted to measured gen-1594 fan-out (issue-25f5d7eea1d8)"
+      "max": 57,
+      "reason": "ratcheted to measured gen-1645 fan-out 57 after World collision handle (issue-25f5d7eea1d8)"
     },
     {
       "path": "src/physics/movement/movement-types.h",
-      "max": 277,
-      "reason": "baseline fan-out; split intentionally"
+      "max": 193,
+      "reason": "ratcheted to measured gen-1648 fan-out 193 after PlayerMovementState handle (issue-25f5d7eea1d8)"
+    },
+    {
+      "path": "src/physics/spring-state.h",
+      "max": 125,
+      "reason": "measured gen-1618 fan-out 125; narrow two-vector SpringState value shared by PhysicsBodyPart and multiplayer interpolation; created in issue-25f5d7eea1d8 to keep interpolation off physics-body-types.h"
     },
     {
       "path": "src/physics/physics-body-types.h",
-      "max": 228,
-      "reason": "measured gen-1594 fan-out 233 in issue-25f5d7eea1d8 split; intentional floor/owner vocabulary; ratcheted to measured gen-1610 fan-out (issue-25f5d7eea1d8)"
+      "max": 56,
+      "reason": "measured gen-1594 fan-out 233 in issue-25f5d7eea1d8 split; intentional floor/owner vocabulary; ratcheted to measured gen-1618 fan-out 56 after Player geometry handle (issue-25f5d7eea1d8)"
     },
     {
       "path": "src/physics/physics-types.h",
@@ -415,8 +420,8 @@
     },
     {
       "path": "src/world/world.h",
-      "max": 140,
-      "reason": "baseline fan-out; split intentionally; ratcheted to measured gen-1594 fan-out (issue-25f5d7eea1d8)"
+      "max": 135,
+      "reason": "ratcheted to measured gen-1645 fan-out 135; facade owner after World render/collision aspect split (issue-25f5d7eea1d8)"
     }
   ]
 }

@@ -1,10 +1,11 @@
+#include "physics/collision-primitives.h"
+#include "physics/collision-sweep-hit.h"
 #include "physics/movement/physics-collision-shared.h"
 #include "physics/movement/physics-collision-glb-sweep.h"
 
 #include <cmath>
 #include <glm/glm.hpp>
 #include <cstdio>
-#include "world/world.h"
 
 // =====================================================
 // Triangle geometry helpers

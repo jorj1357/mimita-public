@@ -37,11 +37,14 @@ struct ServerBrowserEntry
     uint64_t uptimeSeconds = 0;
     std::string publicIp;
     int port = 0;
+    int protocolVersion = 0;
+    std::string contentSchema;
     ServerBrowserPing ping;
 };
 
 struct ServerAnnouncement
 {
+    std::string noticeId;
     std::string code;
     std::string serverName;
     std::string hostPlayerName;
@@ -50,7 +53,16 @@ struct ServerAnnouncement
     int players = 0;
     int maxPlayers = 0;
     bool passwordProtected = false;
+    int protocolVersion = 0;
+    std::string contentSchema;
     ServerBrowserPing ping;
+};
+
+struct ServerAnnouncementWithdrawal
+{
+    std::string noticeId;
+    std::string code;
+    std::string reason;
 };
 
 // One-time startup for the browser's probe sockets (WSA).
@@ -74,5 +86,7 @@ bool serverBrowserRefreshing();
 
 // Removes newly discovered public rooms since the previous call.
 void serverBrowserTakeAnnouncements(std::vector<ServerAnnouncement>& out);
+void serverBrowserTakeWithdrawals(std::vector<ServerAnnouncementWithdrawal>& out);
+void serverBrowserDismissNotice(const std::string& noticeId);
 
 } // namespace MimitaNet

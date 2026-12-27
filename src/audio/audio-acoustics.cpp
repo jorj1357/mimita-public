@@ -10,13 +10,14 @@
 #include "physics/ray-utils.h"
 #include "world/world.h"
 
+#include "world/world-collision.h"
 namespace {
 
 bool raycastWorld(const World& world, const glm::vec3& origin,
                   const glm::vec3& direction, float maxDistance,
                   float& outDistance)
 {
-    if (maxDistance <= 0.0f || world.collisionMesh.triangles.empty())
+    if (maxDistance <= 0.0f || world.collision().collisionMesh.triangles.empty())
         return false;
 
     static thread_local std::vector<int> candidates;
@@ -33,11 +34,11 @@ bool raycastWorld(const World& world, const glm::vec3& origin,
     bool hit = false;
     for (int index : candidates) {
         if (index < 0 ||
-            index >= static_cast<int>(world.collisionMesh.triangles.size()))
+            index >= static_cast<int>(world.collision().collisionMesh.triangles.size()))
             continue;
         float distance = 0.0f;
         if (!rayTriangle(origin, direction,
-                         world.collisionMesh.triangles[(size_t)index],
+                         world.collision().collisionMesh.triangles[(size_t)index],
                          distance))
             continue;
         if (distance > 0.02f && distance < nearest) {
@@ -52,7 +53,7 @@ bool raycastWorld(const World& world, const glm::vec3& origin,
 
 float probeEnclosure(const World& world, const glm::vec3& position, float radius)
 {
-    if (radius <= 0.0f || world.collisionMesh.triangles.empty())
+    if (radius <= 0.0f || world.collision().collisionMesh.triangles.empty())
         return 0.0f;
 
     // Ignore straight down: a floor under the listener is not an enclosure.
@@ -100,7 +101,7 @@ AcousticEstimate estimateWorldAcoustics(const World* world,
                                         const glm::vec3& listener)
 {
     AcousticEstimate estimate;
-    if (!world || world->collisionMesh.triangles.empty())
+    if (!world || world->collision().collisionMesh.triangles.empty())
         return estimate;
 
     const glm::vec3 offset = listener - source;

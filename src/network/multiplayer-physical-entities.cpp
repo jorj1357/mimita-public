@@ -8,6 +8,7 @@
 * Does NOT own authority, send packets, or predict cuts on mirrors.
 */
 
+#include "physics/collision-primitives.h"
 #include "network/schema/packet-physical.h"
 #include "network/multiplayer-context.h"
 #include "vehicles/rl-physics-owner.h"

@@ -8,6 +8,8 @@
 * Does NOT interpolate across respawn, teleport, or stale lifecycle boundaries.
 */
 
+#include "combat/player-weapon-runtime.h"
+#include "entities/player-geometry.h"
 #include "vip/vip-appearance.h"
 #include "camera.h"
 #include "network/multiplayer-context.h"
@@ -37,8 +39,9 @@
 #include "debug/structured-log.h"
 #include "debug/jitter-probe.h"
 #include "terminal/terminal-state.h"
-#include "network/movement-validation.h"
+#include "network/movement-validation-types.h"
 #include "world/world.h"
+#include "world/world-collision.h"
 #include "physics/movement/physics-collision.h"
 #include "physics/movement/physics-collision-shared.h"
 #include "hot-reload/module-host.h"
@@ -1014,7 +1017,7 @@ static void resetPresentationAfterRespawn(Player& player,
     player.freeze.didFreeze = false;
 
     // Body-part and physical-body poses
-    for (PhysicalBodyPart& part : player.physicalBody.parts) {
+    for (PhysicalBodyPart& part : player.geometry().physicalBody.parts) {
         part.pose = ProceduralPose{};
         part.perfectPose = ProceduralPose{};
         part.translationSpring = SpringState{};
@@ -1060,7 +1063,7 @@ static void resetPresentationAfterRespawn(Player& player,
 void resolveRemoteBodyAgainstGeometry(
     Player& player, EntityInterpolationState& interpolation, const World& world)
 {
-    if (world.collisionMesh.empty())
+    if (world.collision().collisionMesh.empty())
         return;
     const auto& motion = NetworkingConfig::instance().data().remoteMotionSmoothing;
     if (!motion.geometrySafeEnabled)
@@ -1463,11 +1466,11 @@ void updateRenderedReplica(
         // A respawn must not interpolate from the old corpse pose. Refresh the
         // world transforms and collapse previous onto current for this frame.
         player.updateModelWorldTransforms();
-        for (PhysicalBodyPart& part : player.physicalBody.parts) {
+        for (PhysicalBodyPart& part : player.geometry().physicalBody.parts) {
             part.previousWorldTransform = part.worldTransform;
             part.hasPreviousWorldTransform = true;
         }
-        for (PhysicalBodyPart& part : player.physicalBody.extraParts) {
+        for (PhysicalBodyPart& part : player.geometry().physicalBody.extraParts) {
             part.previousWorldTransform = part.worldTransform;
             part.hasPreviousWorldTransform = true;
         }
@@ -1792,11 +1795,11 @@ void updateRenderedReplica(
 
     // ── Ensure remote player has a WeaponRuntime for animation ──────
     if (player.hasValidWeapon && !player.equippedWeaponId.empty()) {
-        auto rtIt = player.weaponRuntimes.find(player.equippedWeaponId);
-        if (rtIt == player.weaponRuntimes.end()) {
+        auto rtIt = player.weaponRuntimeState().runtimes.find(player.equippedWeaponId);
+        if (rtIt == player.weaponRuntimeState().runtimes.end()) {
             const WeaponDefinition* wdef = WeaponRegistry::instance().get(player.equippedWeaponId);
             if (wdef) {
-                WeaponRuntime& rt = player.weaponRuntimes[player.equippedWeaponId];
+                WeaponRuntime& rt = player.weaponRuntimeState().runtimes[player.equippedWeaponId];
                 rt = WeaponRuntime{};
                 WeaponRuntimeHelper::initRuntime(rt, *wdef);
             }
@@ -1906,7 +1909,7 @@ void updateRenderedReplica(
                     ? std::max(1.0f, chainsawDef->customParams.at("revDamageMultiplier")) : 2.0f;
                 const float t = glm::clamp((float)elapsed / decayTicks, 0.0f, 1.0f);
                 const float rev = 1.0f + (maxRev - 1.0f) * (1.0f - t);
-                auto& rt = player.weaponRuntimes["chainsaw"];
+                auto& rt = player.weaponRuntimeState().runtimes["chainsaw"];
                 rt.customFloats["chainsawRevMultiplier"] = rev;
             }
             if (!action.animationClipId.empty()) {
@@ -1974,7 +1977,7 @@ void updateRenderedReplica(
         const uint32_t elapsed = render.serverTick >= player.networkMeleeAudioStartTick
             ? render.serverTick - player.networkMeleeAudioStartTick : 0;
         const float t = glm::clamp((float)elapsed / decayTicks, 0.0f, 1.0f);
-        player.weaponRuntimes["chainsaw"].customFloats["chainsawRevMultiplier"] =
+        player.weaponRuntimeState().runtimes["chainsaw"].customFloats["chainsawRevMultiplier"] =
             1.0f + (maxRev - 1.0f) * (1.0f - t);
     }
 

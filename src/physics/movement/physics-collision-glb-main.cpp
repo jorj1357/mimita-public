@@ -1,3 +1,4 @@
+#include "entities/player-geometry.h"
 #include "physics/movement/physics-collision-shared.h"
 #include "physics/movement/physics-collision-glb-sweep.h"
 #include "physics/movement/physics-collision-glb-body.h"
@@ -17,6 +18,7 @@
 #include <glm/glm.hpp>
 #include "physics/config.h"
 #include "world/world.h"
+#include "world/world-collision.h"
 #include "entities/player.h"
 #include "../../config.h"
 #include "debug/debug-log.h"
@@ -177,8 +179,8 @@ static void logNpcCollisionSubstageSample(
             {"recovery_contacts", trace.maxRecoveryContacts},
             {"depenetration_iterations", diag.depenIterations},
             {"depenetration_contacts", diag.depenContacts},
-            {"body_part_count", p.physicalBody.parts.size()},
-            {"world_triangle_count", world.collisionMesh.triangles.size()},
+            {"body_part_count", p.geometry().physicalBody.parts.size()},
+            {"world_triangle_count", world.collision().collisionMesh.triangles.size()},
             {"position", {p.pos.x, p.pos.y, p.pos.z}},
             {"velocity", {p.vel.x, p.vel.y, p.vel.z}},
             {"suppressed_since_last", suppressedSinceLast}},
@@ -285,8 +287,8 @@ void doGLBTriangleCollisions(
                     "triangle backend unavailable for NPC", (uint32_t)p.movementSimulationTick,
                     {{"actor_kind", "npc"}, {"backend_requested", "triangle"},
                      {"fallback_backend", "legacy"}, {"reason", "missing_world_or_body_triangles"},
-                     {"body_part_count", p.physicalBody.parts.size()},
-                     {"world_triangle_count", world.collisionMesh.triangles.size()},
+                     {"body_part_count", p.geometry().physicalBody.parts.size()},
+                     {"world_triangle_count", world.collision().collisionMesh.triangles.size()},
                      {"suppressed_since_last", suppressed}},
                     __FILE__, __LINE__, __FUNCTION__);
             }
@@ -665,7 +667,7 @@ void doGLBTriangleCollisions(
                         dc.size(), (int)groundedThisFrame
                     );
                 for (int ci = 0; ci < (int)dc.size() && ci < 5; ++ci) {
-                    const CollisionTriangle& tri = world.collisionMesh.triangles[dc[ci]];
+                    const CollisionTriangle& tri = world.collision().collisionMesh.triangles[dc[ci]];
                     PHYS_LOG(
                         "  tri=%d normal=(%.3f %.3f %.3f)%s%s\n",
                         dc[ci],
@@ -754,8 +756,8 @@ void doGLBTriangleCollisions(
     // Gate it to the bottom of the map: a 30 m below-probe on every high fall
     // cost 56-96 ms in the gen-1071 run and diagnosed nothing for normal falls.
     const bool nearMapBottom =
-        world.collisionMesh.boundsMin.z > -1.0e5f &&
-        p.pos.z < world.collisionMesh.boundsMin.z + 15.0f;
+        world.collision().collisionMesh.boundsMin.z > -1.0e5f &&
+        p.pos.z < world.collision().collisionMesh.boundsMin.z + 15.0f;
     if (isCurrentEntityNpc() && !groundedThisFrame && p.vel.z < -5.0f &&
         nearMapBottom)
     {
@@ -830,7 +832,7 @@ void doGLBTriangleCollisions(
                                   fallColumn.min.z}},
                  {"column_max", {fallColumn.max.x, fallColumn.max.y,
                                   fallColumn.max.z}},
-                 {"mesh_bounds_min_z", world.collisionMesh.boundsMin.z},
+                 {"mesh_bounds_min_z", world.collision().collisionMesh.boundsMin.z},
                  {"sweep_iterations", trace.sweepIterations},
                  {"sweep_hits", trace.sweepHits},
                  {"recovery_contacts", trace.maxRecoveryContacts},

@@ -1,3 +1,4 @@
+// Owner rule R-ANALYTICS-PRIVACY-01
 #include "analytics/analytics-events.h"
 
 #include <array>
@@ -7,30 +8,8 @@ namespace {
 
 using EventCategory = std::pair<const char*, const char*>;
 
-constexpr std::array<EventCategory, 23> kEvents{{
-    {"account_created", "account"},
-    {"login", "account"},
-    {"logout", "account"},
-    {"failed_login", "errors"},
-    {"session_start", "gameplay"},
-    {"session_end", "gameplay"},
-    {"session_duration", "gameplay"},
-    {"jump", "movement"},
-    {"dash", "movement"},
-    {"air_jump", "movement"},
-    {"wall_jump", "movement"},
-    {"map_loaded", "engagement"},
-    {"map_completed", "engagement"},
-    {"weapon_used", "engagement"},
-    {"settings_opened", "ui"},
-    {"outfit_editor_opened", "ui"},
-    {"replay_viewed", "ui"},
-    {"first_launch", "retention"},
-    {"day_1_return", "retention"},
-    {"day_7_return", "retention"},
-    {"day_30_return", "retention"},
+constexpr std::array<EventCategory, 1> kEvents{{
     {"crash_detected", "errors"},
-    {"disconnect", "errors"}
 }};
 
 }

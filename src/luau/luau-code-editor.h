@@ -46,6 +46,11 @@ BufferEditResult replaceBufferText(const std::string& expectedRevision,
                                    int rangeStart, int rangeEnd);
 BufferEditResult restoreBufferHistory(bool redo);
 
+// R-EDITOR-SCRIPT-FILE-01: shared config-poll cadence drives the open file.
+bool luaAutoReloadEnabled();
+void setLuaAutoReloadEnabled(bool enabled);
+void pollOpenProjectScript();
+
 bool isOpen();
 void open(const std::string& mapId);
 bool openProjectDocument(const std::string& mapId,

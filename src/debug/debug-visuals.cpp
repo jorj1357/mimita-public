@@ -10,13 +10,11 @@
 
 #include "camera.h"
 #include "physics/config.h"
-#include "entities/player.h"
 #include "renderer/renderer.h"
 #include "render/render-command.h"
 
 namespace r = mimita::game::render;
 #include "gui/ui-system.h"
-#include "world/world.h"
 #include "debug/gl-debug.h"
 #include "debug/debug-diag.h"
 #include "config.h"

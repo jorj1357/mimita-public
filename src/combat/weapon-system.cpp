@@ -10,6 +10,9 @@
 * Does NOT define weapon JSON parsing, collision mesh loading, or world tick scheduling.
 */
 
+#include "combat/player-weapon-runtime.h"
+#include "combat/player-weapon-collision-state.h"
+#include "entities/player-geometry.h"
 #include "combat/weapon-collision-debug.h"
 #include "network/schema/packet-common.h"
 #include "physics/config.h"
@@ -59,6 +62,7 @@ bool gWeaponCollisionVisualsProbes = false;
 #include "npc/npc.h"
 #include "ui/hitmarker.h"
 #include "world/world.h"
+#include "world/world-collision.h"
 #include "config/networking-config.h"
 #include "network/multiplayer-context.h"
 
@@ -77,7 +81,7 @@ bool raycastWorldNearest(const World& world, const glm::vec3& origin,
                          const glm::vec3& direction, float maxDistance,
                          float& outDistance, glm::vec3& outNormal)
 {
-    if (world.collisionMesh.triangles.empty() || maxDistance <= 0.0f)
+    if (world.collision().collisionMesh.triangles.empty() || maxDistance <= 0.0f)
         return false;
     static thread_local std::vector<int> candidates;
     candidates.clear();
@@ -91,15 +95,15 @@ bool raycastWorldNearest(const World& world, const glm::vec3& origin,
     for (int index : candidates)
     {
         if (index < 0 ||
-            static_cast<size_t>(index) >= world.collisionMesh.triangles.size())
+            static_cast<size_t>(index) >= world.collision().collisionMesh.triangles.size())
             continue;
         float distance = 0.0f;
         if (WeaponFire::rayTriangle(origin, direction,
-                world.collisionMesh.triangles[(size_t)index], distance) &&
+                world.collision().collisionMesh.triangles[(size_t)index], distance) &&
             distance < nearest)
         {
             nearest = distance;
-            outNormal = world.collisionMesh.triangles[(size_t)index].normal;
+            outNormal = world.collision().collisionMesh.triangles[(size_t)index].normal;
             hit = true;
         }
     }
@@ -144,12 +148,12 @@ const WeaponDefinition* WeaponSystem::getCurrentDef(const Player& player) const 
 WeaponRuntime* WeaponSystem::getCurrentRuntime(Player& player) {
     const WeaponDefinition* def = getCurrentDef(player);
     if (!def) return nullptr;
-    auto it = player.weaponRuntimes.find(def->id);
-    if (it != player.weaponRuntimes.end()) {
+    auto it = player.weaponRuntimeState().runtimes.find(def->id);
+    if (it != player.weaponRuntimeState().runtimes.end()) {
         return &it->second;
     }
-    player.weaponRuntimes[def->id] = WeaponRuntime{};
-    WeaponRuntime* rt = &player.weaponRuntimes[def->id];
+    player.weaponRuntimeState().runtimes[def->id] = WeaponRuntime{};
+    WeaponRuntime* rt = &player.weaponRuntimeState().runtimes[def->id];
     WeaponRuntimeHelper::initRuntime(*rt, *def);
     return rt;
 }
@@ -233,8 +237,8 @@ void WeaponSystem::update(Camera& camera, Player& player, NpcSystem& npcs, const
             printf("[VMTRACE] WeaponSystem::update calling mViewModels[%d].update for %s\n", idx, def->id.c_str());
         if (def->behaviorType == WeaponBehaviorType::None) {
             player.collision.hasWeaponCollisionCapsule = false;
-            player.weaponCollisionName.clear();
-            player.weaponModelTransform = glm::mat4(1.0f);
+            player.weaponCollisionState().weaponCollisionName.clear();
+            player.weaponCollisionState().weaponModelTransform = glm::mat4(1.0f);
             mPhysicalAimValid = false;
         } else {
             MIMITA_PERF_SCOPE("Combat::Viewmodel");
@@ -286,8 +290,8 @@ void WeaponSystem::update(Camera& camera, Player& player, NpcSystem& npcs, const
         }
     } else {
         player.collision.hasWeaponCollisionCapsule = false;
-        player.weaponCollisionName.clear();
-        player.weaponModelTransform = glm::mat4(1.0f);
+        player.weaponCollisionState().weaponCollisionName.clear();
+        player.weaponCollisionState().weaponModelTransform = glm::mat4(1.0f);
         mPhysicalAimValid = false;
         if (mGodballPhys.active) {
             WeaponGodball::despawnBall(mGodballPhys);
@@ -296,7 +300,7 @@ void WeaponSystem::update(Camera& camera, Player& player, NpcSystem& npcs, const
 
     // ── Off-hand reloads — tick every reloading weapon regardless of equip ──
     std::string equippedId = def ? def->id : "";
-    for (auto& [wepId, wepRt] : player.weaponRuntimes) {
+    for (auto& [wepId, wepRt] : player.weaponRuntimeState().runtimes) {
         if (wepId == equippedId) continue;
         if (!wepRt.isReloading) continue;
         const WeaponDefinition* wepDef = WeaponRegistry::instance().get(wepId);
@@ -333,7 +337,7 @@ void WeaponSystem::update(Camera& camera, Player& player, NpcSystem& npcs, const
         for (Npc& npc : npcs.all()) {
             if (npc.body.currentHp <= 0) continue;
             npc.body.updateModelWorldTransforms();
-            for (const PhysicalBodyPart& part : npc.body.physicalBody.parts) {
+            for (const PhysicalBodyPart& part : npc.body.geometry().physicalBody.parts) {
                 glm::vec3 localCenter = (part.collider.localMin + part.collider.localMax) * 0.5f;
                 glm::vec3 center = glm::vec3(part.worldTransform * glm::vec4(localCenter, 1.0f));
                 glm::vec3 half = glm::max((part.collider.localMax - part.collider.localMin) * 0.5f, glm::vec3(0.12f));
@@ -393,9 +397,9 @@ void WeaponSystem::update(Camera& camera, Player& player, NpcSystem& npcs, const
                 appendChunkTrianglesForAABB(world, rayBounds, 0.1f, candidates, "weaponCrosshairOcclusion");
                 for (int ti : candidates)
                 {
-                    if (ti < 0 || ti >= (int)world.collisionMesh.triangles.size()) continue;
+                    if (ti < 0 || ti >= (int)world.collision().collisionMesh.triangles.size()) continue;
                     float d = 0.0f;
-                    if (WeaponFire::rayTriangle(camera.pos, camDir, world.collisionMesh.triangles[ti], d) && d < camDist - 0.3f)
+                    if (WeaponFire::rayTriangle(camera.pos, camDir, world.collision().collisionMesh.triangles[ti], d) && d < camDist - 0.3f)
                     {
                         crosshairVisible = false;
                         break;
@@ -408,7 +412,7 @@ void WeaponSystem::update(Camera& camera, Player& player, NpcSystem& npcs, const
                     {
                         if (npc.body.currentHp <= 0) continue;
                         npc.body.updateModelWorldTransforms();
-                        for (const PhysicalBodyPart& part : npc.body.physicalBody.parts)
+                        for (const PhysicalBodyPart& part : npc.body.geometry().physicalBody.parts)
                         {
                             glm::vec3 localCenter = (part.collider.localMin + part.collider.localMax) * 0.5f;
                             glm::vec3 center = glm::vec3(part.worldTransform * glm::vec4(localCenter, 1.0f));
@@ -670,8 +674,8 @@ void WeaponSystem::render(const Camera& camera, const Player& player) const {
         glm::vec3 handPos = WeaponGodball::getHandPosition(player);
         WeaponGodball::render(camera, mGodballPhys, handPos);
         if (DebugVis::enabled() || DebugConfig::DEBUG_GODBALL) {
-            auto it = player.weaponRuntimes.find(def->id);
-            if (it != player.weaponRuntimes.end()) {
+            auto it = player.weaponRuntimeState().runtimes.find(def->id);
+            if (it != player.weaponRuntimeState().runtimes.end()) {
                 WeaponGodball::renderDebug(camera, mGodballPhys, it->second, handPos);
             }
         }
@@ -820,13 +824,13 @@ void WeaponSystem::render(const Camera& camera, const Player& player) const {
         player.weaponCollisionDebug->usesJsonMesh) {
         for (const auto& box : player.weaponCollisionDebug->boxes) {
             if (!box.enabled) continue;
-            DebugVis::drawWeaponWireBox(camera, player.weaponModelTransform,
+            DebugVis::drawWeaponWireBox(camera, player.weaponCollisionState().weaponModelTransform,
                 box.center, box.halfSize, box.scale, box.rotationDegrees,
                 {0.0f, 0.85f, 1.0f, 0.7f});
         }
     } else if (player.weaponCollisionDebug->visibleFromConfig &&
                player.collision.hasWeaponCollisionCapsule) {
-        const Capsule& cap = player.weaponCollisionCapsule;
+        const Capsule& cap = player.weaponCollisionState().weaponCollisionCapsule;
         DebugVis::drawWeaponCapsuleWire(camera, cap, {0.0f, 0.85f, 1.0f, 0.5f});
         glm::vec3 center = (cap.a + cap.b) * 0.5f;
         char label[96];
@@ -1360,16 +1364,16 @@ void WeaponSystem::inspect() const {
 bool WeaponSystem::isReloading(const Player& player) const {
     const WeaponDefinition* def = getCurrentDef(player);
     if (!def) return false;
-    auto it = player.weaponRuntimes.find(def->id);
-    return it != player.weaponRuntimes.end() && it->second.isReloading;
+    auto it = player.weaponRuntimeState().runtimes.find(def->id);
+    return it != player.weaponRuntimeState().runtimes.end() && it->second.isReloading;
 }
 
 uint8_t WeaponSystem::networkVisualState(const Player& player) const {
     uint8_t state = 0;
     const WeaponDefinition* def = getCurrentDef(player);
     if (!def) return state;
-    auto it = player.weaponRuntimes.find(def->id);
-    if (it == player.weaponRuntimes.end())
+    auto it = player.weaponRuntimeState().runtimes.find(def->id);
+    if (it == player.weaponRuntimeState().runtimes.end())
         return state;
     const WeaponRuntime& rt = it->second;
     if (rt.shootEffectTimer > 0.0f)
@@ -1386,8 +1390,8 @@ uint8_t WeaponSystem::networkVisualState(const Player& player) const {
 WeaponCrosshairState WeaponSystem::crosshairState(const Player& player) const {
     const WeaponDefinition* def = getCurrentDef(player);
     if (!def) return WeaponCrosshairState::Ready;
-    auto it = player.weaponRuntimes.find(def->id);
-    if (it != player.weaponRuntimes.end()) {
+    auto it = player.weaponRuntimeState().runtimes.find(def->id);
+    if (it != player.weaponRuntimeState().runtimes.end()) {
         if (it->second.isReloading)
             return WeaponCrosshairState::Reloading;
         if (it->second.fireCooldown > 0.0f)
@@ -1419,8 +1423,8 @@ void WeaponSystem::renderRemoteWeapon(uint32_t entityId, const Player& player, c
                "tint=(%.2f,%.2f,%.2f) reloadBlend=%.2f\n",
                entityId, def->id.c_str(), (const void*)vm.loadedModelPath.c_str(),
                (void*)&vm,
-               player.weaponRuntimes.count(def->id)
-                   ? (const void*)&player.weaponRuntimes.at(def->id)
+               player.weaponRuntimeState().runtimes.count(def->id)
+                   ? (const void*)&player.weaponRuntimeState().runtimes.at(def->id)
                    : nullptr,
                (int)((player.networkWeaponState & MimitaNet::NET_WEAPON_STATE_RELOADING) != 0),
                (player.networkWeaponState & MimitaNet::NET_WEAPON_STATE_COOLDOWN) ? 1.0f : 0.0f,
@@ -1460,8 +1464,8 @@ void WeaponSystem::renderRemoteWeapon(uint32_t entityId, const Player& player, c
 
     // QuickHit: render glowing capsule for remote players during active ticks
     if (def->behaviorType == WeaponBehaviorType::QuickHit) {
-        auto rtIt = player.weaponRuntimes.find(def->id);
-        if (rtIt != player.weaponRuntimes.end() && rtIt->second.shootEffectTimer > 0.0f) {
+        auto rtIt = player.weaponRuntimeState().runtimes.find(def->id);
+        if (rtIt != player.weaponRuntimeState().runtimes.end() && rtIt->second.shootEffectTimer > 0.0f) {
             if (def->customParams.count("hitboxSphere") &&
                 def->customParams.at("hitboxSphere") > 0.5f) {
                 const Capsule sphere = WeaponQuickHit::computeArmCapsule(player, *def);

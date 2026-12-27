@@ -1,6 +1,6 @@
 #pragma once
-
 #include "combat/weapon-runtime-types.h"
+
 #include <string>
 #include <glm/glm.hpp>
 

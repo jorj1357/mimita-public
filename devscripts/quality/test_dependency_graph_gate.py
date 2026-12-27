@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import sys
 import tempfile
 import unittest
@@ -53,6 +54,46 @@ class HeaderFanoutGateTests(unittest.TestCase):
     def test_under_limit_is_ok(self) -> None:
         result = evaluate_fanout(graph(("src/narrow.h", 20)), limit=100)
         self.assertTrue(result["ok"])
+
+
+class CanonicalAttemptTests(unittest.TestCase):
+    def test_attempt_uses_exact_object_depfile_and_reports_missing(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            objects = root / "build/game/objects/cache"
+            objects.mkdir(parents=True)
+            source = root / "src/a.cpp"
+            source.parent.mkdir(parents=True)
+            source.write_text("int main() { return 0; }\n", encoding="utf-8")
+            exact = objects / "exact.d"
+            exact.write_text("exact.o: src/a.cpp src/a.h\n", encoding="utf-8")
+            orphan = objects / "orphan.d"
+            orphan.write_text("orphan.o: src/a.cpp src/orphan.h\n", encoding="utf-8")
+            timings = root / ".dev/build-timings"
+            timings.mkdir(parents=True)
+            attempt = timings / "game-dll-20261227T000000000000Z-test.jsonl"
+            rows = [
+                {"event": "translation_unit.completed", "path": "src/a.cpp",
+                 "object_path": str(objects / "exact.o"),
+                 "build_attempt_id": "attempt-test"},
+                {"event": "translation_unit.completed", "path": "generated.cpp",
+                 "object_path": str(objects / "missing.o"),
+                 "build_attempt_id": "attempt-test"},
+            ]
+            attempt.write_text("\n".join(json.dumps(row) for row in rows) + "\n",
+                               encoding="utf-8")
+            with patch.object(dependency_graph, "ROOT", root):
+                resolved = dependency_graph.resolve_attempt_path("latest")
+                depfiles, info = dependency_graph.load_attempt_depfiles(resolved)
+                graph = dependency_graph.build_graph(depfiles, {})
+            self.assertEqual(resolved, attempt)
+            self.assertEqual(depfiles, [exact])
+            self.assertEqual(info["rows"], 2)
+            self.assertEqual(info["missing_depfiles"], 1)
+            self.assertEqual(info["duplicate_depfile_rows"], 0)
+            self.assertEqual(list(graph["sources"]), ["src/a.cpp"])
+            self.assertIn("src/a.h", graph["sources"]["src/a.cpp"]["dependencies"])
+            self.assertNotIn("src/orphan.h", graph["sources"]["src/a.cpp"]["dependencies"])
 
 
 class HeaderUsageTests(unittest.TestCase):

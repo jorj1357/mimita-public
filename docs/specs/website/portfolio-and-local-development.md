@@ -142,3 +142,59 @@ Context `ctx-09a308fc2507`, issue `issue-26f37e25bb69`.
 Acceptance includes working section links, a usable narrow layout, keyboard
 access to controls and a print view with contact details and no decorative media.
 The page must distinguish measured results from goals and avoid unsupported claims.
+
+## Static randomized panel artwork
+
+### Rule R-PORTFOLIO-ART-04
+
+Mode 4 gives each portfolio panel two distinct stationary ornaments, including
+the navigation header and footer. Choose artwork, position, angle and size
+independently per panel when entering the mode. Keep the choices fixed until
+the mode is entered again. Use a nominal width of 70% of the panel, scaled
+between 0.5 and 1.5, with subdued grayscale contrast and readable text.
+Modes 1–3 retain their existing behavior.
+
+Evidence contract
+
+- Good: each decorated panel has two distinct asset IDs, size factors in
+  [0.5, 1.5], and unchanged parameters during scrolling and motion toggles.
+- Bad: duplicate assets within a panel, animated Mode 4 panel art, or artwork
+  covering interactive content.
+- Verify the rendered mode and inspect panel parameters in the browser.
+
+Existing owners and reuse
+
+- Portfolio.jsx owns mode selection and panel rendering.
+- portfolio.css owns the visual layers.
+- The existing portfolio-ornaments assets supply the artwork.
+
+### Decision log
+
+- 2026-12-26, user request for Mode 4. Reuse the existing ornament assets with
+  two randomized static layers per panel so each box has its own appearance.
+  Interpret 0.7x as 70% nominal width. Keep text above the artwork and preserve
+  the other modes. Source reference is the current portfolio request.
+
+## Portfolio video placement
+
+### Rule R-PORTFOLIO-VIDEO-02
+
+Lead with the local Dust2 gameplay clip matching the supplied Lucky at Night
+remix filename. Link the supplied original video. Place the existing
+multiplayer clip immediately after the networking explanation. Keep the
+creator-tools and RocketGPU clips in their existing project positions.
+The hero starts muted and supports user-controlled audio. Respect the motion
+setting for automatic playback.
+
+Evidence contract
+
+- Good: four video elements, with Dust2 in the hero and the multiplayer
+  clip following the Networking text.
+- Bad: duplicate hero footage or a missing project clip.
+- Verify source paths, media metadata, build and rendered placement.
+
+### Decision log
+
+- 2026-12-26, user request. Restore the locally available remix-named clip
+  to the hero and move the current multiplayer clip to Networking. Retain
+  the source audio for optional playback and link the supplied video.

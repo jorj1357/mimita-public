@@ -33,9 +33,12 @@ public:
 
     struct Action {
         ActionType type = ActionType::None;
-        std::string payload;               // e.g. the URL to open
+        std::string payload;               // e.g. the URL to open / room code
         std::string label;                 // action button text, e.g. "mimita.fun"
         std::function<void()> callback;    // invoked when the action button is clicked
+        std::string id;                    // semantic action id, e.g. "join_server"
+        std::string hotkey;                // optional single hotkey, e.g. "K"
+        std::string noticeId;              // stable server-notice identity
     };
 
     struct Notification {
@@ -47,6 +50,9 @@ public:
         Action action;
         UIScrollState scroll;       // vertical scroll state for the message box
         Accent accent = Accent::Default;
+        bool visibleActionable = false;
+        bool displayedLogged = false;
+        uint64_t lastRenderedTick = 0;
     };
 
     // In-memory log of pushed notifications (title, message, tick).
@@ -82,6 +88,9 @@ public:
                          uint64_t durationTicks = 0);
     void pushImportant(const std::string& title, const std::string& message,
                        uint64_t durationTicks = 0);
+    bool pushImportantAction(const std::string& title, const std::string& message,
+                             uint64_t durationTicks, const Action& action,
+                             bool instantText = false);
     // Development hot-module and shader rebuild notices. Successful changes use
     // the dark-green HotReload accent; failures use the critical accent.
     void pushHotReload(const std::string& title, const std::string& message,
@@ -99,6 +108,8 @@ public:
     bool devTimerTipsEnabled() const { return mDevTimerTipsEnabled; }
     bool setDevTimerTipsEnabled(bool on);
     bool activateLatestJoinAction();
+    bool hasVisibleAction(const std::string& actionId) const;
+    bool withdrawNotice(const std::string& noticeId, const std::string& reason);
     void clear() { mNotifications.clear(); }
 
     const std::vector<HistoryEntry>& history() const { return mHistory; }

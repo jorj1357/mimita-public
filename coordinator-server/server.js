@@ -232,6 +232,9 @@ function roomToLookup(room) {
         players: room.players,
         max_players: room.max_players,
         password_protected: !!room.password_protected,
+        protocol_version: room.protocol_version || 0,
+        content_schema: room.content_schema || "",
+        ready: room.room_type !== "ice" || room.ready === true,
         status: expired ? "offline" : "online",
         public_ip: room.public_ip,
         port: room.port,
@@ -254,13 +257,20 @@ function roomToBrowserEntry(room) {
         uptime_seconds: Math.floor((now - (room.started_at || room.last_heartbeat)) / 1000),
         public_ip: room.public_ip,
         port: room.port,
-        is_ice: room.room_type === "ice"
+        is_ice: room.room_type === "ice",
+        protocol_version: room.protocol_version || 0,
+        content_schema: room.content_schema || ""
     };
 }
 
 function announceDiscordServerLive(room) {
     if (room.discord_notification === false) {
         console.log("[DISCORD SERVER ANNOUNCE] disabled code=" + room.code);
+        return;
+    }
+    const mutation = process.env.MIMITA_TEST_COORDINATOR_MUTATION || "";
+    if (room.discord_announced === true && mutation !== "duplicate_discord") {
+        console.log("[DISCORD SERVER ANNOUNCE] duplicate skipped code=" + room.code);
         return;
     }
     const webhookUrl = process.env.MIMITA_DISCORD_WEBHOOK_URL || "";
@@ -276,21 +286,29 @@ function announceDiscordServerLive(room) {
         console.error("[DISCORD SERVER ANNOUNCE] invalid webhook URL: " + error.message);
         return;
     }
-    const startedAtMs = room.started_at || Date.now();
+    const startedAtMs = room.ready_at || room.started_at || Date.now();
     const startedAtSeconds = Math.floor(startedAtMs / 1000);
     const utcStartedAt = new Date(startedAtMs).toISOString();
+    const rawRoleId = process.env.MIMITA_DISCORD_SERVER_ROLE_ID || "";
+    const roleId = /^\d{5,25}$/.test(rawRoleId) ? rawRoleId : "";
+    if (!roleId && rawRoleId)
+        console.warn("[DISCORD SERVER ANNOUNCE] ignoring invalid role id");
+    const content = (roleId ? "<@&" + roleId + "> " : "") +
+        "🟢 MiMITA server started\n\n" +
+        "Server: " + room.server_name + "\n" +
+        "Host: " + (room.host_player_name || "Unknown") + "\n" +
+        "Players: " + room.players + "/" + room.max_players + "\n" +
+        "Map: " + room.map + "\n" +
+        "Mode: " + room.gamemode + "\n" +
+        "Started: <t:" + startedAtSeconds + ":F>\n" +
+        "Relative: <t:" + startedAtSeconds + ":R>\n" +
+        "UTC: " + utcStartedAt + "\n" +
+        "Join code: " + room.code;
     const payload = JSON.stringify({
-        content: "🟢 MiMITA server started\n\n" +
-            "Server: " + room.server_name + "\n" +
-            "Host: " + (room.host_player_name || "Unknown") + "\n" +
-            "Players: " + room.players + "/" + room.max_players + "\n" +
-            "Map: " + room.map + "\n" +
-            "Mode: " + room.gamemode + "\n" +
-            "Started: <t:" + startedAtSeconds + ":F>\n" +
-            "Relative: <t:" + startedAtSeconds + ":R>\n" +
-            "UTC: " + utcStartedAt + "\n" +
-            "Join code: " + room.code
+        content,
+        allowed_mentions: { parse: [], roles: roleId ? [roleId] : [] }
     });
+    room.discord_announced = true;
     const client = target.protocol === "https:" ? https : http;
     const request = client.request(target, {
         method: "POST",
@@ -417,14 +435,17 @@ const routes = {
             max_players: body.max_players || 999,
             password_protected: !!body.password_protected,
             discord_notification: body.discord_notification !== false,
+            protocol_version: Number.isFinite(Number(body.protocol_version)) ? Number(body.protocol_version) : 0,
+            content_schema: String(body.content_schema || "").substring(0, 64),
+            ready: process.env.MIMITA_TEST_COORDINATOR_MUTATION === "premature_advertise",
+            discord_announced: false,
             started_at: Date.now(),
             last_heartbeat: Date.now(),
             join_tokens: [joinToken],
             used_tokens: [],
             connections: new Map()    // requestId -> connection object
         });
-        console.log("[ICE ROOM REGISTER] code=" + code + " name=\"" + (body.server_name || "") + "\" players=" + (body.players || 0) + " descBytes=" + (body.ice_description || "").length);
-        announceDiscordServerLive(rooms.get(code));
+        console.log("[ICE ROOM REGISTER] code=" + code + " name=\"" + (body.server_name || "") + "\" players=" + (body.players || 0) + " ready=false descBytes=" + (body.ice_description || "").length);
         json(res, 200, {
             ok: true,
             room_code: code,
@@ -433,12 +454,39 @@ const routes = {
         });
     },
 
+    // ── ICE Host Ready: publish only after the listener can answer ──
+    "/api/coordinator/ice/ready": async (req, res) => {
+        const body = await readBody(req);
+        const room = rooms.get(body.room_code);
+        if (!room || room.room_type !== "ice")
+            return json(res, 200, { ok: false, error: "room-not-found" });
+        if (body.host_session_id !== room.host_session_id)
+            return json(res, 403, { ok: false, error: "host-not-authorized" });
+        if (Date.now() - room.last_heartbeat > ROOM_TIMEOUT_MS)
+            return json(res, 200, { ok: false, error: "room-expired" });
+        if (!room.ready) {
+            room.ready = true;
+            room.ready_at = Date.now();
+            room.last_heartbeat = room.ready_at;
+            console.log("[ICE ROOM READY] code=" + room.code + " name=\"" + room.server_name + "\"");
+            if (process.env.MIMITA_TEST_COORDINATOR_MUTATION === "duplicate_discord") {
+                announceDiscordServerLive(room);
+                announceDiscordServerLive(room);
+            } else {
+                announceDiscordServerLive(room);
+            }
+        }
+        json(res, 200, { ok: true, room_code: room.code, ready: true });
+    },
+
     // ── Server browser list ──
     "/api/coordinator/list": async (req, res) => {
         const now = Date.now();
         const servers = [];
         for (const [code, room] of rooms) {
             if (now - room.last_heartbeat > ROOM_TIMEOUT_MS)
+                continue;
+            if (room.room_type === "ice" && room.ready !== true)
                 continue;
             servers.push(roomToBrowserEntry(room));
         }
@@ -462,6 +510,16 @@ const routes = {
             return json(res, 200, { ok: false, error: "room-not-found" });
         if (Date.now() - room.last_heartbeat > ROOM_TIMEOUT_MS)
             return json(res, 200, { ok: false, error: "room-expired" });
+        if (room.ready !== true)
+            return json(res, 200, { ok: false, error: "room-not-ready" });
+        const coordinatorMutation = process.env.MIMITA_TEST_COORDINATOR_MUTATION || "";
+        if (coordinatorMutation !== "skip_full_check" && room.players >= room.max_players)
+            return json(res, 200, { ok: false, error: "room-full" });
+        const clientVersion = Number(body.protocol_version);
+        if (coordinatorMutation !== "skip_version_check" &&
+            Number.isFinite(clientVersion) && clientVersion > 0 &&
+            room.protocol_version > 0 && clientVersion !== room.protocol_version)
+            return json(res, 200, { ok: false, error: "incompatible-version" });
 
         const sdp = body.ice_description || "";
         if (!sdpHasUfragPwd(sdp))
@@ -499,6 +557,11 @@ const routes = {
         room.last_heartbeat = Date.now();
         if (body.host_session_id !== room.host_session_id)
             return json(res, 403, { error: "host-not-authorized" });
+        if (!room.ready) {
+            room.ready = true;
+            room.ready_at = Date.now();
+            announceDiscordServerLive(room);
+        }
         if (body.players !== undefined && Number.isFinite(body.players))
             room.players = Math.max(0, Math.floor(body.players));
 

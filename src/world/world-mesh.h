@@ -11,7 +11,8 @@
 #include <vector>
 #include <glm/glm.hpp>
 #include <glm/vec2.hpp>   // <-- REQUIRED
-#include "world/world.h"
+
+struct World;
 
 struct WorldVertex {
     glm::vec3 pos;

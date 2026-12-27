@@ -9,6 +9,7 @@
 */
 
 #include "network/coordinator-client.h"
+#include "network/schema/packet-header.h"
 #include "network/net_common.h"
 
 #include <cstdlib>
@@ -236,7 +237,9 @@ IceHostResult coordinatorIceHost(const std::string& hostSessionId, const std::st
         + ",\"password_protected\":" + (metadata.passwordProtected ? "true" : "false")
         + ",\"discord_notification\":" + (metadata.discordNotification ? "true" : "false")
         + ",\"host_player_name\":\"" + jsonEscape(metadata.hostPlayerName)
-        + "\",\"port\":" + std::to_string(metadata.port) + "}";
+        + "\",\"port\":" + std::to_string(metadata.port)
+        + ",\"protocol_version\":" + std::to_string(metadata.protocolVersion)
+        + ",\"content_schema\":\"" + jsonEscape(metadata.contentSchema) + "\"}";
     std::string response;
     long httpCode = 0;
     uint64_t t0 = nowMs();
@@ -293,6 +296,29 @@ IceHostResult coordinatorIceHostPeer(const std::string& roomCode,
     return result;
 }
 
+bool coordinatorIceReady(const std::string& roomCode,
+    const std::string& hostSessionId)
+{
+    std::string body = "{\"room_code\":\"" + jsonEscape(roomCode)
+        + "\",\"host_session_id\":\"" + jsonEscape(hostSessionId) + "\"}";
+    std::string response;
+    long httpCode = 0;
+    if (!httpPostJsonInner(gCoordinatorUrl + "/api/coordinator/ice/ready", body,
+                           response, 5000, httpCode))
+    {
+        printf("[ICE ROOM READY] code=%s status=%ld FAILED\n",
+               roomCode.c_str(), httpCode);
+        return false;
+    }
+    try {
+        auto j = json::parse(response);
+        return jsonBool(j, "ok");
+    } catch (const std::exception& e) {
+        printf("[ICE ROOM READY] parse error: %s\n", e.what());
+        return false;
+    }
+}
+
 // ── IceLookup (non-mutating) ─────────────────────────────────────────
 
 CoordinatorLookupResult coordinatorIceLookup(const std::string& roomCode)
@@ -320,6 +346,9 @@ CoordinatorLookupResult coordinatorIceLookup(const std::string& roomCode)
         result.players = jsonInt(j, "players");
         result.maxPlayers = jsonInt(j, "max_players");
         result.passwordProtected = jsonBool(j, "password_protected");
+        result.protocolVersion = jsonInt(j, "protocol_version");
+        result.contentSchema = jsonStr(j, "content_schema");
+        result.ready = j.contains("ready") ? jsonBool(j, "ready") : true;
     } catch (const std::exception& e) {
         printf("[ICE ROOM LOOKUP] parse error: %s response=%.200s\n", e.what(), response.c_str());
     }
@@ -364,6 +393,8 @@ std::vector<ServerListEntry> coordinatorServerList()
             e.publicIp = jsonStr(it, "public_ip");
             e.port = jsonInt(it, "port");
             e.isIce = jsonBool(it, "is_ice");
+            e.protocolVersion = jsonInt(it, "protocol_version");
+            e.contentSchema = jsonStr(it, "content_schema");
             result.push_back(std::move(e));
         }
         printf("[SERVER LIST] rooms=%zu duration=%llums status=%ld\n",
@@ -389,7 +420,8 @@ IceBeginJoinResult coordinatorIceBeginJoin(const std::string& roomCode,
     }
     std::string body = "{\"room_code\":\"" + jsonEscape(roomCode)
         + "\",\"client_session_id\":\"" + jsonEscape(clientSessionId)
-        + "\",\"ice_description\":\"" + jsonEscape(iceDescription) + "\"}";
+        + "\",\"protocol_version\":" + std::to_string(PROTOCOL_VERSION)
+        + ",\"ice_description\":\"" + jsonEscape(iceDescription) + "\"}";
     std::string response;
     long httpCode = 0;
     uint64_t t0 = nowMs();

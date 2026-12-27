@@ -16,7 +16,6 @@
 
 #include "entities/player.h"
 #include "npc/npc.h"
-#include "world/world.h"
 #include "network/community-match-client.h"
 #include "network/multiplayer-context.h"
 #include "terminal/terminal-state.h"

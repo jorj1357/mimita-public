@@ -1,15 +1,17 @@
 {
   "attachments": [],
+  "authored_actors": [],
   "blocks": [
     {
       "anchored": true,
       "collision": true,
       "color": [
-        1.0,
-        1.0,
-        1.0,
+        0.998809278011322,
+        0.8119049072265625,
+        0.4440476596355438,
         1.0
       ],
+      "density": 1000.0,
       "enabled": true,
       "face_uv_scale": [
         0.0,
@@ -33,8 +35,10 @@
         "",
         ""
       ],
+      "friction": 0.6000000238418579,
       "id": "block_1",
-      "material": "",
+      "mass": -1.0,
+      "material": "assets/textureshq/watchme.png",
       "material_preset": "",
       "name": "",
       "opacity": 1.0,
@@ -43,22 +47,24 @@
         -8.908499717712402,
         271.5006408691406
       ],
+      "restitution": 0.0,
       "rotationEuler": [
-        0.0,
+        -90.0,
         0.0,
         0.0
       ],
       "shape": "box",
       "size": [
         2.0,
-        11.51335334777832,
-        22.552106857299805
+        24.490434646606445,
+        10.701393127441406
       ],
       "tags": [],
       "uv_scale": [
-        1.0,
-        1.0
-      ]
+        0.10000000149011612,
+        0.03999999910593033
+      ],
+      "visible": true
     }
   ],
   "bomb": {
@@ -67,6 +73,7 @@
     "plant_seconds": 3.0
   },
   "bomb_sites": [],
+  "boolean_parts": [],
   "boost_pads": [],
   "chunks": [],
   "entities": [],
@@ -75,6 +82,12 @@
   "glb_objects": [],
   "interactions": [],
   "npc_presets": [],
+  "object_groups": [],
+  "ropes": [],
+  "spawn_manifest": {
+    "complete": false,
+    "entries": []
+  },
   "vehicles": [],
   "weapon_overrides": [],
   "world_mode": "static"

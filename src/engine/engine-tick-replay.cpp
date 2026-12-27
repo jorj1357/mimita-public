@@ -1,3 +1,4 @@
+#include "combat/player-weapon-runtime.h"
 #include "gui/hud/chat-bubble.h"
 #include "engine/engine-tick-replay.h"
 #include "engine/engine.h"
@@ -647,9 +648,9 @@ void engineTickReplay(Engine& engine, float dt)
                 { MIMITA_PERF_SCOPE("Replay::Player::WeaponLookup");
                   wdef = weapons.getCurrentDef(player);
                 }
-                auto wit = player.weaponRuntimes.find(player.equippedWeaponId);
-                uint16_t curAmmo = (wit != player.weaponRuntimes.end()) ? wit->second.currentAmmo : 0;
-                uint16_t resAmmo = (wit != player.weaponRuntimes.end()) ? wit->second.reserveAmmo : 0;
+                auto wit = player.weaponRuntimeState().runtimes.find(player.equippedWeaponId);
+                uint16_t curAmmo = (wit != player.weaponRuntimeState().runtimes.end()) ? wit->second.currentAmmo : 0;
+                uint16_t resAmmo = (wit != player.weaponRuntimeState().runtimes.end()) ? wit->second.reserveAmmo : 0;
 
                 bool idChanged = false;
                 { MIMITA_PERF_SCOPE("Replay::Player::Identity");
@@ -736,9 +737,9 @@ void engineTickReplay(Engine& engine, float dt)
                 { MIMITA_PERF_SCOPE("Replay::NPC::WeaponLookup");
                   wdef = weapons.getDefForSlot(npc.body.equippedSlot);
                 }
-                auto wit = npc.body.weaponRuntimes.find(npc.body.equippedWeaponId);
-                uint16_t curAmmo = (wit != npc.body.weaponRuntimes.end()) ? wit->second.currentAmmo : 0;
-                uint16_t resAmmo = (wit != npc.body.weaponRuntimes.end()) ? wit->second.reserveAmmo : 0;
+                auto wit = npc.body.weaponRuntimeState().runtimes.find(npc.body.equippedWeaponId);
+                uint16_t curAmmo = (wit != npc.body.weaponRuntimeState().runtimes.end()) ? wit->second.currentAmmo : 0;
+                uint16_t resAmmo = (wit != npc.body.weaponRuntimeState().runtimes.end()) ? wit->second.reserveAmmo : 0;
 
                 // Build idStr only on cold path (identity not yet created)
                 const ReplayActorIdentity* existingIdent = gReplayRecorder.getIdentity(actorId);
@@ -827,9 +828,9 @@ void engineTickReplay(Engine& engine, float dt)
                 { MIMITA_PERF_SCOPE("Replay::RemotePlayer::WeaponLookup");
                   wdef = weapons.getCurrentDef(p);
                 }
-                auto wit = p.weaponRuntimes.find(p.equippedWeaponId);
-                uint16_t curAmmo = (wit != p.weaponRuntimes.end()) ? wit->second.currentAmmo : 0;
-                uint16_t resAmmo = (wit != p.weaponRuntimes.end()) ? wit->second.reserveAmmo : 0;
+                auto wit = p.weaponRuntimeState().runtimes.find(p.equippedWeaponId);
+                uint16_t curAmmo = (wit != p.weaponRuntimeState().runtimes.end()) ? wit->second.currentAmmo : 0;
+                uint16_t resAmmo = (wit != p.weaponRuntimeState().runtimes.end()) ? wit->second.reserveAmmo : 0;
 
                 const ReplayActorIdentity* existingIdent = gReplayRecorder.getIdentity(actorId);
                 std::string idStr;
@@ -938,9 +939,9 @@ void engineTickReplay(Engine& engine, float dt)
                 { MIMITA_PERF_SCOPE("Replay::RemoteNPC::WeaponLookup");
                   wdef = weapons.getCurrentDef(p);
                 }
-                auto wit = p.weaponRuntimes.find(p.equippedWeaponId);
-                uint16_t curAmmo = (wit != p.weaponRuntimes.end()) ? wit->second.currentAmmo : 0;
-                uint16_t resAmmo = (wit != p.weaponRuntimes.end()) ? wit->second.reserveAmmo : 0;
+                auto wit = p.weaponRuntimeState().runtimes.find(p.equippedWeaponId);
+                uint16_t curAmmo = (wit != p.weaponRuntimeState().runtimes.end()) ? wit->second.currentAmmo : 0;
+                uint16_t resAmmo = (wit != p.weaponRuntimeState().runtimes.end()) ? wit->second.reserveAmmo : 0;
 
                 const ReplayActorIdentity* existingIdent = gReplayRecorder.getIdentity(actorId);
                 std::string idStr;
@@ -1310,8 +1311,8 @@ void engineTickReplay(Engine& engine, float dt)
                 const WeaponDefinition* wdef = weapons.getCurrentDef(player);
                 const std::string weaponId = wdef ? wdef->id : player.equippedWeaponId;
                 int curAmmo = 0, resAmmo = 0;
-                auto wit = player.weaponRuntimes.find(player.equippedWeaponId);
-                if (wit != player.weaponRuntimes.end()) {
+                auto wit = player.weaponRuntimeState().runtimes.find(player.equippedWeaponId);
+                if (wit != player.weaponRuntimeState().runtimes.end()) {
                     curAmmo = wit->second.currentAmmo;
                     resAmmo = wit->second.reserveAmmo;
                 }

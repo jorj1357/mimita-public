@@ -1,0 +1,221 @@
+{
+  "schema_version": 1,
+  "id": "rpg_luau_animation_authoring_v1",
+  "description": "Open RPG project rpg2012_anim_proof and animation.luau in the in-game editor, Play Test in third person, live-edit the script hash A->B, reject invalid Lua, fix to C and correlate Luau evaluation, final skeleton application and rendered frames.",
+  "launch": {
+    "profile": "rpg-grasslands",
+    "launch_mode": "82",
+    "map": "grasslands",
+    "visibility": "visible",
+    "run_scope": "isolated",
+    "reuse_matching_run": false
+  },
+  "steps": [
+    {
+      "id": "open_project",
+      "command": "mapeditor",
+      "args": [
+        "open",
+        "rpg2012_anim_proof"
+      ],
+      "delay_ms_after": 5000
+    },
+    {
+      "id": "open_script",
+      "command": "worldproject",
+      "args": [
+        "script-open",
+        "rpg2012_anim_proof",
+        "animation"
+      ],
+      "delay_ms_after": 1200
+    },
+    {
+      "id": "buffer_initial",
+      "command": "editor",
+      "args": [
+        "{\"request_id\": \"anim-req-get-a\", \"op\": \"buffer.get\", \"project_id\": \"rpg2012_anim_proof\", \"script_id\": \"animation\"}"
+      ],
+      "delay_ms_after": 500
+    },
+    {
+      "id": "playtest",
+      "command": "mapeditor",
+      "args": [
+        "playtest"
+      ],
+      "delay_ms_after": 4000
+    },
+    {
+      "id": "third_person",
+      "command": "thirdp",
+      "args": [
+        "1"
+      ],
+      "delay_ms_after": 1200
+    },
+    {
+      "id": "await_activate",
+      "wait_for_event": "anim.script.pose_applied",
+      "timeout_seconds": 20
+    },
+    {
+      "id": "await_render",
+      "wait_for_event": "anim.script.render_consumed",
+      "timeout_seconds": 20
+    },
+    {
+      "id": "screenshot_a",
+      "command": "screenshot_at_tick",
+      "args": [
+        "now",
+        "luau_anim_hash_a"
+      ],
+      "delay_ms_after": 800
+    },
+    {
+      "id": "edit_b",
+      "command": "editor",
+      "args": [
+        "{\"request_id\": \"anim-req-edit-b\", \"op\": \"buffer.replace\", \"project_id\": \"rpg2012_anim_proof\", \"script_id\": \"animation\", \"capabilities\": [\"editor.buffer\"], \"expected_revision\": \"0\", \"text\": \"-- @bind world\\n-- @capabilities actor.get_state, actor.spawn, animation.claim, animation.rig_info, animation.set_pose, log.info, on_tick, world.find_actors\\n-- R-ANIM-LUA-03 proof script: one Luau animation recipe for player and NPC.\\nlocal ARM_ANGLE_DEG = 85.0\\nlocal POSE_ENABLED = true\\nlocal proof_npc_id = 0\\nlocal spawn_attempts = 0\\nlocal tick = 0\\nlocal canonical = { \\\"head\\\", \\\"torso\\\", \\\"leftArm\\\", \\\"rightArm\\\", \\\"leftLeg\\\", \\\"rightLeg\\\" }\\n\\nlocal function node_set(rig)\\n    local set = {}\\n    if rig and rig.nodes then\\n        for _, name in ipairs(rig.nodes) do set[name] = true end\\n    end\\n    return set\\nend\\n\\nlocal function pose_for(nodes, kind, t)\\n    local wave = math.sin(t)\\n    local arm = ARM_ANGLE_DEG + (kind == \\\"npc\\\" and 18.0 or 0.0) + 10.0 * wave\\n    local all = {\\n        head = { rotation = { 0.0, 18.0 + 8.0 * wave, 0.0 } },\\n        torso = { rotation = { 4.0, 0.0, 8.0 } },\\n        leftArm = { rotation = { arm, 0.0, 0.0 } },\\n        rightArm = { rotation = { -25.0, 12.0 * wave, 0.0 } },\\n        leftLeg = { rotation = { 24.0 * wave, 0.0, 0.0 } },\\n        rightLeg = { rotation = { -24.0 * wave, 0.0, 0.0 } },\\n    }\\n    local selected = {}\\n    for _, name in ipairs(canonical) do\\n        if nodes[name] then selected[name] = all[name] end\\n    end\\n    return selected\\nend\\n\\nmimita.on_tick(function()\\n    tick = tick + 1\\n    local players = mimita.world.find_actors({ kind = \\\"player\\\" })\\n    if #players > 0 and spawn_attempts < 8 then\\n        local need_spawn = proof_npc_id == 0\\n        local wait_for_model = false\\n        if not need_spawn then\\n            local rig = mimita.animation.rig_info(proof_npc_id)\\n            if not rig then\\n                wait_for_model = true\\n            else\\n                need_spawn = not node_set(rig).head\\n            end\\n        end\\n        if need_spawn and not wait_for_model then\\n            local p = mimita.actor.get_state(players[1])\\n            if p then\\n                local id = mimita.actor.spawn({\\n                    name = \\\"anim_proof_npc\\\",\\n                    role = \\\"counter_terrorist\\\",\\n                    position = { x = p.x + 2.0, y = p.y, z = p.z + 0.5 },\\n                    behavior = \\\"idle\\\",\\n                    hp = 100,\\n                })\\n                spawn_attempts = spawn_attempts + 1\\n                if id and id ~= 0 then proof_npc_id = id end\\n            end\\n        end\\n    end\\n    local t = tick * 0.08\\n    for _, id in ipairs(players) do\\n        local rig = mimita.animation.rig_info(id)\\n        if rig then\\n            local rev = mimita.animation.claim(id, { neutral = {} })\\n            if rev > 0 and POSE_ENABLED then\\n                mimita.animation.set_pose(id, { parts = pose_for(node_set(rig), \\\"player\\\", t) })\\n            end\\n        end\\n    end\\n    if proof_npc_id ~= 0 then\\n        local rig = mimita.animation.rig_info(proof_npc_id)\\n        if rig and node_set(rig).head then\\n            local rev = mimita.animation.claim(proof_npc_id, { neutral = {} })\\n            if rev > 0 and POSE_ENABLED then\\n                mimita.animation.set_pose(proof_npc_id, { parts = pose_for(node_set(rig), \\\"npc\\\", t + 1.2) })\\n            end\\n        end\\n    end\\nend)\\n\"}"
+      ],
+      "delay_ms_after": 700
+    },
+    {
+      "id": "save_b",
+      "command": "editor",
+      "args": [
+        "{\"request_id\": \"anim-req-save-b\", \"op\": \"buffer.save\"}"
+      ],
+      "delay_ms_after": 2500
+    },
+    {
+      "id": "screenshot_b",
+      "command": "screenshot_at_tick",
+      "args": [
+        "now",
+        "luau_anim_hash_b"
+      ],
+      "delay_ms_after": 800
+    },
+    {
+      "id": "edit_bad",
+      "command": "editor",
+      "args": [
+        "{\"request_id\": \"anim-req-edit-bad\", \"op\": \"buffer.replace\", \"project_id\": \"rpg2012_anim_proof\", \"script_id\": \"animation\", \"capabilities\": [\"editor.buffer\"], \"expected_revision\": \"1\", \"text\": \"-- @bind world\\n-- @capabilities actor.get_state, actor.spawn, animation.claim, animation.rig_info, animation.set_pose, log.info, on_tick, world.find_actors\\n-- R-ANIM-LUA-03 proof script: one Luau animation recipe for player and NPC.\\nlocal ARM_ANGLE_DEG = 85.0\\nlocal POSE_ENABLED = true local = broken\\nlocal proof_npc_id = 0\\nlocal spawn_attempts = 0\\nlocal tick = 0\\nlocal canonical = { \\\"head\\\", \\\"torso\\\", \\\"leftArm\\\", \\\"rightArm\\\", \\\"leftLeg\\\", \\\"rightLeg\\\" }\\n\\nlocal function node_set(rig)\\n    local set = {}\\n    if rig and rig.nodes then\\n        for _, name in ipairs(rig.nodes) do set[name] = true end\\n    end\\n    return set\\nend\\n\\nlocal function pose_for(nodes, kind, t)\\n    local wave = math.sin(t)\\n    local arm = ARM_ANGLE_DEG + (kind == \\\"npc\\\" and 18.0 or 0.0) + 10.0 * wave\\n    local all = {\\n        head = { rotation = { 0.0, 18.0 + 8.0 * wave, 0.0 } },\\n        torso = { rotation = { 4.0, 0.0, 8.0 } },\\n        leftArm = { rotation = { arm, 0.0, 0.0 } },\\n        rightArm = { rotation = { -25.0, 12.0 * wave, 0.0 } },\\n        leftLeg = { rotation = { 24.0 * wave, 0.0, 0.0 } },\\n        rightLeg = { rotation = { -24.0 * wave, 0.0, 0.0 } },\\n    }\\n    local selected = {}\\n    for _, name in ipairs(canonical) do\\n        if nodes[name] then selected[name] = all[name] end\\n    end\\n    return selected\\nend\\n\\nmimita.on_tick(function()\\n    tick = tick + 1\\n    local players = mimita.world.find_actors({ kind = \\\"player\\\" })\\n    if #players > 0 and spawn_attempts < 8 then\\n        local need_spawn = proof_npc_id == 0\\n        local wait_for_model = false\\n        if not need_spawn then\\n            local rig = mimita.animation.rig_info(proof_npc_id)\\n            if not rig then\\n                wait_for_model = true\\n            else\\n                need_spawn = not node_set(rig).head\\n            end\\n        end\\n        if need_spawn and not wait_for_model then\\n            local p = mimita.actor.get_state(players[1])\\n            if p then\\n                local id = mimita.actor.spawn({\\n                    name = \\\"anim_proof_npc\\\",\\n                    role = \\\"counter_terrorist\\\",\\n                    position = { x = p.x + 2.0, y = p.y, z = p.z + 0.5 },\\n                    behavior = \\\"idle\\\",\\n                    hp = 100,\\n                })\\n                spawn_attempts = spawn_attempts + 1\\n                if id and id ~= 0 then proof_npc_id = id end\\n            end\\n        end\\n    end\\n    local t = tick * 0.08\\n    for _, id in ipairs(players) do\\n        local rig = mimita.animation.rig_info(id)\\n        if rig then\\n            local rev = mimita.animation.claim(id, { neutral = {} })\\n            if rev > 0 and POSE_ENABLED then\\n                mimita.animation.set_pose(id, { parts = pose_for(node_set(rig), \\\"player\\\", t) })\\n            end\\n        end\\n    end\\n    if proof_npc_id ~= 0 then\\n        local rig = mimita.animation.rig_info(proof_npc_id)\\n        if rig and node_set(rig).head then\\n            local rev = mimita.animation.claim(proof_npc_id, { neutral = {} })\\n            if rev > 0 and POSE_ENABLED then\\n                mimita.animation.set_pose(proof_npc_id, { parts = pose_for(node_set(rig), \\\"npc\\\", t + 1.2) })\\n            end\\n        end\\n    end\\nend)\\n\"}"
+      ],
+      "delay_ms_after": 700
+    },
+    {
+      "id": "save_bad",
+      "command": "editor",
+      "args": [
+        "{\"request_id\": \"anim-req-save-bad\", \"op\": \"buffer.save\"}"
+      ],
+      "delay_ms_after": 2000
+    },
+    {
+      "id": "edit_c",
+      "command": "editor",
+      "args": [
+        "{\"request_id\": \"anim-req-edit-c\", \"op\": \"buffer.replace\", \"project_id\": \"rpg2012_anim_proof\", \"script_id\": \"animation\", \"capabilities\": [\"editor.buffer\"], \"expected_revision\": \"2\", \"text\": \"-- @bind world\\n-- @capabilities actor.get_state, actor.spawn, animation.claim, animation.rig_info, animation.set_pose, log.info, on_tick, world.find_actors\\n-- R-ANIM-LUA-03 proof script: one Luau animation recipe for player and NPC.\\nlocal ARM_ANGLE_DEG = 15.0\\nlocal POSE_ENABLED = true\\nlocal proof_npc_id = 0\\nlocal spawn_attempts = 0\\nlocal tick = 0\\nlocal canonical = { \\\"head\\\", \\\"torso\\\", \\\"leftArm\\\", \\\"rightArm\\\", \\\"leftLeg\\\", \\\"rightLeg\\\" }\\n\\nlocal function node_set(rig)\\n    local set = {}\\n    if rig and rig.nodes then\\n        for _, name in ipairs(rig.nodes) do set[name] = true end\\n    end\\n    return set\\nend\\n\\nlocal function pose_for(nodes, kind, t)\\n    local wave = math.sin(t)\\n    local arm = ARM_ANGLE_DEG + (kind == \\\"npc\\\" and 18.0 or 0.0) + 10.0 * wave\\n    local all = {\\n        head = { rotation = { 0.0, 18.0 + 8.0 * wave, 0.0 } },\\n        torso = { rotation = { 4.0, 0.0, 8.0 } },\\n        leftArm = { rotation = { arm, 0.0, 0.0 } },\\n        rightArm = { rotation = { -25.0, 12.0 * wave, 0.0 } },\\n        leftLeg = { rotation = { 24.0 * wave, 0.0, 0.0 } },\\n        rightLeg = { rotation = { -24.0 * wave, 0.0, 0.0 } },\\n    }\\n    local selected = {}\\n    for _, name in ipairs(canonical) do\\n        if nodes[name] then selected[name] = all[name] end\\n    end\\n    return selected\\nend\\n\\nmimita.on_tick(function()\\n    tick = tick + 1\\n    local players = mimita.world.find_actors({ kind = \\\"player\\\" })\\n    if #players > 0 and spawn_attempts < 8 then\\n        local need_spawn = proof_npc_id == 0\\n        local wait_for_model = false\\n        if not need_spawn then\\n            local rig = mimita.animation.rig_info(proof_npc_id)\\n            if not rig then\\n                wait_for_model = true\\n            else\\n                need_spawn = not node_set(rig).head\\n            end\\n        end\\n        if need_spawn and not wait_for_model then\\n            local p = mimita.actor.get_state(players[1])\\n            if p then\\n                local id = mimita.actor.spawn({\\n                    name = \\\"anim_proof_npc\\\",\\n                    role = \\\"counter_terrorist\\\",\\n                    position = { x = p.x + 2.0, y = p.y, z = p.z + 0.5 },\\n                    behavior = \\\"idle\\\",\\n                    hp = 100,\\n                })\\n                spawn_attempts = spawn_attempts + 1\\n                if id and id ~= 0 then proof_npc_id = id end\\n            end\\n        end\\n    end\\n    local t = tick * 0.08\\n    for _, id in ipairs(players) do\\n        local rig = mimita.animation.rig_info(id)\\n        if rig then\\n            local rev = mimita.animation.claim(id, { neutral = {} })\\n            if rev > 0 and POSE_ENABLED then\\n                mimita.animation.set_pose(id, { parts = pose_for(node_set(rig), \\\"player\\\", t) })\\n            end\\n        end\\n    end\\n    if proof_npc_id ~= 0 then\\n        local rig = mimita.animation.rig_info(proof_npc_id)\\n        if rig and node_set(rig).head then\\n            local rev = mimita.animation.claim(proof_npc_id, { neutral = {} })\\n            if rev > 0 and POSE_ENABLED then\\n                mimita.animation.set_pose(proof_npc_id, { parts = pose_for(node_set(rig), \\\"npc\\\", t + 1.2) })\\n            end\\n        end\\n    end\\nend)\\n\"}"
+      ],
+      "delay_ms_after": 700
+    },
+    {
+      "id": "save_c",
+      "command": "editor",
+      "args": [
+        "{\"request_id\": \"anim-req-save-c\", \"op\": \"buffer.save\"}"
+      ],
+      "delay_ms_after": 2500
+    },
+    {
+      "id": "screenshot_c",
+      "command": "screenshot_at_tick",
+      "args": [
+        "now",
+        "luau_anim_hash_c"
+      ],
+      "delay_ms_after": 800
+    },
+    {
+      "id": "return",
+      "command": "mapeditor",
+      "args": [
+        "return"
+      ],
+      "delay_ms_after": 1200
+    }
+  ],
+  "assertions": [
+    {
+      "id": "A-PLAYTEST",
+      "type": "event_present",
+      "event": "map-editor.playtest.started",
+      "where": {
+        "project_id": "rpg2012_anim_proof"
+      }
+    },
+    {
+      "id": "A-ACTIVATED",
+      "type": "event_present",
+      "event": "anim.script.activated",
+      "where": {
+        "actor_kind": "player",
+        "legacy_contribution": 0.0
+      }
+    },
+    {
+      "id": "A-EVALUATED",
+      "type": "event_present",
+      "event": "anim.script.evaluated",
+      "where": {
+        "actor_kind": "player",
+        "legacy_contribution": 0.0
+      }
+    },
+    {
+      "id": "A-APPLIED",
+      "type": "event_present",
+      "event": "anim.script.pose_applied",
+      "where": {
+        "actor_kind": "player",
+        "owner_mode": "luau_full",
+        "legacy_contribution": 0.0
+      }
+    },
+    {
+      "id": "A-RENDERED",
+      "type": "event_present",
+      "event": "anim.script.render_consumed",
+      "where": {
+        "actor_kind": "player"
+      }
+    },
+    {
+      "id": "A-BUFFER-SAVED",
+      "type": "event_present",
+      "event": "editor.request.completed",
+      "where": {
+        "op": "buffer.save",
+        "ok": true,
+        "dirty": false
+      }
+    },
+    {
+      "id": "A-INVALID-REJECTED",
+      "type": "event_present",
+      "event": "code_editor.live_reload.rejected",
+      "where": {
+        "reason": "compile_error"
+      }
+    },
+    {
+      "id": "A-NO-CRASH",
+      "type": "event_absent",
+      "event": "process.crash"
+    }
+  ],
+  "timeout_seconds": 180
+}

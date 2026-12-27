@@ -1,0 +1,36 @@
+{
+  "ok": false,
+  "mutation": "skip_version_check",
+  "checks": [
+    {
+      "check": "ready_not_listed",
+      "ok": true
+    },
+    {
+      "check": "unready_begin_join_rejected",
+      "ok": true
+    },
+    {
+      "check": "no_discord_before_ready",
+      "ok": true
+    },
+    {
+      "check": "ready_listed",
+      "ok": true
+    },
+    {
+      "check": "discord_once_with_optin_role",
+      "ok": true
+    },
+    {
+      "check": "discord_deduped",
+      "ok": true
+    },
+    {
+      "check": "full_rejected_before_ice",
+      "ok": true
+    }
+  ],
+  "error": "wrong protocol accepted begin-join: {'ok': True, 'request_id': 'e58d5b25a2dc739206436e24', 'join_token': '1e74a8703bedf4670a6177dd5c1ba6e54a12d55f0f4c9b50', 'host_ice_description': ''}",
+  "posts": 1
+}

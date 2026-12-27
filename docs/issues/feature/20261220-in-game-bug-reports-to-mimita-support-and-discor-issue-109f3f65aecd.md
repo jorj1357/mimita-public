@@ -110,3 +110,9 @@ Source reference: `codex-launcher-cross-platform-20261220-01`
 > 
 > 
 > this sutff works for me, how do we get this to work fro multiple poeple all at once idk
+
+## Agent suggestion
+
+### 2026-12-27T02:11:55.505Z — codex-discord-planning
+
+User clarified in codex-discord-20261227:2 that automatic crash reports should cover all players who opt in. Extend the existing manual support workflow only after checking the analytics consent and website Discord mirror owners. Recommend a separate explicit crash consent, sanitized bounded reports, server-held webhook, deduplication and rate limits. No automatic upload when disabled. This is design intake, no implementation verified.

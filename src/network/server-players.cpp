@@ -8,6 +8,8 @@
 * Does NOT let stale movement sequences survive spawn, respawn, teleport, or death.
 */
 
+#include "network/movement-validation-types.h"
+#include "physics/collision-primitives.h"
 #include "combat/weapon-definition.h"
 #include "network/schema/packet-snapshot.h"
 #include "network/schema/packet-player.h"

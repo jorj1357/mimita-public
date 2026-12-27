@@ -1,4 +1,5 @@
 // Bloodtest presentation fade pass 2026-11-25
+#include "map/map-mesh-types.h"
 #include "physics/config.h"
 #include "render-world.h"
 #include "game/resident-state-module.h"
@@ -24,6 +25,7 @@
 #include "map/map_common.h"
 #include "map/map_loader.h"
 #include "world/world.h"
+#include "world/world-render.h"
 #include "world/texture-store.h"
 #include "world/streamed-world-layer.h"
 #include "render/lighting-config.h"
@@ -49,7 +51,7 @@ void renderWorld(const World& world, const Camera& cam)
         return;
     }
 
-    if (world.mesh.verts.empty())
+    if (world.render().mesh.verts.empty())
     {
         static bool printed = false;
         if (!printed)
@@ -76,7 +78,7 @@ void renderWorld(const World& world, const Camera& cam)
 
     if (DebugVis::normals())
     {
-        const Mesh& mesh = world.mesh;
+        const Mesh& mesh = world.render().mesh;
         const std::vector<Vertex>& verts = mesh.verts;
         for (size_t i = 0; i + 2 < verts.size(); i += 3)
         {
@@ -121,14 +123,14 @@ void registerWorldTextureCommands()
             }
             const std::string objectId = "block:" + args[1];
             const MapGLBObject* object = nullptr;
-            for (const MapGLBObject& candidate : mimita::game::worldPtr()->mesh.objects) {
+            for (const MapGLBObject& candidate : mimita::game::worldPtr()->render().mesh.objects) {
                 if (candidate.id == objectId) {
                     object = &candidate;
                     break;
                 }
             }
             if (!object) {
-                for (const MapGLBObject& candidate : mimita::game::worldPtr()->authoredObjects) {
+                for (const MapGLBObject& candidate : mimita::game::worldPtr()->render().authoredObjects) {
                     if (candidate.id == objectId) {
                         object = &candidate;
                         break;
@@ -182,7 +184,7 @@ void registerWorldTextureCommands()
                 size_t count = 0;
                 const size_t expectedFirst =
                     object->vertexFirst + static_cast<size_t>(face) * 6;
-                for (const Mesh::Batch& batch : mimita::game::worldPtr()->mesh.batches) {
+                for (const Mesh::Batch& batch : mimita::game::worldPtr()->render().mesh.batches) {
                     if (batch.first < object->vertexFirst ||
                         batch.first >= object->vertexFirst + object->vertexCount)
                         continue;

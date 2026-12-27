@@ -14,7 +14,7 @@
 #include <string>
 #include <vector>
 
-#include "physics/movement/movement-types.h"
+#include "physics/movement/movement-config-types.h"
 
 class MovementJsonConfig {
 public:

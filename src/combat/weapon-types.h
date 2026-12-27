@@ -5,6 +5,6 @@
 * they actually name; no duplicate definitions live here.
 */
 #pragma once
+#include "combat/weapon-runtime-types.h"
 
 #include "combat/weapon-definition.h"
-#include "combat/weapon-runtime-types.h"

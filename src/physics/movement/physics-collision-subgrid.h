@@ -19,6 +19,7 @@
 
 #include "world/world.h"
 
+#include "world/world-collision.h"
 namespace collision_subgrid {
 
 struct SubCellRange {
@@ -49,15 +50,15 @@ inline SubCellRange subCellRangeForAABB(const CollisionSubGrid& sub, int subdiv,
 
 inline const CollisionSubGrid* findSubGrid(const World& world, const glm::ivec3& chunkCoord)
 {
-    auto it = world.collisionSubGrids.find(chunkCoord);
-    if (it != world.collisionSubGrids.end() && it->second.subSize > 0.001f)
+    auto it = world.collision().collisionSubGrids.find(chunkCoord);
+    if (it != world.collision().collisionSubGrids.end() && it->second.subSize > 0.001f)
         return &it->second;
     return nullptr;
 }
 
 inline int subdivForChunk(const World& world, const CollisionSubGrid& sub)
 {
-    return std::max(1, (int)std::floor(world.collisionChunkSize / sub.subSize + 0.5f));
+    return std::max(1, (int)std::floor(world.collision().collisionChunkSize / sub.subSize + 0.5f));
 }
 
 // Iterate the triangles of a chunk, visiting only sub-cells that overlap `aabb`
@@ -75,7 +76,7 @@ void forEachChunkTriOverlap(const World& world, const glm::ivec3& chunkCoord,
         return;
     }
     const int subdiv = subdivForChunk(world, *sub);
-    const glm::vec3 chunkMin = glm::vec3(chunkCoord) * world.collisionChunkSize;
+    const glm::vec3 chunkMin = glm::vec3(chunkCoord) * world.collision().collisionChunkSize;
     const SubCellRange sr = subCellRangeForAABB(*sub, subdiv, chunkMin, aabb);
     if (!sr.valid)
         return;

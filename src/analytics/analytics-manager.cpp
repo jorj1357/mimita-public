@@ -1,3 +1,4 @@
+// Owner rule R-ANALYTICS-PRIVACY-01
 #include "analytics/analytics-manager.h"
 
 #include "analytics/analytics-consent.h"
@@ -131,6 +132,9 @@ void AnalyticsManager::init(const std::string& username)
     mShowFirstLaunchPopup = !mConfig.consentShown && !mConfig.permanentlyDisabled;
     if (!mShowFirstLaunchPopup)
         startSessionIfAllowed();
+    // Do not reuse a code from an earlier launch or an opted-out player.
+    std::error_code markerError;
+    std::filesystem::remove("config/analytics-crash-code.bin", markerError);
 }
 
 void AnalyticsManager::shutdown()

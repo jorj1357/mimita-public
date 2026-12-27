@@ -1,3 +1,4 @@
+#include "physics/collision-primitives.h"
 #include "physics/collision-constants.h"
 #include "physics/config.h"
 #include "map/map-static-union.h"
@@ -23,6 +24,7 @@
 #include "map/map-loader-collision.h"
 #include "world/world.h"
 
+#include "world/world-collision.h"
 namespace {
 
 constexpr float kNormalQuantum = 2048.0f;
@@ -1243,8 +1245,8 @@ bool smoothSeamSelfTest(std::string& report)
     second.b = glm::vec3(0.0f, 0.5f, 0.5f);
     second.c = glm::vec3(-1.0f, 0.5f, 0.5f);
     second.normal = glm::vec3(0.0f, 0.0f, 1.0f);
-    world.collisionMesh.triangles.push_back(first);
-    world.collisionMesh.triangles.push_back(second);
+    world.collision().collisionMesh.triangles.push_back(first);
+    world.collision().collisionMesh.triangles.push_back(second);
     buildCollisionChunks(world, nullptr);
 
     glm::vec3 normal(0.0f);

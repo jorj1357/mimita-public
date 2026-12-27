@@ -1,9 +1,8 @@
 // 2026-12-26
 // Basic collision geometry primitives shared by physics, map, and actors.
+// Sweep and contact result records live in collision-sweep-hit.h and
+// collision-contact.h so consumers include only the concept they name.
 #pragma once
-
-#include <cstdint>
-#include <string>
 
 #include <glm/glm.hpp>
 
@@ -20,26 +19,6 @@ struct CollisionTriangle
     glm::vec3 b{0.0f};
     glm::vec3 c{0.0f};
     glm::vec3 normal{0.0f, 0.0f, 1.0f};
-};
-
-struct SweepHit
-{
-    bool hit = false;
-    float time = 1.0f;
-    glm::vec3 point{0.0f};
-    glm::vec3 normal{0.0f, 0.0f, 1.0f};
-    int triangleIndex = -1;
-    uint32_t entityId = 0;
-    glm::vec3 surfaceVelocity{0.0f};
-    std::string colliderName;
-};
-
-struct Contact
-{
-    glm::vec3 point{0.0f};
-    glm::vec3 normal{0.0f, 0.0f, 1.0f};
-    float penetration = 0.0f;
-    int triangleIndex = -1;
 };
 
 struct AABB {

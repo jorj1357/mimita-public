@@ -6048,6 +6048,49 @@ An online result records `join_integrity` in the run manifest. Stop that
 isolated run with `--stop-test-run <run-id>` after inspection. A failed
 startup is cleaned up automatically and retains its manifest and journal.
 
+### R-NET-JOIN-NOTICE-01 — Public-server notice joins the existing path
+
+| Status | Applies | Owner | Supersedes | Last reviewed |
+|---|---|---|---|---|
+| active | new public room notice, K/click JOIN, server readiness | `server-browser.cpp`, `notifications.cpp`, `engine-tick.cpp`, `gui-main.cpp`, `server-ice.cpp`, `coordinator-server/server.js` | - | 2026-12-27 |
+
+A newly listed public room MAY produce one concise instant-text notice with
+host, server name, mode, map, player count, lock/full/incompatibility state and
+one JOIN action. The notice MUST carry a stable `notice_id` and its action MUST
+be attached to the rendered notification; queued notice text alone is not an
+action. `K` activates only the most recently rendered, still-actionable JOIN
+notice. Terminal, chat, focused GUI text, map-editor text, password popup and
+pause-menu input MUST NOT trigger or be stolen by JOIN; a visible JOIN action
+owns K before the update prompt's K-dismiss. Click and K MUST enter the same
+shared pending-connect queue as browser joining, without a second join transport
+or duplicate ICE/connect request. Stale, withdrawn, full, incompatible, own-room
+or initial-snapshot rooms MUST NOT be joinable from the notice. Servers MUST be
+listed only after their ICE listener is published and coordinator-ready; full
+and protocol/schema incompatibility are rejected before SDP exchange where
+metadata proves them, with server capacity still final. Failures MUST terminate
+with a specific reason and clean disconnected state; terminal errors MUST NOT
+retry with backoff. Successful joins MUST prove server registration, map
+readiness, authoritative spawn and first post-spawn snapshot; runtime
+`build_id`/`run_id` differences remain non-blocking warnings. Discord announces
+only ready, opted-in rooms once, with optional role mention and explicit
+`allowed_mentions`, never on `/ice/host` before readiness.
+
+Good events: `network.server.joinable`, `network.server-announcement.queued`,
+`ui.server-notice.displayed`, `ui.server-notice.activated`,
+`network.client.connect.requested`, `network.server.player.registered`,
+`network.client.map.ready_sent`, `network.client.spawn.applied`,
+`network.client.join.playable`, `network.server-announcement.withdrawn`,
+`network.client.join.failed`, `network.client.join.cancelled`. Existing
+`network.client.join.accepted/rejected` and server join/map/spawn events remain.
+Bad events: actionless/duplicate notice, hidden/stale K activation, K stolen from
+text, duplicate connect for one notice, wrong room, accepted without server
+registration/map/spawn/playable, indefinite retry, premature listing/Discord.
+
+Decision 2026-12-27, `issue-5d4d90ca6366`: reuse the existing pending-connect and
+coordinator/ICE path; share one queue owner with the browser; preserve text input
+and make K/click join at least as fast as browser join. Context
+`ctx-ccad8e0d014d`.
+
 ### Packet coverage and automatic validation
 
 Every active packet ID in the generated registry MUST have explicit coverage

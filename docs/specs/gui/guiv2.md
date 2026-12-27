@@ -1627,3 +1627,30 @@ delivery and the running generation are verified.
 Decision log 2026-12-23, issue-b7a20b157571. Add routing evidence at the input
 owner so a missing offset event can be distinguished from a blocked route.
 The user reported that the Object Explorer would not scroll.
+
+### Keyboard navigation extension — R-GUI-SCROLL-OWNERSHIP-01
+
+A non-text scroll region under the pointer accepts Page Up and Page Down
+(one viewport), Home (start), and End (maximum offset). Route to the same
+topmost region that owns the wheel. Focused text inputs and modal controls
+retain their keyboard shortcuts. Wheel and keyboard navigation clamp to the
+content bounds and never move an obscured region or the editor camera.
+
+Decision log 2026-12-27 — ctx-3cc6ffe6017c. Extend shared scroll widgets so
+keyboard navigation follows the pointer across panels. Prove with
+`ui.scroll.navigation` and `ui.scroll.wheel`, checking two overlapping
+regions and both boundaries.
+
+Decision log 2026-12-27 — issue-b7b4ca26b60b. Live testing showed host-dispatched keys bypassed the resident callback. Route both through the shared scroll navigation owner.
+
+### Text hover cursor — R-EDITOR-TEXT-01
+
+The topmost editable text region uses the shared I-beam cursor on hover,
+including before focus. Other regions retain their existing cursor behavior.
+The pointer returns to the owning editor's cursor when it leaves the text.
+The shared text input and code editor register text regions with the same
+pointer ownership system. Check ui.cursor.text_hover transitions and covered
+regions in a live window.
+
+Decision log 2026-12-27 — issue-09e028b063bc. Resolve hover through the existing
+topmost region so overlapping controls keep their pointer behavior.

@@ -1,4 +1,5 @@
 // 2026-11-05
+#include "physics/collision-primitives.h"
 #include "physics/config.h"
 #include "map/map-mesh-types.h"
 #include "world/streamed-world-layer.h"
@@ -37,6 +38,8 @@
 #include "world/texture-store.h"
 #include "world/world.h"
 
+#include "world/world-collision.h"
+#include "world/world-render.h"
 namespace r = mimita::game::render;
 
 extern Renderer* gRenderer;
@@ -445,7 +448,7 @@ bool StreamedWorldLayer::flushCollision(World& world)
         return false;
 
     const auto started = std::chrono::steady_clock::now();
-    CollisionMeshCache& mesh = world.collisionMesh;
+    CollisionMeshCache& mesh = world.collision().collisionMesh;
 
     // Remove the previous streamed tail. A base rebuild clears the mesh (and
     // therefore these counts), so only a still-intact tail is trimmed here.
@@ -473,11 +476,11 @@ bool StreamedWorldLayer::flushCollision(World& world)
     // batch pays a full base-tree rebuild on the client frame.
     const bool baseBroadphaseChanged =
         mBaseBroadphaseTriangles != baseTriangles ||
-        mBaseBroadphaseRevision != world.renderRevision;
+        mBaseBroadphaseRevision != world.render().renderRevision;
     if (baseBroadphaseChanged) {
         buildCollisionChunks(world, nullptr);
         mBaseBroadphaseTriangles = baseTriangles;
-        mBaseBroadphaseRevision = world.renderRevision;
+        mBaseBroadphaseRevision = world.render().renderRevision;
     }
 
     std::vector<CollisionTriangle> surface;
@@ -567,12 +570,12 @@ bool StreamedWorldLayer::flushCollision(World& world)
     mesh.streamedChunkCount = static_cast<uint32_t>(mChunks.size());
     mesh.streamedRevision = ++mCollisionRevision;
 
-    world.streamedCollisionTree.clear();
+    world.collision().streamedCollisionTree.clear();
     if (!surface.empty()) {
         std::vector<int> streamIds(surface.size());
         for (size_t i = 0; i < streamIds.size(); ++i)
             streamIds[i] = static_cast<int>(streamBase + i);
-        world.streamedCollisionTree.build(streamIds, mesh.triangleAABBs);
+        world.collision().streamedCollisionTree.build(streamIds, mesh.triangleAABBs);
     }
     mCollisionDirty = false;
     mCollidedChunkCount = static_cast<uint32_t>(mChunks.size());
@@ -599,8 +602,8 @@ bool StreamedWorldLayer::flushCollision(World& world)
          {"stream_triangles", surface.size()},
          {"world_triangles", mesh.triangles.size()},
          {"base_broadphase_rebuilt", baseBroadphaseChanged},
-         {"stream_tree_triangles", world.streamedCollisionTree.ids.size()},
-         {"base_tree_triangles", world.collisionTree.ids.size()},
+         {"stream_tree_triangles", world.collision().streamedCollisionTree.ids.size()},
+         {"base_tree_triangles", world.collision().collisionTree.ids.size()},
          {"merge_mode", surfacePolicy.mergeMode},
          {"removed_internal_faces", removalStats.removedTriangles},
          {"union_solids", unionStats.unionSolids},

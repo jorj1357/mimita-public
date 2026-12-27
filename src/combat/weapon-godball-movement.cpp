@@ -1,3 +1,4 @@
+#include "entities/player-geometry.h"
 #include "combat/weapon-runtime-types.h"
 #include "combat/weapon-definition.h"
 #include "network/schema/packet-ids.h"
@@ -30,7 +31,6 @@
 #include "entities/player.h"
 #include "npc/npc.h"
 #include "ui/hitmarker.h"
-#include "world/world.h"
 #include "config/networking-config.h"
 #include "network/multiplayer-context.h"
 
@@ -330,7 +330,7 @@ void checkOverlaps(GodballPhysics& phys, const WeaponDefinition& def,
                    npcId, npc.body.currentHp,
                    npc.body.pos.x, npc.body.pos.y, npc.body.pos.z,
                    cd.distanceToTarget, cooldownVal,
-                   npc.body.physicalBody.parts.size());
+                   npc.body.geometry().physicalBody.parts.size());
 
         if (cooldownIt != cooldowns.end() && cooldownIt->second > 0.0f) {
             cd.cooldownActive = true;
@@ -359,7 +359,7 @@ void checkOverlaps(GodballPhysics& phys, const WeaponDefinition& def,
         std::string hitPartName;
         float bestDist = 999999.0f;
 
-        for (const PhysicalBodyPart& part : npc.body.physicalBody.parts) {
+        for (const PhysicalBodyPart& part : npc.body.geometry().physicalBody.parts) {
             glm::vec3 localCenter = (part.collider.localMin + part.collider.localMax) * 0.5f;
             glm::vec3 worldCenter = glm::vec3(part.worldTransform * glm::vec4(localCenter, 1.0f));
             glm::vec3 halfSize = glm::max((part.collider.localMax - part.collider.localMin) * 0.5f, glm::vec3(0.12f));
@@ -516,7 +516,7 @@ void checkOverlaps(GodballPhysics& phys, const WeaponDefinition& def,
                 const uint32_t npcId = entry.first;
                 Player& remote = entry.second;
                 if (remote.dead || remote.currentHp <= 0) continue;
-                if (remote.physicalBody.parts.empty()) continue;
+                if (remote.geometry().physicalBody.parts.empty()) continue;
 
                 // Per-NPC cooldown: 1 tick (1/60s)
                 auto cdIt = remoteCooldowns.find(npcId);
@@ -529,13 +529,13 @@ void checkOverlaps(GodballPhysics& phys, const WeaponDefinition& def,
                                "parts=%zu ballDistance=%.3f cooldown=%.3f",
                                npcId, remote.username.c_str(), remote.currentHp,
                                remote.pos.x, remote.pos.y, remote.pos.z,
-                               remote.physicalBody.parts.size(), targetDistance,
+                               remote.geometry().physicalBody.parts.size(), targetDistance,
                                cdIt != remoteCooldowns.end() ? cdIt->second : 0.0f);
                 }
                 bool hit = false;
                 glm::vec3 hitPt, hitNm;
 
-                for (const PhysicalBodyPart& part : remote.physicalBody.parts) {
+                for (const PhysicalBodyPart& part : remote.geometry().physicalBody.parts) {
                     glm::vec3 localCenter = (part.collider.localMin + part.collider.localMax) * 0.5f;
                     glm::vec3 worldCenter = glm::vec3(part.worldTransform * glm::vec4(localCenter, 1.0f));
                     glm::vec3 halfSize = glm::max((part.collider.localMax - part.collider.localMin) * 0.5f, glm::vec3(0.12f));

@@ -8,6 +8,7 @@
 * Does NOT own pathfinding, combat decisions, or physics.
 */
 
+#include "combat/player-weapon-runtime.h"
 #include "combat/weapon-definition.h"
 #include "npc/npc-traversal.h"
 
@@ -24,7 +25,7 @@
 bool npcFindRocketJumpWeapon(const Npc& npc, std::string& outWeaponId)
 {
     outWeaponId.clear();
-    for (const auto& kv : npc.body.weaponRuntimes)
+    for (const auto& kv : npc.body.weaponRuntimeState().runtimes)
     {
         const WeaponDefinition* def = WeaponRegistry::instance().get(kv.first);
         if (!def) continue;

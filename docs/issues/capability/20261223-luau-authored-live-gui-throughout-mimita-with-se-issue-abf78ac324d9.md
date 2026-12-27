@@ -57,3 +57,9 @@ Initial design scope and suggested implementation sequence
 4. Add a custom controls area where the user creates a button, names it and binds a script or console command, with optional keyboard binding if supported. Demonstrate a button toggling the map editor on and off. Use existing permissions and input routing.
 5. Keep the terminal available in every game context with correct text focus handling. Verify equivalent action outcomes through GUI and terminal. Expand migration by surface after the Settings proof.
 6. Record live revision IDs, settings changes, persistence, invocation and resulting editor state in bounded diagnostics. Prove with the running client at multiple resolutions and review visually. Link the related object-authoring issue issue-fbc3f97ac45e for shared primitives.
+
+## Agent suggestion
+
+### 2026-12-27T01:12:43.177Z — issue-audio-gui-intake
+
+New locked-cursor button activation report tracked in issue-88fdff43c0f5. The Lua GUI migration should preserve shared pointer ownership and locked gameplay input behavior.

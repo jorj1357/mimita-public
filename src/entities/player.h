@@ -9,9 +9,6 @@
 */
 
 #pragma once
-#include "combat/weapon-runtime-types.h"
-#include "physics/physics-body-types.h"
-#include "physics/collision-primitives.h"
 #include <atomic>
 #include <array>
 #include <cstdint>
@@ -21,10 +18,6 @@
 #include <glm/gtc/quaternion.hpp>
 #include <string>
 #include <vector>
-#include <unordered_map>
-#include "map/map-mesh-types.h"
-
-#include "physics/movement/movement-types.h"
 
 struct AvatarInstance;
 struct AvatarAnimationSet;
@@ -32,10 +25,17 @@ struct AvatarRig;
 struct ActorChatState;
 struct ActorBodyState;
 struct ActorFinalPoseState;
+struct Capsule;
 struct CosmeticSlot;
+struct Mesh;
 struct PendingPlayerModel;
+struct PhysicalBodyPart;
+struct PlayerGeometryState;
+struct PlayerMovementState;
 struct PlayerProceduralConfig;
 struct PlayerVipState;
+struct PlayerWeaponCollisionState;
+struct PlayerWeaponRuntimeState;
 struct WeaponCollisionRuntimeDebug;
 enum class ActorBodyPart : uint8_t;
 namespace MimitaVip { struct VipAppearance; struct VipStyleDetail; }
@@ -157,6 +157,81 @@ private:
     std::unique_ptr<PlayerVipState> mImpl;
 };
 
+// Opaque deep-copy handles for the geometry, weapon-collision, and weapon
+// runtime state moved out of Player. Definitions live in player-geometry.h,
+// player-weapon-collision-state.h and player-weapon-runtime.h so those heavy
+// types are included only by their actual readers.
+class PlayerGeometryHandle {
+public:
+    PlayerGeometryHandle();
+    ~PlayerGeometryHandle();
+    PlayerGeometryHandle(const PlayerGeometryHandle& other);
+    PlayerGeometryHandle& operator=(const PlayerGeometryHandle& other);
+    PlayerGeometryHandle(PlayerGeometryHandle&& other) noexcept;
+    PlayerGeometryHandle& operator=(PlayerGeometryHandle&& other) noexcept;
+
+    PlayerGeometryState& get();
+    const PlayerGeometryState& get() const;
+
+private:
+    std::unique_ptr<PlayerGeometryState> mImpl;
+};
+
+class PlayerWeaponCollisionHandle {
+public:
+    PlayerWeaponCollisionHandle();
+    ~PlayerWeaponCollisionHandle();
+    PlayerWeaponCollisionHandle(const PlayerWeaponCollisionHandle& other);
+    PlayerWeaponCollisionHandle& operator=(const PlayerWeaponCollisionHandle& other);
+    PlayerWeaponCollisionHandle(PlayerWeaponCollisionHandle&& other) noexcept;
+    PlayerWeaponCollisionHandle& operator=(PlayerWeaponCollisionHandle&& other) noexcept;
+
+    PlayerWeaponCollisionState& get();
+    const PlayerWeaponCollisionState& get() const;
+
+private:
+    std::unique_ptr<PlayerWeaponCollisionState> mImpl;
+};
+
+class PlayerWeaponRuntimeHandle {
+public:
+    PlayerWeaponRuntimeHandle();
+    ~PlayerWeaponRuntimeHandle();
+    PlayerWeaponRuntimeHandle(const PlayerWeaponRuntimeHandle& other);
+    PlayerWeaponRuntimeHandle& operator=(const PlayerWeaponRuntimeHandle& other);
+    PlayerWeaponRuntimeHandle(PlayerWeaponRuntimeHandle&& other) noexcept;
+    PlayerWeaponRuntimeHandle& operator=(PlayerWeaponRuntimeHandle&& other) noexcept;
+
+    PlayerWeaponRuntimeState& get();
+    const PlayerWeaponRuntimeState& get() const;
+
+private:
+    std::unique_ptr<PlayerWeaponRuntimeState> mImpl;
+};
+
+// Opaque value handle for the contiguous per-player movement contact, air
+// debug, and sprint state. Definition lives in physics/movement/player-movement-state.h.
+class PlayerMovementHandle {
+public:
+    PlayerMovementHandle();
+    ~PlayerMovementHandle();
+    PlayerMovementHandle(const PlayerMovementHandle& other);
+    PlayerMovementHandle& operator=(const PlayerMovementHandle& other);
+    PlayerMovementHandle(PlayerMovementHandle&& other) noexcept;
+    PlayerMovementHandle& operator=(PlayerMovementHandle&& other) noexcept;
+
+    PlayerMovementState& get() { return mImpl ? *mImpl : ensure(); }
+    const PlayerMovementState& get() const
+    {
+        return mImpl ? static_cast<const PlayerMovementState&>(*mImpl) : emptyState();
+    }
+
+private:
+    std::unique_ptr<PlayerMovementState> mImpl;
+    PlayerMovementState& ensure();
+    const PlayerMovementState& emptyState() const;
+};
+
 // ---------------- Player ----------------
 //
 // Player is pure data + presentation.
@@ -177,61 +252,6 @@ struct OBB {
     glm::vec3 center;
     glm::vec3 halfSize;
     glm::mat4 orientation;
-};
-
-struct PlayerOrigin {
-    glm::vec3 position{0.0f};
-    glm::quat rotation{1.0f, 0.0f, 0.0f, 0.0f};
-};
-
-struct MovementCapsule {
-    glm::vec3 position{0.0f};
-    glm::quat rotation{1.0f, 0.0f, 0.0f, 0.0f};
-    glm::vec3 velocity{0.0f};
-    float radius = 0.0f;
-    float height = 0.0f;
-};
-
-struct PerfectPoseSkeleton {
-    std::vector<TransformNode> nodes;
-    std::vector<glm::mat4> restLocalTransforms;
-};
-
-// Strip a Blender ".NNN" duplicate suffix (for example "torso.184",
-// "leftLeg.001", "plrOrigin.091") so body parts are identified by base name.
-std::string playerBodyPartBaseName(const std::string& name);
-
-struct PhysicalBodyPart {
-    std::string name;
-    int nodeIndex = -1;
-    Collider collider;
-    ProceduralPose pose;
-    ProceduralPose perfectPose;
-    SpringState translationSpring;
-    SpringState rotationSpring;
-    glm::mat4 worldTransform{1.0f};
-    glm::mat4 previousWorldTransform{1.0f};
-    bool hasPreviousWorldTransform = false;
-    // Procedural nested damage layers. Index 0 is the visible skin (the
-    // original part mesh); 1 is meat and 2 is bone. Built at model-load time by
-    // shrinking the source mesh toward the part center.
-    std::array<Mesh, 3> layerMeshes{};
-    // Recent local-space bullet tunnels used by the actor shader to punch
-    // holes through the skin/meat/bone layers.
-    static constexpr int kMaxDamageHoles = 4;
-    std::array<glm::vec4, kMaxDamageHoles> damageHoles{}; // xyz local, w radius
-    int damageHoleCount = 0;
-    bool damageHoleThrough = false;
-};
-
-struct PhysicalBody {
-    std::vector<PhysicalBodyPart> parts;
-    std::vector<Mesh> partMeshes;
-    // Additional animated body parts (rig extras, random-avatar meshes, and
-    // monsters). They participate in world containment and hit validation when
-    // they carry collision triangles.
-    std::vector<PhysicalBodyPart> extraParts;
-    std::vector<Mesh> extraPartMeshes;
 };
 
 extern PlayerProceduralConfig gPlayerProcedural;
@@ -494,8 +514,6 @@ public:
     glm::vec3 lastValidWorldCollisionPosition{0.0f};
     bool hasLastValidWorldCollisionPosition = false;
     uint64_t bodySparkTick = 0;
-    MovementContactSet movementContacts;
-    MovementContactHistory movementContactHistory;
     // -------- Core State --------
     glm::vec3 pos{0.0f};
     glm::vec3 vel{0.0f};
@@ -503,8 +521,6 @@ public:
     // Source-mode impulse shaping (synced with MovementState).
     float externalImpulseCarryTimer = 0.0f;
     float externalImpulseMagnitude = 0.0f;
-    // Per-tick air-strafe projection debug (synced from the movement kernel).
-    MovementAirDebug airDebug;
     glm::vec2 inputWishMove{0.0f};
 
     float yaw = 0.0f;
@@ -553,18 +569,15 @@ public:
     bool renderGhost = false; // rendered as transparent ghost (server_showghost)
     glm::vec3 meshScale  {1,1,1};
     glm::vec3 meshOffset {0,0,0};
-    Mesh renderMesh;
     bool modelLoaded = false;
-    std::vector<TransformNode> nodes;
-    std::vector<glm::mat4> restLocalTransforms;
-    std::vector<Collider> bodyColliders;
-    std::vector<BodyPart> bodyParts;
-    std::vector<Mesh> bodyPartMeshes;
-    PlayerOrigin origin;
-    MovementCapsule movementCapsule;
-    MovementSprintState sprint;
-    PerfectPoseSkeleton perfectPoseSkeleton;
-    PhysicalBody physicalBody;
+    // Geometry/model state is kept contiguous behind one deep-copy handle.
+    // Include entities/player-geometry.h and use geometry().<field>.
+    PlayerGeometryHandle geometryState;
+    PlayerGeometryState& geometry();
+    const PlayerGeometryState& geometry() const;
+    PlayerMovementHandle movementStateHandle;
+    PlayerMovementState& movementState() { return movementStateHandle.get(); }
+    const PlayerMovementState& movementState() const { return movementStateHandle.get(); }
     // Authoritative part health copied from snapshots; drives visible damage
     // layers and part removal in the renderer.
     PlayerBodyState body;
@@ -725,14 +738,13 @@ public:
 
 
 
-    // Full weapon local-to-arm transform including viewmodel config and animations.
-    // Set during viewmodel update, used by physics to recompute colliders at the
-    // correct position matching the rendered weapon.
-    glm::mat4 weaponLocalToArm{1.0f};
-    glm::mat4 weaponCollisionWorld{1.0f};  // Full weapon world transform for configurable colliders
-    glm::vec3 weaponGripLocal{0.0f};
-    glm::vec3 weaponMuzzleLocal{0.0f};
-    float weaponRadiusLocal = 0.0f;
+    // -------- Weapon geometry / runtime --------
+    PlayerWeaponCollisionHandle mWeaponCollision;
+    PlayerWeaponRuntimeHandle mWeaponRuntime;
+    PlayerWeaponCollisionState& weaponCollisionState();
+    const PlayerWeaponCollisionState& weaponCollisionState() const;
+    PlayerWeaponRuntimeState& weaponRuntimeState();
+    const PlayerWeaponRuntimeState& weaponRuntimeState() const;
 
     // -------- Weapon system --------
     std::string equippedWeaponId;
@@ -743,23 +755,10 @@ public:
     bool avatarAtlasUvs = false;
     bool avatarAtlasFinalizeAttempted = false;
     struct AvatarInstance* avatarInstance = nullptr;
-    std::unordered_map<std::string, WeaponRuntime> weaponRuntimes;
 
     // Previous frame body sample positions for limb sweep collisions
     std::vector<glm::vec3> previousBodySamplePositions;
 
-    // Weapon collision mesh: the weapon render mesh's triangles in the same
-    // model-local space as the rendered mesh, so the collider and the renderer
-    // share geometry. previousWeaponModelTransform is the sweep start for the
-    // actor-triangle solver (committed once per tick by the collision owner).
-    std::vector<CollisionTriangle> weaponColliderMesh;
-    std::string weaponColliderMeshPath;
-    glm::mat4 previousWeaponModelTransform{1.0f};
-    Capsule weaponCollisionCapsule{};
-    std::vector<Capsule> weaponCollisionCapsules;
-    Capsule prevWeaponCollisionCapsule{}; // previous frame for sweep delta computation
-    std::string weaponCollisionName;
-    glm::mat4 weaponModelTransform{1.0f}; // full world-space weapon model transform (3 axes)
     // Additive local-player weapon recoil consumed by the fixed-tick aim-body
     // solver. This is presentation state, not damage authority.
     glm::vec3 weaponRecoilArmRotation{0.0f};

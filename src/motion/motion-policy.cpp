@@ -1,5 +1,6 @@
 // 2026-12-21
 #include "motion/motion-policy.h"
+#include "physics/movement/movement-config-types.h"
 
 #include <algorithm>
 #include <atomic>

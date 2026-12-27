@@ -8,12 +8,15 @@
 * Does NOT replace root capsule, sweep-slide, safety, or block collision phases.
 */
 
+#include "combat/player-weapon-collision-state.h"
+#include "entities/player-geometry.h"
 #include "combat/weapon-collision-debug.h"
 #include "physics/movement/physics-collision-glb-body.h"
 #include "physics/movement/physics-collision-shared.h"
 #include "physics/config.h"
 #include "world/world.h"
 #include "entities/player.h"
+#include "physics/movement/player-movement-state.h"
 #include "debug/debug-log.h"
 #include "debug/debug-visuals.h"
 #include "../../config.h"
@@ -64,9 +67,9 @@ static int runBodyWeaponPass(
     // Refresh the current pose for this pass, but do not overwrite the pose
     // from the start of the tick. Mesh collision needs both poses to sweep the
     // actual limb triangles through the world.
-    for (size_t i = 0; i < p.physicalBody.parts.size() &&
+    for (size_t i = 0; i < p.geometry().physicalBody.parts.size() &&
                        i < preservedPreviousTransforms.size(); ++i) {
-        p.physicalBody.parts[i].previousWorldTransform =
+        p.geometry().physicalBody.parts[i].previousWorldTransform =
             preservedPreviousTransforms[i];
     }
     recomputeWeaponCapsule(p);
@@ -97,7 +100,7 @@ static int runBodyWeaponPass(
     // Weapon capsules: the weapon's solid bounding volume, tested exactly
     // against nearby world triangles.
     if (p.weaponCollisionDebug->capsuleMode && p.collision.hasWeaponCollisionCapsule) {
-        const Capsule& wCap = p.weaponCollisionCapsule;
+        const Capsule& wCap = p.weaponCollisionState().weaponCollisionCapsule;
         std::vector<int> weaponCands = gatherGLBTriangles(
             world, wCap, glm::vec3(0.0f), "weaponGather");
         std::vector<RecoveryContact> weaponCapsuleContacts =
@@ -128,7 +131,7 @@ static int runBodyWeaponPass(
             shapeKind,
             p.movementSimulationTick,
             MovementLifecycleIdentity{p.spawnGeneration, 0});
-        p.movementContacts.addDeduplicated(canonical);
+        p.movementState().movementContacts.addDeduplicated(canonical);
 
         if (DebugConfig::COLLISION_VERBOSE)
             Debug::log(Debug::Category::Collision,
@@ -259,8 +262,8 @@ void doBodyWeaponCollisionPhase(
     bool groundedByWeapon = false;
     glm::vec3 totalCorrection(0.0f);
     std::vector<glm::mat4> preservedPreviousTransforms;
-    preservedPreviousTransforms.reserve(p.physicalBody.parts.size());
-    for (const PhysicalBodyPart& part : p.physicalBody.parts)
+    preservedPreviousTransforms.reserve(p.geometry().physicalBody.parts.size());
+    for (const PhysicalBodyPart& part : p.geometry().physicalBody.parts)
         preservedPreviousTransforms.push_back(part.previousWorldTransform);
 
     for (int pass = 0; pass < MAX_PASSES; ++pass) {

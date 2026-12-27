@@ -29,8 +29,6 @@
 #include <GLFW/glfw3.h>
 #include <glad/glad.h>
 #include "engine/engine.h"
-#include "world/world.h"
-#include "entities/player.h"
 #include "npc/npc.h"
 #include "physics/runtime-objects.h"
 #include "camera.h"

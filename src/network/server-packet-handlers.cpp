@@ -8,6 +8,7 @@
 * Does NOT implement client rendering, audio, or local prediction.
 */
 
+#include "physics/collision-primitives.h"
 #include "network/schema/packet-session.h"
 #include "network/schema/packet-ids.h"
 #include "physics/config.h"

@@ -87,6 +87,7 @@ def main() -> int:
     write_json(state_path, {
         "state": "staged", "build_id": STAGED_BUILD, "channel": "unstable",
         "message": "Update staged; will restart when safe",
+        "restart_behavior": "auto_safe_menu",
     })
     write_json(build_info_path, {
         "channel": "unstable", "build_id": INSTALLED_BUILD,

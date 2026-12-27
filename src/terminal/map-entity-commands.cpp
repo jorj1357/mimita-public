@@ -1,4 +1,3 @@
-#include "world/world.h"
 #include "camera.h"
 #include "terminal/map-entity-commands.h"
 #include "npc/npc.h"

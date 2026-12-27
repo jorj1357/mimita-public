@@ -55,8 +55,9 @@ Renderer::Renderer(int w, int h, const char* title) {
         return;
     }
 
-    glfwWindowHint(GLFW_CONTEXT_VERSION_MAJOR, 3);
-    glfwWindowHint(GLFW_CONTEXT_VERSION_MINOR, 3);
+    // R-VR-PC-01: Prefer a context meeting current OpenXR minimum requirements.
+    glfwWindowHint(GLFW_CONTEXT_VERSION_MAJOR, 4);
+    glfwWindowHint(GLFW_CONTEXT_VERSION_MINOR, 0);
     glfwWindowHint(GLFW_OPENGL_PROFILE, GLFW_OPENGL_CORE_PROFILE);
     glfwWindowHint(GLFW_RESIZABLE, GLFW_FALSE);
     const char* agentHeadlessEnv = std::getenv("MIMITA_AGENT_HEADLESS_GUI");
@@ -73,6 +74,12 @@ Renderer::Renderer(int w, int h, const char* title) {
     }
 
     window = glfwCreateWindow(w, h, title, nullptr, nullptr);
+    if (!window) {
+        // Retain desktop support on systems without an OpenGL 4 context.
+        glfwWindowHint(GLFW_CONTEXT_VERSION_MAJOR, 3);
+        glfwWindowHint(GLFW_CONTEXT_VERSION_MINOR, 3);
+        window = glfwCreateWindow(w, h, title, nullptr, nullptr);
+    }
     if (!window) {
         printf("Window creation failed\n");
         glfwTerminate();
