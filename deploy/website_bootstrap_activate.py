@@ -19,6 +19,9 @@ ROOT = Path("/root/mimita-site-live")
 LEGACY = Path("/root/mimita-site")
 NGINX = Path("/etc/nginx/sites-enabled/mimita-site.conf")
 FLOOR = 5 * 1024**3
+REQUIRED = {"website/dist/index.html", "website/package.json", "website/package-lock.json",
+            "website/server/server.js", "website/server/gameAnalytics.js",
+            "website/server/crash-discord.js", "website/server/health.js"}
 
 
 def run(args, **kwargs):
@@ -55,6 +58,8 @@ def verify(archive, manifest, source, digest):
     expected = {e["path"]: e["sha256"] for e in m["entries"]}
     if len(expected) != len(m["entries"]) or not all(allowed(p) for p in expected):
         raise ValueError("manifest_paths")
+    if not REQUIRED.issubset(expected) or not any(p.startswith("website/dist/assets/") and p.endswith(".js") for p in expected):
+        raise ValueError("runtime_incomplete")
     with tarfile.open(archive) as tar:
         found = {}
         for item in tar:
@@ -69,6 +74,10 @@ def verify(archive, manifest, source, digest):
 
 def stage(archive, manifest, source, digest):
     verify(archive, manifest, source, digest)
+    if ROOT.is_symlink() or ROOT.stat().st_uid != 0:
+        raise ValueError("runtime_root_owner")
+    # Nginx needs traversal to public files. Incoming and rollback remain private.
+    ROOT.chmod(0o711)
     release = ROOT / "releases" / source
     if release.exists():
         raise ValueError("release_exists")
@@ -91,6 +100,8 @@ def stage(archive, manifest, source, digest):
     run(["npm", "ci", "--omit=dev", "--no-audit", "--no-fund"], cwd=release / "website", timeout=600)
     for path in (release / "website/server").glob("*.js"):
         run(["node", "--check", str(path)])
+    run(["su", "-s", "/bin/sh", "www-data", "-c",
+         f"test -r {release}/website/dist/index.html"])
     if shutil.disk_usage("/").free < FLOOR:
         raise ValueError("disk_floor")
     private_write(release / "release-manifest.json", manifest.read_bytes())
@@ -125,7 +136,7 @@ def wait_public(source):
     for _ in range(15):
         try:
             probe = f"https://mimita.fun/api/health/ready?release={source}&t={time.time_ns()}"
-            statuses = (request("https://mimita.fun/"), request(probe))
+            statuses = (request(f"https://mimita.fun/?release={source}&t={time.time_ns()}"), request(probe))
             if statuses == (200, 200):
                 return
         except (OSError, urllib.error.URLError):
@@ -194,6 +205,13 @@ def activate(source):
         run(["pm2", "start", str(state / "new.config.json"), "--only", "mimita-api"])
         wait_ready()
         run(["systemctl", "reload", "nginx"])
+        origin = subprocess.check_output([
+            "curl", "--fail", "--silent", "--show-error", "--resolve",
+            "mimita.fun:443:127.0.0.1", "https://mimita.fun/"
+        ], timeout=15)
+        if hashlib.sha256(origin).digest() != hashlib.sha256(
+                (release / "website/dist/index.html").read_bytes()).digest():
+            raise RuntimeError("origin_frontend_mismatch")
         wait_public(source)
         if request("http://127.0.0.1:3002/api/auth/signin",
                    b'{"identifier":"__mimita_release_probe__","password":"invalid-probe"}') != 401:

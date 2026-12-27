@@ -31,6 +31,9 @@ Require a matching manifest, no paths outside the website runtime, a clean
 frontend build, API and nginx health, an invalid-login 401, unchanged persistent
 paths, and sufficient disk headroom. Crash delivery needs a separate confirmed
 Discord post. Failed activation must restore the prior service and nginx root.
+The package must contain the built index and assets. Verify the nginx worker can
+read the index and compare the origin response with the packaged index before
+accepting a public-edge response, which may be cached.
 
 ## Decision log
 
@@ -39,3 +42,6 @@ Discord post. Failed activation must restore the prior service and nginx root.
   revision predates unrelated website features and schema changes. Use a
   narrowly reviewed bootstrap patch against the live revision to avoid
   activating those unrelated changes. Preserve the old checkout for rollback.
+- 2026-12-27, issue `issue-260667351e04`. The initial package omitted the built
+  frontend because the source-archive filter excluded `dist`. Restore the
+  explicit runtime inclusion and verify nginx origin content before acceptance.

@@ -6,8 +6,8 @@ import tarfile
 import tempfile
 import unittest
 
-from deploy.website_bootstrap import ALLOWED_PATCH
-from deploy.website_bootstrap_activate import BASE, allowed, verify
+from deploy.website_bootstrap import ALLOWED_PATCH, runtime_forbidden
+from deploy.website_bootstrap_activate import BASE, REQUIRED, allowed, verify
 
 
 class BootstrapTests(unittest.TestCase):
@@ -17,20 +17,24 @@ class BootstrapTests(unittest.TestCase):
         for name in ("src/game.cpp", "website/.env", "website/server/migrations/001.sql",
                      "website/public/avatars/user.png", "website/server/../.env"):
             self.assertFalse(allowed(name), name)
+        self.assertFalse(runtime_forbidden("website/dist/index.html"))
+        self.assertTrue(runtime_forbidden("website/dist/.env"))
 
     def test_archive_identity_and_tampering(self):
         with tempfile.TemporaryDirectory() as d:
             root = Path(d)
             archive, manifest = root / "release.tar", root / "manifest.json"
             data = b"export const ok = true\n"
+            names = sorted(REQUIRED | {"website/dist/assets/index.js"})
             with tarfile.open(archive, "w") as tar:
-                info = tarfile.TarInfo("website/server/server.js")
-                info.size = len(data)
-                tar.addfile(info, io.BytesIO(data))
+                for name in names:
+                    info = tarfile.TarInfo(name)
+                    info.size = len(data)
+                    tar.addfile(info, io.BytesIO(data))
             digest = hashlib.sha256(archive.read_bytes()).hexdigest()
             source = "a" * 40
             m = {"base": BASE, "source": source, "archive_sha256": digest,
-                 "entries": [{"path": info.name, "sha256": hashlib.sha256(data).hexdigest()}]}
+                 "entries": [{"path": name, "sha256": hashlib.sha256(data).hexdigest()} for name in names]}
             manifest.write_text(json.dumps(m))
             verify(archive, manifest, source, digest)
             m["entries"][0]["sha256"] = "0" * 64

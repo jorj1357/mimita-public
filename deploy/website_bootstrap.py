@@ -23,6 +23,13 @@ ALLOWED_PATCH = {
 }
 
 
+def runtime_forbidden(relative):
+    # The source packager excludes dist; this runtime package requires it.
+    checked = ("website/public/" + relative.removeprefix("website/dist/")
+               if relative.startswith("website/dist/") else relative)
+    return is_forbidden(checked)
+
+
 def git(repo, *args):
     return subprocess.check_output(["git", *args], cwd=repo)
 
@@ -73,7 +80,7 @@ def build(repo, source, branch, out):
             files += list((website / "public").rglob("*"))
             for path in sorted(files):
                 relative = path.relative_to(root).as_posix()
-                if not path.is_file() or path.is_symlink() or is_forbidden(relative):
+                if not path.is_file() or path.is_symlink() or runtime_forbidden(relative):
                     continue
                 if "/migrations/" in relative or relative.endswith((".test.js", "/migrate.js")):
                     continue
@@ -84,6 +91,8 @@ def build(repo, source, branch, out):
                 info.size, info.mode = len(data), 0o644
                 archive.addfile(info, io.BytesIO(data))
                 entries.append({"path": relative, "sha256": hashlib.sha256(data).hexdigest()})
+        if "website/dist/index.html" not in {entry["path"] for entry in entries}:
+            raise ValueError("built frontend missing")
         manifest = {"base": BASE, "source": source, "patch_sha256": hashlib.sha256(patch).hexdigest(),
                     "archive_sha256": hashlib.sha256(archive_path.read_bytes()).hexdigest(),
                     "entries": entries}
