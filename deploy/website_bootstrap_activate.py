@@ -119,6 +119,21 @@ def wait_ready():
     raise RuntimeError("api_readiness")
 
 
+def wait_public(source):
+    # A previous 404 for this new route may be cached at the public edge.
+    statuses = None
+    for _ in range(15):
+        try:
+            probe = f"https://mimita.fun/api/health/ready?release={source}&t={time.time_ns()}"
+            statuses = (request("https://mimita.fun/"), request(probe))
+            if statuses == (200, 200):
+                return
+        except (OSError, urllib.error.URLError):
+            statuses = "network_error"
+        time.sleep(1)
+    raise RuntimeError(f"public_readiness:{statuses}")
+
+
 def activate(source):
     if not re.fullmatch("[0-9a-f]{40}", source):
         raise ValueError("source")
@@ -179,8 +194,7 @@ def activate(source):
         run(["pm2", "start", str(state / "new.config.json"), "--only", "mimita-api"])
         wait_ready()
         run(["systemctl", "reload", "nginx"])
-        if request("https://mimita.fun/") != 200 or request("https://mimita.fun/api/health/ready") != 200:
-            raise RuntimeError("public_readiness")
+        wait_public(source)
         if request("http://127.0.0.1:3002/api/auth/signin",
                    b'{"identifier":"__mimita_release_probe__","password":"invalid-probe"}') != 401:
             raise RuntimeError("auth_probe")
