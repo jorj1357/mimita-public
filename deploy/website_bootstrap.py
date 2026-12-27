@@ -19,6 +19,7 @@ ALLOWED_PATCH = {
     "website/server/rateLimit.js", "website/server/server.js",
     "website/server/crash-discord.js", "website/server/crash-discord.test.js",
     "website/server/health.js", "website/src/components/Layout.jsx",
+    "website/package-lock.json",
 }
 
 
