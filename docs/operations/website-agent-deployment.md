@@ -31,7 +31,9 @@ and a validated activation procedure before it can serve as a runtime release.
   checkout for rollback until an isolated website release has passed readiness
   checks. Package only the website runtime and keep persistent data separate.
 
-**Current setup status:** the local allowlist/package preflight exists, but the live website-only activation path is not yet established or validated. Do not use an ad hoc remote script or claim agents can deploy live until that setup is implemented and reviewed. The inspected source range also contains a SQL migration, which this authorization excludes.
+The initial separation uses the pinned bootstrap procedure in
+`docs/specs/website/website-runtime-separation.md`. The ordinary release
+preflight continues to reject migrations and non-website changes.
 
 **Audience:** authenticated AI agents and the website operator.
 
@@ -145,6 +147,17 @@ only when the archive digest, commit SHA, and manifest entries all match the
 pushed commit.
 
 ## One-time runtime separation
+
+Build the initial package with
+`python -m deploy.website_bootstrap --source <pushed-sha> --branch <branch>`.
+The pinned live base and reviewed patch isolate the privacy changes from
+unrelated features and migrations. Transfer the archive, manifest and exact
+committed activation helper to a root-only staging directory. Run the helper's
+`stage` action with the source and archive digest, then its `activate` action.
+Activation checks the live revision, persistent paths, disk floor and PM2 state,
+and restores the previous API and nginx configuration if readiness fails.
+Record the manifest and readiness results. Never transfer credentials in the
+archive. The crash webhook can be staged through the separate hidden prompt.
 
 The currently active PM2 process runs from
 `/root/mimita-site/website`, and nginx serves

@@ -1,0 +1,550 @@
+diff --git a/website/server/gameAnalytics.js b/website/server/gameAnalytics.js
+--- a/website/server/gameAnalytics.js
++++ b/website/server/gameAnalytics.js
+@@ -3,6 +3,7 @@
+ import { getClientIp } from "./authCore.js"
+ import { pool } from "./db.js"
+ import { trackEvent } from "./analytics.js"
++import { sendCrashToDiscord } from "./crash-discord.js"
+ import { sendDataDeletionRequestEmail } from "./mail.js"
+ import { createRateLimit } from "./rateLimit.js"
+ 
+@@ -11,51 +12,10 @@
+ const deletionRequestRateLimit = createRateLimit({ windowMs: 60 * 1000, max: 3, name: "game_deletion_request" })
+ const analyticsConsentRateLimit = createRateLimit({ windowMs: 60 * 1000, max: 30, name: "game_consent" })
+ 
++// Owner rule R-ANALYTICS-PRIVACY-01
+ const EVENT_CATALOG = new Map([
+-    ["account_created", "account"],
+-    ["login", "account"],
+-    ["logout", "account"],
+-    ["failed_login", "errors"],
+-    ["session_start", "gameplay"],
+-    ["session_end", "gameplay"],
+-    ["session_duration", "gameplay"],
+-    ["jump", "movement"],
+-    ["dash", "movement"],
+-    ["air_jump", "movement"],
+-    ["wall_jump", "movement"],
+-    ["map_loaded", "engagement"],
+-    ["map_completed", "engagement"],
+-    ["weapon_used", "engagement"],
+-    ["settings_opened", "ui"],
+-    ["outfit_editor_opened", "ui"],
+-    ["replay_viewed", "ui"],
+-    ["first_launch", "retention"],
+-    ["day_1_return", "retention"],
+-    ["day_7_return", "retention"],
+-    ["day_30_return", "retention"],
+-    ["crash_detected", "errors"],
+-    ["disconnect", "errors"],
+     ["page_visit", "engagement"],
+-    ["page_view", "engagement"],
+-    ["download", "conversion"],
+-    ["game_open", "gameplay"],
+-    ["feedback_submit", "engagement"],
+-    ["donation", "conversion"],
+-    ["replay_save", "engagement"],
+-    ["replay_share", "social"],
+-    ["friend_request", "social"],
+-    ["discord_join", "social"]
+-])
+-
+-const BLOCKED_KEYS = new Set([
+-    "password",
+-    "pass",
+-    "token",
+-    "session",
+-    "cookie",
+-    "chat",
+-    "message",
+-    "text"
++    ["crash_detected", "errors"]
+ ])
+ 
+ function cleanText(value, max = 160) {
+@@ -83,142 +43,38 @@
+         .digest("hex")
+ }
+ 
+-function sanitizeProperties(value, depth = 0) {
+-    if (!value || typeof value !== "object" || Array.isArray(value) || depth > 2) {
+-        return {}
+-    }
+-
+-    const out = {}
+-    for (const [rawKey, rawValue] of Object.entries(value)) {
+-        const key = cleanText(rawKey, 48)
+-        if (!key || BLOCKED_KEYS.has(key.toLowerCase())) continue
+-
+-        if (rawValue === null || rawValue === undefined) {
+-            continue
+-        }
+-        if (typeof rawValue === "number" && Number.isFinite(rawValue)) {
+-            out[key] = rawValue
+-        }
+-        else if (typeof rawValue === "boolean") {
+-            out[key] = rawValue
+-        }
+-        else if (typeof rawValue === "string") {
+-            out[key] = cleanText(rawValue, 240)
+-        }
+-        else if (typeof rawValue === "object" && !Array.isArray(rawValue)) {
+-            out[key] = sanitizeProperties(rawValue, depth + 1)
+-        }
+-    }
+-    return out
+-}
+-
+-function normalizeGameEvent(raw) {
+-    const eventName = cleanText(raw.event_name || raw.name, 80)
+-    if (!EVENT_CATALOG.has(eventName)) return null
+-
+-    const data = {
+-        source: "game",
+-        category: cleanText(raw.event_category || EVENT_CATALOG.get(eventName), 48),
+-        anonymous_id: cleanText(raw.anonymous_id, 96),
+-        session_id: cleanText(raw.session_id, 96),
+-        client_event_id: cleanText(raw.client_event_id, 128),
+-        username: cleanText(raw.username, 64),
+-        app_version: cleanText(raw.app_version, 64),
+-        occurred_at: cleanText(raw.occurred_at, 64),
+-        ...sanitizeProperties(raw.properties || raw.event_data || {})
+-    }
+-
+-    return {
+-        eventName,
+-        userId: cleanUserId(raw.account_id || raw.user_id),
+-        data
+-    }
+-}
+-
+ router.post("/events", async (req, res, next) => {
+     try {
+-        const rawEvents = Array.isArray(req.body.events)
+-            ? req.body.events
+-            : [req.body]
+-        const events = rawEvents.slice(0, 64)
+-            .map(normalizeGameEvent)
+-            .filter(Boolean)
+-
+-        for (const event of events) {
+-            await trackEvent(event.eventName, {
+-                event_data: event.data,
+-                user_id: event.userId,
+-                ip_address: null,
+-                page_url: null
+-            })
++        const rawEvents = Array.isArray(req.body?.events) ? req.body.events : [req.body]
++        let accepted = 0
++        let crashSent = false
++        let deliveryFailure = false
++        for (const raw of rawEvents.slice(0, 64)) {
++            const name = raw && (raw.event_name || raw.name)
++            if (!EVENT_CATALOG.has(name)) continue
++            if (name === "page_visit") {
++                await trackEvent("page_visit")
++                accepted++
++            } else if (name === "crash_detected" && !crashSent) {
++                crashSent = true
++                const result = await sendCrashToDiscord(raw)
++                if (result === "delivered") accepted++
++                else deliveryFailure = true
++            }
+         }
+-
+-        res.status(202).json({
+-            success: true,
+-            accepted: events.length,
+-            rejected: rawEvents.length - events.length
+-        })
++        if (deliveryFailure && accepted === 0) {
++            return res.status(503).json({ success: false, accepted, rejected: rawEvents.length })
++        }
++        res.status(202).json({ success: true, accepted, rejected: rawEvents.length - accepted })
+     }
+     catch (error) {
+         next(error)
+     }
+ })
+ 
+-router.post("/consent", analyticsConsentRateLimit, async (req, res, next) => {
+-    try {
+-        const anonymousId = cleanText(req.body.anonymous_id, 96)
+-        if (!anonymousId) {
+-            return res.status(400).json({
+-                success: false,
+-                message: "anonymous_id required"
+-            })
+-        }
+-
+-        const enabled = req.body.analytics_enabled !== false
+-        const permanentlyDisabled = req.body.permanently_disabled === true
+-        const userId = cleanUserId(req.body.account_id || req.body.user_id)
+-        const username = cleanText(req.body.username, 64)
+-
+-        await pool.query(
+-            `
+-            INSERT INTO analytics_consent (
+-                anonymous_id, user_id, username, analytics_enabled,
+-                permanently_disabled, source, updated_at
+-            )
+-            VALUES ($1, $2, $3, $4, $5, 'game', NOW())
+-            ON CONFLICT (anonymous_id)
+-            DO UPDATE SET
+-                user_id = COALESCE(EXCLUDED.user_id, analytics_consent.user_id),
+-                username = EXCLUDED.username,
+-                analytics_enabled = EXCLUDED.analytics_enabled,
+-                permanently_disabled = EXCLUDED.permanently_disabled,
+-                updated_at = NOW()
+-            `,
+-            [anonymousId, userId, username, enabled, permanentlyDisabled]
+-        )
+-
+-        await pool.query(
+-            `
+-            INSERT INTO analytics_audit_log (action, user_id, anonymous_id, details)
+-            VALUES ('consent_updated', $1, $2, $3)
+-            `,
+-            [
+-                userId,
+-                anonymousId,
+-                JSON.stringify({
+-                    analytics_enabled: enabled,
+-                    permanently_disabled: permanentlyDisabled,
+-                    source: "game",
+-                    ip_hash: requestIpHash(req)
+-                })
+-            ]
+-        )
+-
+-        res.json({ success: true })
+-    }
+-    catch (error) {
+-        next(error)
+-    }
++// Older clients may still send consent updates. Do not store identifiers.
++router.post("/consent", analyticsConsentRateLimit, (req, res) => {
++    res.json({ success: true })
+ })
+ 
+ router.post("/deletion-request", deletionRequestRateLimit, async (req, res, next) => {
+diff --git a/website/server/rateLimit.js b/website/server/rateLimit.js
+--- a/website/server/rateLimit.js
++++ b/website/server/rateLimit.js
+@@ -6,7 +6,8 @@
+     const {
+         windowMs = 60 * 1000,
+         max = 20,
+-        name = "default"
++        name = "default",
++        persist = true
+     } = options
+ 
+     if (!stores.has(name)) {
+@@ -53,7 +54,7 @@
+             })
+         }
+ 
+-        persistRateLimit(key, now, windowMs)
++        if (persist) persistRateLimit(key, now, windowMs)
+         next()
+     }
+ }
+diff --git a/website/src/components/Layout.jsx b/website/src/components/Layout.jsx
+--- a/website/src/components/Layout.jsx
++++ b/website/src/components/Layout.jsx
+@@ -13,11 +13,10 @@
+     try {
+       fetch("/api/game/analytics/events", {
+         method: "POST",
+-        credentials: "include",
++        credentials: "omit",
+         headers: { "Content-Type": "application/json" },
+         body: JSON.stringify({
+-          event_name: "page_visit",
+-          event_data: { page_url: location.pathname }
++          event_name: "page_visit"
+         })
+       }).catch(() => {})
+     }
+@@ -63,4 +62,4 @@
+       <Footer />
+     </div>
+   )
+-}
+\ No newline at end of file
++}
+diff --git a/website/server/crash-discord.js b/website/server/crash-discord.js
+new file mode 100644
+--- /dev/null
++++ b/website/server/crash-discord.js
+@@ -0,0 +1,52 @@
++// Owner rule R-ANALYTICS-PRIVACY-01
++export function crashSummary(raw = {}) {
++    const version = typeof raw.app_version === "string" &&
++        /^[A-Za-z0-9][A-Za-z0-9._+-]{0,63}$/.test(raw.app_version)
++        ? raw.app_version : "unknown"
++    const code = raw.properties?.exception_code ?? raw.event_data?.exception_code
++    return {
++        version,
++        reason: Number.isInteger(code) && code > 0 && code <= 0xffffffff
++            ? "Unhandled Windows exception" : "Previous run ended uncleanly",
++        exception: Number.isInteger(code) && code > 0 && code <= 0xffffffff
++            ? `0x${code.toString(16).toUpperCase()}` : null
++    }
++}
++
++export function createCrashReporter({ env = process.env, fetchImpl = fetch, now = Date.now } = {}) {
++    let nextAllowed = 0
++    return async raw => {
++        let url
++        try { url = new URL(env.MIMITA_CRASH_DISCORD_WEBHOOK_URL) } catch { return "unconfigured" }
++        if (url.protocol !== "https:" || url.hostname !== "discord.com" || url.port ||
++            url.username || url.password || !/^\/api(?:\/v\d+)?\/webhooks\/\d+\/[A-Za-z0-9._-]+$/.test(url.pathname)) {
++            return "unconfigured"
++        }
++        const time = now()
++        if (time < nextAllowed) return "rate_limited"
++        nextAllowed = time + 30000
++        const summary = crashSummary(raw)
++        url.search = ""
++        url.searchParams.set("wait", "true")
++        try {
++            const response = await fetchImpl(url.toString(), {
++                method: "POST",
++                headers: { "Content-Type": "application/json" },
++                body: JSON.stringify({
++                    content: `MiMITA crash summary\nBuild: ${summary.version}\n${summary.reason}` +
++                        (summary.exception ? `\nException: ${summary.exception}` : ""),
++                    allowed_mentions: { parse: [] }
++                }),
++                signal: AbortSignal.timeout(5000)
++            })
++            if (response.ok) return "delivered"
++            console.error("[CRASH DISCORD] delivery failed status=", response.status)
++        } catch {
++            console.error("[CRASH DISCORD] delivery failed")
++        }
++        nextAllowed = 0
++        return "failed"
++    }
++}
++
++export const sendCrashToDiscord = createCrashReporter()
+diff --git a/website/server/health.js b/website/server/health.js
+new file mode 100644
+--- /dev/null
++++ b/website/server/health.js
+@@ -0,0 +1,87 @@
++import { Router } from "express"
++import { readFileSync, statfsSync } from "node:fs"
++
++const WARNING_USED_PERCENT = 80
++const CRITICAL_USED_PERCENT = 90
++const MIN_READY_FREE_BYTES = 5 * 1024 * 1024 * 1024
++const BACKUP_STATUS_PATH = "/var/lib/mimita-database-backup/status"
++const MAX_BACKUP_AGE_SECONDS = 26 * 60 * 60
++
++export function hasFreshVerifiedBackup(statusText, nowMs = Date.now()) {
++    const match = /^(success|failure) ([0-9]+)$/.exec(statusText.trim())
++    if (!match || match[1] !== "success") return false
++    const timestamp = Number(match[2])
++    const nowSeconds = Math.floor(nowMs / 1000)
++    return Number.isSafeInteger(timestamp) && timestamp <= nowSeconds &&
++        nowSeconds - timestamp <= MAX_BACKUP_AGE_SECONDS
++}
++
++function readStorage(rootPath, statfs) {
++    const stats = statfs(rootPath)
++    const totalBytes = stats.blocks * stats.bsize
++    const availableBytes = stats.bavail * stats.bsize
++    if (!Number.isFinite(totalBytes) || totalBytes <= 0 || !Number.isFinite(availableBytes)) {
++        throw new Error("storage-status-unavailable")
++    }
++    return {
++        usedPercent: 100 * (1 - availableBytes / totalBytes),
++        availableBytes
++    }
++}
++
++function status(res, available) {
++    return res.status(available ? 200 : 503).json({
++        status: available ? "ok" : "unavailable"
++    })
++}
++
++export function createHealthRouter({
++    pool,
++    rootPath = "/",
++    statfs = statfsSync,
++    backupStatusPath = BACKUP_STATUS_PATH,
++    now = Date.now
++} = {}) {
++    const router = Router()
++
++    router.get("/ready", async (_req, res) => {
++        try {
++            await pool.query({ text: "SELECT 1", query_timeout: 3000 })
++            const storage = readStorage(rootPath, statfs)
++            return status(res,
++                storage.availableBytes >= MIN_READY_FREE_BYTES &&
++                storage.usedPercent < WARNING_USED_PERCENT)
++        } catch {
++            return status(res, false)
++        }
++    })
++
++    router.get("/storage-warning", (_req, res) => {
++        try {
++            return status(res,
++                readStorage(rootPath, statfs).usedPercent < WARNING_USED_PERCENT)
++        } catch {
++            return status(res, false)
++        }
++    })
++
++    router.get("/storage-critical", (_req, res) => {
++        try {
++            return status(res,
++                readStorage(rootPath, statfs).usedPercent < CRITICAL_USED_PERCENT)
++        } catch {
++            return status(res, false)
++        }
++    })
++
++    router.get("/backup", (_req, res) => {
++        try {
++            return status(res, hasFreshVerifiedBackup(
++                readFileSync(backupStatusPath, "utf8"), now()))
++        } catch {
++            return status(res, false)
++        }
++    })
++
++    return router
++}
+diff --git a/website/server/analytics.js b/website/server/analytics.js
+--- a/website/server/analytics.js
++++ b/website/server/analytics.js
+@@ -100,20 +100,16 @@
+     "weapon_used"
+ ]
+ 
+-export async function trackEvent(eventName, data = {}) {
++// Owner rule R-ANALYTICS-PRIVACY-01
++export async function trackEvent(eventName) {
++    if (eventName !== "account_created" && eventName !== "page_visit") return
+     try {
+         await pool.query(
+             `
+             INSERT INTO analytics_events (event_name, event_data, user_id, ip_address, page_url)
+             VALUES ($1, $2, $3, $4, $5)
+             `,
+-            [
+-                eventName,
+-                JSON.stringify(data.event_data || {}),
+-                data.user_id || null,
+-                data.ip_address || null,
+-                data.page_url || null
+-            ]
++            [eventName, "{}", null, null, null]
+         )
+     }
+     catch (error) {
+diff --git a/website/server/server.js b/website/server/server.js
+--- a/website/server/server.js
++++ b/website/server/server.js
+@@ -1,5 +1,6 @@
+ import dotenv from "dotenv"
+ dotenv.config()
++dotenv.config({ path: "/root/mimita-crash-discord.env" })
+ 
+ import express from "express"
+ import cors from "cors"
+@@ -21,7 +22,8 @@
+     recordFailedAttempt,
+     resetFailedAttempts
+ } from "./authCore.js"
+-import { pool, runMigrations } from "./db.js"
++import { pool } from "./db.js"
++import { createHealthRouter } from "./health.js"
+ import {
+     sendAccountWelcomeEmail,
+     sendNewsletterWelcomeEmail,
+@@ -93,7 +95,7 @@
+ const authRateLimit = createRateLimit({ windowMs: 60 * 1000, max: 10, name: "auth" })
+ const adminRateLimit = createRateLimit({ windowMs: 60 * 1000, max: 20, name: "admin" })
+ const newsletterRateLimit = createRateLimit({ windowMs: 60 * 1000, max: 5, name: "newsletter" })
+-const gameAnalyticsRateLimit = createRateLimit({ windowMs: 60 * 1000, max: 120, name: "game_analytics" })
++const gameAnalyticsRateLimit = createRateLimit({ windowMs: 60 * 1000, max: 120, name: "game_analytics", persist: false })
+ const avatarRateLimit = createRateLimit({ windowMs: 60 * 1000, max: 3, name: "avatar" })
+ const feedbackRateLimit = createRateLimit({ windowMs: 60 * 1000, max: 5, name: "feedback" })
+ const passwordChangeRateLimit = createRateLimit({ windowMs: 60 * 60 * 1000, max: 5, name: "password_change" })
+@@ -1176,6 +1178,7 @@
+ app.use("/api/admin", adminRateLimit, adminRouter)
+ app.use("/api/admin/email-campaigns", adminRateLimit, emailCampaignsRouter)
+ app.use("/api/debug", debugRouter)
++app.use("/api/health", createHealthRouter({ pool }))
+ app.use("/api/game/analytics", gameAnalyticsRateLimit, gameAnalyticsRouter)
+ app.use("/api/banner/payment", createCheckoutSessionRouter())
+ app.use("/api/vip/payment", createVipCheckoutRouter())
+@@ -1548,14 +1551,8 @@
+     console.log("[STARTUP] SMTP configured:", Boolean(process.env.SMTP_HOST))
+     console.log("-".repeat(50))
+ 
+-    try {
+-        await runMigrations()
+-        console.log("[STARTUP] Migrations applied successfully")
+-    }
+-    catch (error) {
+-        console.log("[STARTUP] Migration failed:", error.message)
+-        console.log("[STARTUP] Server will start anyway. Run migrations separately if needed.")
+-    }
++    // Schema changes require an independently approved migration.
++    console.log("[STARTUP] Automatic migrations disabled.")
+ 
+     // Generate articles/news JSON from markdown files (admin editor is source of truth)
+     try {
+diff --git a/website/server/crash-discord.test.js b/website/server/crash-discord.test.js
+new file mode 100644
+--- /dev/null
++++ b/website/server/crash-discord.test.js
+@@ -0,0 +1,37 @@
++import test from "node:test"
++import assert from "node:assert/strict"
++import { crashSummary, createCrashReporter } from "./crash-discord.js"
++
++const env = { MIMITA_CRASH_DISCORD_WEBHOOK_URL: "https://discord.com/api/webhooks/123/test-token" }
++
++test("crash summaries contain only bounded diagnostic fields", () => {
++    assert.deepEqual(crashSummary({ app_version: "1.2.3", username: "private",
++        properties: { exception_code: 3221225477, path: "private" } }), {
++        version: "1.2.3", reason: "Unhandled Windows exception", exception: "0xC0000005"
++    })
++    assert.deepEqual(crashSummary({ app_version: "@everyone\nsecret" }), {
++        version: "unknown", reason: "Previous run ended uncleanly", exception: null
++    })
++})
++
++test("Discord delivery excludes private fields and is rate limited", async () => {
++    const calls = []
++    const send = createCrashReporter({ env, now: () => 1000, fetchImpl: async (url, options) => {
++        calls.push({ url, options })
++        return { ok: true }
++    } })
++    assert.equal(await send({ app_version: "1.2", username: "private", session_id: "secret" }), "delivered")
++    assert.equal(await send({}), "rate_limited")
++    assert.equal(calls.length, 1)
++    assert.match(calls[0].url, /wait=true/)
++    assert.doesNotMatch(calls[0].options.body, /private|secret|session_id/)
++    assert.deepEqual(JSON.parse(calls[0].options.body).allowed_mentions, { parse: [] })
++})
++
++test("unconfigured or non-Discord endpoints never receive data", async () => {
++    let calls = 0
++    const fetchImpl = async () => { calls++; return { ok: true } }
++    assert.equal(await createCrashReporter({ env: {}, fetchImpl })({}), "unconfigured")
++    assert.equal(await createCrashReporter({ env: { MIMITA_CRASH_DISCORD_WEBHOOK_URL: "https://example.com/" }, fetchImpl })({}), "unconfigured")
++    assert.equal(calls, 0)
++})
