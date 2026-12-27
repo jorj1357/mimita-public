@@ -45,3 +45,9 @@ accepting a public-edge response, which may be cached.
 - 2026-12-27, issue `issue-260667351e04`. The initial package omitted the built
   frontend because the source-archive filter excluded `dist`. Restore the
   explicit runtime inclusion and verify nginx origin content before acceptance.
+
+- 2026-12-27, issue `issue-260667351e04`. Release
+  `55d63f0618dff8d81013ca958ca2902824127958` is active. The origin index
+  matched the package, the public assets and readiness endpoint returned
+  HTTP 200, and a labeled crash test was delivered. Preserve the legacy
+  checkout while persistent links and rollback still depend on it.

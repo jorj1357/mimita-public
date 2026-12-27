@@ -159,21 +159,15 @@ and restores the previous API and nginx configuration if readiness fails.
 Record the manifest and readiness results. Never transfer credentials in the
 archive. The crash webhook can be staged through the separate hidden prompt.
 
-The currently active PM2 process runs from
-`/root/mimita-site/website`, and nginx serves
-`/root/mimita-site/website/dist`. That checkout is the monorepo, contains 854
-tracked game source files, and also has untracked production backups/content.
-Do not update it with `git pull`, and do not clean or relocate it as part of a
-routine website release.
+The initial live PM2 process ran from `/root/mimita-site/website`, with nginx
+serving its built frontend. That monorepo contains tracked game sources and
+untracked production content. Do not update it with `git pull` or clean it
+as part of a routine website release.
 
-Before the first website-only release can go live, establish an isolated
-runtime release root under `/root/mimita-site` containing only the allowlisted
-website package. Keep a persistent shared directory for the current `.env`,
-avatar uploads, and admin-authored articles; inspect exact live paths read-only
-and link the release to those same paths without copying their contents. Keep
-the existing monorepo clone intact as a rollback/reference until the new
-runtime, nginx root, and PM2 process are proven healthy. Do not delete that
-legacy checkout under this authorization.
+The separated runtime lives under `/root/mimita-site-live`. Its environment
+and article links still refer to the legacy checkout, and uploads retain
+their existing path. Preserve the legacy checkout for rollback and these
+dependencies until a separate migration is authorized and verified.
 
 Use a stable `current` symlink for the active release. Configure nginx to serve
 `/root/mimita-site-live/current/website/dist` and PM2 to start
@@ -188,6 +182,18 @@ rollback is executable.
 Future releases go in a new SHA-named directory and replace only the `current`
 symlink after validation. They never alter the old monorepo checkout or send
 game source to the VPS.
+
+## Initial separation result
+
+The active release is `55d63f0618dff8d81013ca958ca2902824127958`, with archive
+SHA-256 `3998b62b4f584b93127dfac0fcbcdd8851f5c9fc4e565bba8c8958ed851e961d`.
+The activation helper at `113989c099de8caf49915c4dde7b3eb018ece2e4` waits for
+nginx workers to serve the packaged index. The VPS reported the new PM2
+working directory and nginx root, and the origin index matched the package.
+The public homepage, JS, CSS and readiness endpoint returned HTTP 200.
+A labeled crash test was accepted after Discord delivery; sampled paused
+gameplay events were rejected. Earlier failed activations were rolled back.
+No legacy checkout or historical analytics rows were deleted.
 
 ## Post-deploy proof
 
