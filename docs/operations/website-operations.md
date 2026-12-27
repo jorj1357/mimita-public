@@ -150,14 +150,15 @@ duplicates or if APT/dpkg holds a package lock. To change Coturn logging, first
 check `ss -uapn` for active relay allocations, then run:
 
 ```bash
-python3 deploy/vps_storage_config.py --coturn
+python3 deploy/vps_storage_config.py --coturn-quiet
 systemctl restart coturn
 systemctl is-active coturn
 ss -uapn | grep -E 'turnserver|:3478|:5349'
 ```
 
 The helper prints the root-only backup filename without printing config
-contents. If Coturn fails to start, restore it using
+contents. Quiet mode sends routine output to `/dev/null` and disables stdout
+logging. Service manager failures may still be recorded. If Coturn fails to start, restore it using
 `python3 deploy/vps_storage_config.py --restore-coturn-backup <printed-name>`
 and restart the service.
 

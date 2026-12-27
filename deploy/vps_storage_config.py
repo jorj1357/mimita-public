@@ -39,6 +39,25 @@ def remove_coturn_verbose(text: str) -> tuple[str, bool]:
     return "".join(lines), True
 
 
+def quiet_coturn_logging(text: str) -> tuple[str, bool]:
+    """Disable routine Coturn output while preserving unrelated settings."""
+    lines = text.splitlines(keepends=True)
+    managed = {"verbose", "syslog", "log-file", "no-stdout-log"}
+    seen = set()
+    kept = []
+    for line in lines:
+        value = line.strip()
+        key = value.split("=", 1)[0].strip() if value and not value.startswith("#") else ""
+        if key in managed:
+            if key in seen:
+                raise ValueError("duplicate_coturn_logging_directive")
+            seen.add(key)
+        else:
+            kept.append(line)
+    updated = "".join(kept).rstrip("\r\n") + "\nlog-file=/dev/null\nno-stdout-log\n"
+    return updated, updated != text
+
+
 def _apt_entry(line: str):
     try:
         parts = shlex.split(line, comments=True)
@@ -205,7 +224,7 @@ def _require_root() -> None:
         raise PermissionError("run_as_root")
 
 
-def apply_coturn() -> None:
+def apply_coturn(quiet: bool = False) -> None:
     _require_root()
     if grp is None:
         raise RuntimeError("coturn_group_lookup_unavailable")
@@ -214,7 +233,8 @@ def apply_coturn() -> None:
             path.stat().st_gid != grp.getgrnam("turnserver").gr_gid or
             stat.S_IMODE(path.stat().st_mode) != 0o640):
         raise ValueError("coturn_config_owner_or_mode_unexpected")
-    updated, changed = remove_coturn_verbose(path.read_text(encoding="utf-8"))
+    transform = quiet_coturn_logging if quiet else remove_coturn_verbose
+    updated, changed = transform(path.read_text(encoding="utf-8"))
     if not changed:
         print("coturn_verbose_already_disabled")
         return
@@ -350,6 +370,7 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     choices = parser.add_mutually_exclusive_group(required=True)
     choices.add_argument("--coturn", action="store_true")
+    choices.add_argument("--coturn-quiet", action="store_true")
     choices.add_argument("--restore-coturn-backup")
     choices.add_argument("--log-policy", action="store_true")
     choices.add_argument("--apt-mirror", action="store_true")
@@ -358,6 +379,8 @@ def main() -> int:
     try:
         if args.coturn:
             apply_coturn()
+        elif args.coturn_quiet:
+            apply_coturn(quiet=True)
         elif args.restore_coturn_backup:
             restore_coturn(args.restore_coturn_backup)
         elif args.log_policy:

@@ -1,6 +1,7 @@
 import unittest
 
 from deploy.vps_storage_config import (
+    quiet_coturn_logging,
     remove_coturn_verbose,
     remove_duplicate_ubuntu_mirror_entries,
     remove_redundant_backup_cron_lines,
@@ -9,6 +10,17 @@ from deploy.vps_storage_config import (
 
 
 class StorageConfigTests(unittest.TestCase):
+    def test_quiet_coturn_preserves_settings_and_is_idempotent(self):
+        source = "realm=mimita.fun\nsyslog\nverbose\n# keep\n"
+        changed, applied = quiet_coturn_logging(source)
+        self.assertTrue(applied)
+        self.assertEqual(changed, "realm=mimita.fun\n# keep\nlog-file=/dev/null\nno-stdout-log\n")
+        self.assertEqual(quiet_coturn_logging(changed), (changed, False))
+
+    def test_quiet_coturn_rejects_duplicate_settings(self):
+        with self.assertRaisesRegex(ValueError, "duplicate_coturn"):
+            quiet_coturn_logging("syslog\nsyslog\n")
+
     def test_coturn_removes_only_the_exact_verbose_directive(self):
         source = "realm=turn.example\nverbose\n# verbose for future use\nstatic-auth-secret=private\n"
         changed, did_change = remove_coturn_verbose(source)
