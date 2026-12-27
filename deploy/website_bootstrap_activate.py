@@ -145,6 +145,22 @@ def wait_public(source):
     raise RuntimeError(f"public_readiness:{statuses}")
 
 
+def wait_origin_index(index):
+    expected = hashlib.sha256(index.read_bytes()).digest()
+    for _ in range(15):
+        try:
+            origin = subprocess.check_output([
+                "curl", "--fail", "--silent", "--show-error", "--resolve",
+                "mimita.fun:443:127.0.0.1", "https://mimita.fun/"
+            ], stderr=subprocess.DEVNULL, timeout=5)
+            if hashlib.sha256(origin).digest() == expected:
+                return
+        except (subprocess.CalledProcessError, subprocess.TimeoutExpired):
+            pass
+        time.sleep(1)
+    raise RuntimeError("origin_frontend_mismatch")
+
+
 def activate(source):
     if not re.fullmatch("[0-9a-f]{40}", source):
         raise ValueError("source")
@@ -205,13 +221,7 @@ def activate(source):
         run(["pm2", "start", str(state / "new.config.json"), "--only", "mimita-api"])
         wait_ready()
         run(["systemctl", "reload", "nginx"])
-        origin = subprocess.check_output([
-            "curl", "--fail", "--silent", "--show-error", "--resolve",
-            "mimita.fun:443:127.0.0.1", "https://mimita.fun/"
-        ], timeout=15)
-        if hashlib.sha256(origin).digest() != hashlib.sha256(
-                (release / "website/dist/index.html").read_bytes()).digest():
-            raise RuntimeError("origin_frontend_mismatch")
+        wait_origin_index(release / "website/dist/index.html")
         wait_public(source)
         if request("http://127.0.0.1:3002/api/auth/signin",
                    b'{"identifier":"__mimita_release_probe__","password":"invalid-probe"}') != 401:
