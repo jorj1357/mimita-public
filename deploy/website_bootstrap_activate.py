@@ -98,7 +98,9 @@ def stage(archive, manifest, source, digest):
 
 
 def request(url, data=None):
-    req = urllib.request.Request(url, data=data, headers={"Content-Type": "application/json"})
+    req = urllib.request.Request(url, data=data, headers={
+        "Content-Type": "application/json", "User-Agent": "MiMITA-Release-Health/1.0"
+    })
     try:
         with urllib.request.urlopen(req, timeout=5) as response:
             return response.status
