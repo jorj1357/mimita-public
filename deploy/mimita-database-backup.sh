@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# Owner rule R-MIMITA-DB-BACKUP-01
 set -euo pipefail
 
 readonly backup_dir=/root/mimita-db-verified-backups
@@ -39,7 +40,23 @@ config_file=$(printf '%s\n' "$config_output" | tail -n 1)
 [[ "$(stat -c '%a:%u' "$config_file")" == "600:0" ]] || fail rclone_config_permissions
 rclone listremotes 2>/dev/null | grep -Fxq 'gdrive-crypt:' || fail encrypted_remote_missing
 rclone config dump | jq -e '.["gdrive-crypt"].type == "crypt" and (.["gdrive-crypt"].remote | startswith("gdrive:"))' >/dev/null || fail encrypted_remote_invalid
-rclone config userinfo gdrive: 2>/dev/null | grep -Fq 'contact@ravgrowth.com' || fail drive_account_unverified
+# Refresh the OAuth token, then check the Drive account without printing it.
+rclone about gdrive: --json >/dev/null 2>&1 || fail drive_refresh_failed
+rclone config dump | node -e '
+  let input = "";
+  process.stdin.setEncoding("utf8");
+  process.stdin.on("data", chunk => input += chunk);
+  process.stdin.on("end", async () => {
+    try {
+      const token = JSON.parse(JSON.parse(input).gdrive.token).access_token;
+      const response = await fetch("https://www.googleapis.com/drive/v3/about?fields=user(emailAddress)", {
+        headers: { Authorization: "Bearer " + token }, signal: AbortSignal.timeout(15000)
+      });
+      const data = await response.json();
+      process.exit(response.ok && data.user?.emailAddress?.toLowerCase() === "contact@ravgrowth.com" ? 0 : 1);
+    } catch { process.exit(1); }
+  });
+' >/dev/null 2>&1 || fail drive_account_unverified
 
 node /root/mimita-site/website/server/backup-database.mjs --output-dir "$backup_dir" || fail database_archive_failed
 
@@ -51,10 +68,8 @@ pg_restore --list "$latest" >/dev/null 2>&1 || fail archive_listing_failed
 filename=${latest##*/}
 remote_archive="$remote_dir/$filename"
 rclone copyto "$latest" "$remote_archive" >/dev/null 2>&1 || fail encrypted_upload_failed
-rclone check --download "$latest" "$remote_archive" >/dev/null 2>&1 || fail encrypted_upload_verification_failed
+rclone cat "$remote_archive" 2>/dev/null | cmp -s "$latest" - || fail encrypted_upload_verification_failed
 
-# Retention runs only after the new encrypted copy was verified.
-rclone delete --min-age 30d --include 'mimita-*.dump' "$remote_dir" >/dev/null 2>&1 || fail remote_retention_failed
-find "$backup_dir" -maxdepth 1 -type f -name 'mimita-*.dump' ! -name "$filename" -delete
+# Preserve existing backups until a retention policy is separately approved.
 record_status success
 logger -t mimita-database-backup "category=backup_archive_and_remote_verified" || true

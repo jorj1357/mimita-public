@@ -97,6 +97,11 @@ Snap files.
 
 ## Install the tracked safeguards
 
+The backup contract is in `docs/specs/website/database-backups.md`. Verify the
+Drive account through the Drive account endpoint. The Google Drive rclone
+backend may not implement `rclone config userinfo`. Preserve existing backups
+until the operator approves a retention policy.
+
 After the local revision is committed and pushed, deploy it using the
 website-only release procedure in
 `docs/operations/website-agent-deployment.md`; per-release confirmation is not
@@ -106,8 +111,8 @@ by `gdrive:`, verify the OAuth account is `contact@ravgrowth.com`, and confirm
 the encryption key is available in the password manager. The uploader checks
 that the config file is root-owned mode 0600 and verifies the account without
 printing its identity result. Never print the rclone config or key. The
-scheduled uploader verifies the encrypted copy before it applies the 30-day
-Drive and one-local-copy retention rules.
+scheduled uploader verifies the encrypted copy. Existing backups remain until
+the operator approves a retention policy.
 
 The tracked service files install from the pulled repository as follows:
 
@@ -232,8 +237,8 @@ node server/backup-database.mjs --output-dir /root/mimita-db-verified-backups
 
 Accept only a `backup_archive_verified` result with a nonzero custom-format
 `PGDMP` archive and expected table data entries. Upload the archive to the
-dedicated encrypted Google Drive backup remote and verify the remote copy before
-retention cleanup. Keep one verified local archive and 30 daily Drive copies.
+dedicated encrypted Google Drive backup remote and verify the remote copy.
+Preserve existing backups until the operator approves retention cleanup.
 The first isolated restore rehearsal must use a disposable host with no route to
 production. An archive listing alone is not restore proof.
 
