@@ -69,3 +69,10 @@ Retain the previous release for rollback and enforce the 5 GiB disk floor.
   release path that preserves the live API byte-for-byte. The bootstrap
   helper is pinned to initial separation and cannot activate a second release.
   Verify the frontend diff, archive hashes, origin and rollback behavior.
+
+### 2026-12-28 verification
+
+Portfolio release `abcc5b3c8dc6b82f95dc0b7c3e7a538b564a5494` activated
+successfully from `55d63f0618dff8d81013ca958ca2902824127958`. The origin and
+public index matched the packaged frontend, API readiness passed, and the
+previous release remains intact. No API restart or database change occurred.

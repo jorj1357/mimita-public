@@ -287,3 +287,11 @@ Evidence contract
 - 2026-12-28, user request. Use a shared video control with muted playback by
   default. Four existing clips lack audio streams. Keep their unavailable
   state visible until original audio is supplied locally.
+
+### 2026-12-28 playback verification
+
+Release `abcc5b3c8dc6b82f95dc0b7c3e7a538b564a5494` is live at
+`/jorj1357/portfolio`. Edge at 390x844 and 1440x900 verified that the
+three audio-bearing clips start muted, play after unmuting and mute each
+other. RocketGPU, jorj1357, 3cage and Roblox still require original audio
+files. Their controls show Audio unavailable.

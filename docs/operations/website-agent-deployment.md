@@ -227,3 +227,23 @@ account is not signed in, finish local/deployment work that does not require
 UptimeRobot, then hand the browser to the user for sign-in. Do not claim alerts
 are configured until a forced down check and recovery both generate the
 expected emails.
+
+## Portfolio frontend release
+
+The portfolio release used `python -m deploy.website_frontend_release build
+--source <pushed-sha> --branch <branch>`. Its pinned baseline preserves the
+live API and reconstructs the bootstrap frontend with the portfolio files.
+Transfer the verified archive, manifest and exact committed helper into a
+root-only incoming directory. Run the helper's `stage` and `activate`
+actions with the source SHA and the archive digest. Activation checks the
+origin, public frontend and API readiness and restores the prior symlink on
+failure. The prior release remains available for rollback.
+
+Release `abcc5b3c8dc6b82f95dc0b7c3e7a538b564a5494` is active. The frontend
+archive SHA-256 is
+`7590a7b4b49a895d27ddc48a3c6ace72b5e5e24f3ccc75bba68c6d9958c4feee`.
+The previous release was `55d63f0618dff8d81013ca958ca2902824127958`.
+The public portfolio and readiness endpoint returned 200. Edge mobile
+emulation at 390x844 and desktop at 1440x900 verified muted startup,
+unmute/playback, exclusive audio and mute for all three audio-bearing clips.
+Four clips still need original audio sources.
