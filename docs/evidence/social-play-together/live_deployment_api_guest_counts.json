@@ -1,0 +1,42 @@
+{
+  "health": [
+    200,
+    {
+      "status": "ok"
+    }
+  ],
+  "counts_baseline": {
+    "status": 200,
+    "online_players": 0,
+    "ttl": 45000,
+    "as_of_utc": "2026-12-28T18:49:57.887Z"
+  },
+  "guest_status": 200,
+  "guest_token_issued": true,
+  "after_join": {
+    "status": 200,
+    "heartbeat_status": true,
+    "online_players": 1,
+    "as_of_utc": "2026-12-28T18:49:57.943Z",
+    "freshness_ttl_ms": 45000
+  },
+  "after_leave": {
+    "status": 200,
+    "online_players": 0
+  },
+  "expiry_initial": {
+    "online_players": 1
+  },
+  "expiry_after_46s": {
+    "online_players": 0,
+    "as_of_utc": "2026-12-28T18:50:44.043Z"
+  },
+  "friends_no_auth": 401,
+  "discord_link_no_auth": 401,
+  "join_ref_no_auth": 403,
+  "invalid_signin": {
+    "status": 401,
+    "message": "invalid username/email or password"
+  },
+  "ok": true
+}

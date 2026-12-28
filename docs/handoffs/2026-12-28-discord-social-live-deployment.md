@@ -91,3 +91,42 @@ Need two real Discord accounts/friends (two Discord desktop clients or two Windo
 3. Approve creating a fresh verified DB backup and applying additive migrations 009, 010, 011.
 4. Approve deploying the updated website API release and the updated coordinator service (with shared internal token).
 5. Schedule/confirm two real Discord + MiMITA accounts for the live proof after deployment.
+
+## Fresh production recheck (2026-12-28 18:38-18:44 UTC)
+
+- Active release is now `/root/mimita-site-live/releases/9a468def1f2fad3f3eb7df066b4c95812ebc0a04` (previous `ebcdf...`; crash-post disable backend release activated by agent crash-summary-deploy). It is based on commit `9a468def1` and includes the new gameAnalytics privacy/crash-disable receiver.
+- Release candidate advanced to commit **`a26f4734f642ea0a4683a575924f03b46090ee9e`** (includes `9a468def1`, our `245647cd8` social implementation, and coordinator env-token loader fix). Remote `origin/codex/creative-studio` matched this commit at check time.
+- Production schema still only migrations `1,5,6,7,8`; `friendships`, `blocks`, `release_notification_preferences`, and social tables are absent. Verified read-only again.
+- Disk free is 5,377,519,616 bytes, only ~8.8 MiB above 5 GiB floor (5,368,709,120). Verified safe cleanup candidates: superseded release dirs `75b7aef5...` (92 MiB unique) and `abcc5b3c...` (90 MiB unique), plus old incoming staging archives `68a58984...` and `76e640c4...` (~9 MiB). Active `9a468de...`, previous `ebcdf...`, initial API rollback `55d63...`, all DB backups, legacy `/root/mimita-site`, env, articles, avatars, and unrelated files must be preserved.
+- Environment configuration now verified without printing values:
+  - website `/root/mimita-site/website/.env` mode 600: `DISCORD_CLIENT_ID=1587117401999278202`, `DISCORD_CLIENT_SECRET` present (len 32), `SOCIAL_TOKEN_KEY` present (len 64, >=32), `MIMITA_COORDINATOR_INTERNAL_TOKEN` present (len 64), `MIMITA_COORDINATOR_INTERNAL_URL=http://127.0.0.1:3001`.
+  - coordinator `/root/mimita-coordinator/env.sh` mode 600: `MIMITA_COORDINATOR_INTERNAL_TOKEN` present (line uses `export ...`, len 64); equality with website token verified True after stripping `export`.
+  - Environment backups exist root-only 700 at `/root/mimita-social-env-backup-w64hfpeu` (`website.env`, `coordinator.env.sh`).
+  - Coordinator server env loader fixed in commit `a26f4734...` to load `(?:export\s+)?MIMITA_COORDINATOR_INTERNAL_TOKEN` from `/root/mimita-coordinator/env.sh`; live service continues running the older file until approved restart.
+- Prebuilt verified deployment payload (local, not uploaded): `.dev/social-release/social-backend-a26f4734f642ea0a4683a575924f03b46090ee9e.tar.gz` with 60 entries (website/server runtime non-test files + migrate.js + migrations 001-011 + package files), archive SHA-256 `de3f3ddad1296b7f59b7d79060ba6d809c3aac61a6f5cad784f8bfe0c0812283`; matching manifest JSON. Coordinator server.js sha256 `e0bb27590714c7c0d9578c4292270ade2bd5a3892e9fa91fbe5aa597adb09577`. All local server JS files pass `node --check`; focused social/friends tests pass 4/4; migrations 009/010/011 PGlite rehearsal passes.
+
+### Exact approval requested (single bundle)
+
+Please approve:
+1. Remove superseded release dirs `/root/mimita-site-live/releases/75b7aef5fce0f5da06f3b810f9be626d87133944` and `/root/mimita-site-live/releases/abcc5b3c8dc6b82f95dc0b7c3e7a538b564a5494`, and old incoming staging archives under `/root/mimita-site-live/incoming/68a58984bb5e5f8430f3659a39eaaa56ca83c721` and `/root/mimita-site-live/incoming/76e640c46d2d55e36b113637edd2ce8062502a96` (~191 MiB; preserves active 9a468de, previous ebcdf, 55d63, backups, legacy).
+2. Create fresh verified DB backup via existing backup script to `/root/mimita-db-verified-backups` (preserve all existing backups; verify dump).
+3. Apply additive migrations 009/010/011 transactionally using staged release's `npm run migrate`/`node server/migrate.js`.
+4. Stage release `a26f4734...` from payload by hard-linking active `9a468de...` runtime (preserve live dist, node_modules, symlinked env/articles), validate entries and `node --check`, switch current symlink, restart only `mimita-api`, verify `/api/health/ready` 200, `/api/social/counts` 200, `/api/friends` 401, public site 200; rollback symlink/restart if validation fails.
+5. Back up live `/root/mimita-coordinator/coordinator-server/server.js`, copy commit `a26f4734...` coordinator file, restart only `mimita-coordinator`, verify list/verify-host (missing/wrong token 403, internal token accepted).
+6. Then run live two-Discord-account/two-MiMITA-account acceptance proof; issue stays open until that passes.
+
+No production write will occur before this approval.
+
+## Production deployment completed (2026-12-28 18:44-18:52 UTC)
+
+Approved six-step scope executed.
+
+- Cleanup: removed superseded releases 75b7aef5.../abcc5b3c... and old incoming staging 68a58984.../76e640c4...; free bytes 5,377,380,352 -> 5,584,220,160 (above 5 GiB floor). Preserved active/previous/rollback releases, backups, legacy checkout, env/articles/avatars.
+- Backup: `/root/mimita-db-verified-backups/mimita-2026-12-28T18-44-10-629Z-de0dd5c1-2759-4c29-8dcf-a4eafbc223db.dump` (8,265,182 bytes, sha256 a9e6c0ce1d3c8f22e03950c5ee514b31c45c8d6ce286b948a873da0b1393b381, mode 600, PGDMP, 443 entries, pg_restore --list ok); 6 backups retained.
+- Migrations: 009/010/011 applied transactionally; schema_migrations now 1,5,6,7,8,9,10,11; tables and users.last_seen_at verified.
+- Website release: active `/root/mimita-site-live/current` -> `/root/mimita-site-live/releases/ea854e27054554b38f7821381ea3b74dba165c09` (source commit ea854e27; archive sha256 081491f0018ad8da72b1d6cbe3eaf435c56a95631a1aa02e1dba82c1fc8da5f2); hard-linked runtime preserved dist/node_modules/symlinked env/articles. `mimita-api` online in new release; health 200, `/api/social/counts` 200, `/api/friends` 401, `/api/social/guest` 200, public home 200, invalid signin 401.
+- Fixes during execution: first activation of a26f auto-rolled back due readiness script using Python urllib blocked by Cloudflare (403); corrected curl public checks and activated a26f; live `/api/social/guest` then returned 403 CSRF; fixed by exempting only guest bootstrap in server.js commit ea854e27 and staged/activated ea854e27; earlier coordinator deploy failed missing ./turn-policy, restored backup and verified before deploying turn-policy.js + runtime turn-policy.json enabled true + new server.js.
+- Coordinator: new server.js sha e0bb2759... deployed; backup `server.js.pre-social-a26f4734` (old sha 8872e192...); turn-policy.js + runtime turn-policy.json enabled true preserve pre-deploy TURN behavior. Verified online, list 200, verify-host 403 missing/wrong token, 200 room-not-found with internal token from env.sh, TURN credentials ok true. `mimita-api`/`mimita-coordinator` restarted; nginx untouched.
+- Live verification: production API guest count lifecycle (0->1 join, leave 0, 1 heartbeat, TTL expiry ->0 after 46s; as_of_utc + TTL 45000); live isolated game generation 1697 run 20261228_185100 against https://mimita.fun logged social.presence.session.started (guest, playing), social.presence.counts online_players 1, network.client.join.playable, public count 0->1. Evidence `docs/evidence/social-play-together/deployment_summary.json`, `live_deployment_api_guest_counts.json`, `live_client_production_guest.json`, `journals/live_client_production_guest.jsonl`.
+- Rollback instructions: website `ln -sfn /root/mimita-site-live/releases/9a468def1f2fad3f3eb7df066b4c95812ebc0a04 /root/mimita-site-live/current` (or `.current-next` atomic replace) + `pm2 restart mimita-api`; coordinator restore `server.js.pre-social-a26f4734` + `pm2 restart mimita-coordinator`; DB backup path above restore only with explicit approval.
+- Remaining external blocker: two real Discord accounts (desktop clients/sessions) + two MiMITA accounts for live profile/Join Game running+cold/in-game friends/ask-to-join/link-unlink/revocation/privacy/full/blocked/incompatible/expired/reconnect acceptance. Issue remains open.

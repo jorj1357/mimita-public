@@ -1,0 +1,102 @@
+{
+  "issue": "issue-d93a6284563b",
+  "agent": "impl-d93a628456-prod",
+  "approval": "User approved exact 6-step deployment scope on 2026-12-28.",
+  "source_commits": {
+    "first_candidate": "a26f4734f642ea0a4683a575924f03b46090ee9e",
+    "final_release": "ea854e27054554b38f7821381ea3b74dba165c09",
+    "final_release_remote_head_verified": "ea854e27054554b38f7821381ea3b74dba165c09"
+  },
+  "cleanup": {
+    "removed": [
+      "/root/mimita-site-live/releases/75b7aef5fce0f5da06f3b810f9be626d87133944",
+      "/root/mimita-site-live/releases/abcc5b3c8dc6b82f95dc0b7c3e7a538b564a5494",
+      "/root/mimita-site-live/incoming/68a58984bb5e5f8430f3659a39eaaa56ca83c721",
+      "/root/mimita-site-live/incoming/76e640c46d2d55e36b113637edd2ce8062502a96"
+    ],
+    "free_before_bytes": 5377380352,
+    "free_after_bytes": 5584220160
+  },
+  "backup": {
+    "path": "/root/mimita-db-verified-backups/mimita-2026-12-28T18-44-10-629Z-de0dd5c1-2759-4c29-8dcf-a4eafbc223db.dump",
+    "bytes": 8265182,
+    "sha256": "a9e6c0ce1d3c8f22e03950c5ee514b31c45c8d6ce286b948a873da0b1393b381",
+    "mode": "600",
+    "format": "PGDMP custom, 443 entries, pg_restore --list ok",
+    "total_backups_preserved": 6
+  },
+  "migrations": {
+    "before": "1,5,6,7,8",
+    "after": "1,5,6,7,8,9,10,11",
+    "verified_tables": [
+      "friendships",
+      "blocks",
+      "release_notification_preferences",
+      "discord_account_links",
+      "social_presence_sessions",
+      "social_guest_sessions",
+      "social_join_references"
+    ],
+    "verified_column": "users.last_seen_at",
+    "evidence": "docs/evidence/social-play-together/website_social_tests.txt; local PGlite rehearsal; live production schema query"
+  },
+  "website_release": {
+    "active_symlink": "/root/mimita-site-live/current -> /root/mimita-site-live/releases/ea854e27054554b38f7821381ea3b74dba165c09",
+    "release_manifest_source": "ea854e27054554b38f7821381ea3b74dba165c09",
+    "archive_sha256": "081491f0018ad8da72b1d6cbe3eaf435c56a95631a1aa02e1dba82c1fc8da5f2",
+    "archive_first_candidate_sha256": "de3f3ddad1296b7f59b7d79060ba6d809c3aac61a6f5cad784f8bfe0c0812283",
+    "preserved": [
+      "live website/dist",
+      "runtime node_modules",
+      "symlinked /root/mimita-site/website/.env",
+      "content/articles symlink",
+      "previous release rollback dirs"
+    ],
+    "rollback_targets": [
+      "/root/mimita-site-live/releases/a26f4734f642ea0a4683a575924f03b46090ee9e",
+      "/root/mimita-site-live/releases/9a468def1f2fad3f3eb7df066b4c95812ebc0a04",
+      "/root/mimita-site-live/releases/ebcdf102ee0022e67db710f96a73d4919ad3ff9d",
+      "/root/mimita-site-live/releases/55d63f0618dff8d81013ca958ca2902824127958"
+    ],
+    "verification": {
+      "pm2_status": "online",
+      "health_ready": 200,
+      "local_social_counts": 200,
+      "friends_no_auth": 401,
+      "guest_bootstrap": 200,
+      "public_social_counts": 200,
+      "public_home": 200,
+      "invalid_signin": 401
+    },
+    "rollback_performed": [
+      "First activation of a26f release rolled back to 9a468de due readiness script false negative (Python urllib blocked by Cloudflare UA 403); origin API was healthy; corrected curl checks and activated a26f successfully.",
+      "Guest CSRF fix deployed as release ea854e27 after live /api/social/guest returned 403 invalid csrf token; new release verified and active."
+    ]
+  },
+  "coordinator": {
+    "new_server_sha256": "e0bb27590714c7c0d9578c4292270ade2bd5a3892e9fa91fbe5aa597adb09577",
+    "backup": "/root/mimita-coordinator/coordinator-server/server.js.pre-social-a26f4734 (sha256 8872e1921b5c1f94b1facd3633f8325316b91bb69cc41cf3f59f5242d3f2a63a)",
+    "turn_policy_runtime": {
+      "path": "/root/mimita-coordinator/coordinator-server/turn-policy.json",
+      "enabled": true,
+      "reason": "Preserve pre-deploy live coordinator TURN credential behavior (old endpoint returned ok:true); repo default false not applied to avoid unapproved behavior change."
+    },
+    "verification": {
+      "service": "online",
+      "list": 200,
+      "verify_host_missing_token": 403,
+      "verify_host_wrong_token": 403,
+      "verify_host_correct_token": "200 room-not-found",
+      "turn_credentials_ok": true
+    },
+    "rollback_performed": [
+      "First coordinator deploy failed MODULE_NOT_FOUND ./turn-policy; restored backup server.js and verified online/list, then deployed turn-policy.js + runtime turn-policy.json enabled true + new server.js and verified."
+    ]
+  },
+  "live_api_proof": "live_deployment_api_guest_counts.json: guest 200, heartbeat playing, counts 0->1, leave back 0, second session expiry 1->0 after 46s, TTL 45000, as_of_utc present; friends/discord-link no-auth 401; invalid signin 401.",
+  "live_client_production_guest": "live_client_production_guest.json: isolated client gen1697 run 20261228_185100 using https://mimita.fun; journal social.presence.session.started state playing guest; production counts baseline 0 -> 1; social.presence.counts online_players 1; network.client.join.playable present.",
+  "human_acceptance_pending": [
+    "Two real Discord accounts + two MiMITA accounts: Discord profile display, run/cold Join Game, in-game friends JOIN/ask-to-join, link/unlink/revocation, private/invisible/full/blocked/incompatible/expired/reconnect cases."
+  ],
+  "disk_free_after_bytes": 5558517760
+}

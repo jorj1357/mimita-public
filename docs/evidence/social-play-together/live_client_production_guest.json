@@ -1,0 +1,36 @@
+{
+  "ok": true,
+  "social_url": "https://mimita.fun",
+  "baseline": 0,
+  "during": 1,
+  "journal_events": {
+    "social.presence.session.started": [
+      {
+        "identity_kind": "guest",
+        "state": "playing",
+        "visibility": "visible"
+      }
+    ],
+    "social.presence.counts": [
+      {
+        "online_players": 1,
+        "mimita_friends_online": 0,
+        "friends_playing_mimita": 0,
+        "source": "server"
+      }
+    ],
+    "network.client.join.playable": [
+      {
+        "source": ""
+      }
+    ]
+  },
+  "run_id": "20261228_185100",
+  "journal": "C:\\mimita-v9\\logs\\2026-12-28\\20261228_185100\\client-01\\events.jsonl",
+  "during_payload": {
+    "success": true,
+    "online_players": 1,
+    "as_of_utc": "2026-12-28T18:51:10.341Z",
+    "freshness_ttl_ms": 45000
+  }
+}
