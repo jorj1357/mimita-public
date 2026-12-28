@@ -3,7 +3,6 @@ import { Router } from "express"
 import { getClientIp } from "./authCore.js"
 import { pool } from "./db.js"
 import { trackEvent } from "./analytics.js"
-import { sendCrashToDiscord } from "./crash-discord.js"
 import { sendDataDeletionRequestEmail } from "./mail.js"
 import { createRateLimit } from "./rateLimit.js"
 
@@ -14,8 +13,7 @@ const analyticsConsentRateLimit = createRateLimit({ windowMs: 60 * 1000, max: 30
 
 // Owner rule R-ANALYTICS-PRIVACY-01
 const EVENT_CATALOG = new Map([
-    ["page_visit", "engagement"],
-    ["crash_detected", "errors"]
+    ["page_visit", "engagement"]
 ])
 
 function cleanText(value, max = 160) {
@@ -47,23 +45,13 @@ router.post("/events", async (req, res, next) => {
     try {
         const rawEvents = Array.isArray(req.body?.events) ? req.body.events : [req.body]
         let accepted = 0
-        let crashSent = false
-        let deliveryFailure = false
         for (const raw of rawEvents.slice(0, 64)) {
             const name = raw && (raw.event_name || raw.name)
             if (!EVENT_CATALOG.has(name)) continue
             if (name === "page_visit") {
                 await trackEvent("page_visit")
                 accepted++
-            } else if (name === "crash_detected" && !crashSent) {
-                crashSent = true
-                const result = await sendCrashToDiscord(raw)
-                if (result === "delivered") accepted++
-                else deliveryFailure = true
             }
-        }
-        if (deliveryFailure && accepted === 0) {
-            return res.status(503).json({ success: false, accepted, rejected: rawEvents.length })
         }
         res.status(202).json({ success: true, accepted, rejected: rawEvents.length - accepted })
     }
