@@ -29,6 +29,12 @@ if (!process.env.MIMITA_DISCORD_WEBHOOK_URL && fs.existsSync(envPath)) {
     const match = envContent.match(/^MIMITA_DISCORD_WEBHOOK_URL=(.+)$/m);
     if (match) process.env.MIMITA_DISCORD_WEBHOOK_URL = match[1].trim().replace(/^['\"]|['\"]$/g, "");
 }
+if (!process.env.MIMITA_COORDINATOR_INTERNAL_TOKEN && fs.existsSync(envPath)) {
+    const envContent = fs.readFileSync(envPath, "utf8");
+    const match = envContent.match(/^(?:export\s+)?MIMITA_COORDINATOR_INTERNAL_TOKEN=(.+)$/m);
+    if (match) process.env.MIMITA_COORDINATOR_INTERNAL_TOKEN =
+        match[1].trim().replace(/^['\"]|['\"]$/g, "");
+}
 
 const PORT = process.env.COORDINATOR_PORT || 3001;
 const ROOM_TIMEOUT_MS = 30000;
