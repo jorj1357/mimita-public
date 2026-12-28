@@ -63,3 +63,24 @@ presence result as proof of a linked identity or working invite.
 Join Game and Discord friends together. Reuse the existing join queue and
 friendship owners to keep admission and identity authoritative. The official
 SDK and application registration are required for live Discord proof.
+
+2026-12-28, `issue-d93a6284563b`, agent `impl-d93a628456`. Implement the
+authorized social slice: website `/api/social` owns verified Discord links,
+encrypted token refresh, presence leases, friend presence projection and
+short-lived opaque join references; client extends `discord-presence.cpp` with
+connected SDK callbacks, relations and launch command; coordinator and game
+server retain admission authority. Join resolution maps to
+`queueServerJoin(source=discord_join|friend_join)` and never adds a transport.
+Presence leases heartbeat every 15 s and expire after 45 s; counts deduplicate
+authenticated identities and guests by server-issued session, exclude
+invisible/blocked/pending users, and report `as_of_utc` with
+`freshness_ttl_ms`. Join references are random >=128-bit tokens stored hashed,
+TTL 120 s, revoked on privacy/leave, and rechecked for expiry, privacy,
+friendship, capacity and compatibility at join time. `online_players` counts
+distinct fresh identities with MiMITA open (guests per session);
+`mimita_friends_online` counts accepted unblocked friends with fresh visible
+leases; `discord_friends_online` is computed locally from SDK Friend
+relationships with non-offline status; `friends_playing_mimita` deduplicates
+the union of visible MiMITA friends playing and Discord friends with game
+activity, merging only verified linked identities. Private/invisible details
+never appear in presence or logs.

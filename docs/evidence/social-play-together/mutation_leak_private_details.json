@@ -1,0 +1,14 @@
+{
+  "mutation": "leak_private_details",
+  "exit_code": 1,
+  "failed_expected": true,
+  "evidence_lines": [
+    "\u2716 presence leases deduplicate accounts, expire, honor invisible and friend privacy (3324.175ms)",
+    "\u2716 failing tests:",
+    "\u2716 presence leases deduplicate accounts, expire, honor invisible and friend privacy (3324.175ms)",
+    "  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:",
+    "    actual: 'secret_map',",
+    "    expected: '',"
+  ],
+  "output_tail": "jected env (0) from .env // tip: \u2301 auth for agents [www.vestauth.com]\n\u2716 presence leases deduplicate accounts, expire, honor invisible and friend privacy (3324.175ms)\n\u2714 join references expire, revoke, block, and check full/incompatible/password admission (2244.7645ms)\n\u2714 Discord OAuth link stores encrypted tokens, refreshes, handles invalid_grant and unlinks (2785.4784ms)\n\u2139 tests 3\n\u2139 suites 0\n\u2139 pass 2\n\u2139 fail 1\n\u2139 cancelled 0\n\u2139 skipped 0\n\u2139 todo 0\n\u2139 duration_ms 8988.1667\n\n\u2716 failing tests:\n\ntest at server\\social.test.js:91:1\n\u2716 presence leases deduplicate accounts, expire, honor invisible and friend privacy (3324.175ms)\n  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:\n  \n  'secret_map' !== ''\n  \n      at TestContext.<anonymous> (file:///C:/mimita-v9/website/server/social.test.js:125:16)\n      at process.processTicksAndRejections (node:internal/process/task_queues:103:5)\n      at async Test.run (node:internal/test_runner/test:1113:7)\n      at async startSubtestAfterBootstrap (node:internal/test_runner/harness:358:3) {\n    generatedMessage: true,\n    code: 'ERR_ASSERTION',\n    actual: 'secret_map',\n    expected: '',\n    operator: 'strictEqual',\n    diff: 'simple'\n  }\n"
+}

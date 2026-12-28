@@ -41,6 +41,8 @@
 #include "gamemode/gamemode.h"
 #include "menus/sandbox-map-menu.h"
 #include "menus/help-menu.h"
+#include "menus/friends-menu.h"
+#include "social/social-client.h"
 #include "network/community-server-config.h"
 #include "game/bomb-tag-config.h"
 #include "map/map-catalog.h"
@@ -200,6 +202,7 @@ static const char* layoutFileForMenu(GuiMenuState state)
         case GUI_MENU_SERVER_INFO:  return "config/gui/server-info-menu.json";
         case GUI_MENU_SIGN_IN:      return "config/gui/sign-in-menu.json";
         case GUI_MENU_HELP:         return "config/gui/help-menu.json";
+        case GUI_MENU_FRIENDS:      return "config/gui/friends-menu.json";
         case GUI_MENU_REPLAY:       return "config/gui/replay-menu.json";
         case GUI_MENU_AVATAR_CREATOR: return "config/gui/avatar-creator.json";
         case GUI_MENU_CREATE:         return "config/gui/create-menu.json";
@@ -2407,7 +2410,20 @@ void guiMain(GLFWwindow* win, GameState& state)
             {
                 gGuiMenuState = GUI_MENU_HELP;
             }
+            else if (r.goFriends)
+            {
+                socialRefreshNow();
+                gGuiMenuState = GUI_MENU_FRIENDS;
+            }
 
+            break;
+        }
+
+        case GUI_MENU_FRIENDS:
+        {
+            FriendsMenuResult r = drawFriendsMenu(win);
+            if (r.goBack)
+                gGuiMenuState = GUI_MENU_MAIN;
             break;
         }
 

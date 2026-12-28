@@ -6,6 +6,7 @@
 #include "engine/whole-game-entry.h"
 #include "game/resident-state-module.h"
 #include "social/discord-presence.h"
+#include "social/social-client.h"
 #include "input/input-router.h"
 
 #include <new>
@@ -458,10 +459,14 @@ void tickWholeGame(double deltaSeconds) {
     const auto* multiplayer = mimita::game::mpContextPtr();
     const char* headless = std::getenv("MIMITA_AGENT_HEADLESS_GUI");
     const char* proof = std::getenv("MIMITA_DISCORD_PRESENCE_PROOF");
-    if (gWholeGameEngine->window() &&
-        (!(headless && std::string(headless) == "1") || (proof && std::string(proof) == "1")))
-        tickDiscordPresence(gameState && *gameState == GAME_PLAYING,
-                            multiplayer && multiplayer->active);
+    const bool interactiveClient = gWholeGameEngine->window() &&
+        (!(headless && std::string(headless) == "1") || (proof && std::string(proof) == "1"));
+    if (interactiveClient) {
+        const bool playing = gameState && *gameState == GAME_PLAYING;
+        const bool mp = multiplayer && multiplayer->active;
+        tickSocialClient(playing, mp);
+        tickDiscordPresence(playing, mp);
+    }
     { MIMITA_PERF_SCOPE("EngineTick::StartupCommands");
       executePendingStartupCommands(); }
     { MIMITA_PERF_SCOPE("EngineTick::AgentCommands");
@@ -478,6 +483,7 @@ void renderWholeGame(void* renderContext) {
 }
 
 void shutdownWholeGameEntry() {
+    shutdownSocialClient();
     shutdownDiscordPresence();
     // Stop generation-owned workers before unload so no thread can enter code
     // that the host is about to replace, and so a hot reload cannot accumulate

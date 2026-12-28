@@ -67,6 +67,14 @@
       "textColor": [1, 1, 1, 1],
       "backgroundColor": [0.25, 0.3, 0.5, 1.0]
     },
+    "friendsButton": {
+      "type": "button",
+      "x": 850, "y": 697, "width": 430, "height": 60,
+      "text": "FRIENDS",
+      "fontSize": 0.38,
+      "textColor": [1, 1, 1, 1],
+      "backgroundColor": [0.25, 0.45, 0.68, 1.0]
+    },
     "enterSignInCodeButton": {
       "type": "button",
       "x": 5480, "y": 837, "width": 354, "height": 60,

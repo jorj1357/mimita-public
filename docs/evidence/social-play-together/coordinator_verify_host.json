@@ -1,0 +1,22 @@
+{
+  "ok": true,
+  "bad_host": {
+    "ok": false,
+    "error": "host-not-authorized"
+  },
+  "before_ready": {
+    "ok": false,
+    "error": "room-not-ready"
+  },
+  "ready": {
+    "ok": true,
+    "room_code": "Z7LDWBD",
+    "server_name": "T",
+    "map": "rl_arena",
+    "gamemode": "sandbox",
+    "players": 1,
+    "max_players": 8,
+    "password_protected": false,
+    "protocol_version": 7
+  }
+}

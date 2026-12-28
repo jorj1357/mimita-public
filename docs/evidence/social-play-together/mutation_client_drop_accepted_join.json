@@ -1,0 +1,192 @@
+{
+  "ok": false,
+  "mode": "discord",
+  "mutation": "drop_accepted_join",
+  "target_run": "20261228_172449",
+  "target_journal": "C:\\mimita-v9\\logs\\2026-12-28\\20261228_172449\\server-01\\events.jsonl",
+  "target_room": "LQUWWEK",
+  "watcher_run": "20261228_172459",
+  "watcher_journal": "C:\\mimita-v9\\logs\\2026-12-28\\20261228_172459\\client-01\\events.jsonl",
+  "social_base": "http://127.0.0.1:64801",
+  "presence_started": {
+    "identity_kind": "account",
+    "session_id": "soc_549a901f7ccd4e241c4c3294",
+    "state": "playing",
+    "visibility": "visible"
+  },
+  "friends_counts_event": {
+    "as_of_utc": "2026-12-28T17:25:05Z",
+    "changed": true,
+    "discord_friends_online": 0,
+    "freshness_ttl_ms": 45000,
+    "friends_playing_mimita": 1,
+    "mimita_friends_online": 1,
+    "online_players": 2,
+    "source": "server"
+  },
+  "join_requested": {
+    "cold_launch": false,
+    "correlation_id": "sj_f75d98bd0abe9bba55e2a0f8",
+    "has_ref": true,
+    "source": "discord_join"
+  },
+  "join_result": {
+    "cold_launch": false,
+    "correlation_id": "sj_f75d98bd0abe9bba55e2a0f8",
+    "outcome": "accepted",
+    "reason_code": "ok",
+    "room_code": "LQUWWEK",
+    "source": "discord_join"
+  },
+  "first_failing_stage": "TimeoutError",
+  "error": "timed out waiting for network.client.join.queued in C:\\mimita-v9\\logs\\2026-12-28\\20261228_172459\\client-01\\events.jsonl",
+  "mock_request_count": 13,
+  "mock_paths": [
+    "",
+    "/api/social/counts",
+    "/api/social/discord/link",
+    "/api/social/friends/presence",
+    "/api/social/guest",
+    "/api/social/join/resolve",
+    "/api/social/presence/heartbeat"
+  ],
+  "observed_events": [
+    {
+      "event": "network.client.map.ready_sent",
+      "fields": {
+        "attempt_id": 0,
+        "build_id": "2026-12-27T19:28:18.986367Z:96df71e6d7c91deafc7d13e43603116b4b7b6df92c63e77c143836e1243b9aec",
+        "config_revision": 0,
+        "connection_id": 1,
+        "join_request_id": "",
+        "local_player_id": 1,
+        "next_expected_event": "network.server.map.ready_received",
+        "notice_id": "",
+        "reason_code": "client_map_ready",
+        "remote_endpoint": "127.0.0.1:64818",
+        "required_map_id": "grasslands",
+        "result": "ok",
+        "role": "client",
+        "server_address": "127.0.0.1:64818",
+        "stage": "sent",
+        "transport": "ice"
+      },
+      "reason": "client_map_ready",
+      "run_id": "20261228_172459",
+      "source_journal": "logs\\2026-12-28\\20261228_172459\\client-01\\events.jsonl",
+      "wall_time": "2026-12-28T17:25:05.754Z"
+    },
+    {
+      "event": "discord.presence.unavailable",
+      "fields": {
+        "reason": "discord_unavailable"
+      },
+      "reason": "discord_unavailable",
+      "run_id": "20261228_172459",
+      "source_journal": "logs\\2026-12-28\\20261228_172459\\client-01\\events.jsonl",
+      "wall_time": "2026-12-28T17:25:05.756Z"
+    },
+    {
+      "event": "social.discord.activity.applied",
+      "fields": {
+        "activity_kind": "multiplayer",
+        "connected": false,
+        "reason_code": "sdk_update_failed",
+        "result": "failed"
+      },
+      "reason": "SDK rejected social activity",
+      "run_id": "20261228_172459",
+      "source_journal": "logs\\2026-12-28\\20261228_172459\\client-01\\events.jsonl",
+      "wall_time": "2026-12-28T17:25:05.756Z"
+    },
+    {
+      "event": "network.client.join.playable",
+      "fields": {
+        "attempt_id": 0,
+        "authoritative_spawn_applied": true,
+        "build_id": "2026-12-27T19:28:18.986367Z:96df71e6d7c91deafc7d13e43603116b4b7b6df92c63e77c143836e1243b9aec",
+        "config_revision": 1,
+        "connection_id": 1,
+        "first_post_spawn_snapshot_tick": 382,
+        "join_request_id": "",
+        "local_player_id": 1,
+        "map_ready_sent": true,
+        "next_expected_event": "network.client.snapshot.applied",
+        "notice_id": "",
+        "reason_code": "playable_ready",
+        "remote_endpoint": "127.0.0.1:64818",
+        "required_map_id": "grasslands",
+        "result": "ok",
+        "role": "client",
+        "server_address": "127.0.0.1:64818",
+        "source": "",
+        "spawn_generation": 1,
+        "stage": "applied",
+        "timings_ms": {
+          "connection_ms": 481,
+          "playable_ms": 0,
+          "playable_since_connect_ms": 1232,
+          "pre_connect_ms": 0,
+          "spawn_ms": 740
+        },
+        "transport": "ice"
+      },
+      "reason": "playable_ready",
+      "run_id": "20261228_172459",
+      "source_journal": "logs\\2026-12-28\\20261228_172459\\client-01\\events.jsonl",
+      "wall_time": "2026-12-28T17:25:06.500Z"
+    },
+    {
+      "event": "social.discord.join.requested",
+      "fields": {
+        "cold_launch": false,
+        "correlation_id": "sj_f75d98bd0abe9bba55e2a0f8",
+        "has_ref": true,
+        "source": "discord_join"
+      },
+      "reason": "social join reference received",
+      "run_id": "20261228_172459",
+      "source_journal": "logs\\2026-12-28\\20261228_172459\\client-01\\events.jsonl",
+      "wall_time": "2026-12-28T17:25:09.269Z"
+    },
+    {
+      "event": "social.discord.join.result",
+      "fields": {
+        "cold_launch": false,
+        "correlation_id": "sj_f75d98bd0abe9bba55e2a0f8",
+        "outcome": "accepted",
+        "reason_code": "ok",
+        "room_code": "LQUWWEK",
+        "source": "discord_join"
+      },
+      "reason": "social join resolved and queued through shared connect path",
+      "run_id": "20261228_172459",
+      "source_journal": "logs\\2026-12-28\\20261228_172459\\client-01\\events.jsonl",
+      "wall_time": "2026-12-28T17:25:09.334Z"
+    },
+    {
+      "event": "social.discord.join.stranded",
+      "fields": {
+        "correlation_id": "sj_f75d98bd0abe9bba55e2a0f8",
+        "reason_code": "mutation_drop_accepted_join"
+      },
+      "reason": "test mutation dropped accepted join before queue",
+      "run_id": "20261228_172459",
+      "source_journal": "logs\\2026-12-28\\20261228_172459\\client-01\\events.jsonl",
+      "wall_time": "2026-12-28T17:25:09.334Z"
+    },
+    {
+      "event": "social.discord.activity.applied",
+      "fields": {
+        "activity_kind": "multiplayer",
+        "connected": false,
+        "reason_code": "sdk_update_failed",
+        "result": "failed"
+      },
+      "reason": "SDK rejected social activity",
+      "run_id": "20261228_172459",
+      "source_journal": "logs\\2026-12-28\\20261228_172459\\client-01\\events.jsonl",
+      "wall_time": "2026-12-28T17:25:22.179Z"
+    }
+  ]
+}

@@ -1,0 +1,33 @@
+{
+  "ok": true,
+  "mode": "guest",
+  "watcher_run": "20261228_171641",
+  "watcher_journal": "C:\\mimita-v9\\logs\\2026-12-28\\20261228_171641\\client-01\\events.jsonl",
+  "social_base": "http://127.0.0.1:55623",
+  "presence_started": {
+    "identity_kind": "guest",
+    "session_id": "soc_d765c5de410456c582738450",
+    "state": "playing",
+    "visibility": "visible"
+  },
+  "counts_event": {
+    "as_of_utc": "2026-12-28T17:16:46Z",
+    "changed": true,
+    "discord_friends_online": 0,
+    "freshness_ttl_ms": 45000,
+    "friends_playing_mimita": 0,
+    "mimita_friends_online": 0,
+    "online_players": 1,
+    "source": "server"
+  },
+  "heartbeat_requests": 2,
+  "mock_leases": 1,
+  "first_failing_stage": "",
+  "mock_request_count": 6,
+  "mock_paths": [
+    "",
+    "/api/social/counts",
+    "/api/social/guest",
+    "/api/social/presence/heartbeat"
+  ]
+}

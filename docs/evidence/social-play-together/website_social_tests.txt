@@ -1,0 +1,14 @@
+◇ injected env (0) from .env // tip: ⌘ multiple files { path: ['.env.local', '.env'] }
+✔ friend activity is limited to accepted, unblocked friends (3167.4309ms)
+◇ injected env (0) from .env // tip: ◈ encrypted .env [www.dotenvx.com]
+✔ presence leases deduplicate accounts, expire, honor invisible and friend privacy (3401.0508ms)
+✔ join references expire, revoke, block, and check full/incompatible/password admission (1797.0615ms)
+✔ Discord OAuth link stores encrypted tokens, refreshes, handles invalid_grant and unlinks (1640.1252ms)
+ℹ tests 4
+ℹ suites 0
+ℹ pass 4
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 9541.2085

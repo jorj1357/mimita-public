@@ -1,0 +1,8 @@
+{
+  "enabled": true,
+  "share_activity": true,
+  "share_details": true,
+  "allow_friends_join": true,
+  "allow_discord_join": true,
+  "invisible": false
+}

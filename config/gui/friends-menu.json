@@ -1,0 +1,13 @@
+{
+  "format": "mimita-gui-layout",
+  "version": 3,
+  "elements": {
+    "friendsTitle": {
+      "type": "text",
+      "x": 70, "y": 45, "width": 500, "height": 40,
+      "text": "FRIENDS",
+      "fontSize": 0.55,
+      "textColor": [0.88, 0.93, 0.98, 1.0]
+    }
+  }
+}

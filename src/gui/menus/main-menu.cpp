@@ -38,6 +38,7 @@
 #include "debug/structured-log.h"
 #include "world/texture-store.h"
 #include "vip/vip-name-render.h"
+#include "social/social-client.h"
 
 namespace {
 
@@ -294,7 +295,7 @@ MainMenuResult drawMainMenu(GLFWwindow* win)
     AccountPanelAction account = drawAccountPanel(win);
 
     // Buttons from layout (positions/sizes/colors editable in main-menu.json)
-    const char* btnIds[] = {"playButton", "createButton", "myCreationsButton", "settingsButton", "replaysButton", "avatarButton", "helpButton", "enterSignInCodeButton", "exitButton", nullptr};
+    const char* btnIds[] = {"playButton", "createButton", "myCreationsButton", "settingsButton", "replaysButton", "avatarButton", "helpButton", "friendsButton", "enterSignInCodeButton", "exitButton", nullptr};
     for (int i = 0; btnIds[i]; ++i)
     {
         const GuiElement* elem = layout.get(btnIds[i]);
@@ -316,6 +317,7 @@ MainMenuResult drawMainMenu(GLFWwindow* win)
         else if (elem->id == "replaysButton") r.goReplays = true;
         else if (elem->id == "avatarButton") r.goAvatarCreator = true;
         else if (elem->id == "helpButton") r.goHelp = true;
+        else if (elem->id == "friendsButton") r.goFriends = true;
         else if (elem->id == "enterSignInCodeButton") r.enterSignInCode = true;
         else if (elem->id == "exitButton") r.goExit = true;
     }
@@ -403,6 +405,23 @@ MainMenuResult drawMainMenu(GLFWwindow* win)
         if (std::string(id) == "avatarZoomIn") avatarPreview.zoomMainMenu(0.8f);
         else if (std::string(id) == "avatarZoomOut") avatarPreview.zoomMainMenu(1.25f);
         else avatarPreview.resetMainMenuView();
+    }
+
+    // Live social counts (authoritative website lease projection, cached by client).
+    {
+        SocialSnapshot social = socialClientSnapshot();
+        GuiCoordinateSystem& cs = GuiCoordinateSystem::instance();
+        char line[192];
+        snprintf(line, sizeof(line), "ONLINE: %d players  |  %d friends  |  %d Discord  |  %d playing",
+                 social.onlinePlayers, social.mimitaFriendsOnline, social.discordFriendsOnline,
+                 social.friendsPlayingMimita);
+        uiDrawText(line, cs.designToScreenX(850.0f), cs.designToScreenY(777.0f),
+                   0.25f, {0.55f, 0.85f, 0.68f, 1.0f});
+        if (!social.backendAvailable && !social.lastError.empty()) {
+            uiDrawText(("Social: " + social.lastError).c_str(),
+                       cs.designToScreenX(850.0f), cs.designToScreenY(807.0f),
+                       0.21f, {0.75f, 0.55f, 0.3f, 1.0f});
+        }
     }
 
     UiTickClock& uiClock = mainMenuUiTickClock();

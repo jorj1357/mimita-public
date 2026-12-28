@@ -43,6 +43,7 @@
 #include "gamemode/map-config.h"
 #include "gamemode/gamemode.h"
 #include "entities/player.h"
+#include "social/social-client.h"
 #include "ragdoll/ragdoll-mode.h"
 #include "npc/npc.h"
 #include "perf/npc-cpu-probe.h"
@@ -51,6 +52,34 @@
 
 void registerDebugCommands()
 {
+    Terminal::instance().registerCommand({
+        "social", "Social diagnostics: joinref <ref> | joinfriend <id> | link | unlink | refresh", "social ...",
+        [](const std::vector<std::string>& args) {
+            if (args.empty()) {
+                Terminal::instance().addLog("[SOCIAL] usage: social joinref <ref> | joinfriend <id> | link | unlink | refresh");
+                return;
+            }
+            const std::string& action = args[0];
+            if (action == "joinref" && args.size() >= 2) {
+                socialRequestJoinResolve(args[1], "discord_join", false);
+                Terminal::instance().addLog("[SOCIAL] resolving join reference");
+            } else if (action == "joinfriend" && args.size() >= 2) {
+                socialRequestFriendJoin(std::atoi(args[1].c_str()));
+                Terminal::instance().addLog("[SOCIAL] requesting friend join " + args[1]);
+            } else if (action == "link") {
+                socialDiscordLinkBegin();
+                Terminal::instance().addLog("[SOCIAL] Discord link requested");
+            } else if (action == "unlink") {
+                socialDiscordUnlink();
+                Terminal::instance().addLog("[SOCIAL] Discord unlink requested");
+            } else if (action == "refresh") {
+                socialRefreshNow();
+                Terminal::instance().addLog("[SOCIAL] refresh requested");
+            } else {
+                Terminal::instance().addLog("[SOCIAL] invalid command");
+            }
+        }
+    });
     Terminal::instance().registerCommand({
         "bodycam_ui", "Switch Bloodtest HUD layer: normal (screen space), scene (bodycam-distorted), or toggle.", "bodycam_ui normal|scene|toggle",
         [](const std::vector<std::string>& args) {

@@ -1,0 +1,103 @@
+{
+  "ok": true,
+  "mode": "friend",
+  "target_run": "20261228_171730",
+  "target_journal": "C:\\mimita-v9\\logs\\2026-12-28\\20261228_171730\\server-01\\events.jsonl",
+  "target_room": "Z9UPXSK",
+  "watcher_run": "20261228_171736",
+  "watcher_journal": "C:\\mimita-v9\\logs\\2026-12-28\\20261228_171736\\client-01\\events.jsonl",
+  "social_base": "http://127.0.0.1:56107",
+  "presence_started": {
+    "identity_kind": "account",
+    "session_id": "soc_ee70862bbcd36701e423f54c",
+    "state": "playing",
+    "visibility": "visible"
+  },
+  "friends_counts_event": {
+    "as_of_utc": "2026-12-28T17:17:38Z",
+    "changed": true,
+    "discord_friends_online": 0,
+    "freshness_ttl_ms": 45000,
+    "friends_playing_mimita": 1,
+    "mimita_friends_online": 1,
+    "online_players": 2,
+    "source": "server"
+  },
+  "join_requested": {
+    "cold_launch": false,
+    "correlation_id": "sj_983f61313e99841ed4366547",
+    "has_ref": false,
+    "source": "friend_panel",
+    "target_user_id": 2
+  },
+  "join_result": {
+    "cold_launch": false,
+    "correlation_id": "sj_fab8e857aa03dd15530e001e",
+    "outcome": "accepted",
+    "reason_code": "ok",
+    "room_code": "Z9UPXSK",
+    "source": "friend_join"
+  },
+  "join_queued": {
+    "direct_address": "",
+    "join_request_id": "sj_fab8e857aa03dd15530e001e",
+    "map": "rl_arena",
+    "notice_id": "",
+    "notice_to_queue_ms": 0,
+    "password_protected": false,
+    "room_code": "Z9UPXSK",
+    "server_name": "Server Join Regression",
+    "source": "friend_join"
+  },
+  "registered_player": {
+    "join_token_fingerprint": "37bc87facca1",
+    "map": "rl_arena",
+    "name": "RPG Dev",
+    "player_id": 2,
+    "players": 2,
+    "room_code": "Z9UPXSK",
+    "spawned": false
+  },
+  "playable_event": {
+    "attempt_id": 0,
+    "authoritative_spawn_applied": true,
+    "build_id": "2026-12-27T19:28:18.986367Z:96df71e6d7c91deafc7d13e43603116b4b7b6df92c63e77c143836e1243b9aec",
+    "config_revision": 1,
+    "connection_id": 2,
+    "first_post_spawn_snapshot_tick": 581,
+    "join_request_id": "sj_fab8e857aa03dd15530e001e",
+    "local_player_id": 2,
+    "map_ready_sent": true,
+    "next_expected_event": "network.client.snapshot.applied",
+    "notice_id": "",
+    "reason_code": "playable_ready",
+    "remote_endpoint": "ice:Z9UPXSK",
+    "required_map_id": "rl_arena",
+    "result": "ok",
+    "role": "client",
+    "room_code": "Z9UPXSK",
+    "server_address": "ice:Z9UPXSK",
+    "source": "friend_join",
+    "spawn_generation": 1,
+    "stage": "applied",
+    "timings_ms": {
+      "connection_ms": 1077,
+      "playable_ms": 1195,
+      "playable_since_connect_ms": 1193,
+      "pre_connect_ms": 2,
+      "spawn_ms": 47
+    },
+    "transport": "ice"
+  },
+  "first_failing_stage": "",
+  "mock_request_count": 13,
+  "mock_paths": [
+    "",
+    "/api/social/counts",
+    "/api/social/discord/link",
+    "/api/social/friends/presence",
+    "/api/social/guest",
+    "/api/social/join/request",
+    "/api/social/presence/heartbeat"
+  ]
+}

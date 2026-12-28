@@ -5,3 +5,4 @@
 // until the room-sharing policy is available here.
 void tickDiscordPresence(bool playing, bool multiplayer);
 void shutdownDiscordPresence();
+bool discordSendJoinRequest(const std::string& discordUserId);

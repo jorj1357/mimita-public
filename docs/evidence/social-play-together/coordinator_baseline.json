@@ -1,0 +1,43 @@
+{
+  "ok": true,
+  "mutation": "",
+  "checks": [
+    {
+      "check": "ready_not_listed",
+      "ok": true
+    },
+    {
+      "check": "unready_begin_join_rejected",
+      "ok": true
+    },
+    {
+      "check": "no_discord_before_ready",
+      "ok": true
+    },
+    {
+      "check": "ready_listed",
+      "ok": true
+    },
+    {
+      "check": "discord_once_with_optin_role",
+      "ok": true
+    },
+    {
+      "check": "discord_deduped",
+      "ok": true
+    },
+    {
+      "check": "full_rejected_before_ice",
+      "ok": true
+    },
+    {
+      "check": "incompatible_version_rejected",
+      "ok": true
+    },
+    {
+      "check": "discord_opt_off_no_post",
+      "ok": true
+    }
+  ],
+  "posts": 1
+}

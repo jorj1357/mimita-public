@@ -121,6 +121,17 @@ with two authorized accounts and the existing client/server journals.
 
 ## Decision log
 
+- 2026-12-28, issue `issue-d93a6284563b`. Connected social presence is added
+  behind explicit Discord OAuth linking (`openid sdk.social_layer_presence`,
+  desktop redirect `http://127.0.0.1/callback`). The client stores only a
+  short-lived bearer access token; the website keeps the encrypted refresh
+  token and performs the confidential exchange. The SDK adapter registers all
+  callbacks (including `SetActivityJoinCallback`) before `Connect`, registers
+  a local launch command for cold join, publishes party/join secret only for
+  permitted public sessions, and maps joins to `queueServerJoin`. Presence
+  leases heartbeat every 15 s with a 45 s TTL; invisible clears shareable
+  details and join references. Unconnected desktop presence remains available
+  when Discord is not linked and absent Discord remains nonfatal.
 - 2026-12-28, issue `issue-c658bdbc80f1`. The MiMITA application is registered
   as `1587117401999278202` and the official Windows C++ SDK 1.11.25943 was
   downloaded. Use the SDK's desktop presence path before connecting a client

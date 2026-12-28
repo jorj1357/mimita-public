@@ -1654,3 +1654,7 @@ regions in a live window.
 
 Decision log 2026-12-27 — issue-09e028b063bc. Resolve hover through the existing
 topmost region so overlapping controls keep their pointer behavior.
+
+### Friends and live social counts — R-GUI-SOCIAL-01
+
+Decision log 2026-12-28 — issue-d93a6284563b. Main menu shows a Friends entry and live online players / friends online counts. The Friends menu (config/gui/friends-menu.json, drawn by the existing GUI menu owners) lists Playing MiMITA, Online - Discord, Online - MiMITA and Offline sections with Discord/MiMITA/linked badges, join buttons only when permitted, Discord link/unlink and privacy/invisible toggles. Degraded states show MiMITA friends when Discord is unavailable and never fabricate counts. Click/Enter actions preserve chat, terminal and editor text input; JOIN enters the existing shared pending-connect queue and never creates a second transport. Verify layout at 1280x720 and 1920x1080.

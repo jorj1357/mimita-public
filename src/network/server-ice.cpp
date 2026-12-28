@@ -390,6 +390,7 @@ void publishServerIceListener(const ListenServerState& state)
 
     hostedRoomSession().active = true;
     hostedRoomSession().roomCode = state.serverCode;
+    hostedRoomSession().iceHostSessionId = state.iceSessionId;
     hostedRoomSession().hostToken = state.joinToken;
     hostedRoomSession().joinToken = state.joinToken;
     hostedRoomSession().serverProcessId = (uint64_t)GetCurrentProcessId();

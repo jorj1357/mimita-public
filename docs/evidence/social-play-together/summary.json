@@ -1,0 +1,103 @@
+{
+  "issue": "issue-d93a6284563b",
+  "agent": "impl-d93a628456",
+  "source_inspection": {
+    "owners_updated": [
+      "website/server/social.js",
+      "website/server/migrations/011_discord_social.sql",
+      "website/server/db.js",
+      "website/server/server.js",
+      "coordinator-server/server.js",
+      "src/social/social-client.cpp",
+      "src/social/discord-presence.cpp",
+      "src/gui/menus/friends-menu.cpp",
+      "src/gui/menus/main-menu.cpp",
+      "src/engine/whole-game-entry.cpp",
+      "src/network/server-ice.cpp",
+      "src/terminal/debug-commands.cpp",
+      "config/gui/main-menu.json",
+      "config/gui/friends-menu.json",
+      "config/social.json"
+    ],
+    "specs_updated": [
+      "docs/specs/social/discord-integration.md",
+      "docs/specs/discord/rich-presence.md",
+      "docs/specs/website/website.md",
+      "docs/specs/gui/guiv2.md"
+    ]
+  },
+  "build_success": [
+    {
+      "request": "build-request-2d22452e6187",
+      "attempt": "game-dll-20261228T165525459534Z-5bbe2e",
+      "result": "failed_external_termination",
+      "diagnostics": 0
+    },
+    {
+      "request": "build-request-6241ccc7cf0f",
+      "attempt": "game-dll-20261228T171106708323Z-ad9092",
+      "generation": 1695,
+      "result": "published",
+      "errors": 0
+    },
+    {
+      "request": "build-request-637b65dc64c5",
+      "attempt": "game-dll-20261228T172017404694Z-70f318",
+      "generation": 1697,
+      "result": "published",
+      "errors": 0,
+      "code_hash": "fcd845777c9838cfe88567079e5bb047ba0dc3be0719da72c8a87329831999c7"
+    }
+  ],
+  "website_tests": {
+    "focused": "cd website; node --test server/social.test.js server/friends.test.js -> 4 pass",
+    "backend_mutations": "docs/evidence/social-play-together/mutation_summary.json (8 mutated runs all failed as expected)",
+    "full_suite_note": "npm test had pre-existing unrelated VIP/returnTo failures in shared tree; focused social/friends pass."
+  },
+  "runtime_proof_gen1697": {
+    "guest_presence_counts": "runtime_guest_gen1697.json: ok true, run 20261228_172147, 2 heartbeats, online_players 1, state playing",
+    "discord_join": "runtime_discord_join_gen1697.json: ok true, target 20261228_172358 room ULH79Q2, watcher 20261228_172405, correlate sj_3b0e546f544d659e56fc169c, server player_id 2, playable 1765ms",
+    "friend_join": "runtime_friend_join_gen1697.json: ok true, target 20261228_172423 room GQZRZ9L, watcher 20261228_172429, correlate sj_63dafb82e7cf872c433b884a, server player_id 2, playable 1694ms",
+    "client_mutations": {
+      "drop_accepted_join": "mutation_client_drop_accepted_join.json: expected failure waiting network.client.join.queued; social.discord.join.stranded mutation_drop_accepted_join observed",
+      "wrong_room": "mutation_client_wrong_room.json: expected failure; queued WRONGROOM, network.client.join.failed reason room_expired observed"
+    },
+    "evidence_files": [
+      "coordinator_baseline.json",
+      "coordinator_verify_host.json",
+      "mutation_accept_expired_ref.json",
+      "mutation_client_drop_accepted_join.json",
+      "mutation_client_wrong_room.json",
+      "mutation_double_count_reconnect.json",
+      "mutation_leak_private_details.json",
+      "mutation_no_revoke_on_unlink.json",
+      "mutation_show_blocked_friend.json",
+      "mutation_skip_full_check.json",
+      "mutation_skip_version_check.json",
+      "mutation_stale_lease_counts.json",
+      "mutation_summary.json",
+      "runtime_discord_join_gen1695.json",
+      "runtime_discord_join_gen1697.json",
+      "runtime_friend_join_gen1695.json",
+      "runtime_friend_join_gen1697.json",
+      "runtime_guest_gen1695.json",
+      "runtime_guest_gen1697.json"
+    ]
+  },
+  "runtime_proof_gen1695_superseded": [
+    "runtime_guest_gen1695.json",
+    "runtime_discord_join_gen1695.json",
+    "runtime_friend_join_gen1695.json"
+  ],
+  "human_acceptance_open": [
+    "Live two-account Discord profile display, Join Game running+cold with real Discord client, link/unlink/revoke against live website with confidential OAuth secret",
+    "Two real Discord+MiMITA accounts visual observation and production deploy/migration approval",
+    "Discord-only friend ask-to-join flow with two real Discord clients, cold launch OS protocol/launch command verification"
+  ],
+  "external_blockers": [
+    "DISCORD_CLIENT_SECRET and SOCIAL_TOKEN_KEY in VPS website .env (operator only; never paste in chat)",
+    "Redirect URI http://127.0.0.1/callback registered in Discord Developer Portal for app 1587117401999278202",
+    "Human approval/application of migration 011_discord_social.sql and website+coordinator deploy",
+    "Two real Discord accounts and MiMITA accounts for live proof"
+  ]
+}

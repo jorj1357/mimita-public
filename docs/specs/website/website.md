@@ -153,3 +153,20 @@ Check with two users, both channels, feed failure and repeat acknowledgment.
 This phase provides website notices. Discord account linking, direct Discord
 pings, and authenticated in-game presence remain tracked in
 issue-c658bdbc80f1. Decision, 2026-12-24, context ctx-fb98e9902e37.
+
+## Authenticated social presence, links and counts
+
+Decision, 2026-12-28, issue-d93a6284563b, agent impl-d93a628456. Add
+`/api/social` owned by `website/server/social.js`: authenticated Discord account
+linking (PKCE code exchange performed server-side with encrypted refresh-token
+storage, no secrets in logs), explicit unlink/revoke, presence heartbeat/leave
+leases (15 s heartbeat, 45 s server-clock TTL), and presence counts. MiMITA
+friendships remain authoritative in `friendships`/`blocks`; website
+`last_seen_at` remains website activity only and is not gameplay presence.
+`GET /api/social/counts` returns distinct fresh non-invisible identity counts
+and `as_of_utc`; `GET /api/social/friends/presence` adds gameplay state/join
+availability only for accepted, non-blocked friends. Private/invisible/blocked
+and pending users never appear as online or playing. Short-lived opaque join
+references are stored hashed and revalidated at join time by the existing
+coordinator/server admission path. Pre-existing streaming music and presence
+rules remain unchanged.

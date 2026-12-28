@@ -1,0 +1,14 @@
+{
+  "mutation": "double_count_reconnect",
+  "exit_code": 1,
+  "failed_expected": true,
+  "evidence_lines": [
+    "\u2716 presence leases deduplicate accounts, expire, honor invisible and friend privacy (2936.5829ms)",
+    "\u2716 failing tests:",
+    "\u2716 presence leases deduplicate accounts, expire, honor invisible and friend privacy (2936.5829ms)",
+    "  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:",
+    "    actual: 4,",
+    "    expected: 3,"
+  ],
+  "output_tail": "\u25c7 injected env (0) from .env // tip: \u25c8 secrets for agents [www.dotenvx.com]\n\u2716 presence leases deduplicate accounts, expire, honor invisible and friend privacy (2936.5829ms)\n\u2714 join references expire, revoke, block, and check full/incompatible/password admission (1825.6244ms)\n\u2714 Discord OAuth link stores encrypted tokens, refreshes, handles invalid_grant and unlinks (1918.8207ms)\n\u2139 tests 3\n\u2139 suites 0\n\u2139 pass 2\n\u2139 fail 1\n\u2139 cancelled 0\n\u2139 skipped 0\n\u2139 todo 0\n\u2139 duration_ms 7291.928\n\n\u2716 failing tests:\n\ntest at server\\social.test.js:91:1\n\u2716 presence leases deduplicate accounts, expire, honor invisible and friend privacy (2936.5829ms)\n  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:\n  \n  4 !== 3\n  \n      at TestContext.<anonymous> (file:///C:/mimita-v9/website/server/social.test.js:101:16)\n      at process.processTicksAndRejections (node:internal/process/task_queues:103:5)\n      at async Test.run (node:internal/test_runner/test:1113:7)\n      at async startSubtestAfterBootstrap (node:internal/test_runner/harness:358:3) {\n    generatedMessage: true,\n    code: 'ERR_ASSERTION',\n    actual: 4,\n    expected: 3,\n    operator: 'strictEqual',\n    diff: 'simple'\n  }\n"
+}

@@ -1,0 +1,216 @@
+{
+  "ok": false,
+  "mode": "discord",
+  "mutation": "wrong_room",
+  "target_run": "20261228_172449_01",
+  "target_journal": "C:\\mimita-v9\\logs\\2026-12-28\\20261228_172449_01\\server-01\\events.jsonl",
+  "target_room": "5TF5QLA",
+  "watcher_run": "20261228_172458",
+  "watcher_journal": "C:\\mimita-v9\\logs\\2026-12-28\\20261228_172458\\client-01\\events.jsonl",
+  "social_base": "http://127.0.0.1:64802",
+  "presence_started": {
+    "identity_kind": "account",
+    "session_id": "soc_f525a142668e5e265b8c9c4e",
+    "state": "playing",
+    "visibility": "visible"
+  },
+  "friends_counts_event": {
+    "as_of_utc": "2026-12-28T17:25:05Z",
+    "changed": true,
+    "discord_friends_online": 0,
+    "freshness_ttl_ms": 45000,
+    "friends_playing_mimita": 1,
+    "mimita_friends_online": 1,
+    "online_players": 2,
+    "source": "server"
+  },
+  "join_requested": {
+    "cold_launch": false,
+    "correlation_id": "sj_9a70b73da3b381cc89e9a55c",
+    "has_ref": true,
+    "source": "discord_join"
+  },
+  "join_result": {
+    "cold_launch": false,
+    "correlation_id": "sj_9a70b73da3b381cc89e9a55c",
+    "outcome": "accepted",
+    "reason_code": "ok",
+    "room_code": "5TF5QLA",
+    "source": "discord_join"
+  },
+  "first_failing_stage": "TimeoutError",
+  "error": "timed out waiting for network.client.join.queued in C:\\mimita-v9\\logs\\2026-12-28\\20261228_172458\\client-01\\events.jsonl",
+  "mock_request_count": 13,
+  "mock_paths": [
+    "",
+    "/api/social/counts",
+    "/api/social/discord/link",
+    "/api/social/friends/presence",
+    "/api/social/guest",
+    "/api/social/join/resolve",
+    "/api/social/presence/heartbeat"
+  ],
+  "observed_events": [
+    {
+      "event": "discord.presence.unavailable",
+      "fields": {
+        "reason": "discord_unavailable"
+      },
+      "reason": "discord_unavailable",
+      "run_id": "20261228_172458",
+      "source_journal": "logs\\2026-12-28\\20261228_172458\\client-01\\events.jsonl",
+      "wall_time": "2026-12-28T17:25:06.097Z"
+    },
+    {
+      "event": "social.discord.activity.applied",
+      "fields": {
+        "activity_kind": "multiplayer",
+        "connected": false,
+        "reason_code": "sdk_update_failed",
+        "result": "failed"
+      },
+      "reason": "SDK rejected social activity",
+      "run_id": "20261228_172458",
+      "source_journal": "logs\\2026-12-28\\20261228_172458\\client-01\\events.jsonl",
+      "wall_time": "2026-12-28T17:25:06.097Z"
+    },
+    {
+      "event": "network.client.join.playable",
+      "fields": {
+        "attempt_id": 0,
+        "authoritative_spawn_applied": true,
+        "build_id": "2026-12-27T19:28:18.986367Z:96df71e6d7c91deafc7d13e43603116b4b7b6df92c63e77c143836e1243b9aec",
+        "config_revision": 1,
+        "connection_id": 1,
+        "first_post_spawn_snapshot_tick": 429,
+        "join_request_id": "",
+        "local_player_id": 1,
+        "map_ready_sent": true,
+        "next_expected_event": "network.client.snapshot.applied",
+        "notice_id": "",
+        "reason_code": "playable_ready",
+        "remote_endpoint": "127.0.0.1:64815",
+        "required_map_id": "grasslands",
+        "result": "ok",
+        "role": "client",
+        "server_address": "127.0.0.1:64815",
+        "source": "",
+        "spawn_generation": 3,
+        "stage": "applied",
+        "timings_ms": {
+          "connection_ms": 590,
+          "playable_ms": 0,
+          "playable_since_connect_ms": 1478,
+          "pre_connect_ms": 0,
+          "spawn_ms": 849
+        },
+        "transport": "ice"
+      },
+      "reason": "playable_ready",
+      "run_id": "20261228_172458",
+      "source_journal": "logs\\2026-12-28\\20261228_172458\\client-01\\events.jsonl",
+      "wall_time": "2026-12-28T17:25:06.977Z"
+    },
+    {
+      "event": "social.discord.join.requested",
+      "fields": {
+        "cold_launch": false,
+        "correlation_id": "sj_9a70b73da3b381cc89e9a55c",
+        "has_ref": true,
+        "source": "discord_join"
+      },
+      "reason": "social join reference received",
+      "run_id": "20261228_172458",
+      "source_journal": "logs\\2026-12-28\\20261228_172458\\client-01\\events.jsonl",
+      "wall_time": "2026-12-28T17:25:08.781Z"
+    },
+    {
+      "event": "social.discord.join.result",
+      "fields": {
+        "cold_launch": false,
+        "correlation_id": "sj_9a70b73da3b381cc89e9a55c",
+        "outcome": "accepted",
+        "reason_code": "ok",
+        "room_code": "5TF5QLA",
+        "source": "discord_join"
+      },
+      "reason": "social join resolved and queued through shared connect path",
+      "run_id": "20261228_172458",
+      "source_journal": "logs\\2026-12-28\\20261228_172458\\client-01\\events.jsonl",
+      "wall_time": "2026-12-28T17:25:08.875Z"
+    },
+    {
+      "event": "network.client.join.queued",
+      "fields": {
+        "direct_address": "",
+        "join_request_id": "sj_9a70b73da3b381cc89e9a55c",
+        "map": "rl_arena",
+        "notice_id": "",
+        "notice_to_queue_ms": 0,
+        "password_protected": false,
+        "room_code": "WRONGROOM",
+        "server_name": "Server Join Regression",
+        "source": "discord_join"
+      },
+      "reason": "selected server join entered the shared pending-connect queue",
+      "run_id": "20261228_172458",
+      "source_journal": "logs\\2026-12-28\\20261228_172458\\client-01\\events.jsonl",
+      "wall_time": "2026-12-28T17:25:08.875Z"
+    },
+    {
+      "event": "network.client.connect.requested",
+      "fields": {
+        "attempt_id": 0,
+        "build_id": "2026-12-27T19:28:18.986367Z:96df71e6d7c91deafc7d13e43603116b4b7b6df92c63e77c143836e1243b9aec",
+        "config_revision": 1,
+        "connection_id": 1,
+        "dispatch_delay_ms": 3,
+        "join_request_id": "sj_9a70b73da3b381cc89e9a55c",
+        "local_player_id": 1,
+        "map": "rl_arena",
+        "next_expected_event": "network.client.connect.preflight",
+        "notice_id": "",
+        "password_protected": false,
+        "player_name": "Guest3315",
+        "reason_code": "queued_connect",
+        "result": "ok",
+        "role": "client",
+        "room_code": "WRONGROOM",
+        "server_name": "Server Join Regression",
+        "source": "discord_join",
+        "stage": "requested",
+        "transport": "ice"
+      },
+      "reason": "queued_connect",
+      "run_id": "20261228_172458",
+      "source_journal": "logs\\2026-12-28\\20261228_172458\\client-01\\events.jsonl",
+      "wall_time": "2026-12-28T17:25:08.878Z"
+    },
+    {
+      "event": "network.client.join.failed",
+      "fields": {
+        "attempt_id": 0,
+        "build_id": "2026-12-27T19:28:18.986367Z:96df71e6d7c91deafc7d13e43603116b4b7b6df92c63e77c143836e1243b9aec",
+        "config_revision": 1,
+        "connection_id": 2,
+        "join_request_id": "sj_9a70b73da3b381cc89e9a55c",
+        "local_player_id": 0,
+        "next_expected_event": "none",
+        "notice_id": "",
+        "reason_code": "room_expired",
+        "result": "terminal",
+        "retryable": false,
+        "role": "client",
+        "room_code": "WRONGROOM",
+        "source": "discord_join",
+        "stage": "failed",
+        "transport": "ice",
+        "user_message": "Server ended before you could join"
+      },
+      "reason": "room_expired",
+      "run_id": "20261228_172458",
+      "source_journal": "logs\\2026-12-28\\20261228_172458\\client-01\\events.jsonl",
+      "wall_time": "2026-12-28T17:25:09.204Z"
+    }
+  ]
+}

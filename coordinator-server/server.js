@@ -502,6 +502,34 @@ const routes = {
         json(res, 200, roomToLookup(room));
     },
 
+    // ── ICE Host verification (social service server-to-server) ──
+    "/api/coordinator/ice/verify-host": async (req, res) => {
+        const expectedToken = process.env.MIMITA_COORDINATOR_INTERNAL_TOKEN || "";
+        if (expectedToken && req.headers["x-mimita-social"] !== expectedToken)
+            return json(res, 403, { ok: false, error: "not-authorized" });
+        const body = await readBody(req);
+        const room = rooms.get(body.room_code);
+        if (!room || room.room_type !== "ice")
+            return json(res, 200, { ok: false, error: "room-not-found" });
+        if (Date.now() - room.last_heartbeat > ROOM_TIMEOUT_MS)
+            return json(res, 200, { ok: false, error: "room-expired" });
+        if (!body.host_session_id || body.host_session_id !== room.host_session_id)
+            return json(res, 200, { ok: false, error: "host-not-authorized" });
+        if (room.ready !== true)
+            return json(res, 200, { ok: false, error: "room-not-ready" });
+        json(res, 200, {
+            ok: true,
+            room_code: room.code,
+            server_name: room.server_name,
+            map: room.map,
+            gamemode: room.gamemode,
+            players: room.players,
+            max_players: room.max_players,
+            password_protected: !!room.password_protected,
+            protocol_version: room.protocol_version || 0
+        });
+    },
+
     // ── ICE Begin Join ──
     "/api/coordinator/ice/begin-join": async (req, res) => {
         const body = await readBody(req);

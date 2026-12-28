@@ -1,0 +1,107 @@
+[
+  {
+    "mutation": "accept_expired_ref",
+    "exit_code": 1,
+    "failed_expected": true,
+    "evidence_lines": [
+      "\u2716 join references expire, revoke, block, and check full/incompatible/password admission (2277.4597ms)",
+      "\u2716 failing tests:",
+      "\u2716 join references expire, revoke, block, and check full/incompatible/password admission (2277.4597ms)",
+      "  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:",
+      "    actual: 'ok',",
+      "    expected: 'expired',"
+    ]
+  },
+  {
+    "mutation": "skip_full_check",
+    "exit_code": 1,
+    "failed_expected": true,
+    "evidence_lines": [
+      "\u2716 join references expire, revoke, block, and check full/incompatible/password admission (2102.5047ms)",
+      "\u2716 failing tests:",
+      "\u2716 join references expire, revoke, block, and check full/incompatible/password admission (2102.5047ms)",
+      "  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:",
+      "    actual: 'ok',",
+      "    expected: 'full',"
+    ]
+  },
+  {
+    "mutation": "skip_version_check",
+    "exit_code": 1,
+    "failed_expected": true,
+    "evidence_lines": [
+      "\u2716 join references expire, revoke, block, and check full/incompatible/password admission (2010.5743ms)",
+      "\u2716 failing tests:",
+      "\u2716 join references expire, revoke, block, and check full/incompatible/password admission (2010.5743ms)",
+      "  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:",
+      "  + actual - expected",
+      "    actual: 'ok',",
+      "    expected: 'incompatible_version',"
+    ]
+  },
+  {
+    "mutation": "double_count_reconnect",
+    "exit_code": 1,
+    "failed_expected": true,
+    "evidence_lines": [
+      "\u2716 presence leases deduplicate accounts, expire, honor invisible and friend privacy (2936.5829ms)",
+      "\u2716 failing tests:",
+      "\u2716 presence leases deduplicate accounts, expire, honor invisible and friend privacy (2936.5829ms)",
+      "  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:",
+      "    actual: 4,",
+      "    expected: 3,"
+    ]
+  },
+  {
+    "mutation": "stale_lease_counts",
+    "exit_code": 1,
+    "failed_expected": true,
+    "evidence_lines": [
+      "\u2716 presence leases deduplicate accounts, expire, honor invisible and friend privacy (2874.0657ms)",
+      "\u2716 failing tests:",
+      "\u2716 presence leases deduplicate accounts, expire, honor invisible and friend privacy (2874.0657ms)",
+      "  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:",
+      "    actual: 2,",
+      "    expected: 1,"
+    ]
+  },
+  {
+    "mutation": "leak_private_details",
+    "exit_code": 1,
+    "failed_expected": true,
+    "evidence_lines": [
+      "\u2716 presence leases deduplicate accounts, expire, honor invisible and friend privacy (3324.175ms)",
+      "\u2716 failing tests:",
+      "\u2716 presence leases deduplicate accounts, expire, honor invisible and friend privacy (3324.175ms)",
+      "  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:",
+      "    actual: 'secret_map',",
+      "    expected: '',"
+    ]
+  },
+  {
+    "mutation": "show_blocked_friend",
+    "exit_code": 1,
+    "failed_expected": true,
+    "evidence_lines": [
+      "\u2716 join references expire, revoke, block, and check full/incompatible/password admission (2071.2004ms)",
+      "\u2716 failing tests:",
+      "\u2716 join references expire, revoke, block, and check full/incompatible/password admission (2071.2004ms)",
+      "  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:",
+      "    actual: 1,",
+      "    expected: 0,"
+    ]
+  },
+  {
+    "mutation": "no_revoke_on_unlink",
+    "exit_code": 1,
+    "failed_expected": true,
+    "evidence_lines": [
+      "\u2716 Discord OAuth link stores encrypted tokens, refreshes, handles invalid_grant and unlinks (1972.9707ms)",
+      "\u2716 failing tests:",
+      "\u2716 Discord OAuth link stores encrypted tokens, refreshes, handles invalid_grant and unlinks (1972.9707ms)",
+      "  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:",
+      "    actual: true,",
+      "    expected: false,"
+    ]
+  }
+]

@@ -30,6 +30,7 @@ struct MainMenuResult
     bool enterSignInCode = false;
     bool goLogin = false;
     bool goHelp = false;
+    bool goFriends = false;
 };
 
 MainMenuResult drawMainMenu(GLFWwindow* win);

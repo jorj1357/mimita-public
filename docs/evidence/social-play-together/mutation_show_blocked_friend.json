@@ -1,0 +1,14 @@
+{
+  "mutation": "show_blocked_friend",
+  "exit_code": 1,
+  "failed_expected": true,
+  "evidence_lines": [
+    "\u2716 join references expire, revoke, block, and check full/incompatible/password admission (2071.2004ms)",
+    "\u2716 failing tests:",
+    "\u2716 join references expire, revoke, block, and check full/incompatible/password admission (2071.2004ms)",
+    "  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:",
+    "    actual: 1,",
+    "    expected: 0,"
+  ],
+  "output_tail": "\u25c7 injected env (0) from .env // tip: \u2318 custom filepath { path: '/custom/path/.env' }\n\u2714 presence leases deduplicate accounts, expire, honor invisible and friend privacy (3125.8469ms)\n\u2716 join references expire, revoke, block, and check full/incompatible/password admission (2071.2004ms)\n\u2714 Discord OAuth link stores encrypted tokens, refreshes, handles invalid_grant and unlinks (2427.7471ms)\n\u2139 tests 3\n\u2139 suites 0\n\u2139 pass 2\n\u2139 fail 1\n\u2139 cancelled 0\n\u2139 skipped 0\n\u2139 todo 0\n\u2139 duration_ms 8310.8988\n\n\u2716 failing tests:\n\ntest at server\\social.test.js:131:1\n\u2716 join references expire, revoke, block, and check full/incompatible/password admission (2071.2004ms)\n  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:\n  \n  1 !== 0\n  \n      at TestContext.<anonymous> (file:///C:/mimita-v9/website/server/social.test.js:161:16)\n      at process.processTicksAndRejections (node:internal/process/task_queues:103:5)\n      at async Test.run (node:internal/test_runner/test:1113:7)\n      at async Test.processPendingSubtests (node:internal/test_runner/test:788:7) {\n    generatedMessage: true,\n    code: 'ERR_ASSERTION',\n    actual: 1,\n    expected: 0,\n    operator: 'strictEqual',\n    diff: 'simple'\n  }\n"
+}
