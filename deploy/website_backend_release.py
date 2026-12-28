@@ -8,7 +8,6 @@ import re
 import shutil
 import subprocess
 import time
-import urllib.request
 
 ROOT = Path("/root/mimita-site-live")
 BASE = "ebcdf102ee0022e67db710f96a73d4919ad3ff9d"
@@ -121,9 +120,10 @@ def ready(release):
                 raise RuntimeError("process identity")
             for url in ("http://127.0.0.1:3002/api/health/ready",
                         "https://mimita.fun/api/health/ready"):
-                with urllib.request.urlopen(url, timeout=5) as response:
-                    if response.status != 200:
-                        raise RuntimeError("readiness")
+                status = run(["curl", "-fsS", "--max-time", "5", "-o", os.devnull,
+                              "-w", "%{http_code}", url])
+                if status != b"200":
+                    raise RuntimeError("readiness")
             return
         except (OSError, RuntimeError, StopIteration, subprocess.CalledProcessError):
             time.sleep(1)
