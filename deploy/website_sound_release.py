@@ -182,7 +182,10 @@ def stage(source, archive, manifest, expected):
         raise ValueError("missing frontend")
     inherited = [e for e in prior["entries"] if not e["path"].startswith("website/dist/")]
     check_entries(old, inherited)
-    if shutil.disk_usage(ROOT).free < FLOOR + sum(i.stat().st_size for i in [archive, manifest]) + 64 * 1024**2:
+    # The uploaded archive already occupies disk. Measure the bytes stage will write.
+    with tarfile.open(archive) as tar:
+        extracted_bytes = sum(item.size for item in tar if item.isfile())
+    if shutil.disk_usage(ROOT).free < FLOOR + extracted_bytes + 16 * 1024**2:
         raise ValueError("disk headroom")
     dest = ROOT / "releases" / source
     if dest.exists() or dest.is_symlink():

@@ -91,3 +91,6 @@ avoids activating unrelated frontend or API changes in the shared checkout.
 Advance the guarded frontend release base to the active sound-control release.
 Retain the API and previous release. Verify the three supplied clips in the
 built frontend and on the live portfolio before accepting the release.
+
+Stage checks the uncompressed archive size plus 16 MiB of working headroom
+above the 5 GiB floor. The uploaded archive is already included in disk usage.
