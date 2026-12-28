@@ -1106,6 +1106,45 @@
       "proof_event": "luau.api.call"
     },
     {
+      "name": "game.request_map",
+      "version": "1",
+      "namespace": "game",
+      "kind": "lua",
+      "context": "server",
+      "contexts": [
+        "server"
+      ],
+      "capability": "game.request_map",
+      "permission": "game.request_map",
+      "args": [
+        {
+          "name": "map_id",
+          "type": "string",
+          "required": true,
+          "default": null,
+          "description": "Map id under config/maps/<map_id>.json"
+        }
+      ],
+      "result": "bool",
+      "returns": "bool",
+      "source_location": "src/luau/luau-script-host.cpp",
+      "owner": "src/luau/luau-script-host.cpp -> MimitaNet::serverGamemodeRequestMapChange",
+      "description": "Request an authoritative map change to a known authored map id.",
+      "authority": "server-authoritative; native map loader validates and applies",
+      "failure": "false with no side effect when the map file is missing or id is invalid",
+      "side_effects": "queues a native map change at the next safe server tick",
+      "reversibility": "reversible by requesting another map",
+      "persistent_state": false,
+      "emitted_events": [
+        "luau.game.request_map",
+        "creative.capability.called",
+        "luau.api.call"
+      ],
+      "example": "mimita.game.request_map('atdm')",
+      "remote_safe": false,
+      "proof_event": "luau.game.request_map"
+    },
+    {
       "name": "game.round",
       "version": "1",
       "namespace": "game",

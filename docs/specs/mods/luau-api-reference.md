@@ -35,6 +35,7 @@ claim runtime proof.
 | `sound.broadcast` | sound | lua | server | `sound.broadcast` | no | `luau.sound.broadcast`, `luau.sound.received`, `creative.capability.called`, `luau.api.call` |
 | `sound.play` | sound | lua | client | `sound.play` | no | `luau.client.presentation`, `creative.capability.called`, `luau.api.call` |
 | `game.mode` | game | lua | server | `game.mode` | no | `creative.capability.called`, `luau.api.call` |
+| `game.request_map` | game | lua | server | `game.request_map` | no | `luau.game.request_map`, `creative.capability.called`, `luau.api.call` |
 | `game.round` | game | lua | server | `game.round` | yes | `luau.round.phase`, `creative.capability.called`, `luau.api.call` |
 | `game.on_round_phase` | game | lua | server | `game.on_round_phase` | no | `luau.round.phase.dispatch`, `creative.capability.called`, `luau.api.call` |
 | `on_tick` | root | lua | server+client | `on_tick` | no | `luau.script.started` |
@@ -803,6 +804,30 @@ Read the authoritative active gamemode id.
 - Emitted events: `creative.capability.called`, `luau.api.call`
 - Example: `mimita.game.mode()`
 - Failure: empty string before the server gamemode is configured
+
+### `game.request_map` (v1)
+
+Request an authoritative map change to a known authored map id.
+
+`game.request_map(map_id: string) -> bool`
+
+- Namespace: `game`
+- Kind: lua
+- Context: server
+- Source: `src/luau/luau-script-host.cpp`
+- Owner: `src/luau/luau-script-host.cpp -> MimitaNet::serverGamemodeRequestMapChange`
+- Permission: `game.request_map`
+- Remote-safe: no
+- Side effects: queues a native map change at the next safe server tick
+- Reversibility: reversible by requesting another map
+- Persistent state: no
+- Emitted events: `luau.game.request_map`, `creative.capability.called`, `luau.api.call`
+- Example: `mimita.game.request_map('atdm')`
+- Failure: false with no side effect when the map file is missing or id is invalid
+
+| Arg | Type | Required | Default | Description |
+|---|---|---|---|---|
+| `map_id` | `string` | yes | `` | Map id under config/maps/<map_id>.json |
 
 ### `game.round` (v1)
 

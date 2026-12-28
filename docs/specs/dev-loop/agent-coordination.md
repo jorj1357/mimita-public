@@ -641,6 +641,26 @@ human makes the final decision on changes to shared authority. See
 
 ## Dashboard messages
 
+### R-COORD-SNAPSHOT-UNREAD-01 — Aggregate dashboard unread counts
+
+The dashboard snapshot reports the sum of unread messages across registered
+agents without marking any message read. A broadcast counts once per registered
+agent lacking a receipt. A direct message counts for its registered recipient
+when that recipient lacks a receipt. Preserve the existing per-agent unread
+semantics, including legacy broadcasts addressed to `any`.
+
+Compute the total with a bounded number of aggregate queries rather than one
+message scan per agent. Good evidence is equality with the sum of per-agent
+counts on mixed direct/broadcast/receipt fixtures. Bad evidence is a changed
+receipt, double count, or query count proportional to registered agents.
+
+Decision 2026-12-28, issue `issue-acf28dc22c85`. An eight-second live profile
+of dashboard PID 28528 placed 793 of 830 samples in `_unread_count`.
+`coordination_snapshot` called it for every registered agent. Aggregate the
+same counts in SQL to retain dashboard visibility. Dropping unread counts would
+hide useful information. Slower polling would leave each expensive scan intact.
+Compare query results and measure the live database query time.
+
 The dev-loop dashboard reads a bounded coordination snapshot and may send a
 human message. The snapshot includes agents, activity, open issues, tasks,
 recent messages, notes, decisions, active leases, and unread counts. It does

@@ -1,5 +1,5 @@
 -- @bind world
--- @capabilities actor.get_state, animation.claim, animation.rig_info, animation.set_pose, game.mode, log.error, log.info, log.warn, motion.set_policy, npc.set_move_input, world.find_actors
+-- @capabilities actor.get_state, animation.claim, animation.rig_info, animation.set_pose, game.mode, game.on_round_phase, game.request_map, log.error, log.info, log.warn, motion.set_policy, npc.set_move_input, world.find_actors
 -- Luau-authored Team Deathmatch control slice (issue-734b62c71cd1).
 -- Slice 1 owns shared movement policy, NPC target/move decisions and full rig
 -- pose ownership for players and NPCs. Native code supplies the shared
@@ -30,6 +30,9 @@ local CONFIG = {
     jump_period_ticks = 180,
     strafe_turn_ticks = 90,
     limb_amplitude_deg = 12.0,
+    -- Editable TDM map picker rotation. The script requests the next map at
+    -- each intermission through the native validated map-change owner.
+    maps = {"atdm", "funworld", "dust2cyberiav4", "mimita-duels-map-v3"},
 }
 
 local POSE_NODES = {
@@ -147,12 +150,15 @@ local function updateNpcDecisions(living, states)
 end
 
 local function ensureClaims(living)
+    -- Spread claims across ticks so a full roster spawn never exceeds the
+    -- script phase budget in one tick.
+    local claimsThisTick = 0
     for i = 1, #living do
+        if claimsThisTick >= 2 then break end
         local id = living[i]
         if not claimed[id] then
             local info = mimita.animation.rig_info(id)
             if info and info.nodes then
-                local available = {}
                 local present = {}
                 for n = 1, #info.nodes do
                     local nodeName = info.nodes[n]
@@ -163,7 +169,6 @@ local function ensureClaims(living)
                 for n = 1, #POSE_NODES do
                     local nodeName = POSE_NODES[n]
                     if present[nodeName] then
-                        available[nodeName] = true
                         names[#names + 1] = nodeName
                     end
                 end
@@ -172,6 +177,7 @@ local function ensureClaims(living)
                     if revision > 0 then
                         claimed[id] = revision
                         rigNodes[id] = names
+                        claimsThisTick = claimsThisTick + 1
                     end
                 end
             end
@@ -179,10 +185,14 @@ local function ensureClaims(living)
     end
 end
 
+local poseCursor = 0
 local function applyLimbPoses(living)
+    if #living == 0 then return end
     local wave = math.sin(tick * 0.12)
-    for i = 1, #living do
-        local id = living[i]
+    local budget = math.min(3, #living)
+    for step = 1, budget do
+        poseCursor = (poseCursor % #living) + 1
+        local id = living[poseCursor]
         local names = rigNodes[id]
         if claimed[id] and names then
             local parts = {}
@@ -210,6 +220,22 @@ local function applyLimbPoses(living)
         end
     end
 end
+
+local mapPickIndex = 0
+local lastMapRound = nil
+mimita.game.on_round_phase(function(phase)
+    if mimita.game.mode() ~= "tdm" then return end
+    if not phase or phase.phase ~= "intermission" then return end
+    local round = tonumber(phase.round) or 0
+    if lastMapRound == round then return end
+    lastMapRound = round
+    if #CONFIG.maps == 0 then return end
+    mapPickIndex = (mapPickIndex % #CONFIG.maps) + 1
+    local chosen = CONFIG.maps[mapPickIndex]
+    local applied = mimita.game.request_map(chosen)
+    mimita.log.info("TDM Luau map pick " .. tostring(chosen) ..
+        " round=" .. tostring(round) .. " applied=" .. tostring(applied))
+end)
 
 mimita.on_tick(function()
     if mimita.game.mode() ~= "tdm" then return end

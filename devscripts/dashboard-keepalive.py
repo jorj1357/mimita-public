@@ -18,7 +18,7 @@ ROOT = Path(__file__).resolve().parents[1]
 DEV_ROOT = ROOT / ".dev"
 STATE_ROOT = DEV_ROOT / "dashboard-keepalive"
 EVENTS_PATH = STATE_ROOT / "events.jsonl"
-DASHBOARD_TITLE = "MiMITA dashbaord dashbo  darh dashboarsd dashboard Boom first try"
+DASHBOARD_TITLE = f"MiMITA totally sick and epic Dashboard;;;; {ROOT.name}"
 WINDOW_WIDTH = 880
 WINDOW_HEIGHT = 760
 
@@ -103,7 +103,9 @@ def dashboard_processes() -> list[dict]:
     except json.JSONDecodeError:
         return []
     rows = value if isinstance(value, list) else [value]
-    return [row for row in rows if isinstance(row, dict) and row.get("ProcessId")]
+    script = str(ROOT / "devscripts" / "dev-loop.py").replace("/", "\\").casefold()
+    return [row for row in rows if isinstance(row, dict) and row.get("ProcessId")
+            and script in str(row.get("CommandLine") or "").replace("/", "\\").casefold()]
 
 
 def find_window(pid: int) -> int | None:
@@ -122,7 +124,7 @@ def find_window(pid: int) -> int | None:
             return True
         buffer = ctypes.create_unicode_buffer(length + 1)
         USER32.GetWindowTextW(hwnd, buffer, length + 1)
-        if DASHBOARD_TITLE in buffer.value:
+        if DASHBOARD_TITLE == buffer.value:
             found.append(int(hwnd))
         return True
 

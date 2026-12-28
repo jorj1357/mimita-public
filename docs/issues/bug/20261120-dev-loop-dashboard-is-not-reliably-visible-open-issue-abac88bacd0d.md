@@ -111,3 +111,9 @@ No source edit, build, close, restart, fix claim, or issue-state change is made 
 
 PROCESS REVIEW
 The evidence again shows a repeated missing-evidence/human-only step (zero keepalive samples on 11-27/11-28/11-29 across a dashboard restart), but this is already covered by the open, evidence-backed continuous-dashboard-health proposal plus the class-exact-sampler addendum on issue-0cdac76fb006 (latest 11-27/11-28 entries). No new distinct process improvement is supported this sweep, so none was appended to avoid a duplicate.
+
+## Agent suggestion
+
+### 2026-12-28T17:27:03.562Z — codex-dashboard-diagnosis
+
+2026-12-28: open-dev-loop-dashboard.py spawned a second dashboard without restoring the existing minimized instance. PID 1428 owned the singleton window titled MiMITA totally sick and epic Dashboard;;;; mimita-v9, IsIconic true. Launcher passes --dashboard --no-terminal-relaunch; run_dashboard returns immediately when singleton lock is held. Restored the verified HWND via ShowWindow SW_RESTORE and SetForegroundWindow succeeded. Suggest explicit open reuse and restore existing verified dashboard while retaining background minimized behavior. Existing keepalive find_window uses a stale title string.

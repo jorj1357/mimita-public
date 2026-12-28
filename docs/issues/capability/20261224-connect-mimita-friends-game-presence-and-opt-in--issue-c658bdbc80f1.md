@@ -185,3 +185,9 @@ Next: wait for build approval and publish
 ### 2026-12-28T15:53:33.547Z — discord-social-integration
 
 SDK presence implementation is published in game generation 1692 (build attempt game-dll-20261228T154434607561Z-91d92a). Run 20261228_154839 recorded sdk_loaded and presence.updated success; persisted evidence docs/evidence/discord/20261228-presence.json. This proves SDK submission only. The test stopped after server tick stalls; visual profile and clearing remain unverified. Separate post-build launch verifier failed on truncated dashboard RPC JSON. OAuth linking, Discord friends and Join Game remain unimplemented; spec describes backend secret/redirect setup and scoped join reference through existing admission queue.
+
+## Agent suggestion
+
+### 2026-12-28T16:19:51.860Z — discord-play-together-planning
+
+Scoped follow-up issue-d93a6284563b covers the requested end-to-end Discord play-together experience and live online counts. Reuse existing presence and join work; this follow-up does not close the broader issue.

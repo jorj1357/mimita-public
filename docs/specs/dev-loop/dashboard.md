@@ -1,5 +1,33 @@
 # Dev-loop dashboard and process discovery
 
+### R-DASHBOARD-PROCESS-SAMPLE-01 - Low-cost host process rankings
+
+Keep the top three host CPU and working-set rankings visible alongside host
+pressure. On Windows, reuse the build resource sampler's native process
+enumeration and sample working sets through its existing process metrics owner.
+Calculate CPU from successive samples of the same PID and creation time,
+normalized to whole-host capacity. A new or inaccessible process has no CPU
+measurement until a valid second sample exists. Use the existing psutil path
+when native enumeration is unavailable. Sampling stays off the Tk thread.
+
+Good evidence is populated CPU/RAM rankings with matching process identities and
+lower measured sampler CPU time. Bad evidence is stale PID attribution, missing
+rankings after warm-up, or expensive per-process psutil queries on Windows when
+native sampling succeeds. Compare three samples on the same host and record
+wall and thread CPU milliseconds. The five-minute dashboard target remains
+owned by R-DASHBOARD-CPU-01.
+
+An explicit dashboard open restores the existing checkout dashboard window and
+requests foreground focus. Background ensure operations retain minimized
+behavior. Window lookup verifies the dashboard process and its Tk title.
+
+Decision log, 2026-12-28, context `ctx-27a59a0f5c02`,
+`issue-acf28dc22c85`. The user wants low CPU while retaining the useful process
+rankings. Reuse the existing native sampler because a live probe measured about
+1,078 ms thread CPU for psutil enumeration versus about 16 ms for native
+enumeration. Removing rankings loses visibility. Slowing all status updates
+leaves resource data stale. Compare both samplers and check the displayed rows.
+
 **Status:** Desired behavior contract.
 
 ## Purpose and audience

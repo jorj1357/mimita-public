@@ -11510,6 +11510,30 @@ void serverGamemodeTick(SOCKET sock,
     setServerCommunityMode(d.communityMode);
     if (!d.enabled) return;
     d.currentServerTick = tick;
+    // Publish the current authoritative match phase to server Luau once per
+    // phase/round transition. The provider dedupes repeated state; scripts use
+    // this for map selection and other mode policy without owning native timers.
+    {
+        const char* phaseName = "waiting";
+        switch (d.phase)
+        {
+        case DUEL_PHASE_INTERMISSION: phaseName = "intermission"; break;
+        case DUEL_PHASE_COUNTDOWN: phaseName = "countdown"; break;
+        case DUEL_PHASE_GO: phaseName = "go"; break;
+        case DUEL_PHASE_ACTIVE: phaseName = "active"; break;
+        case DUEL_PHASE_RESULTS: phaseName = "results"; break;
+        default: break;
+        }
+        LuauScriptHost::RoundPhaseContext phaseContext;
+        phaseContext.phase = phaseName;
+        phaseContext.round = d.duelId;
+        phaseContext.disasterId = d.matchMode;
+        phaseContext.tick = tick;
+        phaseContext.durationTicks = static_cast<std::uint32_t>(
+            std::max(0.0f, d.phaseTimer) * 60.0f);
+        phaseContext.seed = d.stateVersion;
+        LuauScriptHost::notifyRoundPhase(phaseContext);
+    }
     // Server-authored Luau full-rig pose replication (~15 Hz, unreliable).
     // Reuses the existing RagdollStatePacket limb wire format; remote clients
     // apply the authoritative world transforms to the replica Player after

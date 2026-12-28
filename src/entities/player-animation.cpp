@@ -516,7 +516,7 @@ int resolveNode(const Player& player, const std::string& name)
     return -1;
 }
 
-bool validateParts(const Player& player, std::vector<PartPose>& parts,
+bool validateParts(const Player* player, std::vector<PartPose>& parts,
                    std::string& error)
 {
     if (parts.size() > 64)
@@ -524,6 +524,8 @@ bool validateParts(const Player& player, std::vector<PartPose>& parts,
         error = "pose exceeds 64 parts";
         return false;
     }
+    const bool virtualRig = !player ||
+        player->geometry().perfectPoseSkeleton.nodes.empty();
     for (PartPose& part : parts)
     {
         if (part.name.empty() || part.name.size() > 96)
@@ -568,7 +570,7 @@ bool validateParts(const Player& player, std::vector<PartPose>& parts,
             error = "scale outside 0.01..100: " + part.name;
             return false;
         }
-        if (player.geometry().perfectPoseSkeleton.nodes.empty())
+        if (virtualRig)
         {
             if (!isCanonicalLimbName(part.name))
             {
@@ -581,7 +583,7 @@ bool validateParts(const Player& player, std::vector<PartPose>& parts,
             part.nodeIndex = -1;
             continue;
         }
-        const int node = resolveNode(player, part.name);
+        const int node = resolveNode(*player, part.name);
         if (node < 0)
         {
             error = "unknown rig node: " + part.name;
@@ -628,7 +630,10 @@ RigInfo describeRig(const Player* player)
     RigInfo info;
     if (!player)
     {
-        info.reason = "actor has no live skeleton";
+        info.accepted = true;
+        info.rigHash = kVirtualRigHash;
+        for (const char* limb : kCanonicalLimbs)
+            info.nodes.push_back(limb);
         return info;
     }
     const auto& nodes = player->geometry().perfectPoseSkeleton.nodes;
@@ -670,19 +675,20 @@ ClaimOutcome claimActor(std::uint32_t actorId,
                         const std::vector<PartPose>& neutral)
 {
     ClaimOutcome out;
-    if (!player || actorId == 0 || sourceHash.empty())
+    if (actorId == 0 || sourceHash.empty() ||
+        (!player && actorKind != "player"))
     {
         out.reason = !player ? "actor has no live skeleton" : "invalid claim";
         return out;
     }
     std::vector<PartPose> checkedNeutral = neutral;
     std::string error;
-    if (!validateParts(*player, checkedNeutral, error))
+    if (!validateParts(player, checkedNeutral, error))
     {
         out.reason = error;
         return out;
     }
-    const std::string rigHash = computeRigHash(*player);
+    const std::string rigHash = player ? computeRigHash(*player) : std::string(kVirtualRigHash);
     auto it = gOwned.find(actorId);
     const bool sameActivation =
         it != gOwned.end() && it->second.active &&
@@ -718,7 +724,8 @@ ClaimOutcome claimActor(std::uint32_t actorId,
     state.pose.clear();
     state.samplePending = true;
     state.sampleTick = 0;
-    gPointerActor[player] = actorId;
+    if (player)
+        gPointerActor[player] = actorId;
 
     out.accepted = true;
     out.activated = true;
@@ -748,18 +755,14 @@ SubmitOutcome submitPose(std::uint32_t actorId,
         out.reason = "stale script revision";
         return out;
     }
-    if (!state.player)
-    {
-        out.reason = "actor has no live skeleton";
-        return out;
-    }
     std::string error;
-    if (!validateParts(*state.player, parts, error))
+    if (!validateParts(state.player, parts, error))
     {
         out.reason = error;
         return out;
     }
-    const std::string rigHash = computeRigHash(*state.player);
+    const std::string rigHash = state.player
+        ? computeRigHash(*state.player) : std::string(kVirtualRigHash);
     if (rigHash != state.rigHash)
     {
         out.reason = "rig changed while claimed; re-claim required";
@@ -948,16 +951,18 @@ bool applyOwnedPose(Player& player)
 bool replicatedPose(std::uint32_t actorId, RagdollReplicationPose& out)
 {
     auto it = gOwned.find(actorId);
-    if (it == gOwned.end() || !it->second.active || !it->second.player)
+    if (it == gOwned.end() || !it->second.active)
         return false;
+    // Never dereference the cached Player pointer here: practice/roster actors
+    // can be destroyed while the claim entry is still present. The replicated
+    // local limb rotations are self-contained in the stored pose.
     const OwnedActor& state = it->second;
-    const Player& player = *state.player;
     out = RagdollReplicationPose{};
     out.active = true;
     out.mode = RAGDOLL_NET_LUAU;
-    out.sourceTick = static_cast<std::uint32_t>(player.movementSimulationTick);
-    out.rootPosition = player.pos;
-    out.rootYaw = player.yaw;
+    out.sourceTick = static_cast<std::uint32_t>(state.poseRevision);
+    out.rootPosition = glm::vec3(0.0f);
+    out.rootYaw = 0.0f;
     out.count = kRagdollLimbCount;
     // The wire's six position slots carry authored local Euler rotations in
     // degrees for mode RAGDOLL_NET_LUAU. No server render skeleton is required.

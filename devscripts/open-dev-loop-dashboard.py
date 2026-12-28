@@ -10,7 +10,7 @@ from pathlib import Path
 
 
 ROOT = Path(__file__).resolve().parents[1]
-DASHBOARD_SCRIPT = ROOT / "devscripts" / "dev-loop.py"
+DASHBOARD_SCRIPT = ROOT / "devscripts" / "dashboard-keepalive.py"
 
 
 def _windowless_python() -> str:
@@ -40,8 +40,8 @@ def main() -> int:
         [
             _windowless_python(),
             str(DASHBOARD_SCRIPT),
-            "--dashboard",
-            "--no-terminal-relaunch",
+            "--once",
+            "--focus",
         ],
         cwd=ROOT,
         stdin=subprocess.DEVNULL,

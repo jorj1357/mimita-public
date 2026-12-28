@@ -859,6 +859,23 @@ class CoordStore:
             "WHERE r.msg_id=m.msg_id AND r.agent=?)",
             (agent, agent)).fetchone()[0])
 
+    def _total_unread_count(self) -> int:
+        """R-COORD-SNAPSHOT-UNREAD-01: aggregate without scanning per agent."""
+        agents = self.conn.execute("SELECT COUNT(*) FROM agents").fetchone()[0]
+        broadcasts = self.conn.execute(
+            "SELECT COUNT(*) FROM messages WHERE recipient IN ('all','any')"
+        ).fetchone()[0]
+        direct = self.conn.execute(
+            "SELECT COUNT(*) FROM messages m JOIN agents a ON a.agent=m.recipient "
+            "WHERE m.recipient NOT IN ('all','any')"
+        ).fetchone()[0]
+        read = self.conn.execute(
+            "SELECT COUNT(*) FROM message_receipts r "
+            "JOIN agents a ON a.agent=r.agent JOIN messages m ON m.msg_id=r.msg_id "
+            "WHERE m.recipient IN ('all','any') OR m.recipient=r.agent"
+        ).fetchone()[0]
+        return int(agents * broadcasts + direct - read)
+
     def _ensure_agent_columns(self) -> None:
         existing = {str(row[1]) for row in self.conn.execute(
             "PRAGMA table_info(agents)")}
@@ -7080,8 +7097,7 @@ class CoordStore:
             "LEFT JOIN issues i ON i.id=a.issue_id ORDER BY a.id DESC LIMIT 50")]
         attempts.reverse()
         invariants = self._latest_invariant_alerts()
-        unread = sum(self._unread_count(str(row["agent"])) for row in
-                     self.conn.execute("SELECT agent FROM agents"))
+        unread = self._total_unread_count()
         focus = issues[0] if issues else {}
         return {
             "generated_utc": utc_now(),

@@ -2404,14 +2404,14 @@ Player* resolveLuauAnimationActor(std::uint32_t actorId,
         name = npc->body.username;
         return &npc->body;
     }
-    if (players->find(actorId) != players->end())
+    const auto player = players->find(actorId);
+    if (player != players->end())
     {
-        if (Player* local = mimita::game::playerPtr())
-        {
-            kind = "player";
-            name = local->username;
-            return local;
-        }
+        // Dedicated servers do not own a live render Player per remote human.
+        // Player claims use the canonical virtual rig and replicate rotations.
+        kind = "player";
+        name = player->second.name;
+        return nullptr;
     }
     return nullptr;
 }
@@ -2427,6 +2427,12 @@ int api_animation_rig_info(lua_State* L)
     std::string kind;
     std::string actorName;
     Player* actor = resolveLuauAnimationActor(actorId, kind, actorName);
+    if (!actor && kind.empty())
+    {
+        lua_pushnil(L);
+        lua_pushstring(L, "actor has no live skeleton");
+        return 2;
+    }
     const LuauAnim::RigInfo info = LuauAnim::describeRig(actor);
     if (!info.accepted)
     {
@@ -5272,6 +5278,27 @@ int api_on_attack(lua_State* L)
 // The native gamemode remains the owner of when a round phase starts. These
 // APIs expose that authoritative state to a server script so Luau can compose
 // disaster content without duplicating the timer or selection owner.
+
+int api_game_request_map(lua_State* L)
+{
+    Script* script = t_script;
+    if (!script || !requireServer(*script, "game.request_map") ||
+        !requireCapability(*script, "game.request_map"))
+        return 0;
+    const char* mapArg = luaL_optstring(L, 1, "");
+    const std::string mapId = mapArg ? mapArg : "";
+    bool accepted = false;
+    if (!mapId.empty() && mapId.size() <= 96)
+    {
+        // The native map loader validates the id and rejects missing maps.
+        MimitaNet::serverGamemodeRequestMapChange(mapId);
+        accepted = true;
+    }
+    emitEffect(*script, "luau.game.request_map",
+               json{{"map", mapId}, {"accepted", accepted}});
+    lua_pushboolean(L, accepted ? 1 : 0);
+    return 1;
+}
 
 int api_game_mode(lua_State* L)
 {
@@ -9066,6 +9093,7 @@ const ApiFunctionDef kApiFunctions[] = {
     {"log", "warn", api_log_warn},
     {"log", "error", api_log_error},
     {"game", "mode", api_game_mode},
+    {"game", "request_map", api_game_request_map},
     {"game", "round", api_game_round},
     {"game", "on_round_phase", api_game_on_round_phase},
     {"functions", "list", api_functions_list},

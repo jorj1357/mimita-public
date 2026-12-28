@@ -361,3 +361,54 @@ Measured cause and change (2026-12-10): the UI refresh called _latest_suite_stat
 ### 2026-12-10T18:13:36.386Z — dashboard-cpu-code-review
 
 Read-only GUI code review follow-up (2026-12-10): devscripts/dev_loop/gui.py already configures idle UI/status/process/suite cadences at 5s/15s/15s/30s, but dashboard_work_active() flips them to 1s/2s/2s/5s when a build, request, suite, or recent input is active. Each refresh rerenders checkout rows, runtime rows, coordination, process rows and other widgets (refresh around line 4023); status worker every 2s reads provider, game DLL progress/current/state/exit/config files, journal activation, recent history and host resources (request_status_refresh around 1514, _game_dll_progress around 796); process provider is rescanned every 2s; suite evidence scan every 5s calls _latest_suite_status and _latest_suite_events, where the latter globs/sorts all run journals and reads up to 200KB from each of six newest journals. This makes active-build dashboard load a plausible contributor, while not proving it caused the user-visible 11%. Existing stage instrumentation logs stages >=50ms with wall and thread CPU; next proof should map the displayed 11% to dashboard PID and correlate five-minute per-stage/process samples with active/idle cadence. Prior issue evidence measured an older 1Hz suite scan at 146.9ms process CPU per scan; current 5s active/30s idle cadence materially reduces that specific path, but no live post-change dashboard PID proof was collected in this review. No file changes made.
+
+## User context
+
+### 2026-12-28T17:26:04.654Z — codex-dashboard-diagnosis
+
+<!-- user-context:ctx-69111f5e8a23 -->
+Context: `ctx-69111f5e8a23`
+Source reference: `codex-dashboard-diagnosis-user-20261228-1725`
+
+```text
+how come dev lop dahsboard takes so much cpu 
+
+"C:\mimita-v9\devscripts\open-dev-loop-dashboard.py"  - running this doenst open it
+```
+
+## Agent suggestion
+
+### 2026-12-28T17:27:03.196Z — codex-dashboard-diagnosis
+
+Live evidence 2026-12-28 17:26:30.945Z, 4.44s host sample, 12 logical CPUs. Dashboard python PID 1428 used 85.6% of one core / 7.13% whole host. Competing mimita PID 11580 102.5% core / 8.54% host, MsMpEng 6740 76.8% / 6.40%, GoogleDriveFS 18304 42.6% / 3.55%. Client journal logs/2026-12-28/20261228_172558/client-01/events.jsonl and server-01/events.jsonl show TDM on atdm, 1 player and 9 NPCs at countdown. FPS/tick rate and concurrent build phase unverified. Dashboard log .dev/dev-loop-dashboard.log for pid 1428 shows host_resource_sample 1272–2289ms wall and 938–1797ms thread CPU per refresh, including full psutil process_iter with cpu_times and memory_info in gui.py. Idle status cadence 15s, active 2s. Short sample does not establish five-minute mean or sole cause. Investigate cheaper bounded host process sampling and avoid unnecessary active cadence; preserve resource display.
+
+## User context
+
+### 2026-12-28T17:54:52.809Z — codex-dashboard-optimization
+
+<!-- user-context:ctx-27a59a0f5c02 -->
+Context: `ctx-27a59a0f5c02`
+Source reference: `codex-dashboard-optimization-user-20261228-1728`
+
+```text
+can u cahnge  that 
+how did u scan it? we shoudl keep that  taht is gold being able to just know
+```
+
+## User context
+
+### 2026-12-28T18:01:45.427Z — codex-dashboard-sql
+
+<!-- user-context:ctx-94f8f2103f8d -->
+Context: `ctx-94f8f2103f8d`
+Source reference: `codex-dashboard-sql-user-20261228-1800`
+
+```text
+still at like 8% cpu usage what is mkaing it use cpu? how to figure tha tou
+```
+
+## Agent suggestion
+
+### 2026-12-28T18:05:10.298Z — codex-dashboard-sql
+
+Live profile PID 28528 at 2026-12-28 18:00 UTC: 5.06s process sample 91.1% core / 7.59% whole host, thread 25132 89.8% core. py-spy 8s at 100Hz recorded 793/830 active stacks in CoordStore._unread_count, called once per registered agent by coordination_snapshot. DB has 1175 agents, 8272 messages and 2.28m receipts. Native host sampler stage now 0–47ms CPU per refresh. Implemented equivalent aggregate count under R-COORD-SNAPSHOT-UNREAD-01. Read-only live aggregate 2.23s CPU, five-agent parity 8744 each, original full comparison stopped due load. Focused tests pass. Dashboard restart required for live process proof. Profile .dev/profilers/dashboard-28528-20261228-1800.txt.

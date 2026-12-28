@@ -1110,7 +1110,7 @@
       "client": "dll",
       "client_handler": "",
       "client_inbound": false,
-      "client_line": 14527,
+      "client_line": 14551,
       "client_owner": "game",
       "client_source": "src/network/server-gamemode.cpp",
       "id": 67,
@@ -1118,7 +1118,7 @@
       "server": "dll",
       "server_handler": "",
       "server_inbound": false,
-      "server_line": 14527,
+      "server_line": 14551,
       "server_owner": "game",
       "server_source": "src/network/server-gamemode.cpp"
     },
@@ -1509,7 +1509,7 @@
       "server": "dll",
       "server_handler": "",
       "server_inbound": false,
-      "server_line": 5201,
+      "server_line": 5207,
       "server_owner": "game",
       "server_source": "src/luau/luau-script-host.cpp"
     },
@@ -1533,5 +1533,5 @@
   ],
   "protocol_version": 56,
   "schema_version": 1,
-  "source_sha256": "5a7e7812b876482372ccb7c52b101bf672a1c3ca7aede8bad3cb9c0eb7e02691"
+  "source_sha256": "95d06e0c689b774a49bad035f13a318043b54820ae64e5f286bb33c1c2bbc0b6"
 }

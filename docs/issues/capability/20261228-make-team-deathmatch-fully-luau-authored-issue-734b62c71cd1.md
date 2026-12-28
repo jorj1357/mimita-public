@@ -205,3 +205,63 @@ Files: src/entities/player-animation.cpp src/entities/luau-animation-authoring.h
 Build: build-request-f4c1aa53a6e6 generation=0
 Run: 
 Next: wait for build approval and publish
+
+## Attempt
+
+### 2026-12-28T16:28:40.741Z — lua-tdm-734b
+
+Source: build (build-request-aa65e79febd2:requested)
+Hypothesis: issue-734b62c71cd1: remove stale Player pointer dereference from replicatedPose after join crash
+Result: unknown
+Files: src/entities/player-animation.cpp
+Build: build-request-aa65e79febd2 generation=0
+Run: 
+Next: wait for build approval and publish
+
+## Attempt
+
+### 2026-12-28T17:15:27.258Z — lua-tdm-734b
+
+Source: build (build-request-a78c405d7c83:requested)
+Hypothesis: issue-734b62c71cd1: virtual player claims without server Player pointer (fix join crash)
+Result: unknown
+Files: src/entities/player-animation.cpp src/luau/luau-script-host.cpp
+Build: build-request-a78c405d7c83 generation=0
+Run: 
+Next: wait for build approval and publish
+
+## Attempt
+
+### 2026-12-28T17:15:55.565Z — lua-tdm-734b
+
+Source: build (build-request-828f4a0601f3:requested)
+Hypothesis: issue-734b62c71cd1: virtual player claims retry after packet ledger refresh
+Result: unknown
+Files: src/entities/player-animation.cpp src/luau/luau-script-host.cpp config/hot-reload/packet-ledger.json
+Build: build-request-828f4a0601f3 generation=0
+Run: 
+Next: wait for build approval and publish
+
+## Attempt
+
+### 2026-12-28T17:28:56.349Z — lua-tdm-734b
+
+Source: build (build-request-e746615f90cc:requested)
+Hypothesis: issue-734b62c71cd1 map picker slice: TDM phase notifications + game.request_map capability + Luau map rotation
+Result: unknown
+Files: src/network/server-gamemode.cpp src/luau/luau-script-host.cpp config/luau/capabilities.json scripts/modes/tdm/init.luau config/hot-reload/packet-ledger.json
+Build: build-request-e746615f90cc generation=0
+Run: 
+Next: wait for build approval and publish
+
+## Attempt
+
+### 2026-12-28T17:29:34.170Z — lua-tdm-734b
+
+Source: build (build-request-8c13294baedc:requested)
+Hypothesis: issue-734b62c71cd1 map picker retry after scope fix
+Result: unknown
+Files: src/luau/luau-script-host.cpp config/hot-reload/packet-ledger.json
+Build: build-request-8c13294baedc generation=0
+Run: 
+Next: wait for build approval and publish

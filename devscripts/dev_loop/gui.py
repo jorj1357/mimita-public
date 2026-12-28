@@ -265,6 +265,7 @@ _LIVE_ACTIVATION_CACHE: dict[str, dict] = {}
 _RECENT_GAME_GENERATIONS_CACHE: dict[str, tuple[float, list[dict]]] = {}
 _FAILED_BUILD_METRICS_CACHE: dict[str, dict] = {}
 _HOST_RESOURCE_PROBE = None
+_HOST_PROCESS_PROBE = None
 _PROCESS_CPU_SAMPLES = {}
 _CONFIGURED_LAUNCH_MODES_STAMP: tuple[int, int] | None = None
 _CONFIGURED_LAUNCH_MODES_CACHE: list[dict[str, str]] | None = None
@@ -1197,7 +1198,8 @@ def _host_resource_snapshot() -> dict:
                 native["memory_available_bytes"] / (1024 * 1024), 1)
             logical_cpus = int(native["logical_cpu_count"])
             ram_percent = native.get("memory_used_percent")
-            processes = {"cpu": [], "ram": []}
+            processes = (_sample_host_processes(None, logical_cpus)
+                         if os.name == "nt" else {"cpu": [], "ram": []})
         except Exception as native_error:  # noqa: BLE001 - surface both causes
             return {"cpu_percent": None, "available_ram_mb": None,
                     "available_jobs": None, "over_limit": False,
@@ -1226,10 +1228,26 @@ def _host_resource_snapshot() -> dict:
 
 def _sample_host_processes(psutil, logical_cpus: int) -> dict:
     """Rank process CPU over successive status samples, in whole-host percent."""
-    global _PROCESS_CPU_SAMPLES
-    now = time.monotonic()
-    previous = _PROCESS_CPU_SAMPLES
-    current = {}
+    global _HOST_PROCESS_PROBE
+    if os.name == "nt":
+        try:
+            if _HOST_PROCESS_PROBE is None:
+                from .build_resource_sampler import _WindowsProcessMetrics
+                _HOST_PROCESS_PROBE = _WindowsProcessMetrics()
+            rows = []
+            for process in _HOST_PROCESS_PROBE.sample():
+                memory = _HOST_PROCESS_PROBE.memory(process["pid"])
+                ticks = process.get("cpu_time_100ns")
+                rows.append((process["pid"], process["executable"],
+                             process.get("create_time"),
+                             ticks / 10_000_000 if ticks is not None else None,
+                             memory.get("rss_bytes")))
+            return _rank_host_processes(rows, logical_cpus)
+        except (OSError, AttributeError, KeyError, ValueError):
+            # Keep rankings available if native process enumeration fails.
+            pass
+    if psutil is None:
+        return {"cpu": [], "ram": []}
     rows = []
     try:
         for process in psutil.process_iter(
@@ -1239,28 +1257,39 @@ def _sample_host_processes(psutil, logical_cpus: int) -> dict:
                 info = process.info
                 times = info.get("cpu_times")
                 memory = info.get("memory_info")
-                identity = (info["pid"], info.get("create_time"))
-                cpu_time = float(times.user + times.system) if times else None
-                old = previous.get(identity)
-                cpu = None
-                if cpu_time is not None:
-                    current[identity] = (now, cpu_time)
-                    if old and now > old[0]:
-                        cpu = max(0.0, 100.0 * (cpu_time - old[1])
-                                  / (now - old[0]) / max(1, logical_cpus))
-                rows.append({"pid": info["pid"], "name": info.get("name") or "unknown",
-                             "cpu_percent": round(cpu, 1) if cpu is not None else None,
-                             "ram_mb": round(memory.rss / (1024 * 1024), 1)
-                             if memory else None})
+                rows.append((info["pid"], info.get("name"), info.get("create_time"),
+                             float(times.user + times.system) if times else None,
+                             memory.rss if memory else None))
             except (psutil.Error, OSError, AttributeError, TypeError):
                 continue
     except (psutil.Error, OSError):
         pass
+    return _rank_host_processes(rows, logical_cpus)
+
+
+def _rank_host_processes(rows, logical_cpus: int) -> dict:
+    """Rank only comparable process lifetimes and retain the latest baseline."""
+    global _PROCESS_CPU_SAMPLES
+    now = time.monotonic()
+    previous = _PROCESS_CPU_SAMPLES
+    current = {}
+    ranked = []
+    for pid, name, created, cpu_time, rss in rows:
+        identity = (pid, created)
+        old = previous.get(identity)
+        cpu = None
+        if created is not None and cpu_time is not None:
+            current[identity] = (now, cpu_time)
+            if old and now > old[0] and cpu_time >= old[1]:
+                cpu = 100.0 * (cpu_time - old[1]) / (now - old[0]) / max(1, logical_cpus)
+        ranked.append({"pid": pid, "name": name or "unknown",
+                       "cpu_percent": round(cpu, 1) if cpu is not None else None,
+                       "ram_mb": round(rss / (1024 * 1024), 1) if rss is not None else None})
     _PROCESS_CPU_SAMPLES = current
     return {
-        "cpu": sorted((row for row in rows if row["cpu_percent"] is not None),
+        "cpu": sorted((row for row in ranked if row["cpu_percent"] is not None),
                       key=lambda row: row["cpu_percent"], reverse=True)[:3],
-        "ram": sorted((row for row in rows if row["ram_mb"] is not None),
+        "ram": sorted((row for row in ranked if row["ram_mb"] is not None),
                       key=lambda row: row["ram_mb"], reverse=True)[:3],
     }
 

@@ -518,6 +518,30 @@ class AgentCoordTests(unittest.TestCase):
         self.assertEqual(row["activity"]["build_id"], "build-1")
         self.assertEqual(row["activity"]["game_generation"], 7)
 
+    def test_dashboard_unread_aggregate_matches_per_agent_counts(self) -> None:
+        for agent in ("alice", "bob", "carol"):
+            self.begin(agent)
+        with self.store.conn:
+            self.store.conn.executemany(
+                "INSERT INTO messages(msg_id,thread,sender,recipient,kind,created_utc) "
+                "VALUES (?, 'thread', 'alice', ?, 'message', 'now')",
+                [("m1", "all"), ("m2", "any"), ("m3", "bob"),
+                 ("m4", "carol"), ("m5", "unregistered")])
+            self.store.conn.executemany(
+                "INSERT INTO message_receipts(msg_id,agent,read_at) VALUES (?, ?, 'now')",
+                [("m1", "alice"), ("m1", "bob"), ("m3", "bob"),
+                 ("m4", "alice"), ("m5", "unregistered")])
+        expected = sum(self.store._unread_count(agent)
+                       for agent in ("alice", "bob", "carol"))
+        statements = []
+        self.store.conn.set_trace_callback(statements.append)
+        try:
+            actual = self.store._total_unread_count()
+        finally:
+            self.store.conn.set_trace_callback(None)
+        self.assertEqual(actual, expected)
+        self.assertEqual(len(statements), 4)
+
     def test_coordination_snapshot_is_bounded_and_does_not_mark_read(self) -> None:
         self.begin("owner")
         self.store.activity_set(

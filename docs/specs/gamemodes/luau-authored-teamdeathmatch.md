@@ -85,6 +85,17 @@ rig nodes for both players and NPCs. Submitted poses are complete owned-node
 local poses; unknown nodes and invalid values reject atomically while last
 valid pose remains. The native skeleton owner remains the sole writer.
 
+Dedicated-server actors intentionally have no render skeleton loaded. For those
+actors the shared rig contract exposes the canonical six-limb virtual rig
+(`torso`, `head`, `leftArm`, `rightArm`, `leftLeg`, `rightLeg`, rig hash
+`virtual-canonical-6`). Claims validate those names atomically; the server
+replicates each limb's authored local Euler rotation through the existing
+six-limb pose wire (`RAGDOLL_NET_LUAU`), and every client applies the local
+delta to its own skinned player or NPC replica at the declared pose delay.
+This keeps one authoritative pose owner without forcing the server to load
+render meshes. Unknown nodes still reject atomically, and capped limit above
+applies per actor.
+
 Proof: `anim.script.activated` for a player and an NPC in one TDM run;
 `anim.script.pose_applied` includes actor, rig hash, script hash, revision,
 node transforms and `legacy_contribution=0`; a live edit changes one named
