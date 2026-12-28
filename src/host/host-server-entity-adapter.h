@@ -7,6 +7,8 @@
 #pragma once
 
 #include <cstdint>
+#include "network/server-player.h"
+#include "network/server-npc.h"
 #include <unordered_map>
 
 #include "host/abi/entity-capability.h"

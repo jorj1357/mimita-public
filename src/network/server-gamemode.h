@@ -11,6 +11,9 @@
 #pragma once
 
 #include <cstddef>
+#include "network/server-player.h"
+#include "network/server-npc.h"
+#include "network/server-headless-world.h"
 #include <cstdint>
 #include <deque>
 #include <memory>

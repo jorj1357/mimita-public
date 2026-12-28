@@ -1,0 +1,23 @@
+{
+  "ok": true,
+  "mode": "key",
+  "mutation": "",
+  "watcher_run": "20261227_212133",
+  "watcher_journal": "C:\\mimita-v9\\logs\\2026-12-27\\20261227_212133\\client-01\\events.jsonl",
+  "target_run": "20261227_212143",
+  "target_journal": "C:\\mimita-v9\\logs\\2026-12-27\\20261227_212143\\server-01\\events.jsonl",
+  "target_room": "VEXTW2G",
+  "server_joinable_event_present": true,
+  "coordinator_room_listed": true,
+  "readiness_evidence": "network.server.joinable",
+  "notice_id": "sn:1:108183714",
+  "displayed_widget_id": "notification_join_server_sn:1:108183714",
+  "displayed_journal": "C:\\mimita-v9\\logs\\2026-12-27\\20261227_212133\\client-01\\events.jsonl",
+  "discovery_latency_ms": 790.0,
+  "discovery_to_queued_ms": 777.0,
+  "notice_display_delay_ms": 13.0,
+  "left_open": true,
+  "coordinator_url": "http://127.0.0.1:60277",
+  "target_server_journal": "C:\\mimita-v9\\logs\\2026-12-27\\20261227_212143\\server-01\\events.jsonl",
+  "first_failing_stage": ""
+}

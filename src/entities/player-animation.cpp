@@ -1,8 +1,11 @@
 #include "combat/player-weapon-runtime.h"
+#include "physics/physics-config.h"
+#include <nlohmann/json.hpp>
 #include "combat/player-weapon-collision-state.h"
 #include "entities/player-geometry.h"
 #include "entities/avatar-rig.h"
 #include "entities/luau-animation-authoring.h"
+#include "ragdoll/ragdoll-replication.h"
 #include "player.h"
 #include <cstring>
 
@@ -34,7 +37,6 @@
 #include "game/resident-state-module.h"
 #include "gamemode/gamemode.h"
 #include "world/world.h"
-#include "physics/config.h"
 #include "debug/debug-log.h"
 #include "debug/structured-log.h"
 #include "network/net_common.h"
@@ -466,10 +468,24 @@ void hashBytes(std::uint64_t& h, const void* data, std::size_t size)
     }
 }
 
+constexpr const char* kVirtualRigHash = "virtual-canonical-6";
+constexpr const char* kCanonicalLimbs[kRagdollLimbCount] = {
+    "torso", "head", "leftArm", "rightArm", "leftLeg", "rightLeg"
+};
+
+bool isCanonicalLimbName(const std::string& name)
+{
+    for (const char* limb : kCanonicalLimbs)
+        if (name == limb) return true;
+    return false;
+}
+
 std::string computeRigHash(const Player& player)
 {
     std::uint64_t h = 1469598103934665603ull;
     const auto& nodes = player.geometry().perfectPoseSkeleton.nodes;
+    if (nodes.empty())
+        return kVirtualRigHash;
     const auto& rests = player.geometry().perfectPoseSkeleton.restLocalTransforms;
     for (std::size_t i = 0; i < nodes.size(); ++i)
     {
@@ -552,6 +568,19 @@ bool validateParts(const Player& player, std::vector<PartPose>& parts,
             error = "scale outside 0.01..100: " + part.name;
             return false;
         }
+        if (player.geometry().perfectPoseSkeleton.nodes.empty())
+        {
+            if (!isCanonicalLimbName(part.name))
+            {
+                error = "unknown rig node: " + part.name;
+                return false;
+            }
+            // Dedicated-server actors have no render skeleton; the canonical
+            // six-limb rig is replicated as local rotations and applied by
+            // each client's skinned presentation model.
+            part.nodeIndex = -1;
+            continue;
+        }
         const int node = resolveNode(player, part.name);
         if (node < 0)
         {
@@ -605,7 +634,10 @@ RigInfo describeRig(const Player* player)
     const auto& nodes = player->geometry().perfectPoseSkeleton.nodes;
     if (nodes.empty())
     {
-        info.reason = "actor skeleton is not loaded";
+        info.accepted = true;
+        info.rigHash = kVirtualRigHash;
+        for (const char* limb : kCanonicalLimbs)
+            info.nodes.push_back(limb);
         return info;
     }
     info.accepted = true;
@@ -613,6 +645,18 @@ RigInfo describeRig(const Player* player)
     info.nodes.reserve(nodes.size());
     for (const TransformNode& node : nodes)
         info.nodes.push_back(node.name);
+    auto appendPartName = [&](const PhysicalBodyPart& part) {
+        if (part.name.empty() || part.nodeIndex < 0 ||
+            part.nodeIndex >= static_cast<int>(nodes.size()))
+            return;
+        if (std::find(info.nodes.begin(), info.nodes.end(), part.name) ==
+            info.nodes.end())
+            info.nodes.push_back(part.name);
+    };
+    for (const PhysicalBodyPart& part : player->geometry().physicalBody.parts)
+        appendPartName(part);
+    for (const PhysicalBodyPart& part : player->geometry().physicalBody.extraParts)
+        appendPartName(part);
     return info;
 }
 
@@ -899,6 +943,63 @@ bool applyOwnedPose(Player& player)
              {"parts", partsJson}});
     }
     return true;
+}
+
+bool replicatedPose(std::uint32_t actorId, RagdollReplicationPose& out)
+{
+    auto it = gOwned.find(actorId);
+    if (it == gOwned.end() || !it->second.active || !it->second.player)
+        return false;
+    const OwnedActor& state = it->second;
+    const Player& player = *state.player;
+    out = RagdollReplicationPose{};
+    out.active = true;
+    out.mode = RAGDOLL_NET_LUAU;
+    out.sourceTick = static_cast<std::uint32_t>(player.movementSimulationTick);
+    out.rootPosition = player.pos;
+    out.rootYaw = player.yaw;
+    out.count = kRagdollLimbCount;
+    // The wire's six position slots carry authored local Euler rotations in
+    // degrees for mode RAGDOLL_NET_LUAU. No server render skeleton is required.
+    for (int i = 0; i < kRagdollLimbCount; ++i) {
+        const std::string limbName = kCanonicalLimbs[i];
+        ProceduralPose channels;
+        for (const PartPose& part : state.neutral)
+            if (part.name == limbName) applyPartChannels(channels, part);
+        for (const PartPose& part : state.pose)
+            if (part.name == limbName) applyPartChannels(channels, part);
+        out.limbs[i].position = channels.rotationEuler;
+        out.limbs[i].orientation = glm::quat(1.0f, 0.0f, 0.0f, 0.0f);
+    }
+    return true;
+}
+
+bool applyReplicatedLocalPose(Player& player, const RagdollReplicationPose& pose)
+{
+    if (pose.mode != RAGDOLL_NET_LUAU || !pose.active || pose.count == 0)
+        return false;
+    auto& skeleton = player.geometry().perfectPoseSkeleton;
+    if (skeleton.nodes.empty())
+        return false;
+    bool any = false;
+    for (int i = 0; i < pose.count && i < kRagdollLimbCount; ++i) {
+        const int node = resolveNode(player, kCanonicalLimbs[i]);
+        if (node < 0 || node >= static_cast<int>(skeleton.nodes.size()))
+            continue;
+        ProceduralPose channels;
+        channels.rotationEuler = pose.limbs[i].position;
+        channels.scale = glm::vec3(1.0f);
+        const glm::mat4 rest =
+            node < static_cast<int>(skeleton.restLocalTransforms.size())
+                ? skeleton.restLocalTransforms[static_cast<std::size_t>(node)]
+                : glm::mat4(1.0f);
+        skeleton.nodes[static_cast<std::size_t>(node)].localTransform =
+            rest * poseMatrix(channels);
+        any = true;
+    }
+    if (any)
+        player.updateModelWorldTransforms();
+    return any;
 }
 
 void noteRendered(const Player& player, std::uint64_t frameId)

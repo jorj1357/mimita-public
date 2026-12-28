@@ -1,6 +1,7 @@
 // Bloodtest presentation fade pass 2026-11-25
 // Build-latency matched measurement marker 2026-12-27 (comment-only).
 #include "entities/player-geometry.h"
+#include <nlohmann/json.hpp>
 #include "entities/actor-body.h"
 #include "entities/luau-animation-authoring.h"
 #include "input/input-router.h"
@@ -21,7 +22,6 @@
 #include "config/camera-config.h"
 #include "debug/debug-diag.h"
 #include "debug/debug-visuals.h"
-#include "physics/config.h"
 #include "debug/debug-log.h"
 #include "debug/structured-log.h"
 #include "debug/gl-debug.h"

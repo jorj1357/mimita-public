@@ -1,4 +1,5 @@
 #include "gui/hud/chat-bubble.h"
+#include "entities/player.h"
 #include "combat/weapon-viewmodel.h"
 #include "replay-editor.h"
 #include "replay/video-project-store.h"

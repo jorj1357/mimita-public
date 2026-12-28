@@ -3,6 +3,7 @@
 // idempotency record. The client only requests an authored offer and renders
 // the returned result; it never mutates gold or items for a purchase.
 #include "network/schema/packet-ids.h"
+#include "network/server-player.h"
 #include "network/schema/packet-gamemode.h"
 #include "network/server.h"
 #include "network/server-gamemode.h"

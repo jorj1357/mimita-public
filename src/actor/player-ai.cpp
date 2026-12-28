@@ -11,10 +11,10 @@
 * Does NOT own collision, damage, weapon formulas, or server authority.
 */
 #include "combat/player-weapon-runtime.h"
+#include "physics/collision-tuning.h"
 #include "world/world.h"
 #include "world/world-collision.h"
 #include "actor/player-ai.h"
-#include "npc/npc.h"
 
 #include <algorithm>
 #include <chrono>
@@ -43,7 +43,6 @@
 #include "physics/movement/movement-conversion.h"
 #include "physics/movement/movement-step.h"
 #include "physics/movement/physics-collision.h"
-#include "physics/config.h"
 #include "terminal/terminal-state.h"
 #include "debug/structured-log.h"
 

@@ -7,6 +7,7 @@
 #include "debug/structured-log.h"
 #include "gamemode/map-config.h"
 #include "map/map-authored-geometry.h"
+#include "network/local-gameplay-readiness.h"
 #include "world/world.h"
 
 #include "world/world-render.h"
@@ -22,6 +23,11 @@ namespace MimitaNet {
 
 bool gNetDamageDebug = false;
 bool gNetHitDebug = false;
+
+uint64_t mpLocalLifecycleId(const MultiplayerContext& ctx)
+{
+    return localLifecycleId(ctx.localServerEpoch, ctx.lastKnownSpawnGeneration);
+}
 
 namespace {
 

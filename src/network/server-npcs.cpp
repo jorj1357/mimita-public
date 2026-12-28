@@ -12,8 +12,13 @@
 */
 
 #include "combat/player-weapon-runtime.h"
+#include "network/server-player.h"
+#include "network/server-npc.h"
+#include "network/server-headless-world.h"
+#include <nlohmann/json.hpp>
 #include "entities/player-geometry.h"
 #include "physics/collision-constants.h"
+#include "network/simulation-constants.h"
 #include "network/schema/packet-snapshot.h"
 #include "network/schema/packet-ids.h"
 #include "network/schema/packet-gamemode.h"

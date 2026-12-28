@@ -1,4 +1,6 @@
 #include "entities/player-geometry.h"
+#include "npc/npc.h"
+#include "entities/player.h"
 #include "shadow-commands.h"
 #include "game/resident-state-module.h"
 #include "shadow-config.h"
@@ -8,8 +10,6 @@
 #include "devtools/terminal.h"
 #include "effects/hit-effects.h"
 #include "effects/effect-part.h"
-#include "entities/player.h"
-#include "npc/npc.h"
 #include "debug/debug-log.h"
 
 

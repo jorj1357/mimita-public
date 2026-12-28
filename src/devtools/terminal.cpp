@@ -1,4 +1,5 @@
 #include "terminal.h"
+#include "npc/npc-spawn-config.h"
 #include "luau/capability-registry.h"
 #include "npc/npc.h"
 #include "game/resident-state-module.h"
@@ -23,7 +24,6 @@
 #include "devtools/account-config.h"
 #include "gui/ui-text-input.h"
 #include "input/input-commands.h"
-#include "physics/config.h"
 #include "replay/replay.h"
 #include "entities/player.h"
 #include "terminal/terminal-state.h"

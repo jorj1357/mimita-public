@@ -1,3 +1,5 @@
+#include "physics/movement/collision-movement-contact.h"
+#include "entities/player-dimensions.h"
 #include "entities/player-geometry.h"
 #include <cstdio>
 #include <cmath>
@@ -5,7 +7,6 @@
 #include <string>
 #include <algorithm>
 #include <glm/glm.hpp>
-#include "physics/config.h"
 #include "world/world.h"
 #include "world/world-collision.h"
 #include "entities/player.h"

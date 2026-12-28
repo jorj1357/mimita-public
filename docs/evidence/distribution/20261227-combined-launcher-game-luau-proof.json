@@ -1,0 +1,373 @@
+{
+  "evidence_kind": "combined-local-signed-launcher-real-game-luau-ui",
+  "launcher": "C:\\mimita-v9\\.dev\\launcher-builds\\2026-12-27T18-52-50.211Z\\MimitaLauncher.exe",
+  "game_generation_dll": "C:\\mimita-v9\\build\\game\\generation-1664\\game-g1664.dll",
+  "build_ids": {
+    "A": "unstable-1111111111111111111111111111111111111111",
+    "B": "unstable-2222222222222222222222222222222222222222"
+  },
+  "install_root": "C:\\mimita-v9\\.dev\\combined-update-proof\\install-root",
+  "launcher_returncode": 0,
+  "active_build": "unstable-2222222222222222222222222222222222222222",
+  "launcher_session_id": "session-103470078-17248-1",
+  "launcher_journal": "C:\\mimita-v9\\.dev\\combined-update-proof\\install-root\\logs\\distribution-events.jsonl",
+  "game_journals": [
+    "C:\\mimita-v9\\.dev\\combined-update-proof\\install-root\\versions\\unstable-1111111111111111111111111111111111111111\\logs\\12-27-2026\\20261227_150313\\events.jsonl",
+    "C:\\mimita-v9\\.dev\\combined-update-proof\\install-root\\versions\\unstable-2222222222222222222222222222222222222222\\logs\\12-27-2026\\20261227_150313\\events.jsonl",
+    "C:\\mimita-v9\\.dev\\combined-update-proof\\install-root\\versions\\unstable-2222222222222222222222222222222222222222\\logs\\12-27-2026\\20261227_150408\\events.jsonl"
+  ],
+  "launcher_events": {
+    "activated": [
+      {
+        "owner": "launcher",
+        "process_role": "launcher",
+        "pid": 17248,
+        "launcher_session_id": "session-103470078-17248-1",
+        "update_id": "update-103470093-17248-3",
+        "channel": "unstable",
+        "candidate_build_id": "unstable-1111111111111111111111111111111111111111",
+        "candidate_sequence": 1,
+        "build_id": "unstable-1111111111111111111111111111111111111111",
+        "active_build_id": "unstable-1111111111111111111111111111111111111111",
+        "previous_build_id": "",
+        "active_sequence": 1,
+        "manifest_sha256": "b38db50a80686c67e28cb5277bc49ea1606de66ae09e9b3f59f1a85d04a7c71e",
+        "game_running_at_activation": false
+      },
+      {
+        "owner": "launcher",
+        "process_role": "launcher",
+        "pid": 17248,
+        "launcher_session_id": "session-103470078-17248-1",
+        "launch_id": "launch-103470437-17248-5",
+        "update_id": "unstable-2222222222222222222222222222222222222222",
+        "channel": "unstable",
+        "installed_build_id": "unstable-1111111111111111111111111111111111111111",
+        "installed_sequence": 1,
+        "candidate_build_id": "unstable-2222222222222222222222222222222222222222",
+        "candidate_sequence": 2,
+        "build_id": "unstable-2222222222222222222222222222222222222222",
+        "active_build_id": "unstable-2222222222222222222222222222222222222222",
+        "previous_build_id": "unstable-1111111111111111111111111111111111111111",
+        "active_sequence": 2,
+        "manifest_sha256": "5fd11176a6c91702587ff4c6c99002f84b12edfd80f73cb50be084cb47983b93",
+        "game_running_at_activation": false
+      }
+    ],
+    "staged": [
+      {
+        "owner": "launcher",
+        "process_role": "launcher",
+        "pid": 17248,
+        "launcher_session_id": "session-103470078-17248-1",
+        "update_id": "update-103470093-17248-3",
+        "channel": "unstable",
+        "candidate_build_id": "unstable-1111111111111111111111111111111111111111",
+        "candidate_sequence": 1,
+        "build_id": "unstable-1111111111111111111111111111111111111111",
+        "installed_build_id": "",
+        "installed_sequence": 0,
+        "manifest_sha256": "b38db50a80686c67e28cb5277bc49ea1606de66ae09e9b3f59f1a85d04a7c71e",
+        "ready_to_restart": true
+      },
+      {
+        "owner": "launcher",
+        "process_role": "launcher",
+        "pid": 17248,
+        "launcher_session_id": "session-103470078-17248-1",
+        "launch_id": "launch-103470437-17248-5",
+        "update_id": "update-103481015-17248-8",
+        "channel": "unstable",
+        "installed_build_id": "unstable-1111111111111111111111111111111111111111",
+        "installed_sequence": 1,
+        "candidate_build_id": "unstable-2222222222222222222222222222222222222222",
+        "candidate_sequence": 2,
+        "build_id": "unstable-2222222222222222222222222222222222222222",
+        "manifest_sha256": "5fd11176a6c91702587ff4c6c99002f84b12edfd80f73cb50be084cb47983b93",
+        "ready_to_restart": true
+      }
+    ]
+  },
+  "game_ui_reports": [
+    {
+      "journal": "C:\\mimita-v9\\.dev\\combined-update-proof\\install-root\\versions\\unstable-1111111111111111111111111111111111111111\\logs\\12-27-2026\\20261227_150313\\events.jsonl",
+      "event": "distribution.ui.reported",
+      "fields": {
+        "auto_download": true,
+        "build_id": "unstable-2222222222222222222222222222222222222222",
+        "candidate_build_id": "unstable-2222222222222222222222222222222222222222",
+        "channel": "unstable",
+        "client_tick": 507,
+        "detail": "channel=unstable,state=staging",
+        "installed_build_id": "unstable-1111111111111111111111111111111111111111",
+        "launcher_session_id": "session-103470078-17248-1",
+        "owner": "game",
+        "phase": "banner_shown",
+        "pid": 25348,
+        "process_role": "game",
+        "restart_behavior": "auto_safe_menu",
+        "safe": true,
+        "safety_reasons": "",
+        "ui_state": "staging"
+      },
+      "launcher_session_id": ""
+    },
+    {
+      "journal": "C:\\mimita-v9\\.dev\\combined-update-proof\\install-root\\versions\\unstable-2222222222222222222222222222222222222222\\logs\\12-27-2026\\20261227_150313\\events.jsonl",
+      "event": "distribution.ui.reported",
+      "fields": {
+        "auto_download": true,
+        "build_id": "unstable-2222222222222222222222222222222222222222",
+        "candidate_build_id": "unstable-2222222222222222222222222222222222222222",
+        "channel": "unstable",
+        "client_tick": 507,
+        "detail": "channel=unstable,state=staging",
+        "installed_build_id": "unstable-1111111111111111111111111111111111111111",
+        "launcher_session_id": "session-103470078-17248-1",
+        "owner": "game",
+        "phase": "banner_shown",
+        "pid": 25348,
+        "process_role": "game",
+        "restart_behavior": "auto_safe_menu",
+        "safe": true,
+        "safety_reasons": "",
+        "ui_state": "staging"
+      },
+      "launcher_session_id": ""
+    },
+    {
+      "journal": "C:\\mimita-v9\\.dev\\combined-update-proof\\install-root\\versions\\unstable-2222222222222222222222222222222222222222\\logs\\12-27-2026\\20261227_150408\\events.jsonl",
+      "event": "distribution.ui.reported",
+      "fields": {
+        "auto_download": true,
+        "build_id": "unstable-2222222222222222222222222222222222222222",
+        "candidate_build_id": "unstable-2222222222222222222222222222222222222222",
+        "channel": "unstable",
+        "client_tick": 5,
+        "detail": "channel=unstable,state=failed",
+        "installed_build_id": "unstable-2222222222222222222222222222222222222222",
+        "launcher_session_id": "session-103470078-17248-1",
+        "owner": "game",
+        "phase": "banner_shown",
+        "pid": 4708,
+        "process_role": "game",
+        "restart_behavior": "auto_safe_menu",
+        "safe": false,
+        "safety_reasons": "main_menu_not_active",
+        "ui_state": "failed"
+      },
+      "launcher_session_id": ""
+    },
+    {
+      "journal": "C:\\mimita-v9\\.dev\\combined-update-proof\\install-root\\versions\\unstable-2222222222222222222222222222222222222222\\logs\\12-27-2026\\20261227_150408\\events.jsonl",
+      "event": "distribution.ui.reported",
+      "fields": {
+        "auto_download": true,
+        "build_id": "unstable-2222222222222222222222222222222222222222",
+        "candidate_build_id": "unstable-2222222222222222222222222222222222222222",
+        "channel": "unstable",
+        "client_tick": 10,
+        "detail": "no prompt",
+        "installed_build_id": "unstable-2222222222222222222222222222222222222222",
+        "launcher_session_id": "session-103470078-17248-1",
+        "owner": "game",
+        "phase": "closed",
+        "pid": 4708,
+        "process_role": "game",
+        "restart_behavior": "auto_safe_menu",
+        "safe": true,
+        "safety_reasons": "",
+        "ui_state": "idle"
+      },
+      "launcher_session_id": ""
+    },
+    {
+      "journal": "C:\\mimita-v9\\.dev\\combined-update-proof\\install-root\\versions\\unstable-2222222222222222222222222222222222222222\\logs\\12-27-2026\\20261227_150408\\events.jsonl",
+      "event": "distribution.ui.reported",
+      "fields": {
+        "auto_download": true,
+        "build_id": "unstable-2222222222222222222222222222222222222222",
+        "candidate_build_id": "unstable-2222222222222222222222222222222222222222",
+        "channel": "unstable",
+        "client_tick": 122,
+        "detail": "channel=unstable,state=failed",
+        "installed_build_id": "unstable-2222222222222222222222222222222222222222",
+        "launcher_session_id": "session-103470078-17248-1",
+        "owner": "game",
+        "phase": "banner_shown",
+        "pid": 4708,
+        "process_role": "game",
+        "restart_behavior": "auto_safe_menu",
+        "safe": true,
+        "safety_reasons": "",
+        "ui_state": "failed"
+      },
+      "launcher_session_id": ""
+    },
+    {
+      "journal": "C:\\mimita-v9\\.dev\\combined-update-proof\\install-root\\versions\\unstable-2222222222222222222222222222222222222222\\logs\\12-27-2026\\20261227_150408\\events.jsonl",
+      "event": "distribution.ui.reported",
+      "fields": {
+        "auto_download": true,
+        "client_tick": 251,
+        "detail": "no prompt",
+        "launcher_session_id": "session-103470078-17248-1",
+        "owner": "game",
+        "phase": "closed",
+        "pid": 4708,
+        "process_role": "game",
+        "restart_behavior": "ask",
+        "safe": true,
+        "safety_reasons": "",
+        "ui_state": "none"
+      },
+      "launcher_session_id": ""
+    },
+    {
+      "journal": "C:\\mimita-v9\\.dev\\combined-update-proof\\install-root\\versions\\unstable-2222222222222222222222222222222222222222\\logs\\12-27-2026\\20261227_150408\\events.jsonl",
+      "event": "distribution.ui.reported",
+      "fields": {
+        "auto_download": true,
+        "build_id": "unstable-2222222222222222222222222222222222222222",
+        "candidate_build_id": "unstable-2222222222222222222222222222222222222222",
+        "channel": "unstable",
+        "client_tick": 252,
+        "detail": "channel=unstable,state=failed",
+        "installed_build_id": "unstable-2222222222222222222222222222222222222222",
+        "launcher_session_id": "session-103470078-17248-1",
+        "owner": "game",
+        "phase": "banner_shown",
+        "pid": 4708,
+        "process_role": "game",
+        "restart_behavior": "auto_safe_menu",
+        "safe": true,
+        "safety_reasons": "",
+        "ui_state": "failed"
+      },
+      "launcher_session_id": ""
+    },
+    {
+      "journal": "C:\\mimita-v9\\.dev\\combined-update-proof\\install-root\\versions\\unstable-2222222222222222222222222222222222222222\\logs\\12-27-2026\\20261227_150408\\events.jsonl",
+      "event": "distribution.ui.reported",
+      "fields": {
+        "auto_download": true,
+        "client_tick": 640,
+        "detail": "no prompt",
+        "launcher_session_id": "session-103470078-17248-1",
+        "owner": "game",
+        "phase": "closed",
+        "pid": 4708,
+        "process_role": "game",
+        "restart_behavior": "ask",
+        "safe": true,
+        "safety_reasons": "",
+        "ui_state": "none"
+      },
+      "launcher_session_id": ""
+    },
+    {
+      "journal": "C:\\mimita-v9\\.dev\\combined-update-proof\\install-root\\versions\\unstable-2222222222222222222222222222222222222222\\logs\\12-27-2026\\20261227_150408\\events.jsonl",
+      "event": "distribution.ui.reported",
+      "fields": {
+        "auto_download": true,
+        "build_id": "unstable-2222222222222222222222222222222222222222",
+        "candidate_build_id": "unstable-2222222222222222222222222222222222222222",
+        "channel": "unstable",
+        "client_tick": 641,
+        "detail": "channel=unstable,state=failed",
+        "installed_build_id": "unstable-2222222222222222222222222222222222222222",
+        "launcher_session_id": "session-103470078-17248-1",
+        "owner": "game",
+        "phase": "banner_shown",
+        "pid": 4708,
+        "process_role": "game",
+        "restart_behavior": "auto_safe_menu",
+        "safe": true,
+        "safety_reasons": "",
+        "ui_state": "failed"
+      },
+      "launcher_session_id": ""
+    },
+    {
+      "journal": "C:\\mimita-v9\\.dev\\combined-update-proof\\install-root\\versions\\unstable-2222222222222222222222222222222222222222\\logs\\12-27-2026\\20261227_150408\\events.jsonl",
+      "event": "distribution.ui.reported",
+      "fields": {
+        "auto_download": true,
+        "client_tick": 1029,
+        "detail": "no prompt",
+        "launcher_session_id": "session-103470078-17248-1",
+        "owner": "game",
+        "phase": "closed",
+        "pid": 4708,
+        "process_role": "game",
+        "restart_behavior": "ask",
+        "safe": true,
+        "safety_reasons": "",
+        "ui_state": "none"
+      },
+      "launcher_session_id": ""
+    },
+    {
+      "journal": "C:\\mimita-v9\\.dev\\combined-update-proof\\install-root\\versions\\unstable-2222222222222222222222222222222222222222\\logs\\12-27-2026\\20261227_150408\\events.jsonl",
+      "event": "distribution.ui.reported",
+      "fields": {
+        "auto_download": true,
+        "build_id": "unstable-2222222222222222222222222222222222222222",
+        "candidate_build_id": "unstable-2222222222222222222222222222222222222222",
+        "channel": "unstable",
+        "client_tick": 1030,
+        "detail": "channel=unstable,state=failed",
+        "installed_build_id": "unstable-2222222222222222222222222222222222222222",
+        "launcher_session_id": "session-103470078-17248-1",
+        "owner": "game",
+        "phase": "banner_shown",
+        "pid": 4708,
+        "process_role": "game",
+        "restart_behavior": "auto_safe_menu",
+        "safe": true,
+        "safety_reasons": "",
+        "ui_state": "failed"
+      },
+      "launcher_session_id": ""
+    }
+  ],
+  "game_restart_requests": [
+    {
+      "journal": "C:\\mimita-v9\\.dev\\combined-update-proof\\install-root\\versions\\unstable-1111111111111111111111111111111111111111\\logs\\12-27-2026\\20261227_150313\\events.jsonl",
+      "event": "distribution.update.restart_requested",
+      "fields": {
+        "build_id": "unstable-2222222222222222222222222222222222222222",
+        "candidate_build_id": "unstable-2222222222222222222222222222222222222222",
+        "channel": "unstable",
+        "client_tick": 527,
+        "installed_build_id": "unstable-1111111111111111111111111111111111111111",
+        "launcher_session_id": "session-103470078-17248-1",
+        "owner": "game",
+        "pid": 25348,
+        "process_role": "game",
+        "reason": "safe_menu_auto",
+        "safe": true
+      },
+      "launcher_session_id": ""
+    },
+    {
+      "journal": "C:\\mimita-v9\\.dev\\combined-update-proof\\install-root\\versions\\unstable-2222222222222222222222222222222222222222\\logs\\12-27-2026\\20261227_150313\\events.jsonl",
+      "event": "distribution.update.restart_requested",
+      "fields": {
+        "build_id": "unstable-2222222222222222222222222222222222222222",
+        "candidate_build_id": "unstable-2222222222222222222222222222222222222222",
+        "channel": "unstable",
+        "client_tick": 527,
+        "installed_build_id": "unstable-1111111111111111111111111111111111111111",
+        "launcher_session_id": "session-103470078-17248-1",
+        "owner": "game",
+        "pid": 25348,
+        "process_role": "game",
+        "reason": "safe_menu_auto",
+        "safe": true
+      },
+      "launcher_session_id": ""
+    }
+  ],
+  "pass": true
+}

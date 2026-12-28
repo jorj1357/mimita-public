@@ -8,6 +8,8 @@
 */
 
 #include "map/map-mesh-types.h"
+#include "entities/player-dimensions.h"
+#include "physics/movement/movement-legacy-tuning.h"
 #include "entities/player-geometry.h"
 #include "physics/physical-entity.h"
 #include "editor/authored-physics-preview.h"
@@ -42,7 +44,6 @@
 #include <glm/gtx/quaternion.hpp>
 #include <nlohmann/json.hpp>
 
-#include "physics/config.h"
 #include "physics/movement/actor-triangle-solver.h"
 #include "physics/movement/collision-aabb-tree.h"
 #include "physics/movement/physics-collision-shared.h"

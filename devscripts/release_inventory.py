@@ -55,6 +55,8 @@ def excluded(relative: str) -> bool:
     lower = relative.lower()
     if lower == "config/accounts/default.json":
         return False
+    if lower.rsplit("/", 1)[-1] in (".gitkeep", ".keep"):
+        return True
     if lower in EXCLUDED_PATHS or lower.endswith(EXCLUDED_SUFFIXES):
         return True
     if "/donttrack/" in lower or lower.rsplit("/", 1)[-1].startswith("readme"):
@@ -192,8 +194,20 @@ def collect_runtime_files(
     for relative in RUNTIME_FILES:
         add(relative, source_root.joinpath(*relative.split("/")))
 
-    for directory in RUNTIME_DIRS:
+    presence_config = source_root / "config/discord-presence.json"
+    if presence_config.is_file():
+        try:
+            presence_enabled = json.loads(presence_config.read_text(encoding="utf-8")).get("enabled", False)
+        except (ValueError, OSError) as error:
+            raise ReleaseError(f"invalid Discord presence configuration: {error}") from error
+        if presence_enabled or (source_root / "discord_partner_sdk.dll").is_file():
+            add("discord_partner_sdk.dll", source_root / "discord_partner_sdk.dll")
+            add("discord-sdk-notices.txt", source_root / "external/discord-social-sdk/License-Notices.txt")
+
+    for directory in RUNTIME_DIRS + ("scripts",):
         base = source_root / directory
+        if directory == "scripts" and not base.is_dir():
+            continue
         if not base.is_dir():
             raise ReleaseError(f"required runtime directory is missing: {directory}")
         for path in sorted(item for item in base.rglob("*") if item.is_file()):

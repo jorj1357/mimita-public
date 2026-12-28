@@ -11,6 +11,7 @@
 #include <glm/glm.hpp>
 
 struct Player;
+struct RagdollReplicationPose;
 
 namespace LuauAnim {
 
@@ -91,5 +92,13 @@ bool applyOwnedPose(Player& player);
 // Called by the renderer after it consumed the current skeleton pose. Emits a
 // bounded first-render event per (revision, has-pose) transition.
 void noteRendered(const Player& player, std::uint64_t frameId);
+
+// Build the six canonical limb world transforms for a currently owned actor so
+// the server can replicate the authoritative Luau pose to remote clients.
+bool replicatedPose(std::uint32_t actorId, RagdollReplicationPose& out);
+
+// Apply a server-authored local limb rotation pose to a client presentation
+// Player. Used for remote actors and the local player when server owns limbs.
+bool applyReplicatedLocalPose(Player& player, const RagdollReplicationPose& pose);
 
 } // namespace LuauAnim

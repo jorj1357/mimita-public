@@ -225,6 +225,10 @@ std::string gUnsafeReasons;
 bool gSafeToRestart = false;
 bool gStartupReadyWritten = false;
 int gStartupReadyAttempts = 0;
+bool gUiOpenRequested = false;
+bool gLuauUiActive = false;
+std::string gLastUiReportKey;
+std::string gLastUiActionKey;
 bool gMainMenuProgressLogged = false;
 uint64_t gClientTick = 0;
 
@@ -406,12 +410,17 @@ void pollState()
 
     const std::string previousState = gState.state;
     const std::string previousBuildId = gState.buildId;
-    if (next.buildId != previousBuildId) {
-        gExitSentBuildId.clear();
-        gPromptedLoggedBuildId.clear();
-        gDeferredLoggedKey.clear();
-        gRestartOfferedBuildId.clear();
-        gAcceptedBuildId.clear();
+    if (next.buildId != previousBuildId || next.state != previousState) {
+        // A new state/build must be reported by the live Luau app again before
+        // the native fallback yields to it.
+        if (next.buildId != previousBuildId) {
+            gExitSentBuildId.clear();
+            gPromptedLoggedBuildId.clear();
+            gDeferredLoggedKey.clear();
+            gRestartOfferedBuildId.clear();
+            gAcceptedBuildId.clear();
+        }
+        gLuauUiActive = false;
     }
     if (next.state == "failed" && previousState != "failed")
         gAcceptedBuildId.clear();
@@ -478,6 +487,62 @@ void setMainMenuSafe(bool safe, const std::string& unsafeReasons)
 {
     gSafeToRestart = safe;
     gUnsafeReasons = safe ? std::string() : unsafeReasons;
+}
+
+void openSettingsUi()
+{
+    gUiOpenRequested = true;
+    logDistributionEvent("distribution.ui.settings.requested", "settings menu requested updater UI",
+                         nlohmann::json{{"source", "settings_menu"}});
+}
+
+void closeSettingsUi()
+{
+    gUiOpenRequested = false;
+    gLuauUiActive = false;
+}
+
+bool uiOpenRequested()
+{
+    return gUiOpenRequested;
+}
+
+void setLuauUiActive(bool active)
+{
+    gLuauUiActive = active;
+}
+
+bool luauUiActive()
+{
+    return gLuauUiActive;
+}
+
+void reportLuauUi(const std::string& phase, const std::string& detail)
+{
+    gLuauUiActive = true;
+    const std::string state = gState.valid ? gState.state : std::string("none");
+    const std::string build = gState.valid ? gState.buildId : std::string();
+    const std::string key = phase + "|" + state + "|" + build + "|" + gUnsafeReasons;
+    if (key == gLastUiReportKey) return;
+    gLastUiReportKey = key;
+    logDistributionEvent("distribution.ui.reported", "Luau updater UI rendered",
+                         nlohmann::json{{"phase", phase},
+                                        {"detail", detail},
+                                        {"ui_state", state},
+                                        {"auto_download", gState.valid ? gState.autoDownload : true},
+                                        {"restart_behavior", gState.valid ? gState.restartBehavior : std::string("ask")},
+                                        {"safe", gSafeToRestart},
+                                        {"safety_reasons", gUnsafeReasons}});
+}
+
+void reportUiAction(const std::string& action, const std::string& detail)
+{
+    const std::string key = action + "|" + detail + "|" +
+        (gState.valid ? gState.buildId : std::string());
+    if (key == gLastUiActionKey) return;
+    gLastUiActionKey = key;
+    logDistributionEvent("distribution.ui.action", "Luau updater UI submitted action",
+                         nlohmann::json{{"action", action}, {"detail", detail}});
 }
 
 bool isPromptActive()
@@ -590,6 +655,10 @@ bool handlePromptKey(int key, int action)
 void renderPrompt()
 {
     if (!isPromptActive()) return;
+    // The live Luau updater app owns presentation when it has rendered the
+    // current state. If the script is missing/failed, this native fallback
+    // still draws the prompt and handles J/K.
+    if (gLuauUiActive) return;
     const std::string effective = effectiveState();
     const std::string buildId = sanitizePromptText(gState.buildId, 48);
 

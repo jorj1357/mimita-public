@@ -1,5 +1,6 @@
 #include <cstdio>
-#include "npc/npc.h"
+#include "network/server-listen-state.h"
+#include "entities/player.h"
 #include "game/resident-state-module.h"
 #include <cstdlib>
 #include <cmath>

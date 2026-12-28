@@ -2,10 +2,12 @@
 // Compiled disaster primitive runtime. See disaster-primitives.h.
 
 #include "physics/collision-primitives.h"
+#include "network/server-player.h"
+#include "network/server-npc.h"
+#include "network/server-headless-world.h"
 #include "network/schema/packet-ids.h"
 #include "network/schema/packet-gamemode.h"
 #include "network/schema/packet-common.h"
-#include "physics/config.h"
 #include "gamemode/disaster-primitives.h"
 
 #include <algorithm>

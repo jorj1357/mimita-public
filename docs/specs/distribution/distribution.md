@@ -571,3 +571,100 @@ multiplayer_active, map_editor_active, map_editor_unsaved, gui_editor_unsaved,
 luau_buffer_unsaved, main_menu_not_active and user_dismissed. Absence of checks
 while closed is proven by no check event in the closed interval plus process/
 service inspection; a dead process cannot emit an event.
+
+## Manual publishing on the developer PC and later release notifications
+
+Decision, 2026-12-27, context `ctx-cac248882579`, issue `issue-0bff776475f1`.
+The developer wants their own PC to build and publish, with a manual Build &
+Publish action in Dev Loop and visible progress through the whole process.
+Release-ready notifications are desired later for faster player detection.
+This records the direction for implementation and does not authorize a public
+release or production key creation.
+
+The Dev Loop panel should show the selected channel, pushed commit, last
+published build and current step. The action targets an exact authorized pushed
+commit and uses the existing release-build authority and build queue. Show
+preflight, game and launcher builds, packaging, signing, upload verification,
+publication and Discord delivery status. Show failures and retry from a safe
+boundary. Public publication requires an authorized action. Automatic publishing
+on push remains a later opt-in choice.
+
+Create and secure the production signing key on the chosen publisher PC before
+the first production signed release. Embed only its public key in the bootstrap
+launcher. Keep the private key outside the repository and client packages.
+
+Later, a release-ready notification service may announce a successfully
+published, verified build ID and channel to connected launchers. A push or an
+in-progress build is insufficient. Evaluate a small authenticated publisher
+endpoint and an outbound client subscription with reconnect and deduplication.
+Keep the signed release feed authoritative and retain periodic checks as fallback.
+Clients must verify every manifest and archive regardless of notification origin.
+No service or polling runs on a player's PC while MiMITA and its launcher are
+closed. Record latency from publish to detection and failures without exposing
+publisher credentials.
+
+### Luau updater presentation and failure retry (2026-12-27)
+
+The built-in Luau app `scripts/apps/update-settings.luau` (embedded in
+`src/luau/updater-ui-script.generated.h`) runs in its own client runtime
+(`updater-ui-runtime`) while the game is open. It opens automatically when the
+launcher state has an active prompt, reports `banner_shown` / `settings_opened`
+through the narrow `update.ui_report` capability, and submits preference or
+action requests through `update.set_preferences` / `update.request`. The
+existing Settings menu Extra tab opens the same app through
+`UpdateClient::openSettingsUi()`; terminal `update_ui [open|close|status]`
+exposes the same transition for scenarios. While the live Luau app has
+reported the current state it owns presentation and the native prompt yields;
+if the script fails to load or stops reporting, the native prompt renders and
+handles J/K as a fallback. No duplicate prompt is drawn.
+
+Events: `distribution.ui.settings.requested` (settings menu), 
+`distribution.ui.reported` (bounded phase/state/build dedup; fields include
+channel, candidate/build IDs, auto_download, restart_behavior, safe,
+safety_reasons), and `distribution.ui.action` (set_preferences/request action
+summary). All flow through the game `events.jsonl` with the existing
+launcher_session_id/update correlation fields.
+
+Failed feed verification and staging clear the selected channel's ETag cache
+so a transient corrupt archive, interrupted download or rate-limit failure is
+retried on the next check instead of becoming a permanent 304. Disk-full
+preflight rejects before any archive GET and leaves the active pointer
+unchanged. Partial `.part`/staging files are removed on failure.
+
+## Release Publishing panel and future push notifications (2026-12-27)
+
+Decision, issue `issue-0bff776475f1`. The existing Dev Loop dashboard owns a
+RELEASE PUBLISHING panel showing the latest pushed unstable commit
+(`origin/unstable`), latest published release, selected full commit SHA, fixed
+unstable channel, current step index, elapsed seconds, bounded error text and
+the eight-stage checklist: verify authorized pushed commit, build game EXE and
+DLL, build launcher, package assets and Luau scripts, sign manifest, upload and
+verify, publish release, notify Discord. Buttons are Build & Publish Unstable
+(root dev-loop exact-commit release-build), Mock Publish (local test key) and
+Safe Retry; secrets are never read into UI labels and worker errors are
+redacted before display.
+
+The real button submits the existing root dev-loop `release-build` action for
+the exact selected pushed commit after creating an auto-approved coordination
+build request and a verified push-job file. The dev-loop remains the only
+compiler and publisher. Artifacts are extracted from the exact commit tree;
+builder-local toolchain runtime dependencies (glfw3.dll, MinGW runtime DLLs)
+are staged only when absent and their hashes are recorded in the signed
+manifest. Empty `.gitkeep` files are excluded. Luau `scripts/` are now included
+in release archives when present in the committed tree.
+
+Mock mode uses the same `release_builder.package_and_publish_built_commit`
+pipeline with a generated test key, a committed local mock source tree, mock
+GitHub client and mock Discord sender. It must never use production keys or a
+public webhook. Failure injection verifies the GUI shows the bounded error and
+that Retry creates a fresh run which succeeds without reusing a partial
+release.
+
+Future milestone (not implemented now): release-ready push notifications to
+running clients. Keep the existing startup and periodic conditional updater
+checks (approximately 30 min with ETag/backoff) as the correctness fallback.
+A future optional server-sent event/relay notification must be idempotent per
+channel build ID, must not be required for offline/startup correctness, and
+must never carry trust decisions; clients still fetch and verify the signed
+manifest/archive from GitHub. No always-on service is required for the current
+milestone.

@@ -1,6 +1,6 @@
 // 08 21 2026, 12 00
-#include "physics/config.h"
 #include "network/multiplayer-context.h"
+#include "network/server-listen-state.h"
 #include "game/duel.h"
 #include "game/window-bridge-module.h"
 /* purpose
@@ -2336,6 +2336,10 @@ void guiMain(GLFWwindow* win, GameState& state)
         {
             MainMenuResult r = drawMainMenu(win);
             mainMenuFrameRendered = true;
+            // Shared Luau app windows (including the updater UI) render above
+            // the main menu. No duplicate native prompt is drawn while this
+            // script is live.
+            LuauAppUi::render(win);
 
             if (r.goPlay)
             {
@@ -2564,6 +2568,7 @@ void guiMain(GLFWwindow* win, GameState& state)
         case GUI_MENU_SETTINGS:
         {
             SettingsMenuResult r = drawSettingsMenu(win);
+            LuauAppUi::render(win);
 
             if (r.signOut)
             {

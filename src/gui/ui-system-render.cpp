@@ -1,4 +1,5 @@
 #include "gui/ui-system.h"
+#include <nlohmann/json.hpp>
 #include <cstdint>
 #include "game/gl-resource-bridge-module.h"
 #include "gui/ui-system-internal.h"

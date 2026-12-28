@@ -1,10 +1,10 @@
 // build cache refresh 2026-11-24
 #include "entities/actor-body.h"
+#include "entities/player.h"
 #include "network/schema/packet-ids.h"
 #include "network/schema/packet-common.h"
 #include "network/schema/packet-combat.h"
 #include "combat/weapon-audio.h"
-#include "npc/npc.h"
 #include "game/resident-state-module.h"
 // 07 31 2026, 14 50
 /* purpose

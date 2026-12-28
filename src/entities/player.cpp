@@ -10,6 +10,9 @@
 // Owner spec: docs/specs/movement/movement.md#R-MOVE-CROUCH-ANCHOR-01
 
 #include "config.h"
+#include "entities/player-dimensions.h"
+#include "physics/movement/movement-legacy-tuning.h"
+#include <nlohmann/json.hpp>
 #include "player.h"
 #include "entities/player-geometry.h"
 #include "physics/movement/player-movement-state.h"
@@ -46,7 +49,6 @@
 #include "gui/hud/chat-state.h"
 #include "physics/movement/actor-final-pose-state.h"
 #include "physics/movement/crouch-capsule.h"
-#include "physics/config.h"
 #include "vip/vip-appearance.h"
 
 

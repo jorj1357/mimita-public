@@ -9,6 +9,10 @@
 */
 
 #include "network/server.h"
+#include "network/server-player.h"
+#include "network/server-npc.h"
+#include "network/server-headless-world.h"
+#include "network/server-listen-state.h"
 #include "utils/thread-name.h"
 #include "host/abi/game-server-abi.h"
 #include "host/host-runtime.h"

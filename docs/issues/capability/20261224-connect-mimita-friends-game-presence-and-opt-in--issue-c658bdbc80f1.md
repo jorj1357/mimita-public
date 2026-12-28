@@ -88,3 +88,100 @@ that update things idk the flow
 
 do we ahve that workign
 ```
+
+## User context
+
+### 2026-12-27T19:43:07.347Z — codex-discord-presence
+
+<!-- user-context:ctx-039ba9f28e9f -->
+Context: `ctx-039ba9f28e9f`
+Source reference: `codex-discord-presence-user-20261227`
+
+```text
+so waht do we  do with magic want act as if whaetever we ewant to do is gona wowrk
+
+discord integraton can we do that now?
+
+so i start mimta serevr = it alread 
+its in discord righ now
+but put roles so thatu get a ping when  it starts
+
+or 
+discord presence i tihnk thats super cool
+we shoudl do that i tink first
+
+but need to get like 1000 ppl in server? to count as  a game to claim 
+what do we do next
+```
+
+## User context
+
+### 2026-12-28T03:01:22.428Z — discord-social-integration
+
+<!-- user-context:ctx-ff9f5242c8b0 -->
+Context: `ctx-ff9f5242c8b0`
+Source reference: `codex-discord-social-01a2b827-user`
+
+```text
+we shoudl get  status and join game and discord frineds right now
+```
+
+## Agent suggestion
+
+### 2026-12-28T03:03:01.191Z — discord-social-integration
+
+Decision ctx-ff9f5242c8b0: implement Discord status, Join Game and authorized friends together. Target contract is docs/specs/social/discord-integration.md. Official Discord application ID and C++ Social SDK archive are pending user setup via Developer Portal. No SDK integration or live proof claimed. Reuse existing join queue and website friendships; keep private room data and tokens out of logs.
+
+## Attempt
+
+### 2026-12-28T15:34:36.560Z — discord-social-integration
+
+Source: build (build-request-4af852618e72:requested)
+Hypothesis: Integrate official Discord desktop presence SDK R-DISCORD-PRESENCE-01
+Result: unknown
+Files: src/social/discord-presence.cpp, src/social/discord-presence.h, src/engine/whole-game-entry.cpp, external/discord-social-sdk/include/cdiscord.h
+Build: build-request-4af852618e72 generation=0
+Run: 
+Next: wait for build approval and publish
+
+## Agent suggestion
+
+### 2026-12-28T15:36:05.207Z — discord-social-integration
+
+Presence build attempt game-dll-20261228T153448671135Z-68c6ca failed because the frozen build snapshot excludes external/discord-social-sdk/include/cdiscord.h. Postmortem .dev/build-timings/game-dll-20261228T153448671135Z-68c6ca.json. Move the single SDK ABI header into the snapshotted src/social tree and retry only the affected translation units.
+
+## Attempt
+
+### 2026-12-28T15:36:26.290Z — discord-social-integration
+
+Source: build (build-request-97332d4787a2:requested)
+Hypothesis: Retry presence build with SDK ABI inside source snapshot
+Result: unknown
+Files: src/social/discord-presence.cpp, src/social/discord-sdk-c.h
+Build: build-request-97332d4787a2 generation=0
+Run: 
+Next: wait for build approval and publish
+
+## Agent suggestion
+
+### 2026-12-28T15:40:39.136Z — discord-social-integration
+
+Implemented the desktop presence adapter, SDK installer and release inventory integration for app 1587117401999278202. The official 1.11.25943 archive passed SHA-256 verification. A local packaging fixture rejects a missing runtime and includes the SDK notices. Rebuild is queued after fixing the snapshot header path. Remaining: live Discord profile proof; confidential OAuth exchange and explicit Link Discord UI; SDK grouped friends and unlink/revocation; scoped expiring join reference resolved via queueServerJoin with admission checks; two-account and cold-launch proof. Keep tokens and join secrets out of journals. No connected identity or successful join is claimed.
+
+## Attempt
+
+### 2026-12-28T15:44:27.522Z — discord-social-integration
+
+Source: build (build-request-2ca86fff6a14:requested)
+Hypothesis: Verify SDK loading from dev-loop immutable artifacts using explicit sidecar path
+Result: unknown
+Files: src/social/discord-presence.cpp, src/engine/whole-game-entry.cpp
+Build: build-request-2ca86fff6a14 generation=0
+Run: 
+Next: wait for build approval and publish
+
+## Agent suggestion
+
+### 2026-12-28T15:53:33.547Z — discord-social-integration
+
+SDK presence implementation is published in game generation 1692 (build attempt game-dll-20261228T154434607561Z-91d92a). Run 20261228_154839 recorded sdk_loaded and presence.updated success; persisted evidence docs/evidence/discord/20261228-presence.json. This proves SDK submission only. The test stopped after server tick stalls; visual profile and clearing remain unverified. Separate post-build launch verifier failed on truncated dashboard RPC JSON. OAuth linking, Discord friends and Join Game remain unimplemented; spec describes backend secret/redirect setup and scoped join reference through existing admission queue.

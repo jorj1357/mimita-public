@@ -85,6 +85,8 @@ LaunchOptions parseLaunchOptions(int argc, char** argv)
             options.autoMapRotation = false;
         else if (std::strcmp(argv[i], "--no-discord-notification") == 0)
             options.discordNotification = false;
+        else if (std::strcmp(argv[i], "--badconn-preset") == 0 && i + 1 < argc)
+            options.badconnPreset = argv[++i];
         else if (std::strcmp(argv[i], "--startup-command") == 0 && i + 1 < argc)
             options.startupCommands.emplace_back(argv[++i]);
         else if (std::strcmp(argv[i], "--agent-command-file") == 0 && i + 1 < argc)

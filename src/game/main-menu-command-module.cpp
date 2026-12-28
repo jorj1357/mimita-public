@@ -3,6 +3,7 @@
 // current EXE; the game DLL uses this generation-local definition.
 
 #include <chrono>
+#include "npc/npc.h"
 #include "game/resident-state-module.h"
 #include <cstdio>
 #include <string>
@@ -17,7 +18,6 @@
 #include "game/render-device-bridge-module.h"
 #include "gui/menus/online-menu.h"
 #include "network/multiplayer-context.h"
-#include "npc/npc.h"
 #include "physics/runtime-objects.h"
 #include "replay/replay-export.h"
 #include "replay/replay.h"

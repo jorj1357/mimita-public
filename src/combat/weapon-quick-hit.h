@@ -11,10 +11,7 @@
 
 #pragma once
 
-#include "physics/collision-primitives.h"
-#include <cstdint>
-#include <unordered_map>
-#include <glm/glm.hpp>
+#include "combat/weapon-quick-hit-state.h"
 
 
 struct WeaponDefinition;
@@ -23,22 +20,6 @@ class Player;
 class NpcSystem;
 class Camera;
 struct World;
-
-struct QuickHitState {
-    bool active = false;
-    uint32_t startupTicksRemaining = 0;
-    uint32_t activeTicksRemaining = 0;
-    uint32_t visualReturnTicksRemaining = 0;
-    uint32_t attackSequenceId = 0;
-
-    glm::vec3 attackForward{0.0f, 1.0f, 0.0f};
-
-    Capsule previousArmCapsule;
-    Capsule currentArmCapsule;
-    bool hasPreviousCapsule = false;
-
-    std::unordered_map<uint32_t, float> hitCooldowns;
-};
 
 namespace WeaponQuickHit {
 

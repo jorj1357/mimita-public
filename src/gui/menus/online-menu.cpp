@@ -1,4 +1,3 @@
-#include "physics/config.h"
 #include "online-menu.h"
 // Rule: R-COMMUNITY-PRESET-01 (categorized community preset selection).
 #include "../gui-layout.h"

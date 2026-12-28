@@ -426,6 +426,36 @@ generation-1654 baseline (193 and 130), new headers below 100 TUs,
 `player.h`/`world.h`/`map-mesh-types.h` no larger, and packet registry bytes
 and behavior unchanged.
 
+Decision 2026-12-27, `issue-25f5d7eea1d8`, context `ctx-4d53a8e0b158`.
+Split the canonical movement-contact append/classify adapters out of
+`physics/movement/physics-collision-shared.h` into
+`physics/movement/collision-movement-contact.h`, and include it only from the
+seven collision implementation files that call or define those adapters. This
+keeps collision shared helpers from transmitting movement contact/lifecycle
+headers to collision TUs that never build or append a contact. Prune
+reference-only `player.h` includes from `combat/death-system.h`,
+`void-death/void-death.h`, and `physics/movement/physics-freeze.h`; forward
+declare `Mesh` in `map_render.h`; forward declare `CollisionTriangle` in
+`client-collision-world-view.h`, `map-boolean-geometry.h`,
+`map-static-union.h`, `npc-navigation.h`, `mesh-mass-properties.h`, and
+`ray-utils.h`; forward declare `Capsule` in `physical-body.h` and
+`actor-pair-collision.h`; and remove the unused `collision-primitives.h`
+include from `pobjects/persistent-physics.h` (`Capsule` there is only an enum
+value). Rejected options: splitting `Capsule`, `AABB`, or `CollisionTriangle`
+out of `collision-primitives.h` (simulated new owners remain 160, 150, and 192
+affected TUs because world collision caches, mesh colliders, and destructible
+geometry own those shapes by value; that would create replacement wide headers
+without reducing the true by-value floor). `CollisionTriangleOBB` and smooth
+seam topology remain in `collision-primitives.h` for now because their
+independently split owners would reach 98 TUs and those POD definitions rarely
+change. `physics/spring-state.h` floor verified: it is a 24-byte glm-only value
+owned by `PhysicsBodyPart`/`PlayerGeometryState` and multiplayer interpolation
+entities; its 125-TU count is the real two-header union, so no split is
+justified. Falsifiable check: canonical post-build depfiles must show
+`collision-primitives.h` below 209, `player.h` below 228, `world.h` below 135,
+`movement-types.h` below 100, `movement-validation.h` below 10, and every new
+header below the 100-TU budget, with unchanged packet IDs and behavior.
+
 The dependency graph tool should report which declarations in a selected
 header are mentioned by files that directly include it. Report source and
 header consumers separately, alongside the compiler-derived affected-source
@@ -604,3 +634,52 @@ Broad tracking issue: `issue-196c3045b4cb`.
 - One narrow header edit: target <60 s build.
 - Before/after dependency-graph and real build-time evidence recorded.
 - No behavior change in a header-only build.
+
+## Decision log addendum — 2026-12-27 (issue-25f5d7eea1d8)
+
+Executed the durable master plan at
+`docs/architecture/headers/header-fanout-master-plan.md` against generation
+1664 baseline (attempt `737298`) and validated generation 1672 (attempt
+`935647`). Safe include cleanup removed unused `physics/config.h` ->
+`chunk-size.h`, `npc.h` -> `debug-visuals.h`/`input-frame.h`,
+`multiplayer-context.h` -> `local-gameplay-readiness.h`, and `server.h` ->
+`game-transport.h`/`simulation-constants.h` transmission; measured reductions:
+`chunk-size.h` 117 -> 1, `debug-visuals.h` 134 -> 70, `input-frame.h` 147 -> 86,
+`local-gameplay-readiness.h` 89 -> 2, `game-transport.h` 139 -> 98,
+`simulation-constants.h` 80 -> 22. Weapon interface isolation split
+`pellet-limits.h`, physical-contact types, and quick-hit/spyknife state headers;
+measured `weapon-definition.h` 161 -> 119, `actor-body.h` 92 -> 83,
+`pellet-pattern.h` 86 -> 5, `weapon-execution.h` 83 -> 19, and
+quick-hit/spyknife full headers 90 -> 2 with new state headers at 90. Attempted
+avatar/movement observation splits were measured (`avatar-movement-cap.h` 117,
+`movement-player-observation.h` 92), rejected as replacement wide headers, and
+reverted; `MultiplayerContext` transport special-member isolation was deferred
+for resident hot-reload review. Safe JSON forward declarations removed full
+`nlohmann/json.hpp` from eight headers without changing fan-out counts;
+`structured-log.h` remains untouched as resident ABI. All remaining high-fanout
+headers are classified in the master plan with stopping conditions; no new
+header exceeds 100 TUs and packet registry remains `ok packets=89`. Evidence:
+`docs/evidence/header-fanout/20261227-master-plan-results.md` and
+`docs/evidence/header-fanout/20261227_221727-runtime-proof.md`.
+
+## Decision log addendum — 2026-12-28 (issue-25f5d7eea1d8)
+
+Executed Batches 6-8 on the shared checkout. Batch 6 removed verified unused
+direct includes, measured at generation 1680 (`npc.h` 95 -> 77, `player.h`
+222 -> 217, `physics/config.h` 117 -> 59); macro/inferred readers
+(`playerPtr`, `THE_NPC_SYSTEM`, `REPLAY_ACTOR_MODELS`, `ListenServerState`
+destructor) received direct owner includes instead of relying on transitive
+headers. Batch 7 split `physics/config.h` into `entities/player-dimensions.h`
+(38 TUs), `physics/physics-config.h` (10), `physics/movement/movement-legacy-tuning.h`
+(8), `physics/collision-tuning.h` (16), and `npc/npc-spawn-config.h` (4),
+deleted 20 unused constants, and measured `physics/config.h` at 0 active TUs
+(generation 1682). Batch 8 split `server.h` ownership into
+`network/server-player.h` (65), `network/server-npc.h` (60),
+`network/server-headless-world.h` (65), `network/server-listen-state.h` (21),
+and `network/server-transport-types.h` (78); `server.h` remains at 73 as the
+server function-API header and is recorded as a floor (generation 1687).
+All new headers are below 100 TUs; no field, packet, wire, or layout changed.
+Runtime proof `20261228_042918` on generation 1687 passed join/snapshot/move
+and model-loaded pose checks. Batch 9 (`structured-log.h` cold JSON boundary)
+remains deferred pending cold-ABI authorization. Evidence:
+`docs/evidence/header-fanout/20261228-batches6-8-results.md`.

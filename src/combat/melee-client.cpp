@@ -11,7 +11,6 @@
 #include "network/schema/packet-common.h"
 #include "network/schema/packet-combat.h"
 #include "melee-client.h"
-#include "npc/npc.h"
 
 #include "camera.h"
 #include "entities/player.h"
@@ -28,7 +27,6 @@
 #include "audio/audio.h"
 #include "debug/structured-log.h"
 #include "debug/debug-visuals.h"
-#include "physics/config.h"
 #include "gamemode/gamemode.h"
 #include "terminal/terminal-state.h"
 

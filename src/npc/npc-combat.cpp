@@ -2,7 +2,6 @@
 #include "combat/player-weapon-runtime.h"
 #include "combat/weapon-definition.h"
 #include "physics/collision-primitives.h"
-#include "physics/config.h"
 #include "npc-combat.h"
 #include "npc.h"
 

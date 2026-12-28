@@ -739,6 +739,8 @@ int main(int argc, char** argv)
     printf("[BUILD] commit=64b085c\n");
 
     MimitaNet::LaunchOptions launchOptions = MimitaNet::parseLaunchOptions(argc, argv);
+    if (!launchOptions.badconnPreset.empty())
+        _putenv_s("MIMITA_BADCONN_PRESET", launchOptions.badconnPreset.c_str());
     installCrashHandler();
     const char* runId = std::getenv("MIMITA_RUN_ID");
     const char* instanceId = std::getenv("MIMITA_INSTANCE_ID");

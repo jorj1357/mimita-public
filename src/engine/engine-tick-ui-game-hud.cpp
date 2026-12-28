@@ -8,7 +8,7 @@
 * Does NOT implement replay controls, timeline, or info panels.
 */
 #include "combat/player-weapon-runtime.h"
-#include "physics/config.h"
+#include "entities/player-dimensions.h"
 #include "config.h"
 #include "gui/hud/chat-history.h"
 #include "video/video-presentation.h"

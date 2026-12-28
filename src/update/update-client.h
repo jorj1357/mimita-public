@@ -82,4 +82,14 @@ bool writeCommand(const std::string& action, const std::string& buildId);
 bool writeSettingsCommand(const std::string& channel, bool autoDownload,
                           const std::string& restartBehavior);
 
+// Shared presentation state between the settings menu, the Luau updater app
+// and the native fallback. No trust/install authority lives here.
+void openSettingsUi();
+void closeSettingsUi();
+bool uiOpenRequested();
+void setLuauUiActive(bool active);
+bool luauUiActive();
+void reportLuauUi(const std::string& phase, const std::string& detail);
+void reportUiAction(const std::string& action, const std::string& detail);
+
 }  // namespace UpdateClient

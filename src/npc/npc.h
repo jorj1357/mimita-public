@@ -16,11 +16,9 @@
 #include <vector>
 #include <glm/glm.hpp>
 
-#include "debug/debug-visuals.h"
 #include "entities/player.h"
 #include "physics/movement/actor-final-pose-state.h"
 #include "input/input-state.h"
-#include "input/input-frame.h"
 #include "npc/npc-brain.h"
 #include "npc/npc-state-machine.h"
 #include "npc/npc-navigator.h"
@@ -33,6 +31,8 @@
 
 class Camera;
 struct World;
+struct InputFrame;
+namespace DebugVis { struct NpcDebugInfo; }
 
 struct NpcDifficultyTuning {
     float reactionDelay = 0.45f;

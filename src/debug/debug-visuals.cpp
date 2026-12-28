@@ -9,7 +9,6 @@
 #include <glm/gtc/matrix_transform.hpp>
 
 #include "camera.h"
-#include "physics/config.h"
 #include "renderer/renderer.h"
 #include "render/render-command.h"
 

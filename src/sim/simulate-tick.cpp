@@ -10,6 +10,8 @@
 // Crouch anchor geometry owner: docs/specs/movement/movement.md#R-MOVE-CROUCH-ANCHOR-01.
 
 #include "physics/collision-primitives.h"
+#include "entities/player-dimensions.h"
+#include <nlohmann/json.hpp>
 #include "entities/player-geometry.h"
 #include "physics/movement/actor-final-pose-state.h"
 #include "camera.h"

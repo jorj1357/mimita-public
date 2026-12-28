@@ -90,3 +90,33 @@ Source reference: `codex-desktop:privacy-ops-webhook-approval-20261227`
 ```text
 Create private channel and webhook
 ```
+
+## User context
+
+### 2026-12-27T17:48:57.226Z — codex-privacy-followup
+
+<!-- user-context:ctx-533d01ca7fe8 -->
+Context: `ctx-533d01ca7fe8`
+Source reference: `codex-desktop:privacy-followup-20261227`
+
+```text
+camn u do the next in progress things
+```
+
+## Agent suggestion
+
+### 2026-12-27T18:15:03.528Z — codex-privacy-followup
+
+Live proof 2026-12-27: labeled crash event returned 202 accepted=1 after Discord delivery; sampled weapon/map/session/settings events returned accepted=0, page visit accepted=1. Coturn quiet restart verified with listener on 3478 and no routine entries in subsequent sample. The webhook was staged root-only; its value was not recorded. Legacy checkout and historical analytics retained.
+
+## User context
+
+### 2026-12-27T18:15:14.417Z — codex-privacy-followup
+
+<!-- user-context:ctx-3858bfd81319 -->
+Context: `ctx-3858bfd81319`
+Source reference: `codex-privacy-followup-webhook-message`
+
+```text
+[Discord webhook credential redacted] can u do that?
+```

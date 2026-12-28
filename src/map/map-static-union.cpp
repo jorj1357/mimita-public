@@ -1,6 +1,5 @@
 #include "physics/collision-primitives.h"
 #include "physics/collision-constants.h"
-#include "physics/config.h"
 #include "map/map-static-union.h"
 
 #include <algorithm>

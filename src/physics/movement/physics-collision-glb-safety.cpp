@@ -7,11 +7,12 @@
 * Does NOT replace sweep-slide, body, or block collision phases.
 */
 
+#include "physics/movement/collision-movement-contact.h"
+#include "physics/collision-tuning.h"
 #include "physics/collision-primitives.h"
 #include "physics/movement/physics-collision-glb-safety.h"
 #include "physics/movement/physics-collision-shared.h"
 #include "physics/movement/physics-collision-glb-sweep.h"
-#include "physics/config.h"
 #include "config/collision-config.h"
 #include "world/world.h"
 #include "world/world-collision.h"

@@ -17,10 +17,10 @@
 // Debug heavy
 
 #include "../../config.h"
+#include "physics/movement/movement-legacy-tuning.h"
 #include <cstdio>
 #include <algorithm>
 
-#include "physics/config.h"
 #include "entities/player.h"
 #include "debug/debug-log.h"
 

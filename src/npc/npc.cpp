@@ -8,6 +8,7 @@
 */
 
 #include "physics/collision-primitives.h"
+#include <nlohmann/json.hpp>
 #include "physics/movement/player-movement-state.h"
 #include "combat/player-weapon-runtime.h"
 #include "camera.h"
@@ -16,6 +17,8 @@
 #include "npc/npc-internal.h"
 #include "npc/npc-difficulty-config.h"
 #include "gamemode/match-roles.h"
+#include "debug/debug-visuals.h"
+#include "input/input-frame.h"
 
 #include <algorithm>
 #include <chrono>
@@ -35,7 +38,6 @@
 #include "hot-reload/module-host.h"
 #include "perf/perf.h"
 #include "perf/npc-cpu-probe.h"
-#include "physics/config.h"
 #include "physics/physics-mini.h"
 #include "physics/movement/actor-final-pose.h"
 #include "physics/movement/physics-collision.h"

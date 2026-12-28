@@ -7,6 +7,7 @@
 #pragma once
 
 #include <cstdint>
+#include "network/server-npc.h"
 #include <unordered_map>
 
 class Npc;

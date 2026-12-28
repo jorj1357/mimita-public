@@ -1,0 +1,16 @@
+{
+  "ok": false,
+  "mode": "key",
+  "mutation": "drop_callback",
+  "watcher_run": "20261227_183214",
+  "watcher_journal": "C:\\mimita-v9\\logs\\2026-12-27\\20261227_183214\\client-01\\events.jsonl",
+  "target_run": "20261227_183227",
+  "target_journal": "C:\\mimita-v9\\logs\\2026-12-27\\20261227_183227\\server-01\\events.jsonl",
+  "target_room": "TH7CE3T",
+  "server_joinable_event_present": false,
+  "coordinator_room_listed": true,
+  "readiness_evidence": "network.room.registered+coordinator_list_observed",
+  "notice_id": "sn:1:98027237",
+  "first_failing_stage": "TimeoutError",
+  "error": "timed out waiting for ui.server-notice.displayed in C:\\mimita-v9\\logs\\2026-12-27\\20261227_183214\\client-01\\events.jsonl"
+}

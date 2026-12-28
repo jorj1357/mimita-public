@@ -9,6 +9,7 @@
 */
 
 #include "network/server.h"
+#include "network/server-player.h"
 #include "debug/debug-log.h"
 #include "debug/structured-log.h"
 #include "config/networking-config.h"

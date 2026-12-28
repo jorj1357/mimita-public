@@ -18,7 +18,6 @@
 #include "devtools/terminal.h"
 #include "effects/effect-part.h"
 #include "effects/hit-effects.h"
-#include "npc/npc.h"
 #include "ui/hitmarker.h"
 
 namespace WeaponGodball {

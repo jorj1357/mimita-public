@@ -39,7 +39,6 @@ bool serverAuthHits()
 
 } // anonymous namespace
 #include "npc/npc.h"
-#include "physics/config.h"
 #include "renderer/renderer.h"
 #include "replay/replay.h"
 #include "world/texture-store.h"

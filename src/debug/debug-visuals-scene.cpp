@@ -1,4 +1,6 @@
 #include "combat/player-weapon-collision-state.h"
+#include "entities/player-dimensions.h"
+#include "physics/collision-tuning.h"
 #include "entities/player-geometry.h"
 #include "combat/weapon-collision-debug.h"
 #include "debug/debug-visuals.h"
@@ -14,7 +16,6 @@
 #include <glm/glm.hpp>
 
 #include "camera.h"
-#include "physics/config.h"
 #include "entities/player.h"
 #include "physics/movement/player-movement-state.h"
 #include "entities/player-avatar-animations.h"

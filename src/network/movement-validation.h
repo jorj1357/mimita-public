@@ -11,6 +11,7 @@
 #pragma once
 
 #include "network/movement-validation-types.h"
+#include "network/server-player.h"
 #include "physics/movement/movement-types.h"
 
 namespace MimitaNet {

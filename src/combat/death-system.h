@@ -3,10 +3,12 @@
 #include <string>
 #include <vector>
 
-#include "entities/player.h"
+#include <glm/glm.hpp>
+
 #include "replay/replay-scene.h"
 
 class Camera;
+class Player;
 class NpcSystem;
 struct World;
 

@@ -2,6 +2,8 @@
 // Resident entity adapter implementation for the dedicated server.
 
 #include "host/host-server-entity-adapter.h"
+#include "network/server-player.h"
+#include "network/server-npc.h"
 
 #include <algorithm>
 

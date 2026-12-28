@@ -1,5 +1,4 @@
 // Behavior rule R-OVERLAY-VISIBILITY-01 / issue-848a5ba01470
-#include "physics/config.h"
 #include "map/map-mesh-types.h"
 #include "render-world.h"
 #include "game/gl-resource-bridge-module.h"

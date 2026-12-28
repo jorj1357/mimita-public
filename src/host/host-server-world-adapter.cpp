@@ -2,6 +2,7 @@
 // Resident read-only world adapter implementation.
 
 #include "physics/collision-primitives.h"
+#include "network/server-headless-world.h"
 #include "host/host-server-world-adapter.h"
 
 #include <cmath>

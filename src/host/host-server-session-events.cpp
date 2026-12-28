@@ -2,6 +2,7 @@
 // Resident reliable-event id/session owner and enqueue adapter.
 
 #include "network/schema/packet-header.h"
+#include "network/server-player.h"
 #include "host/host-server-session-events.h"
 
 #include <cstring>

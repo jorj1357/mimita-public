@@ -1,0 +1,9 @@
+{
+  "ok": false,
+  "mode": "key",
+  "mutation": "omit_playable_event",
+  "watcher_run": "20261227_190621",
+  "watcher_journal": "C:\\mimita-v9\\logs\\2026-12-27\\20261227_190621\\client-01\\events.jsonl",
+  "first_failing_stage": "TimeoutError",
+  "error": "timed out waiting for network.client.join.playable in C:\\mimita-v9\\logs\\2026-12-27\\20261227_190621\\client-01\\events.jsonl"
+}

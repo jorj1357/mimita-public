@@ -29,7 +29,7 @@ for p in (ROOT / "devscripts", QUALITY):
         sys.path.insert(0, str(p))
 
 from prove_launcher_real import read_json, wait_for, active_build, cleanup_root_processes  # noqa: E402
-from release_manifest import generate_test_keypair, manifest_bytes  # noqa: E402
+from release_manifest import generate_test_keypair, manifest_bytes, sign_manifest  # noqa: E402
 from release_publish import LocalReleaseFeed, ReleaseStore, publish_build  # noqa: E402
 _pkg_spec = importlib.util.spec_from_file_location("package_release", ROOT / "devscripts" / "package-release.py")
 package_release = importlib.util.module_from_spec(_pkg_spec)
@@ -73,6 +73,8 @@ class MockFeed:
         self.assets: dict[str, bytes] = {}
         self.requests: list[dict] = []
         self.force_statuses: list[tuple[int, dict]] = []
+        self.truncated_once: set[str] = set()
+        self.corrupt_payloads: dict[str, bytes] = {}
 
     def add_release(self, build_id: str, channel: str, manifest: dict, archive: Path):
         archive_name = manifest["archive"]["asset_name"]
@@ -120,10 +122,23 @@ def serve_feed(state: MockFeed) -> ThreadingHTTPServer:
                 self.send_response(200)
                 self.send_header("ETag", etag)
             elif path.startswith("/assets/"):
-                payload = state.assets.get(path)
+                payload = state.corrupt_payloads.get(path, state.assets.get(path))
                 if payload is None:
                     self.send_response(404); self.end_headers(); return
                 self.send_response(200)
+                self.send_header("Content-Type", "application/json")
+                self.send_header("Content-Length", str(len(payload)))
+                self.end_headers()
+                if path in state.truncated_once:
+                    # Simulate an interrupted download: advertise the full
+                    # length but close after half the bytes.
+                    state.truncated_once.discard(path)
+                    self.wfile.write(payload[: max(1, len(payload) // 2)])
+                    self.wfile.flush()
+                    self.close_connection = True
+                    return
+                self.wfile.write(payload)
+                return
             else:
                 self.send_response(404); self.end_headers(); return
             self.send_header("Content-Type", "application/json")
@@ -168,6 +183,9 @@ def launch_launcher(launcher: Path, root: Path, key: Path, api: str, env_extra: 
         "--github-api-base", api, "--play", "--no-error-dialogs",
         "--startup-timeout-ms", "20000", "--check-interval-ms", "60000",
     ]
+    mutant = os.environ.get("MIMITA_PROOF_MUTANT", "")
+    if mutant:
+        args += ["--mutant", mutant]
     env = os.environ.copy()
     env.update(env_extra)
     env["MIMITA_MOCK_GAME"] = f'"{sys.executable}" "{QUALITY / "updater_mock_game.py"}"'
@@ -455,6 +473,163 @@ def main() -> int:
         if not step7["pass"]:
             raise RuntimeError("rollback failed")
 
+        def bump_and_publish(label: str):
+            version_parts = (source / "version.txt").read_text(encoding="utf-8").strip().split(".")
+            version_parts[-1] = str(int(version_parts[-1]) + 1)
+            version_text = ".".join(version_parts)
+            (source / "version.txt").write_text(version_text, encoding="utf-8")
+            next_id = f"v{version_text}"
+            commit = hashlib.sha256(label.encode()).hexdigest()[:40]
+            arc, tmpl = package_channel(source, work / f"pkg-{label}", "stable",
+                                        next_id, commit, 10, [f"Failure proof {label}"])
+            pub = publish_build(
+                store, feed, tmpl, arc, signing_key=private_key, key_id="test-key",
+                trusted_keys=trusted, owner_token=f"failure-proof-{label}",
+                evidence_path=str(work / f"release-{label}.json"),
+                now="2026-12-27T07:00:00.000Z",
+            )
+            state.add_release(next_id, "stable", pub["manifest"], arc)
+            asset_path = f"/assets/{next_id}/{pub['manifest']['archive']['asset_name']}"
+            return next_id, asset_path, pub["manifest"], arc
+
+        # 9. Corrupt archive fails verification, preserves active, and retry
+        # succeeds once the served bytes are restored.
+        corrupt_id, corrupt_asset, _, _ = bump_and_publish("corrupt")
+        original_archive = state.assets[corrupt_asset]
+        flipped = bytearray(original_archive)
+        flipped[len(flipped) // 2] ^= 0xFF
+        state.corrupt_payloads[corrupt_asset] = bytes(flipped)
+        write_settings(root, "stable", True, "ask")
+        ev_start = len(read_events(root))
+        rc = launch_launcher(launcher, root, key_path, state.base, base_env)
+        ev = read_events(root)[ev_start:]
+        corrupt_step = {
+            "step": "corrupt_archive_fails_and_preserves_active",
+            "pass": rc == 0 and active_build(root) == stable_id
+                    and any(f.get("candidate_build_id") == corrupt_id and f.get("reason_code") == "archive_hash_mismatch"
+                            and f.get("active_unchanged") is True for f in event_fields(ev, "distribution.install.failed"))
+                    and not any(a.get("active_build_id") == corrupt_id for a in event_fields(ev, "distribution.install.activated")),
+            "returncode": rc, "active": active_build(root), "candidate": corrupt_id,
+        }
+        proof["steps"].append(corrupt_step)
+        if not corrupt_step["pass"]:
+            raise RuntimeError("corrupt archive preservation failed")
+        state.corrupt_payloads.pop(corrupt_asset, None)
+        ev_start = len(read_events(root))
+        rc = launch_launcher(launcher, root, key_path, state.base, base_env)
+        ev = read_events(root)[ev_start:]
+        corrupt_retry = {
+            "step": "corrupt_archive_retry_recovers",
+            "pass": rc == 0 and active_build(root) == corrupt_id
+                    and any(a.get("active_build_id") == corrupt_id for a in event_fields(ev, "distribution.install.activated")),
+            "returncode": rc, "active": active_build(root), "candidate": corrupt_id,
+        }
+        proof["steps"].append(corrupt_retry)
+        if not corrupt_retry["pass"]:
+            raise RuntimeError("corrupt archive retry failed")
+
+        # 10. Interrupted download cannot activate or leave a partial stage;
+        # retry succeeds after the fault is consumed.
+        interrupted_id, interrupted_asset, _, _ = bump_and_publish("interrupted")
+        state.truncated_once.add(interrupted_asset)
+        ev_start = len(read_events(root))
+        rc = launch_launcher(launcher, root, key_path, state.base, base_env)
+        ev = read_events(root)[ev_start:]
+        partial_leftovers = list((root / "versions").glob("*.part")) + list((root / "versions").glob("staging-*"))
+        interrupted_step = {
+            "step": "interrupted_download_fails_no_partial_activation",
+            "pass": rc == 0 and active_build(root) == corrupt_id
+                    and any(f.get("candidate_build_id") == interrupted_id
+                            and f.get("reason_code") in ("download_interrupted", "archive_size_mismatch", "archive_hash_mismatch")
+                            and f.get("active_unchanged") is True for f in event_fields(ev, "distribution.install.failed"))
+                    and not any(a.get("active_build_id") == interrupted_id for a in event_fields(ev, "distribution.install.activated"))
+                    and len(partial_leftovers) == 0,
+            "returncode": rc, "active": active_build(root), "candidate": interrupted_id,
+            "partial_leftovers": [str(p) for p in partial_leftovers],
+        }
+        proof["steps"].append(interrupted_step)
+        if not interrupted_step["pass"]:
+            raise RuntimeError("interrupted download handling failed")
+        ev_start = len(read_events(root))
+        rc = launch_launcher(launcher, root, key_path, state.base, base_env)
+        ev = read_events(root)[ev_start:]
+        interrupted_retry = {
+            "step": "interrupted_download_retry_recovers",
+            "pass": rc == 0 and active_build(root) == interrupted_id
+                    and any(a.get("active_build_id") == interrupted_id for a in event_fields(ev, "distribution.install.activated")),
+            "returncode": rc, "active": active_build(root), "candidate": interrupted_id,
+        }
+        proof["steps"].append(interrupted_retry)
+        if not interrupted_retry["pass"]:
+            raise RuntimeError("interrupted download retry failed")
+
+        # 11. Disk-full preflight rejects before download, preserves active, and
+        # a later valid release retries successfully.
+        version_parts = (source / "version.txt").read_text(encoding="utf-8").strip().split(".")
+        version_parts[-1] = str(int(version_parts[-1]) + 1)
+        disk_full_version = ".".join(version_parts)
+        disk_full_id = f"v{disk_full_version}"
+        disk_full_manifest = json.loads(manifest_bytes(manifests["C"]).decode("utf-8"))
+        disk_full_manifest["channel"] = "stable"
+        disk_full_manifest["build_id"] = disk_full_id
+        disk_full_manifest["version"] = disk_full_version
+        disk_full_manifest["commit"] = hashlib.sha256(b"disk-full-proof").hexdigest()[:40]
+        disk_full_manifest["channel_sequence"] = 50
+        disk_full_manifest["archive"]["size"] = 10 ** 15
+        disk_full_manifest.pop("signing", None)
+        disk_full_manifest = sign_manifest(disk_full_manifest, private_key, "test-key")
+        disk_full_raw = manifest_bytes(disk_full_manifest)
+        disk_full_archive_rel = "assets/uitextures/disk-full-proof.bin"
+        disk_full_archive = work / "disk-full-proof.bin"
+        disk_full_archive.write_bytes(b"disk-full placeholder archive")
+        state.assets[f"/assets/{disk_full_id}/mimita-game.zip"] = disk_full_archive.read_bytes()
+        state.assets[f"/assets/{disk_full_id}/release-manifest.json"] = disk_full_raw
+        disk_rid = max(r["id"] for r in state.releases) + 1
+        disk_release = {
+            "id": disk_rid, "tag_name": disk_full_id, "draft": False, "prerelease": False,
+            "assets": [
+                {"name": "release-manifest.json", "size": len(disk_full_raw),
+                 "browser_download_url": state.base + f"/assets/{disk_full_id}/release-manifest.json"},
+                {"name": "mimita-game.zip", "size": disk_full_archive.stat().st_size,
+                 "browser_download_url": state.base + f"/assets/{disk_full_id}/mimita-game.zip"},
+            ],
+        }
+        state.releases.append(disk_release)
+        disk_asset_path = f"/assets/{disk_full_id}/mimita-game.zip"
+        before_disk_gets = sum(1 for r in state.requests if r["path"] == disk_asset_path)
+        ev_start = len(read_events(root))
+        rc = launch_launcher(launcher, root, key_path, state.base, base_env)
+        ev = read_events(root)[ev_start:]
+        after_disk_gets = sum(1 for r in state.requests if r["path"] == disk_asset_path)
+        disk_full_step = {
+            "step": "disk_full_preflight_fails_before_download",
+            "pass": rc == 0 and active_build(root) == interrupted_id
+                    and any(f.get("candidate_build_id") == disk_full_id and f.get("reason_code") == "disk_full"
+                            and f.get("phase") == "disk" and f.get("active_unchanged") is True
+                            for f in event_fields(ev, "distribution.install.failed"))
+                    and not any(a.get("active_build_id") == disk_full_id for a in event_fields(ev, "distribution.install.activated"))
+                    and before_disk_gets == after_disk_gets,
+            "returncode": rc, "active": active_build(root), "candidate": disk_full_id,
+            "archive_gets": after_disk_gets - before_disk_gets,
+        }
+        proof["steps"].append(disk_full_step)
+        if not disk_full_step["pass"]:
+            raise RuntimeError("disk-full preflight failed")
+        state.releases.remove(disk_release)
+        retry_id, _, _, _ = bump_and_publish("retry")
+        ev_start = len(read_events(root))
+        rc = launch_launcher(launcher, root, key_path, state.base, base_env)
+        ev = read_events(root)[ev_start:]
+        retry_step = {
+            "step": "disk_full_failure_removed_retry_recovers",
+            "pass": rc == 0 and active_build(root) == retry_id
+                    and any(a.get("active_build_id") == retry_id for a in event_fields(ev, "distribution.install.activated")),
+            "returncode": rc, "active": active_build(root), "candidate": retry_id,
+        }
+        proof["steps"].append(retry_step)
+        if not retry_step["pass"]:
+            raise RuntimeError("retry after disk-full release removal failed")
+
         # 8. Offline launch: stop server; last-good starts and check reports offline.
         server.shutdown(); server.server_close()
         write_settings(root, "stable", True, "ask")
@@ -463,7 +638,7 @@ def main() -> int:
         ev = read_events(root)[ev_start:]
         step8 = {
             "step": "offline_launch_last_working",
-            "pass": rc == 0 and active_build(root) == stable_id
+            "pass": rc == 0 and active_build(root) == retry_id
                     and any(c.get("result") == "offline" for c in event_fields(ev, "distribution.update.check.completed"))
                     and "distribution.startup.confirmed" in event_names(ev),
             "returncode": rc, "active": active_build(root),

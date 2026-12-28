@@ -1,0 +1,173 @@
+{
+  "schema_version": 1,
+  "id": "rpg2012_region_walk_in_v1",
+  "description": "Walk into the moved RPG2012 spawn region and walk back out using normal player input. Check the actual Luau touch and spawn events.",
+  "launch": {
+    "profile": "rpg-grasslands",
+    "launch_mode": "82",
+    "map": "grasslands",
+    "visibility": "visible",
+    "run_scope": "isolated",
+    "reuse_matching_run": false
+  },
+  "steps": [
+    {
+      "id": "connected",
+      "wait_for_event": "network.client.join.accepted",
+      "timeout_seconds": 60
+    },
+    {
+      "id": "open",
+      "command": "worldproject",
+      "args": [
+        "open",
+        "rpg2012"
+      ],
+      "delay_ms_after": 3000
+    },
+    {
+      "id": "play",
+      "command": "mapeditor",
+      "args": [
+        "play_local",
+        "rpg2012"
+      ],
+      "timeout_seconds": 75,
+      "delay_ms_after": 8000
+    },
+    {
+      "id": "outside",
+      "command": "teleport",
+      "args": [
+        "0",
+        "-44",
+        "53.64"
+      ],
+      "delay_ms_after": 1500
+    },
+    {
+      "id": "face-region",
+      "command": "agent.aim",
+      "args": [
+        "0",
+        "-30",
+        "53.64"
+      ],
+      "delay_ms_after": 300
+    },
+    {
+      "id": "walk-in",
+      "command": "agent.move",
+      "args": [
+        "1",
+        "0",
+        "120"
+      ],
+      "delay_ms_after": 2300
+    },
+    {
+      "id": "touch",
+      "wait_for_event": "luau.trigger.touch",
+      "where": {
+        "tag": "rpg2012_goblin_reward_10",
+        "actor_type": "player"
+      },
+      "timeout_seconds": 20
+    },
+    {
+      "id": "walk-out",
+      "command": "agent.move",
+      "args": [
+        "-1",
+        "0",
+        "120"
+      ],
+      "delay_ms_after": 2300
+    },
+    {
+      "id": "leave",
+      "wait_for_event": "luau.trigger.leave",
+      "where": {
+        "tag": "rpg2012_goblin_reward_10",
+        "actor_type": "player"
+      },
+      "timeout_seconds": 20
+    }
+  ],
+  "assertions": [
+    {
+      "id": "play",
+      "type": "event_present",
+      "event": "map-editor.playtest.started",
+      "where": {
+        "project_id": "rpg2012"
+      }
+    },
+    {
+      "id": "box",
+      "type": "event_present",
+      "event": "luau.trigger.add",
+      "where": {
+        "tag": "rpg2012_goblin_reward_10"
+      }
+    },
+    {
+      "id": "enter",
+      "type": "event_present",
+      "event": "luau.trigger.touch",
+      "where": {
+        "tag": "rpg2012_goblin_reward_10",
+        "actor_type": "player"
+      }
+    },
+    {
+      "id": "spawns",
+      "type": "event_count_at_least",
+      "event": "luau.actor.spawn",
+      "where": {
+        "name": "Camp Goblin",
+        "role": "goblin"
+      },
+      "minimum": 1
+    },
+    {
+      "id": "exit",
+      "type": "event_present",
+      "event": "luau.trigger.leave",
+      "where": {
+        "tag": "rpg2012_goblin_reward_10",
+        "actor_type": "player"
+      }
+    },
+    {
+      "id": "no-rejected-spawns",
+      "type": "event_absent",
+      "event": "luau.actor.spawn.rejected",
+      "where": {
+        "name": "Camp Goblin"
+      }
+    },
+    {
+      "id": "no-script-failure",
+      "type": "event_absent",
+      "event": "luau.script.failed",
+      "where": {
+        "world_id": "rpg2012"
+      }
+    },
+    {
+      "id": "no-crash",
+      "type": "event_absent",
+      "event": "process.crash"
+    },
+    {
+      "id": "walk-input",
+      "type": "event_present",
+      "event": "agent.move.applied",
+      "where": {
+        "phase": "end"
+      }
+    }
+  ],
+  "timeout_seconds": 240
+}

@@ -1,4 +1,6 @@
 #include "entities/player-geometry.h"
+#include "entities/player-dimensions.h"
+#include "physics/collision-tuning.h"
 #include "physics/movement/physics-collision-shared.h"
 #include "physics/movement/physics-collision-glb-sweep.h"
 #include "physics/movement/physics-collision-glb-body.h"
@@ -16,7 +18,6 @@
 #include <unordered_map>
 #include <mutex>
 #include <glm/glm.hpp>
-#include "physics/config.h"
 #include "world/world.h"
 #include "world/world-collision.h"
 #include "entities/player.h"

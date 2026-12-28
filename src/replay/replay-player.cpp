@@ -10,7 +10,6 @@
 #include <glm/glm.hpp>
 #include <glm/gtx/quaternion.hpp>
 
-#include "entities/player.h"
 #include "camera.h"
 #include "debug/debug-log.h"
 #include "replay/replay-export.h"

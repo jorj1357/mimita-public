@@ -9,10 +9,11 @@
 */
 
 #include "../../config.h"
+#include "physics/movement/movement-legacy-tuning.h"
+#include "physics/physics-config.h"
 #include <cstdio>
 #include <algorithm>
 
-#include "physics/config.h"
 #include "config/size-scaling-config.h"
 #include "physics/movement/movement-step.h"
 #include "entities/player.h"

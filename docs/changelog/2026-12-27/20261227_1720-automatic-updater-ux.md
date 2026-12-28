@@ -76,3 +76,52 @@ and keeps signing/verification/staging/activation under the trusted launcher.
 See evidence file
 `docs/evidence/distribution/20261227-update-ux-local-proof.json` and game
 deferral evidence; production signing remains unauthorized and unproven.
+
+## Luau updater UI integration and failure-retry iteration (later 2026-12-27)
+
+- Added `src/luau/updater-ui-script.generated.h` (embedded from
+  `scripts/apps/update-settings.luau`), a dedicated updater UI client runtime
+  (`LuauScriptHost::updaterUiTick`), automatic open on prompt/settings request,
+  and settings-menu Extra tab entry (`UpdateClient::openSettingsUi`).
+- Luau `update.get_snapshot` now exposes `ui_open`/`luau_active`;
+  `update.ui_report` reports bounded rendering phases and `distribution.ui.reported`;
+  preference/action capabilities emit `distribution.ui.action`.
+- Native prompt yields while the live Luau app reports the current state and
+  resumes as fallback if the script does not report.
+- Launcher failure retry: respond to short/truncated downloads by checking
+  Content-Length, clean temporary archive/part files on size/hash failure, and
+  clear the selected channel ETag cache after failed verification/staging so
+  retries do not become permanent 304 responses.
+- Added `devscripts/quality/prove_update_ui.py` and expanded
+  `prove_update_experience.py` with corrupt-archive, interrupted-download,
+  disk-full preflight and retry/recovery steps.
+- Added `devscripts/quality/update_mutation_patches.py` with five isolated
+  mutation patches (signature bypass, wrong channel, ignore auto-download,
+  invalid rollback, unsafe restart).
+
+Validation status: the shared game-DLL build for the Luau/UI changes was still
+running in the root dev-loop when this session ended; launcher rebuild, Luau UI
+runtime proof, failure proof and mutation executions were NOT completed. Do
+not treat the Luau/failure/mutation areas as passed.
+
+### Final status for this session
+
+- PASS: Luau updater UI runtime proof on game generation 1661, run 20261227_183921, journal logs/2026-12-27/20261227_183921/client-01/events.jsonl, evidence docs/evidence/distribution/20261227-luau-update-ui-proof.json. Banner and settings opened phases reported; real mouse click on the Luau auto-download button submitted set_settings auto_download=false and emitted distribution.ui.action; restart remained deferred with zero requests.
+- BLOCKED/UNPROVEN: launcher rebuild after truncated-download/cache-retry edits (shared dev-loop occupied by another long build); expanded corrupt/interrupted/disk-full failure proof not executed; all five mutation executions not run (patches prepared). Issue remains open.
+
+### Final continuation 2026-12-27 (failure/combined/GUI)
+
+- PASS failure/retry proof: `docs/evidence/distribution/20261227-update-ux-local-proof-final.json` with launcher 18-52 (sha256 a07da174...). Corrupt archive, interrupted download, disk-full preflight, retries, invalid signature, channel switch, rollback, offline, no-process all pass.
+- PASS combined real launcher -> real game -> Luau proof: `docs/evidence/distribution/20261227-combined-launcher-game-luau-proof.json`; session session-103470078-17248-1, A unstable-111... -> B unstable-222..., game journal ui.reported banner_shown + restart_requested safe_menu_auto joined by launcher_session_id, B launched, rc 0.
+- PASS Dev Loop Release Publishing GUI proof: `docs/evidence/distribution/20261227-release-publishing-gui-proof.json`; runs 20261227_194621_16664 passed, 20261227_194631_24296 failed upload_verify safely, 20261227_194638_29360 Retry passed; all 8 stages completed; scripts/apps/update-settings.luau and assets packaged; events `.dev/release-publishing/events.jsonl`.
+- Added GUI panel files `devscripts/dev_loop/release_publishing.py`, `release_publishing_worker.py`, GUI RELEASE PUBLISHING section, and `devscripts/quality/prove_release_publishing_gui.py`; packaging fixes in `release_inventory.py`/`release_builder.py`; spec updates for panel and future push-notification milestone.
+- Mutation proof still pending launcher artifact containing test-root-only `--mutant` hooks (build request a706fbd3fe9f and queued launcher-build). No shared source was mutated. Handoff: `docs/handoffs/2026-12-27-updater-proof-release-publishing-handoff.md`.
+
+### Final verification complete 2026-12-27
+
+- Failure/retry proof PASS: `docs/evidence/distribution/20261227-update-ux-local-proof-final.json` (launcher 18-52 sha256 a07da174..., journal `.dev/updater-ux-proof-final/install-root/logs/distribution-events.jsonl`).
+- Mutation proof PASS all 5 detected without shared source mutation: `docs/evidence/distribution/20261227-update-mutations-proof.json` (launcher 20-14 sha256 22909f9a..., game generation 1664). Detected failures: signature fail-closed, wrong-channel startup check, auto-download off manual accept, rollback, and multiplayer/editor deferral.
+- Combined real launcher -> real game -> Luau PASS: `docs/evidence/distribution/20261227-combined-launcher-game-luau-proof.json` (session session-103470078-17248-1, A unstable-111... -> B unstable-222...).
+- Release Publishing GUI PASS: `docs/evidence/distribution/20261227-release-publishing-gui-proof.json` (runs 194621 passed, 194631 failed upload_verify safe error, 194638 Retry passed; 8 stages, assets + Luau script packaged; `.dev/release-publishing/events.jsonl`).
+- Added test-root-only updater mutation hooks in `launcher/main.cpp`, `launcher/updater_stage1.h`, `src/engine/engine-tick.cpp`; isolated mutation runner `devscripts/quality/prove_update_mutations.py`; combined proof `prove_update_combined.py` + wrapper.
+- Handoff updated; production signing/public rollout remains unverified and unperformed.

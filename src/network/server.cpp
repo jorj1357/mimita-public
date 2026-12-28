@@ -9,6 +9,11 @@
 */
 
 #include "network/schema/packet-ids.h"
+#include "network/server-player.h"
+#include "network/server-npc.h"
+#include "network/server-headless-world.h"
+#include "network/server-listen-state.h"
+#include "network/simulation-constants.h"
 #include "network/server.h"
 #include "network/server-perf-flags.h"
 #include "utils/thread-name.h"
@@ -39,7 +44,6 @@
 #include "combat/actor-preset-weapons.h"
 #include "npc/npc.h"
 #include "npc/npc-difficulty-config.h"
-#include "entities/player.h"
 #include "world/world.h"
 #include "map/map-catalog.h"
 #include "map/map-authored-geometry.h"

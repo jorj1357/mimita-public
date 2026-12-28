@@ -6,8 +6,6 @@
 #include <algorithm>
 #include <GLFW/glfw3.h>
 #include "camera.h"
-#include "entities/player.h"
-#include "npc/npc.h"
 #include "combat/weapon-system.h"
 #include "combat/weapon-registry.h"
 #include "combat/death-system.h"
@@ -46,7 +44,6 @@
 #include "debug/debug-log.h"
 #include "config/player-settings.h"
 #include "npc/npc-combat.h"
-#include "network/server.h"
 #include "killfeed/killfeed.h"
 #include "rl_lab/rl_lab_runtime_ui.h"
 

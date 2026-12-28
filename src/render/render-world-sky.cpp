@@ -1,4 +1,3 @@
-#include "physics/config.h"
 #include "map/map-mesh-types.h"
 #include "render/render-world.h"
 #include "game/gl-resource-bridge-module.h"

@@ -120,6 +120,7 @@ bool invokeFromConsole(const std::string& capabilityName,
 // menu. The editor script runs in the shared C03 editor runtime while the
 // game is in the menu; persistent edits use the C01/C04 operation pipeline.
 void editorTick(float dt);
+void updaterUiTick(float dt);
 bool launchVideoEditorProject(const std::string& projectId,
                               const std::string& title,
                               std::string& error);

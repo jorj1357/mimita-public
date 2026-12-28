@@ -11,9 +11,10 @@
 */
 
 #include "network/movement-validation-types.h"
+#include "network/server-player.h"
+#include "network/server-npc.h"
 #include "network/schema/packet-snapshot.h"
 #include "network/schema/packet-ids.h"
-#include "physics/config.h"
 #include "network/server.h"
 #include "network/server-gamemode.h"
 #include "npc/npc-behavior.h"

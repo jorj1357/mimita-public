@@ -88,6 +88,7 @@ std::string g_updateFeedPath;
 std::string g_trustedKeyPath;
 std::string g_githubApiBase;
 std::string g_channelOverride;
+std::string g_updateTestMutant;
 int g_checkIntervalMs = 0;
 bool g_managedPlayRequested = false;
 bool g_rollbackRequested = false;
@@ -952,6 +953,9 @@ bool downloadFileToImpl(const std::string& url, const std::string& dest, DWORD r
                 if (updateUi) setProgress(pct);
             }
         } while (rd > 0);
+        // A server that closes early reports no WinHTTP error; require the
+        // advertised byte count so a partial file is never treated as complete.
+        if (ok && totalRead < contentLen) ok = FALSE;
     }
     WinHttpCloseHandle(r); WinHttpCloseHandle(c); WinHttpCloseHandle(s);
     CloseHandle(f);
@@ -3429,17 +3433,20 @@ int WINAPI WinMain(HINSTANCE hInst, HINSTANCE, LPSTR lpCmdLine, int)
         g_checkIntervalMs = atoi(getFlagValue(cmdLine, "--check-interval-ms").c_str());
         if (g_checkIntervalMs < 50) g_checkIntervalMs = 50;
     }
+    if (hasFlag(cmdLine, "--mutant")) {
+        g_updateTestMutant = getFlagValue(cmdLine, "--mutant");
+    }
 
     // Verification bypasses and trust/feed overrides are test-only. A normal
     // installed launcher cannot be made to skip verification or trust a local
     // key/feed through its command line.
     const bool testOnlyRequested = g_noVerify || !g_trustedKeyPath.empty() ||
         !g_updateFeedPath.empty() || !g_githubApiBase.empty() || !g_channelOverride.empty() ||
-        !g_releaseJsonPath.empty() || g_checkIntervalMs != 0;
+        !g_releaseJsonPath.empty() || g_checkIntervalMs != 0 || !g_updateTestMutant.empty();
     if (testOnlyRequested && g_testRoot.empty()) {
         if (!g_noErrorDialogs) {
             MessageBoxA(nullptr,
-                "--no-verify, --trusted-key, --release-feed, --release-json, --github-api-base, --channel and --check-interval-ms require --test-root",
+                "--no-verify, --trusted-key, --release-feed, --release-json, --github-api-base, --channel, --mutant and --check-interval-ms require --test-root",
                 "Command-Line Error", MB_OK | MB_ICONERROR);
         }
         return 1;
@@ -3515,6 +3522,7 @@ int WINAPI WinMain(HINSTANCE hInst, HINSTANCE, LPSTR lpCmdLine, int)
         options.startupTimeoutMs = g_startupTimeoutMs;
         options.checkIntervalMs = g_checkIntervalMs;
         options.testMode = !g_testRoot.empty();
+        options.testMutant = g_updateTestMutant;
         options.trust = launcherTrust();
         if (!g_testRoot.empty() && !g_channelOverride.empty()) {
             options.channelOverride = g_channelOverride;

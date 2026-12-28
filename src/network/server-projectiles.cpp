@@ -12,6 +12,11 @@
 */
 
 #include "physics/collision-primitives.h"
+#include "network/server-player.h"
+#include "network/server-npc.h"
+#include "network/server-headless-world.h"
+#include <nlohmann/json.hpp>
+#include "network/simulation-constants.h"
 #include "physics/collision-constants.h"
 #include "combat/weapon-definition.h"
 #include "network/schema/packet-ids.h"

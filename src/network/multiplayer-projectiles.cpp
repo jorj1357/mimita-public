@@ -1,11 +1,10 @@
 #include "combat/weapon-runtime-types.h"
+#include "entities/player.h"
 #include "combat/player-weapon-runtime.h"
 #include "entities/player-geometry.h"
 #include "combat/weapon-definition.h"
 #include "network/schema/packet-ids.h"
-#include "physics/config.h"
 #include "combat/weapon-audio.h"
-#include "npc/npc.h"
 #include "game/resident-state-module.h"
 // 08 31 2026, 17 24
 /* purpose

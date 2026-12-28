@@ -1,4 +1,3 @@
-#include "physics/config.h"
 #include "world/world.h"
 #include "camera.h"
 #include <algorithm>

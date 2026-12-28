@@ -1,7 +1,7 @@
 // 2026-10-23
 #include "physics/collision-primitives.h"
+#include "network/server-headless-world.h"
 #include "physics/collision-constants.h"
-#include "physics/config.h"
 #include "map/map-mesh-types.h"
 #include <cstdint>
 #include "map/map-authored-geometry.h"

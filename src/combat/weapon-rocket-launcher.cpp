@@ -15,7 +15,6 @@
 #include "entities/player-geometry.h"
 #include "combat/weapon-runtime-types.h"
 #include "combat/weapon-definition.h"
-#include "physics/config.h"
 #include "weapon-rocket-launcher.h"
 #include "replay/replay-capture.h"
 

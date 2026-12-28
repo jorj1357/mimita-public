@@ -37,3 +37,60 @@ Should endless dungeon progression be part of the RPG first, or a separate mode,
 ### 2026-11-26T22:58:44.288Z — codex-story-mode-monetization
 
 Correction to the preceding suggestion: the exploratory storefront price named in the user's message was US– (five to ten US dollars). The monetization spec records the range correctly; the prior issue note lost the price digits during shell interpolation.
+
+## User context
+
+### 2026-12-27T18:58:10.189Z — codex-platform-roadmap
+
+<!-- user-context:ctx-79c5aab7e59b -->
+Context: `ctx-79c5aab7e59b`
+Source reference: `codex-platform-roadmap-direction-20261227`
+
+```text
+yes the idea i had was like 
+
+firsts it was do zombie tower  tdm etc in c++ but now iw ant to do all that stuff again thru lua 
+and liek
+map editor  audio editor  video editor 
+things like taht 
+
+but i
+idk
+
+this social stuff also like
+clipping auto clippinga auto uploading
+when mimtia upload  its a ping 
+when mimtia stream its a ping 
+etc 
+
+but  
+so lets do that  ehre adn then steam later
+
+monetization paths  i see right now is like cosmetics  and server hosting? 
+and then 
+creator payouts
+
+but 
+model A: i thought 
+spend 10 usd on ingame currenc and get like 100 gold
+hat cost 100 gold i spend 100 gold and thats all 
+
+but 
+alice offer hat for 100 gold
+bob buys for 100 gold
+alice gets 100 gold
+but 100 gold to usd = like not 10 usd
+bc of processing fee and stuff
+And that sucsk i wish could avoid it 
+
+bc i do see the incneitve to  make it like super  all contaitned or centralzied bc more money 
+but tht sucks 
+nto worth it 
+
+the money goal helps to pput in eprespketive
+like 20,000 usd for me in a month thats the 
+idk
+thats like a goal. Thatts based on rent food etc savigns wahtver
+even thatts based on rent food etc savigns wahtver
+and hten  i dunno what else to do
+```

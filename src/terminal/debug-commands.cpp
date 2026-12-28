@@ -9,6 +9,7 @@
 */
 
 #include "config.h"
+#include "network/server-listen-state.h"
 #include "network/multiplayer-context.h"
 #include <cstdio>
 #include <cctype>

@@ -9,7 +9,7 @@
 */
 #pragma once
 
-#include "physics/collision-primitives.h"
+struct CollisionTriangle;
 #include <cstdint>
 #include <string>
 #include <vector>

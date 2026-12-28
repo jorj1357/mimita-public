@@ -1,4 +1,5 @@
 #include "replay/replay-factory.h"
+#include "network/server-listen-state.h"
 #include "gui/hud/chat-bubble.h"
 #include "combat/weapon-viewmodel.h"
 #include "combat/weapon-system.h"

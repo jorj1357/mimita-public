@@ -10,6 +10,8 @@
 * DOES NOT own NPC combat, projectile, or movement packet handling.
 */
 #include "network/schema/packet-session.h"
+#include "network/server-player.h"
+#include "network/server-npc.h"
 #include "network/schema/packet-ids.h"
 #include "config.h"
 #include "network/server.h"

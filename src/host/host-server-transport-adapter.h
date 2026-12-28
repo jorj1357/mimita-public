@@ -7,6 +7,7 @@
 #pragma once
 
 #include <cstddef>
+#include "network/server-player.h"
 #include <cstdint>
 #include <functional>
 #include <unordered_map>

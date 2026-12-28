@@ -8,6 +8,7 @@
 #pragma once
 
 #include <cstdint>
+#include "network/server-headless-world.h"
 #include <string>
 #include <vector>
 

@@ -9,12 +9,13 @@
 */
 
 #include "../../config.h"
+#include "physics/collision-tuning.h"
+#include "physics/movement/movement-legacy-tuning.h"
 #include <cstdio>
 #include <cmath>
 #include <algorithm>
 #include <glm/glm.hpp>
 
-#include "physics/config.h"
 #include "physics/movement/movement-step.h"
 #include "entities/player.h"
 #include "debug/debug-log.h"

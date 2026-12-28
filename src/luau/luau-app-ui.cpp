@@ -1,4 +1,5 @@
 #include "luau/luau-app-ui.h"
+#include <nlohmann/json.hpp>
 #include "luau/luau-object-events.h"
 
 #include "camera.h"

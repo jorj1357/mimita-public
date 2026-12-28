@@ -9,11 +9,11 @@
 */
 
 #include "combat/player-weapon-runtime.h"
+#include <nlohmann/json.hpp>
 #include "entities/player-geometry.h"
 #include "vip/vip-appearance.h"
 #include "camera.h"
 #include "network/multiplayer-context.h"
-#include "npc/npc.h"
 #include "game/resident-state-module.h"
 #include "network/net_common.h"
 #include "network/simulation-constants.h"
@@ -26,6 +26,8 @@
 #include "entities/player-avatar-animations.h"
 #include "config/player-settings.h"
 #include "ragdoll/ragdoll-mode.h"
+#include "ragdoll/ragdoll-replication.h"
+#include "entities/luau-animation-authoring.h"
 #include "motion/motion-policy.h"
 #include "combat/death-system.h"
 #include "combat/weapon-registry.h"
@@ -2492,17 +2494,30 @@ void mpUpdateRemoteEntities(MultiplayerContext& ctx, float dt)
                                   ctx.interpolationRenderTick, dt, true);
     }
 
-    // ── Replicated limb / ragdoll poses for remote players ─────────────
+    // ── Replicated limb / ragdoll poses for remote players and NPCs ─────
     // Applied after procedural animation so the wire pose owns the replica
     // skeleton (and therefore the client hitboxes). Sampled behind real time so
-    // it sits between the two most recent low-rate frames.
+    // it sits between the two most recent low-rate frames. Server-authored
+    // Luau poses use the same six-limb wire path for both actor kinds.
     {
         static constexpr double kRagdollPresentationDelaySeconds = 0.10;
         const double nowRecvMs = (double)nowMs();
         for (auto& kv : ctx.remoteRagdoll)
         {
+            Player* target = nullptr;
             auto playerIt = ctx.remotePlayers.find(kv.first);
-            if (playerIt == ctx.remotePlayers.end())
+            if (playerIt != ctx.remotePlayers.end())
+                target = &playerIt->second;
+            else
+            {
+                auto npcIt = ctx.remoteNpcs.find(kv.first);
+                if (npcIt != ctx.remoteNpcs.end())
+                    target = &npcIt->second;
+            }
+            if (!target && kv.first == ctx.localPlayerId &&
+                mimita::game::playerPtr())
+                target = mimita::game::playerPtr();
+            if (!target)
             {
                 RagdollModeSystem::instance().clearReplicatedBody(kv.first);
                 continue;
@@ -2510,10 +2525,17 @@ void mpUpdateRemoteEntities(MultiplayerContext& ctx, float dt)
 
             RagdollReplicationPose pose;
             if (kv.second.sample(nowRecvMs, kRagdollPresentationDelaySeconds, pose))
-                RagdollModeSystem::instance().applyReplicatedPose(
-                    playerIt->second, kv.first, pose);
+            {
+                if (pose.mode == RAGDOLL_NET_LUAU)
+                    LuauAnim::applyReplicatedLocalPose(*target, pose);
+                else
+                    RagdollModeSystem::instance().applyReplicatedPose(
+                        *target, kv.first, pose);
+            }
             else
+            {
                 RagdollModeSystem::instance().clearReplicatedBody(kv.first);
+            }
         }
     }
 

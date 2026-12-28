@@ -9,7 +9,6 @@
 #include <cmath>
 #include <cstdlib>
 #include <glm/glm.hpp>
-#include "physics/config.h"
 #include "config/collision-config.h"
 #include "world/world.h"
 #include "world/world-collision.h"

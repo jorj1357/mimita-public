@@ -22,7 +22,6 @@
 #include "npc/npc-difficulty-config.h"
 #include "npc/npc-navigation.h"
 #include "devtools/dev-npc-selection.h"
-#include "physics/config.h"
 #include "network/net_mode.h"
 #include "network/server.h"
 #include "network/multiplayer-context.h"

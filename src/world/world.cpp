@@ -22,7 +22,6 @@
 #include "world/world-collision.h"
 #include "map/map-glb-authored.h"
 #include "physics/chunk-size.h"
-#include "physics/config.h"
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>

@@ -1076,6 +1076,36 @@
       "proof_event": "luau.client.presentation"
     },
     {
+      "name": "game.mode",
+      "version": "1",
+      "namespace": "game",
+      "kind": "lua",
+      "context": "server",
+      "contexts": [
+        "server"
+      ],
+      "capability": "game.mode",
+      "permission": "game.mode",
+      "args": [],
+      "result": "string",
+      "returns": "string",
+      "source_location": "src/luau/luau-script-host.cpp",
+      "owner": "src/luau/luau-script-host.cpp -> server gamemode state",
+      "description": "Read the authoritative active gamemode id.",
+      "authority": "read-only, server",
+      "failure": "empty string before the server gamemode is configured",
+      "side_effects": "none (read-only)",
+      "reversibility": "read-only",
+      "persistent_state": false,
+      "emitted_events": [
+        "creative.capability.called",
+        "luau.api.call"
+      ],
+      "example": "mimita.game.mode()",
+      "remote_safe": false,
+      "proof_event": "luau.api.call"
+    },
+    {
       "name": "game.round",
       "version": "1",
       "namespace": "game",
@@ -6967,6 +6997,32 @@
       "example": "mimita.update.request('check_now')",
       "remote_safe": false,
       "proof_event": "luau.api.call",
+      "date_added": "2026-12-27"
+    },
+    {
+      "name": "update.ui_report",
+      "version": "1",
+      "namespace": "update",
+      "kind": "lua",
+      "context": "client+editor",
+      "contexts": ["client", "editor"],
+      "capability": "update.ui_report",
+      "permission": "update.ui_report",
+      "args": [{"name": "phase", "type": "string", "required": true, "default": null, "description": "Bounded presentation phase such as banner_shown, settings_opened or closed."}, {"name": "detail", "type": "string", "required": false, "default": "", "description": "Short non-secret UI summary."}],
+      "result": "boolean",
+      "returns": "boolean",
+      "source_location": "src/luau/luau-script-host.cpp",
+      "owner": "src/luau/luau-script-host.cpp -> src/update/update-client.cpp presentation state",
+      "description": "Report that the live Luau updater UI rendered a phase so the native fallback can yield without duplicate prompts and events.jsonl can prove rendering.",
+      "authority": "local presentation observation only",
+      "failure": "returns false when not granted or phase is empty",
+      "side_effects": "sets Luau UI active presentation flag and emits bounded distribution.ui.reported",
+      "reversibility": "automatic on next render/state change",
+      "persistent_state": false,
+      "emitted_events": ["distribution.ui.reported", "luau.api.call", "creative.capability.called"],
+      "example": "mimita.update.ui_report('settings_opened', 'channel=unstable')",
+      "remote_safe": false,
+      "proof_event": "distribution.ui.reported",
       "date_added": "2026-12-27"
     }
   ]

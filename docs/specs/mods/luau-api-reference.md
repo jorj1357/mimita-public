@@ -34,6 +34,7 @@ claim runtime proof.
 | `ui.set_scale` | ui | lua | client+editor | `ui.set_scale` | no | `luau.api.call`, `creative.capability.called`, `creative.capability.denied`, `ui.scale.changed` |
 | `sound.broadcast` | sound | lua | server | `sound.broadcast` | no | `luau.sound.broadcast`, `luau.sound.received`, `creative.capability.called`, `luau.api.call` |
 | `sound.play` | sound | lua | client | `sound.play` | no | `luau.client.presentation`, `creative.capability.called`, `luau.api.call` |
+| `game.mode` | game | lua | server | `game.mode` | no | `creative.capability.called`, `luau.api.call` |
 | `game.round` | game | lua | server | `game.round` | yes | `luau.round.phase`, `creative.capability.called`, `luau.api.call` |
 | `game.on_round_phase` | game | lua | server | `game.on_round_phase` | no | `luau.round.phase.dispatch`, `creative.capability.called`, `luau.api.call` |
 | `on_tick` | root | lua | server+client | `on_tick` | no | `luau.script.started` |
@@ -190,6 +191,7 @@ claim runtime proof.
 | `update.get_snapshot` | update | lua | client+editor | `update.get_snapshot` | no | `luau.api.call`, `creative.capability.called` |
 | `update.set_preferences` | update | lua | client+editor | `update.set_preferences` | no | `luau.api.call`, `creative.capability.called` |
 | `update.request` | update | lua | client+editor | `update.request` | no | `luau.api.call`, `creative.capability.called` |
+| `update.ui_report` | update | lua | client+editor | `update.ui_report` | no | `distribution.ui.reported`, `luau.api.call`, `creative.capability.called` |
 
 ## Descriptions and signatures
 
@@ -781,6 +783,26 @@ Play a local client sound by id.
 |---|---|---|---|---|
 | `name` | `string` | yes | `` |  |
 | `volume` | `number` | no | `1.0` |  |
+
+### `game.mode` (v1)
+
+Read the authoritative active gamemode id.
+
+`game.mode() -> string`
+
+- Namespace: `game`
+- Kind: lua
+- Context: server
+- Source: `src/luau/luau-script-host.cpp`
+- Owner: `src/luau/luau-script-host.cpp -> server gamemode state`
+- Permission: `game.mode`
+- Remote-safe: no
+- Side effects: none (read-only)
+- Reversibility: read-only
+- Persistent state: no
+- Emitted events: `creative.capability.called`, `luau.api.call`
+- Example: `mimita.game.mode()`
+- Failure: empty string before the server gamemode is configured
 
 ### `game.round` (v1)
 
@@ -4273,4 +4295,29 @@ Request an updater action. Never downloads, verifies, installs or restarts direc
 | Arg | Type | Required | Default | Description |
 |---|---|---|---|---|
 | `action` | `string` | yes | `` | check_now, accept, dismiss or restart_now; launcher/native safety guards remain authoritative. |
+
+### `update.ui_report` (v1)
+
+Report that the live Luau updater UI rendered a phase so the native fallback can yield without duplicate prompts and events.jsonl can prove rendering.
+
+`update.ui_report(phase: string, detail: string? = ) -> boolean`
+
+- Namespace: `update`
+- Kind: lua
+- Context: client+editor
+- Source: `src/luau/luau-script-host.cpp`
+- Owner: `src/luau/luau-script-host.cpp -> src/update/update-client.cpp presentation state`
+- Permission: `update.ui_report`
+- Remote-safe: no
+- Side effects: sets Luau UI active presentation flag and emits bounded distribution.ui.reported
+- Reversibility: automatic on next render/state change
+- Persistent state: no
+- Emitted events: `distribution.ui.reported`, `luau.api.call`, `creative.capability.called`
+- Example: `mimita.update.ui_report('settings_opened', 'channel=unstable')`
+- Failure: returns false when not granted or phase is empty
+
+| Arg | Type | Required | Default | Description |
+|---|---|---|---|---|
+| `phase` | `string` | yes | `` | Bounded presentation phase such as banner_shown, settings_opened or closed. |
+| `detail` | `string` | no | `` | Short non-secret UI summary. |
 

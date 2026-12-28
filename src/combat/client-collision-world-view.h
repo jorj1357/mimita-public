@@ -11,7 +11,7 @@
 
 #pragma once
 
-#include "physics/collision-primitives.h"
+struct CollisionTriangle;
 #include "physics/collision-mesh-types.h"
 #include <cstdint>
 #include <unordered_map>

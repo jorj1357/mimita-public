@@ -4,7 +4,6 @@
 #include <cmath>
 
 #include "camera.h"
-#include "physics/config.h"
 #include "renderer/renderer.h"
 #include "replay/replay.h"
 

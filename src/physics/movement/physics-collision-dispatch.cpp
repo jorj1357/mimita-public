@@ -8,6 +8,8 @@
 * Does NOT replace the specialized GLB collision implementation files.
 */
 
+#include "physics/movement/collision-movement-contact.h"
+#include "physics/collision-tuning.h"
 #include "physics/collision-primitives.h"
 #include <algorithm>
 #include <chrono>
@@ -20,7 +22,6 @@
 #include <unordered_set>
 #include <glm/glm.hpp>
 
-#include "physics/config.h"
 #include "world/world.h"
 #include "world/world-collision.h"
 #include "entities/player.h"

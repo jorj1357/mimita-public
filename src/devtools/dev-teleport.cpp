@@ -2,7 +2,6 @@
 #include "dev-commands.h"
 #include "dev-npc-selection.h"
 #include "npc/npc.h"
-#include "entities/player.h"
 #include "debug/debug-log.h"
 #include <cstdio>
 

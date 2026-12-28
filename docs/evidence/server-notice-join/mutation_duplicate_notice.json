@@ -1,0 +1,22 @@
+{
+  "ok": false,
+  "mode": "key",
+  "mutation": "duplicate_notice",
+  "watcher_run": "20261227_183443",
+  "watcher_journal": "C:\\mimita-v9\\logs\\2026-12-27\\20261227_183443\\client-01\\events.jsonl",
+  "target_run": "20261227_183458",
+  "target_journal": "C:\\mimita-v9\\logs\\2026-12-27\\20261227_183458\\server-01\\events.jsonl",
+  "target_room": "85HYWHR",
+  "server_joinable_event_present": false,
+  "coordinator_room_listed": true,
+  "readiness_evidence": "network.room.registered+coordinator_list_observed",
+  "notice_id": "sn:1:98181707",
+  "displayed_widget_id": "notification_join_server_sn:1:98181707",
+  "displayed_journal": "C:\\mimita-v9\\logs\\2026-12-27\\20261227_183443\\client-01\\events.jsonl",
+  "discovery_latency_ms": 1837.0,
+  "discovery_to_queued_ms": 1763.0,
+  "notice_display_delay_ms": 74.0,
+  "activated_room": "85HYWHR",
+  "first_failing_stage": "AssertionError",
+  "error": "duplicate displayed notice count=2"
+}

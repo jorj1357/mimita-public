@@ -3,6 +3,7 @@
 // physical world entity. No restart persistence; a drop despawns after 60 s or
 // on world reset. Pickup is server range-checked when a player touches it.
 #include "network/server.h"
+#include "network/server-player.h"
 #include "network/server-gamemode.h"
 #include "physics/physical-entity.h"
 #include "rpg/rpg-profile-store.h"

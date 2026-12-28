@@ -506,3 +506,16 @@ new feature acceptance or reorder individual implementation issues.
 - [Replay](../replay/replay.md)
 - [Hot reload](../hotreload/hotreload.md)
 - [Performance](../performance/performance.md)
+
+
+### 2026-12-27 — Independent creator-platform direction
+
+Decision: Continue toward Luau-authored game modes such as Zombie, Tower and
+TDM, alongside the integrated map, audio and video workspaces. Keep Steam
+as a later distribution option. Explore local clipping and optional publishing,
+and opt-in Discord notices for MiMITA uploads and streams. Reuse the focused
+editor, distribution and website notification owners. The exact rollout,
+automatic upload permissions and notification scopes remain open for review.
+Local creation and export must remain usable without a central service.
+
+Context: ctx-79c5aab7e59b, issue-35736d408bd4.

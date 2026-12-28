@@ -1,5 +1,6 @@
 // Native vehicle AI capability layer exposed to Luau.
 #include "vehicles/vehicle-script-capabilities.h"
+#include "network/server-player.h"
 
 #include "ai/model-manifest.h"
 #include "debug/structured-log.h"

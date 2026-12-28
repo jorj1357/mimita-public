@@ -1,4 +1,3 @@
-#include "physics/config.h"
 #include "debug-diag.h"
 
 #include <cstdio>
@@ -16,7 +15,6 @@ namespace r = mimita::game::render;
 #include "renderer/renderer.h"
 #include "world/texture-store.h"
 #include "debug/debug-visuals.h"
-#include "entities/player.h"
 #include "physics/movement/physics-collision.h"
 #include "terminal/terminal-state.h"
 

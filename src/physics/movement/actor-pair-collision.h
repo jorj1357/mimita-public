@@ -10,7 +10,7 @@
 */
 #pragma once
 
-#include "physics/collision-primitives.h"
+struct Capsule;
 #include <cstddef>
 #include <cstdint>
 #include <string>

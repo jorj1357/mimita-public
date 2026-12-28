@@ -9,8 +9,8 @@
 * Does NOT own menus, terminal rendering, or UI input.
 */
 #include "map/map-mesh-types.h"
+#include <nlohmann/json.hpp>
 #include "entities/player-geometry.h"
-#include "physics/config.h"
 #include "video/video-presentation.h"
 #include "engine/engine-tick-render.h"
 #include "game/resident-state-module.h"

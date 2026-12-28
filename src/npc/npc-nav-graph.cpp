@@ -7,7 +7,6 @@
 */
 
 #include "physics/collision-primitives.h"
-#include "physics/config.h"
 #include "npc/npc-nav-graph.h"
 
 #include <algorithm>

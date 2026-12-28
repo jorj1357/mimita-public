@@ -1,4 +1,5 @@
 #include "gui/ui-scroll-navigation.h"
+#include <nlohmann/json.hpp>
 #include "gui/ui-system.h"
 #include "gui/ui-input-ownership.h"
 #include "input/input-router.h"

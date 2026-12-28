@@ -5,6 +5,7 @@
 // EXE; game-owned symbols win in the migration EXE.
 
 #include "network/server.h"
+#include "network/server-player.h"
 
 #include <atomic>
 #include <string>

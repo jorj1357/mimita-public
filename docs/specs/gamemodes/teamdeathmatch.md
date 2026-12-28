@@ -1,6 +1,8 @@
 # Team Deathmatch
 
-Status: current first-version behavior
+Status: current native behavior while migration to
+[Luau-authored Team Deathmatch](luau-authored-teamdeathmatch.md) proceeds
+under `issue-734b62c71cd1`.
 
 ## Match contract
 

@@ -8,12 +8,13 @@
 * Does NOT replace root capsule, sweep-slide, safety, or block collision phases.
 */
 
+#include "physics/movement/collision-movement-contact.h"
+#include "physics/collision-tuning.h"
 #include "combat/player-weapon-collision-state.h"
 #include "entities/player-geometry.h"
 #include "combat/weapon-collision-debug.h"
 #include "physics/movement/physics-collision-glb-body.h"
 #include "physics/movement/physics-collision-shared.h"
-#include "physics/config.h"
 #include "world/world.h"
 #include "entities/player.h"
 #include "physics/movement/player-movement-state.h"

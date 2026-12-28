@@ -8,6 +8,7 @@
 * Does NOT own menu UI rendered outside gameplay.
 */
 #include "engine/engine-tick-ui.h"
+#include <nlohmann/json.hpp>
 #include "game/resident-state-module.h"
 #include "engine/engine.h"
 #include "terminal/terminal-state.h"

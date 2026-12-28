@@ -7,7 +7,6 @@
 */
 #include "physics/collision-primitives.h"
 #include "entities/player-geometry.h"
-#include "physics/config.h"
 #include "combat/weapon-fire.h"
 #include <cstdio>
 #include <algorithm>
@@ -22,6 +21,7 @@
 #include "npc/npc.h"
 #include "network/multiplayer-context.h"
 #include "network/server.h"
+#include "network/server-npc.h"
 #include "physics/movement/physics-collision.h"
 
 namespace WeaponFire {

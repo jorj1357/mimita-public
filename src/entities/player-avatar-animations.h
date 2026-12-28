@@ -14,7 +14,7 @@
 #include <cstdint>
 #include <unordered_map>
 
-#include <nlohmann/json.hpp>
+#include <nlohmann/json_fwd.hpp>
 
 #include "entities/avatar-rig.h"
 #include "entities/player-animation-types.h"

@@ -9,14 +9,17 @@
  * process, or C++ reflection to a script.
  */
 #include "combat/weapon-definition.h"
+#include "network/server-player.h"
+#include "network/server-npc.h"
+#include "network/server-headless-world.h"
 #include "network/schema/packet-ids.h"
 #include "network/schema/packet-gamemode.h"
 #include "network/schema/packet-common.h"
-#include "physics/config.h"
 #include "luau/luau-script-host.h"
 #include "perf/vehicle-ai-tick-profiler.h"
 #include "luau/capability-registry.h"
 #include "luau/luau-app-ui.h"
+#include "luau/updater-ui-script.generated.h"
 #include "update/update-client.h"
 #include "ai/model-service.h"
 #include "vehicles/vehicle-script-capabilities.h"
@@ -714,6 +717,8 @@ void markInteractionsDirty(ScriptRuntime& runtime);
 ScriptRuntime gServerRuntime;
 ScriptRuntime gClientRuntime;
 ScriptRuntime gEditorRuntime;
+ScriptRuntime gUpdaterUiRuntime;
+constexpr const char* kUpdaterUiRuntimeProject = "updater-ui-runtime";
 std::atomic<std::uint64_t> gNextScriptGeneration{1};
 
 // C07 Lua-authored video editor session state. The native Create -> Video
@@ -5005,6 +5010,27 @@ int api_update_get_snapshot(lua_State* L)
     lua_pushnumber(L, static_cast<double>(state.bytesDone)); lua_setfield(L, -2, "bytes_done");
     lua_pushnumber(L, static_cast<double>(state.bytesTotal)); lua_setfield(L, -2, "bytes_total");
     lua_pushboolean(L, UpdateClient::isPromptActive() ? 1 : 0); lua_setfield(L, -2, "prompt_active");
+    lua_pushboolean(L, UpdateClient::uiOpenRequested() ? 1 : 0); lua_setfield(L, -2, "ui_open");
+    lua_pushboolean(L, UpdateClient::luauUiActive() ? 1 : 0); lua_setfield(L, -2, "luau_active");
+    return 1;
+}
+
+int api_update_ui_report(lua_State* L)
+{
+    Script* script = t_script;
+    if (!script || !requireCapability(*script, "update.ui_report")) {
+        lua_pushboolean(L, 0);
+        return 1;
+    }
+    const char* phase = lua_isstring(L, 1) ? lua_tostring(L, 1) : "";
+    const char* detail = lua_isstring(L, 2) ? lua_tostring(L, 2) : "";
+    std::string safePhase(phase ? phase : "");
+    std::string safeDetail(detail ? detail : "");
+    if (safePhase.size() > 48) safePhase.resize(48);
+    if (safeDetail.size() > 120) safeDetail.resize(120);
+    if (safePhase.empty()) { lua_pushboolean(L, 0); return 1; }
+    UpdateClient::reportLuauUi(safePhase, safeDetail);
+    lua_pushboolean(L, 1);
     return 1;
 }
 
@@ -5034,7 +5060,11 @@ int api_update_set_preferences(lua_State* L)
     lua_pop(L, 1);
     if (channel != "stable" && channel != "unstable") { lua_pushboolean(L, 0); return 1; }
     if (restart != "ask" && restart != "next_launch" && restart != "auto_safe_menu") { lua_pushboolean(L, 0); return 1; }
-    lua_pushboolean(L, UpdateClient::writeSettingsCommand(channel, autoDownload, restart) ? 1 : 0);
+    const std::string detail = "channel=" + channel + ",auto_download=" +
+        (autoDownload ? "true" : "false") + ",restart=" + restart;
+    const bool ok = UpdateClient::writeSettingsCommand(channel, autoDownload, restart);
+    if (ok) UpdateClient::reportUiAction("set_preferences", detail);
+    lua_pushboolean(L, ok ? 1 : 0);
     return 1;
 }
 
@@ -5048,6 +5078,18 @@ int api_update_request(lua_State* L)
     const char* action = lua_isstring(L, 1) ? lua_tostring(L, 1) : "";
     const UpdateClient::UpdateState& state = UpdateClient::state();
     const std::string buildId = state.candidateBuildId.empty() ? state.buildId : state.candidateBuildId;
+    if (std::string(action) == "open_ui") {
+        UpdateClient::openSettingsUi();
+        UpdateClient::reportUiAction("open_ui", "from_luau");
+        lua_pushboolean(L, 1);
+        return 1;
+    }
+    if (std::string(action) == "close_ui") {
+        UpdateClient::closeSettingsUi();
+        UpdateClient::reportUiAction("close_ui", "from_luau");
+        lua_pushboolean(L, 1);
+        return 1;
+    }
     std::string command;
     if (std::string(action) == "check_now") command = "check_now";
     else if (std::string(action) == "accept") command = "accept";
@@ -5058,7 +5100,9 @@ int api_update_request(lua_State* L)
         lua_pushboolean(L, 0);
         return 1;
     }
-    lua_pushboolean(L, UpdateClient::writeCommand(command, buildId) ? 1 : 0);
+    const bool ok = UpdateClient::writeCommand(command, buildId);
+    if (ok) UpdateClient::reportUiAction(std::string(action), buildId);
+    lua_pushboolean(L, ok ? 1 : 0);
     return 1;
 }
 
@@ -5228,6 +5272,17 @@ int api_on_attack(lua_State* L)
 // The native gamemode remains the owner of when a round phase starts. These
 // APIs expose that authoritative state to a server script so Luau can compose
 // disaster content without duplicating the timer or selection owner.
+
+int api_game_mode(lua_State* L)
+{
+    Script* script = t_script;
+    if (!script || !requireServer(*script, "game.mode") ||
+        !requireCapability(*script, "game.mode"))
+        return 0;
+    const std::string mode = MimitaNet::serverGamemodeState().matchMode;
+    lua_pushlstring(L, mode.data(), mode.size());
+    return 1;
+}
 
 int api_game_round(lua_State* L)
 {
@@ -9000,6 +9055,7 @@ const ApiFunctionDef kApiFunctions[] = {
     {"update", "get_snapshot", api_update_get_snapshot},
     {"update", "set_preferences", api_update_set_preferences},
     {"update", "request", api_update_request},
+    {"update", "ui_report", api_update_ui_report},
     {"ui", "set_scale", api_ui_set_scale},
     {"ui", "notify", api_ui_notify},
     {"ui", "damage_number", api_ui_damage_number},
@@ -9009,6 +9065,7 @@ const ApiFunctionDef kApiFunctions[] = {
     {"log", "info", api_log_info},
     {"log", "warn", api_log_warn},
     {"log", "error", api_log_error},
+    {"game", "mode", api_game_mode},
     {"game", "round", api_game_round},
     {"game", "on_round_phase", api_game_on_round_phase},
     {"functions", "list", api_functions_list},
@@ -10876,6 +10933,7 @@ void fireServerEvents(ScriptRuntime& runtime)
 }
 
 bool ensureVehicleModeProjectAuto(std::uint32_t tick);
+bool ensureTdmModeProjectAuto(std::uint32_t tick);
 
 // R-CREATIVE-EFFECT-ZONE-01: authored CosmeticEffect map attachments trigger a
 // bounded client presentation effect when the local actor enters the radius.
@@ -11101,6 +11159,7 @@ void serverTick(const ServerTickContext& context)
     VehicleScriptCapabilities::setServerVehicleState(context.vehicleState);
     VehicleScriptCapabilities::setServerPlayers(context.players);
     ensureVehicleModeProjectAuto(context.tick);
+    ensureTdmModeProjectAuto(context.tick);
     static const bool sModelSinkInstalled = []() {
         ModelService::instance().setEventSink(
             [](const char* event, const char* reason, uint32_t tick,
@@ -12108,6 +12167,109 @@ bool ensureVehicleModeProjectAuto(std::uint32_t tick)
     return false;
 }
 
+bool createTdmLuauProject(std::string& sourceHash)
+{
+    constexpr const char* projectId = "tdm-luau";
+    constexpr const char* scriptPath = "scripts/modes/tdm/init.luau";
+    std::ifstream sourceInput(findRepoScriptSource(scriptPath), std::ios::binary);
+    if (!sourceInput)
+    {
+        Terminal::instance().addLog("[LUAU] missing " + std::string(scriptPath));
+        return false;
+    }
+    std::string source((std::istreambuf_iterator<char>(sourceInput)),
+                       std::istreambuf_iterator<char>());
+    if (source.empty())
+    {
+        Terminal::instance().addLog("[LUAU] empty TDM Luau script");
+        return false;
+    }
+    const ScriptFileHeader header = parseScriptFileHeader(source);
+    if (!header.error.empty())
+    {
+        Terminal::instance().addLog("[LUAU] TDM script header error: " + header.error);
+        return false;
+    }
+    sourceHash = MimitaWorldProject::sha256Hex(source);
+    CreatorProjectResult created;
+    if (!creatorProjectCreate(projectId, "Team Deathmatch (Luau)", created))
+    {
+        MimitaWorldProject::WorldProjectManifest manifest;
+        std::string error;
+        if (!WorldProjectStore::instance().readManifest(projectId, manifest, &error))
+        {
+            Terminal::instance().addLog("[LUAU] TDM project create failed: " + error);
+            return false;
+        }
+    }
+    std::vector<MimitaWorldProject::WorldProjectScriptDocument> docs;
+    docs.push_back(makeDoc("tdm-main", "scripts/tdm.luau", "world", "server",
+                           header.capabilities, source.c_str()));
+    std::string error;
+    if (!WorldProjectStore::instance().writeWorkingScripts(projectId, docs, &error))
+    {
+        Terminal::instance().addLog("[LUAU] TDM script save failed: " + error);
+        return false;
+    }
+    LuauScriptHost::setProject(projectId);
+    Terminal::instance().addLog("[LUAU] TDM project ready: tdm-luau (" +
+                                std::string(scriptPath) + ")");
+    return true;
+}
+
+bool ensureTdmModeProjectAuto(std::uint32_t tick)
+{
+    static bool sDone = false;
+    static std::uint32_t sLastAttemptTick = 0;
+    static bool sLoggedFailure = false;
+    if (sDone)
+        return true;
+    if (tick < 1u)
+        return false;
+    const std::string mode = MimitaNet::serverGamemodeState().matchMode;
+    if (mode != "tdm")
+        return false;
+    const std::string expectedProject = "tdm-luau";
+    // Preserve an explicit different project pinned by the user/editor.
+    if (!gServerRuntime.projectOverride.empty() &&
+        gServerRuntime.projectOverride != expectedProject)
+        return false;
+    if (sLastAttemptTick != 0 && tick < sLastAttemptTick + 300u &&
+        tick >= sLastAttemptTick)
+        return false;
+    sLastAttemptTick = tick;
+    std::string sourceHash;
+    const bool ok = createTdmLuauProject(sourceHash);
+    if (ok)
+    {
+        sDone = true;
+        StructuredLogger::instance().writeEvent(
+            StructuredCategory::World, StructuredLevel::Important,
+            "luau.tdm.project_loaded", expectedProject,
+            "TDM mode automatically created and pinned the bundled Luau project",
+            tick,
+            {{"mode_id", mode}, {"project_id", expectedProject},
+             {"script", "scripts/modes/tdm/init.luau"},
+             {"script_hash", sourceHash}, {"result", "ok"}},
+            __FILE__, __LINE__, __func__);
+        return true;
+    }
+    if (!sLoggedFailure)
+    {
+        sLoggedFailure = true;
+        StructuredLogger::instance().writeEvent(
+            StructuredCategory::World, StructuredLevel::Errors,
+            "luau.tdm.project_failed", expectedProject,
+            "TDM mode could not load the bundled Luau project; native fallback remains active",
+            tick,
+            {{"mode_id", mode}, {"project_id", expectedProject},
+             {"script", "scripts/modes/tdm/init.luau"},
+             {"result", "failed"}},
+            __FILE__, __LINE__, __func__);
+    }
+    return false;
+}
+
 const char* kLuaAppEditorScript = R"LUAU(
 -- @context editor
 -- @state_schema 1
@@ -12757,6 +12919,43 @@ bool videoEditorOpenPending()
 } // namespace
 
 namespace LuauScriptHost {
+void updaterUiTick(float dt)
+{
+    static bool projectReady = false;
+    if (!projectReady) {
+        projectReady = true;
+        MimitaWorldProject::WorldProjectManifest manifest;
+        if (!WorldProjectStore::instance().readManifest(kUpdaterUiRuntimeProject, manifest, nullptr)) {
+            CreatorProjectResult created;
+            if (creatorProjectCreate(kUpdaterUiRuntimeProject, "Updater UI Runtime", created)) {
+                manifest = MimitaWorldProject::WorldProjectManifest{};
+            }
+        }
+        const ScriptFileHeader header = parseScriptFileHeader(kUpdaterUiScript);
+        std::vector<MimitaWorldProject::WorldProjectScriptDocument> docs;
+        docs.push_back(makeDoc("update-settings", "scripts/update-settings.luau",
+                               "world", "client", header.capabilities, kUpdaterUiScript));
+        std::string error;
+        WorldProjectStore::instance().writeWorkingScripts(kUpdaterUiRuntimeProject, docs, &error);
+        gUpdaterUiRuntime.projectOverride = kUpdaterUiRuntimeProject;
+        gUpdaterUiRuntime.projectId.clear();
+        gUpdaterUiRuntime.signature.clear();
+        gUpdaterUiRuntime.hasLoaded = false;
+        gUpdaterUiRuntime.forceReload = true;
+        gUpdaterUiRuntime.nextPollMs = 0;
+    }
+    t_runtime = &gUpdaterUiRuntime;
+    gUpdaterUiRuntime.role = "client";
+    gUpdaterUiRuntime.pollIntervalMs = 250;
+    gUpdaterUiRuntime.clientSeconds += static_cast<double>(std::max(0.0f, dt));
+    gUpdaterUiRuntime.clock = static_cast<std::uint64_t>(gUpdaterUiRuntime.clientSeconds * kSecondsToTicks);
+    gUpdaterUiRuntime.tick = nullptr;
+    pollRuntime(gUpdaterUiRuntime);
+    if (!gUpdaterUiRuntime.scripts.empty())
+        runRuntime(gUpdaterUiRuntime);
+    t_runtime = nullptr;
+}
+
 bool launchVideoEditorProject(const std::string& projectId,
                               const std::string& title,
                               std::string& error)
@@ -12867,6 +13066,20 @@ void registerLuauScriptCommands()
         CapabilityRegistry::emitListEvents(
             "validate_failed", "", CapabilityRegistry::all(), startup, false, 0);
     }
+
+    Terminal::instance().registerCommand({
+        "update_ui", "Open or close the Luau updater settings app",
+        "update_ui [open|close|status]",
+        [](const std::vector<std::string>& args) {
+            const std::string action = args.empty() ? "open" : args[0];
+            if (action == "open") UpdateClient::openSettingsUi();
+            else if (action == "close") UpdateClient::closeSettingsUi();
+            const UpdateClient::UpdateState& s = UpdateClient::state();
+            Terminal::instance().addLog("[UPDATE] ui=" + std::string(UpdateClient::uiOpenRequested() ? "open" : "closed") +
+                " state=" + s.state + " channel=" + s.channel + " build=" + s.buildId +
+                " auto_download=" + (s.autoDownload ? "on" : "off") +
+                " restart=" + s.restartBehavior);
+        }}, CommandCategory::Editor);
 
     Terminal::instance().registerCommand({
         "luau_scripts", "Show the active Luau world-script runtime",

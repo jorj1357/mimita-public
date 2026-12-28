@@ -1,5 +1,4 @@
 #include "physics/collision-primitives.h"
-#include "physics/config.h"
 #include "vehicles/rocketsim-backend.h"
 
 #include "physics/physical-entity.h"

@@ -1,4 +1,7 @@
 #include "combat/weapon-contact-local.h"
+#include "network/server-player.h"
+#include "network/server-npc.h"
+#include "network/simulation-constants.h"
 #include "combat/weapon-registry.h"
 #include "combat/weapon-melee-config.h"
 #include "combat/weapon-audio.h"

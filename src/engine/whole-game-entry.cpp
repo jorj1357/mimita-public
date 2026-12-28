@@ -4,6 +4,8 @@
 #include "game/vr-input-adapter.h"
 #include "game/transport-bridge-module.h"
 #include "engine/whole-game-entry.h"
+#include "game/resident-state-module.h"
+#include "social/discord-presence.h"
 #include "input/input-router.h"
 
 #include <new>
@@ -451,6 +453,15 @@ void tickWholeGame(double deltaSeconds) {
             __FILE__, __LINE__, __FUNCTION__);
     }
     engineTickSimulate(*gWholeGameEngine, gWholeGameFrameState);
+    // R-DISCORD-PRESENCE-01: only the interactive client publishes activity.
+    const auto* gameState = mimita::game::gameStatePtr();
+    const auto* multiplayer = mimita::game::mpContextPtr();
+    const char* headless = std::getenv("MIMITA_AGENT_HEADLESS_GUI");
+    const char* proof = std::getenv("MIMITA_DISCORD_PRESENCE_PROOF");
+    if (gWholeGameEngine->window() &&
+        (!(headless && std::string(headless) == "1") || (proof && std::string(proof) == "1")))
+        tickDiscordPresence(gameState && *gameState == GAME_PLAYING,
+                            multiplayer && multiplayer->active);
     { MIMITA_PERF_SCOPE("EngineTick::StartupCommands");
       executePendingStartupCommands(); }
     { MIMITA_PERF_SCOPE("EngineTick::AgentCommands");
@@ -467,6 +478,7 @@ void renderWholeGame(void* renderContext) {
 }
 
 void shutdownWholeGameEntry() {
+    shutdownDiscordPresence();
     // Stop generation-owned workers before unload so no thread can enter code
     // that the host is about to replace, and so a hot reload cannot accumulate
     // one thread per generation. Measured 2026-11-28: one 827 to 828 swap added

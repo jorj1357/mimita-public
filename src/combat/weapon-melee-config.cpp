@@ -9,6 +9,7 @@
 */
 
 #include "weapon-melee-config.h"
+#include <nlohmann/json.hpp>
 
 #include "../debug/debug-log.h"
 #include "../debug/structured-log.h"

@@ -1,0 +1,37 @@
+{
+  "input_path": "C:\\Users\\guita\\Videos\\2026-12-28 10-55-02.mp4",
+  "output_path": "C:\\mimita-v9\\content\\videoeditorcmd\\output\\2026-12-28 10-55-02_short_20261228_105859.mp4",
+  "source_start": 0.0,
+  "source_end": 59.733333,
+  "clip_duration": 59.733333,
+  "output_width": 1080,
+  "output_height": 1080,
+  "crop_mode": "stretch",
+  "text_overlay": {
+    "text": "",
+    "color": "white",
+    "timing_mode": "whole",
+    "visible_duration": null,
+    "borderw": 0,
+    "bordercolor": "black"
+  },
+  "media_overlays": [],
+  "audio_overlays": [],
+  "branding": {
+    "watermark_path": null,
+    "intro_outro_path": "C:\\important\\content-scripts-v2\\resources-for-real-v4\\mimita dot fun transparent spinning v1.mov",
+    "ignore_watermark_audio": true
+  },
+  "encoder_settings": {
+    "video_encoder": "h264_nvenc",
+    "preset_arg": "p4",
+    "cq_arg": "21",
+    "bitrate": "8M"
+  },
+  "source_has_audio": true,
+  "plan_version": 1,
+  "marker_presets": {},
+  "markers": [],
+  "background_music": null,
+  "crop_rect": null
+}

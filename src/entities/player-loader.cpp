@@ -1,4 +1,5 @@
 #include "map/map-mesh-types.h"
+#include "entities/player-dimensions.h"
 #include "entities/player-geometry.h"
 #include "entities/player-model-load.h"
 #include "avatar/avatar.h"
@@ -30,7 +31,6 @@
 #include "debug/structured-log.h"
 #include "devtools/terminal.h"
 #include "map/map_loader.h"
-#include "physics/config.h"
 #include "tinygltf/tiny_gltf.h"
 #include <nlohmann/json.hpp>
 #include "utils/path_utils.h"

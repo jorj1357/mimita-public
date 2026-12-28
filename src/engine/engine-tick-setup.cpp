@@ -1,7 +1,7 @@
 #include "world/world.h"
+#include "npc/npc.h"
 #include "world/world-render.h"
 #include "engine/engine-tick-setup.h"
-#include "npc/npc.h"
 #include "game/resident-state-module.h"
 #include <filesystem>
 #include "engine/engine.h"

@@ -9,7 +9,7 @@
 
 #pragma once
 
-#include "entities/player.h"
+class Player;
 
 void doFreeze(
     Player& p,

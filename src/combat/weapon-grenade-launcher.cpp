@@ -7,7 +7,6 @@
 */
 #include "combat/weapon-runtime-types.h"
 #include "combat/weapon-definition.h"
-#include "physics/config.h"
 #include "config.h"
 #include "weapon-grenade-launcher.h"
 

@@ -1,7 +1,8 @@
 #pragma once
 
 #include <string>
-#include "entities/player.h"
+
+class Player;
 
 struct VoidDeathConfig {
     bool enabled = true;

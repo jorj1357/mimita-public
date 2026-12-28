@@ -11,7 +11,6 @@
 #include <glm/gtc/matrix_transform.hpp>
 
 #include "camera.h"
-#include "physics/config.h"
 #include "entities/player.h"
 #include "renderer/renderer.h"
 #include "debug/debug-log.h"

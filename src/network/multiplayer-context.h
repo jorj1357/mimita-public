@@ -22,7 +22,6 @@
 #include "network/projectile-terminal-dedupe.h"
 #include "network/remote-entity-lifecycle.h"
 #include "network/connection-state.h"
-#include "network/local-gameplay-readiness.h"
 #include "entities/player.h"
 #include "ragdoll/ragdoll-replication.h"
 
@@ -1246,10 +1245,7 @@ extern bool gNetHitDebug;
 // ── Local gameplay readiness (single lifecycle owner) ─────────────────
 // Plain decision + lifecycle identity live in one pure header so live gameplay
 // and the standalone test share the exact same rule.
-inline uint64_t mpLocalLifecycleId(const MultiplayerContext& ctx)
-{
-    return localLifecycleId(ctx.localServerEpoch, ctx.lastKnownSpawnGeneration);
-}
+uint64_t mpLocalLifecycleId(const MultiplayerContext& ctx);
 
 // True when the local player may run gameplay simulation (movement, gravity,
 // collision, aimbody/ragdoll). It requires the authoritative spawn transform to

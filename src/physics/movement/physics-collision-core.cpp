@@ -8,6 +8,8 @@
 * Does NOT replace specialized GLB, block, body, or safety collision passes.
 */
 
+#include "physics/movement/collision-movement-contact.h"
+#include "physics/collision-tuning.h"
 #include "physics/collision-primitives.h"
 #include "physics/collision-sweep-hit.h"
 #include <algorithm>
@@ -21,7 +23,6 @@
 #include <string>
 #include <glm/glm.hpp>
 
-#include "physics/config.h"
 #include "world/world.h"
 #include "world/world-collision.h"
 #include "entities/player.h"

@@ -9,7 +9,6 @@
 * Does NOT edit recording files, mutate a live replay-world session, or encode
 * the final C09 composition.
 */
-#include "physics/config.h"
 #include "replay/replay-frame-provider.h"
 
 #include <algorithm>

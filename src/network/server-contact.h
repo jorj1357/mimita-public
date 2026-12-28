@@ -9,6 +9,9 @@
 #pragma once
 
 #include "network/server.h"
+#include "network/server-player.h"
+#include "network/server-npc.h"
+#include "network/server-headless-world.h"
 
 namespace MimitaNet {
 

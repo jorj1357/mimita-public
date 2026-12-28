@@ -4,10 +4,10 @@
 // fresh whole-game revision after generation 835 no-op'd without compiling it.
 // R-MAP-EDITOR-SCRIPT-01: open child scripts and expose their source file.
 #include "physics/collision-primitives.h"
+#include "network/server-listen-state.h"
 #include "physics/physics-body-types.h"
 #include "entities/player-geometry.h"
 #include "entities/actor-body.h"
-#include "physics/config.h"
 #include "video/video-presentation.h"
 #include "mapeditor/map-editor.h"
 #include "utils/sort-by.h"

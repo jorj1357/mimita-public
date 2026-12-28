@@ -10,26 +10,23 @@
 
 #pragma once
 
-#include "combat/weapon-definition.h"
-#include "combat/pellet-pattern.h"
-#include "entities/actor-body.h"
+#include "combat/pellet-limits.h"
+#include "combat/weapon-physical-contact.h"
 
 #include <cstdint>
 #include <vector>
 
 #include <glm/glm.hpp>
 
+struct WeaponDefinition;
+enum class WeaponBehaviorType : int;
+enum class WeaponExecutionType : int;
+
 namespace WeaponExecution {
 
 constexpr float DEFAULT_HITSCAN_RANGE = 250.0f;
 constexpr float DEFAULT_BODY_RADIUS = 0.65f;
 constexpr float DEFAULT_BODY_HEIGHT = 3.5f;
-
-enum class PhysicalShapeKind : uint8_t
-{
-    Sphere,
-    Capsule
-};
 
 enum class HitBodyPart : uint8_t
 {
@@ -120,49 +117,6 @@ struct HitscanTraceResult
     int pelletCount = 0;
     HitscanPelletHit pellets[MAX_PELLETS_PER_BLAST]{};
     std::vector<HitscanDamageAggregate> aggregates;
-};
-
-struct PhysicalContactShape
-{
-    PhysicalShapeKind kind = PhysicalShapeKind::Sphere;
-    glm::vec3 previousA{0.0f};
-    glm::vec3 previousB{0.0f};
-    glm::vec3 currentA{0.0f};
-    glm::vec3 currentB{0.0f};
-    float radius = 0.5f;
-};
-
-struct PhysicalContactHit
-{
-    bool hit = false;
-    uint32_t targetPlayerId = 0;
-    uint32_t targetSpawnGeneration = 0;
-    glm::vec3 hitPosition{0.0f};
-    glm::vec3 normal{0.0f, 0.0f, 1.0f};
-    float distance = 0.0f;
-};
-
-struct PhysicalContactEpisode
-{
-    bool active = false;
-    bool targetIsNpc = false;
-    uint32_t targetPlayerId = 0;
-    uint32_t targetSpawnGeneration = 0;
-    uint32_t contactSerial = 0;
-    uint32_t firstTick = 0;
-    uint32_t lastSampleTick = 0;
-    int accumulatedDamage = 0;
-    int pendingConfirmationDamage = 0;
-    int pendingHealthBefore = 0;
-    int pendingHealthAfter = 0;
-    bool pendingKilled = false;
-    uint8_t samplesSinceConfirmation = 0;
-    ActorBodyPart bodyPart = ActorBodyPart::Unknown;
-    uint8_t partHealthAfter = 0;
-    bool partDestroyed = false;
-    glm::vec3 accumulatedKnockback{0.0f};
-    glm::vec3 lastHitPosition{0.0f};
-    glm::vec3 lastNormal{0.0f, 0.0f, 1.0f};
 };
 
 float paramOr(const WeaponDefinition& def, const char* key, float fallback);

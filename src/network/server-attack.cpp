@@ -9,10 +9,14 @@
 */
 
 #include "combat/weapon-definition.h"
+#include "network/server-player.h"
+#include "network/server-npc.h"
+#include "network/server-headless-world.h"
+#include <nlohmann/json.hpp>
 #include "network/schema/packet-ids.h"
 #include "network/schema/packet-common.h"
 #include "network/schema/packet-combat.h"
-#include "physics/config.h"
+#include "network/simulation-constants.h"
 #include "network/server-attack-clock.h"
 #include "network/server.h"
 #include "network/server-contact.h"

@@ -9,7 +9,6 @@
 */
 
 #include "killfeed.h"
-#include "npc/npc.h"
 #include "game/resident-state-module.h"
 
 #include <algorithm>

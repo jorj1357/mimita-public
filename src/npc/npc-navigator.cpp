@@ -10,8 +10,8 @@
 */
 
 #include "physics/collision-primitives.h"
+#include <nlohmann/json.hpp>
 #include "physics/movement/player-movement-state.h"
-#include "physics/config.h"
 #include "npc/npc-navigator.h"
 
 #include <algorithm>

@@ -6,6 +6,11 @@
 // combat, publish, or gamemode behavior no longer requires an EXE rebuild.
 
 #include "world/world.h"
+#include "network/server-player.h"
+#include "network/server-npc.h"
+#include "network/server-headless-world.h"
+#include "network/server-listen-state.h"
+#include "network/simulation-constants.h"
 #include "game/server-runtime.h"
 #include "perf/vehicle-ai-tick-profiler.h"
 

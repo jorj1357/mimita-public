@@ -215,6 +215,14 @@ def package_and_publish_built_commit(
     work.mkdir(parents=True, exist_ok=True)
     snapshot = work / "commit-snapshot"
     extract_commit_tree(repo, commit, snapshot)
+    # Pinned local toolchain runtime DLLs are builder dependencies (not source
+    # files tracked in Git). Stage them beside the exact-commit tree when the
+    # build host provides them; the signed manifest records their hashes.
+    for runtime_dep in ("glfw3.dll", "libgcc_s_seh-1.dll", "libstdc++-6.dll", "libwinpthread-1.dll", "discord_partner_sdk.dll"):
+        source_dep = repo / runtime_dep
+        target_dep = snapshot / runtime_dep
+        if not target_dep.is_file() and source_dep.is_file():
+            shutil.copyfile(source_dep, target_dep)
     if not Path(executable).is_file() or not Path(game_dll).is_file():
         raise ReleaseBuildError("built executable or game DLL is missing")
     if identity.get("commit") and str(identity["commit"]).lower() != commit:

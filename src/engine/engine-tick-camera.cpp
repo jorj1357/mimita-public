@@ -3,6 +3,7 @@
 // gRplx* counters missing. No behavior change.
 // Owner spec: docs/specs/vehicles/rl-freeplay-1to1.md#R-RL-CAMERA-LIVE-TUNING-01
 #include "entities/player-geometry.h"
+#include "entities/player-dimensions.h"
 #include "network/schema/packet-gamemode.h"
 #include "config.h"
 #include "combat/weapon-system.h"
@@ -350,7 +351,6 @@ bool sVehicleCameraDistanceInitialised = false;
 #include "input/mouse-lock.h"
 #include "input/input-router.h"
 #include "game/game-state.h"
-#include "physics/config.h"
 #include "physics/physical-entity.h"
 #include "combat/projectile-render.h"
 #include "combat/weapon-registry.h"

@@ -7,6 +7,7 @@
 */
 
 #include "network/schema/packet-gamemode.h"
+#include "network/server-player.h"
 #include "network/schema/packet-ids.h"
 #include "persistence/persistence-emit.h"
 #include "persistence/persistence-queue.h"

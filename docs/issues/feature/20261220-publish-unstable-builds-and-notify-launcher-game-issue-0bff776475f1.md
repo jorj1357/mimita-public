@@ -1151,3 +1151,270 @@ Not yet proven / remaining:
 - Disk-full/corrupt-archive/interrupted-download fault injection and Luau UI runtime launch are not covered by the executed proof (disk preflight, error mapping and capabilities are implemented; Luau app script is present but not auto-launched in-game; native fallback prompt is what ran).
 - Production key generation/embedding/publication remains unauthorized and unproven; no production credentials/releases created.
 Issue remains open.
+
+## User context
+
+### 2026-12-27T17:54:04.745Z — opencode
+
+<!-- user-context:ctx-e47a3a06dc2e -->
+Context: `ctx-e47a3a06dc2e`
+Source reference: `ses_d47b3863bffed24sapEHA3esKz:msg_2b8a35f39001oPkbjs5hjmc65v`
+
+```text
+Finish the remaining automatic updater work in issue-0bff776475f1.
+
+Read AGENTS.md, docs/ROUTER.md, the full issue, distribution specs and latest evidence. Follow root dev-loop build authority.
+
+Complete these three remaining areas.
+
+1. Luau GUI integration
+- Make the Luau updater UI actually open/display when an update is detected.
+- Make settings accessible through the existing settings menu.
+- Show channel, installed/latest version, download progress, ready, deferred and failed states.
+- Support auto-download ON/OFF and restart preferences.
+- Reuse existing Luau GUI capabilities and native update ownership.
+- Avoid duplicate native and Luau prompts.
+- Preserve a native fallback if Luau fails.
+- Prove actual Luau rendering and settings interactions through events.jsonl.
+
+2. Mutation testing
+- Prove tests detect signature verification bypass.
+- Prove wrong-channel selection is caught.
+- Prove ignored auto-download preferences are caught.
+- Prove unsafe restart during gameplay/editor use is caught.
+- Prove invalid rollback selection is caught.
+- Use isolated test mutations. Never leave broken code in the shared tree.
+- Record each mutant and the specific failing assertion.
+
+3. Failure testing
+- Exercise disk-full, corrupt archive and interrupted download.
+- Verify partial downloads cannot activate.
+- Verify the previous working installation remains launchable.
+- Verify retry/recovery succeeds when the failure is removed.
+- Test real user-facing feedback and bounded error events.
+
+Use existing local test signing keys and mock feeds.
+Do not provision production keys or publish releases.
+
+Run real launcher/game proof through the authorized workflow.
+Verify events.jsonl from both launcher and game, with matching IDs.
+Record exact build IDs, run IDs, journal paths and outcomes.
+
+Update issue-0bff776475f1, specs and changelog.
+Keep production signing and public Windows rollout explicitly unverified.
+
+Do not mark complete until all three areas pass.
+```
+
+## User context
+
+### 2026-12-27T18:01:45.555Z — release-flow-planning
+
+<!-- user-context:ctx-cac248882579 -->
+Context: `ctx-cac248882579`
+Source reference: `codex-release-flow-01a2b827-user-5`
+
+```text
+add a release-ready notification service later for faster detection - i want this 
+
+when do i get the priv key or signign things?
+
+i agree manual build + publis thing too and it has steps of th ewhole process
+```
+
+## Agent suggestion
+
+### 2026-12-27T18:02:57.641Z — release-flow-planning
+
+Decision from ctx-cac248882579. Use the developer's PC as the publisher. Plan a manual Dev Loop Build & Publish panel with exact pushed commit, channel, last published identity, current stage, elapsed time and failure/retry status. Reuse the root release-build authority. Show preflight, game/launcher build, package, sign, upload verification, publish and Discord delivery. Public publishing remains an authorized action. Provision the production signing key securely once on the publisher before the first real release; ship only its public key in the bootstrap launcher. Never expose secrets in logs or GUI.
+
+Later add release-ready notifications for faster detection. Emit only after a verified release is publicly available. Research authenticated publisher notification, client subscription, reconnect, dedup and channel filtering. Keep signed feed verification and periodic checks as fallback. No player-side service while MiMITA is closed. Track publish-to-detection latency. Automatic publish on push remains optional future work.
+
+## Attempt
+
+### 2026-12-27T18:24:41.060Z — updater-finish
+
+Source: build (build-request-f4256530b4ec:requested)
+Hypothesis: Fix updaterUiTick namespace linkage and rebuild Luau updater UI
+Result: unknown
+Files: src/luau/luau-script-host.cpp
+Build: build-request-f4256530b4ec generation=0
+Run: 
+Next: wait for build approval and publish
+
+## Agent suggestion
+
+### 2026-12-27T18:40:18.388Z — updater-finish
+
+FOLLOW-UP 2026-12-27 — Luau UI integrated; UI runtime proof passed; failure/mutation proofs still pending
+
+Implemented:
+- Dedicated Luau updater UI runtime (LuauScriptHost::updaterUiTick + updater-ui-runtime project) using embedded scripts/apps/update-settings.luau (src/luau/updater-ui-script.generated.h). Opens automatically on update prompt or ui_open request; report phases via update.ui_report; buttons submit update.set_preferences/update.request.
+- Settings menu Extra tab now has UPDATE & RESTART SETTINGS calling UpdateClient::openSettingsUi(); terminal `update_ui [open|close|status]` for scenario/manual access.
+- Native prompt yields while live Luau UI reports current state; falls back if script does not report. Removed duplicate prompt path.
+- New events: distribution.ui.settings.requested, distribution.ui.reported (bounded phase/state/build dedup), distribution.ui.action. update.get_snapshot adds ui_open/luau_active.
+- Launcher failure handling: truncated Content-Length downloads now fail; temp .zip/.part cleaned on size/hash failure; selected-channel ETag cache cleared after failed check/staging so retries do not become 304.
+- Added prove_update_ui.py and failure steps (corrupt archive/retry, interrupted download/retry, disk-full preflight/retry) in prove_update_experience.py; added update_mutation_patches.py for 5 isolated mutants.
+
+Runtime proof PASSED:
+- Game generation 1661 (build/game/generation-1661/game-g1661.dll).
+- Run 20261227_183921, verdict PASS, client journal logs/2026-12-27/20261227_183921/client-01/events.jsonl.
+- Evidence docs/evidence/distribution/20261227-luau-update-ui-proof.json.
+- Assertions passed: distribution.ui.reported phase=banner_shown (1), phase=settings_opened (1), distribution.ui.action action=set_preferences (1), restart_deferred (2), restart_requested 0, no crash. Luau click on auto-download button wrote update-command.json {"action":"set_settings","auto_download":false,"channel":"unstable","restart_behavior":"ask"}, proving real UI rendering and settings interaction through events.jsonl + command file.
+
+Not yet passed (explicit blockers):
+- Launcher artifact was not rebuilt after the truncated-download/cache-retry fixes because the shared root dev-loop was continuously occupied by another agent's long game-DLL build; therefore expanded failure proof was not executed against the fixed launcher.
+- Mutation runs were not executed; patches are prepared in devscripts/quality/update_mutation_patches.py.
+- Luau app tested via scenario with conditioned launcher state; full launcher+game combined run with real feed and settings UI remains to run after launcher rebuild.
+Do not mark issue complete.
+
+## User context
+
+### 2026-12-27T18:47:16.661Z — opencode
+
+<!-- user-context:ctx-cee5ce942f15 -->
+Context: `ctx-cee5ce942f15`
+Source reference: `ses_d47b3863bffed24sapEHA3esKz:msg_2b8d40c26001Gmjs4aRTiq2S15`
+
+```text
+Finish the automatic updater verification, then implement the Dev Loop Release Publishing GUI.
+
+Read AGENTS.md, docs/ROUTER.md, issue-0bff776475f1, the distribution spec and latest evidence. Follow the root Dev Loop build authority.
+
+PHASE 1 — Finish updater proof
+
+The Luau GUI already passed runtime proof on generation 1661. Preserve that work.
+
+1. Build the latest launcher through the approved root Dev Loop.
+2. Run failure tests for corrupt archives, interrupted downloads and disk full.
+3. Verify failures preserve the last working installation and retry succeeds.
+4. Run all five mutation tests covering signature verification, channel selection, auto-download preference, rollback and unsafe restart.
+5. Use isolated test mutations. Do not temporarily break shared source files.
+6. Prove a complete real launcher → game → Luau GUI update using local signed test releases and mock GitHub.
+7. Verify matching launcher and game events.jsonl evidence.
+
+Record actual results, build IDs, run IDs, journal paths and each mutant's failing assertion.
+
+PHASE 2 — Dev Loop Release Publishing GUI
+
+My own PC is the release builder.
+
+Add a Release Publishing panel to the existing Dev Loop GUI with
+
+- Latest pushed unstable commit
+- Latest published release
+- Selected commit and channel
+- Build & Publish Unstable button
+- Current step and elapsed time
+- Progress, errors and safe retry
+
+Show the entire process
+
+1. Verify authorized pushed commit
+2. Build game EXE and DLL
+3. Build launcher
+4. Package assets and Luau scripts
+5. Sign manifest
+6. Upload and verify
+7. Publish release
+8. Notify Discord
+
+Reuse the existing release-build pipeline and root Dev Loop authority. Keep release artifacts tied to the exact pushed commit. Preserve my working changes and other agents' processes.
+
+PHASE 3 — Verify locally
+
+Exercise the actual GUI through local mock publishing with test signing keys.
+
+Prove each stage through events.jsonl and release evidence. Test failures and retries. Ensure the GUI never exposes secrets.
+
+Do not publish publicly or generate production keys.
+
+PHASE 4 — Future work
+
+Keep release-ready push notifications as a later milestone. Record the design in the spec. Periodic updater checks remain the fallback.
+
+COMPLETION
+
+Update issue-0bff776475f1, relevant specs and changelog.
+
+Report
+- What now works
+- Exact files changed
+- GUI runtime proof
+- Mutation and failure-test results
+- Build IDs, run IDs and journal paths
+- Remaining production signing steps
+
+Do not claim completion from compilation alone.
+
+Stop before production signing and public publication so I can set those up with the user.
+```
+
+## Attempt
+
+### 2026-12-27T18:52:42.035Z — updater-finish
+
+Source: build (build-request-e4b919f08232:requested)
+Hypothesis: Launcher artifact for already-published snapshot proof
+Result: unknown
+Files: launcher/main.cpp,launcher/updater_stage1.h
+Build: build-request-e4b919f08232 generation=0
+Run: 
+Next: wait for build approval and publish
+
+## Attempt
+
+### 2026-12-27T19:13:00.257Z — updater-finish
+
+Source: build (build-request-8ac298a975c2:requested)
+Hypothesis: Test-only updater mutation hooks and latest launcher artifact
+Result: unknown
+Files: launcher/main.cpp,launcher/updater_stage1.h,src/engine/engine-tick.cpp
+Build: build-request-8ac298a975c2 generation=0
+Run: 
+Next: wait for build approval and publish
+
+## Agent suggestion
+
+### 2026-12-27T20:05:33.439Z — updater-finish
+
+FOLLOW-UP 2026-12-27 — failure/retry, combined launcher→game→Luau, release publishing GUI verified; mutations pending launcher rebuild
+
+Verified evidence:
+1. Failure/retry proof PASS: docs/evidence/distribution/20261227-update-ux-local-proof-final.json using launcher .dev/launcher-builds/2026-12-27T18-52-50.211Z/MimitaLauncher.exe sha256 a07da17433349bcb4585d869c8720f096915db46d7885d11428a078632ebacaa; journal .dev/updater-ux-proof-final/install-root/logs/distribution-events.jsonl. Includes corrupt archive (archive_hash_mismatch, active unchanged, retry installed), interrupted download (no partial activation/cleanup, retry installed), disk-full preflight (zero archive GET, active unchanged, retry installed), plus invalid signature, auto on/off, wrong-channel decoy, channel switch, rollback, offline, no-process.
+2. Combined real launcher → real game → Luau UI proof PASS: docs/evidence/distribution/20261227-combined-launcher-game-luau-proof.json. Launcher session session-103470078-17248-1, active A unstable-111... → published B unstable-222..., staged/activated B, real game journal reports distribution.ui.reported banner_shown and restart_requested safe_menu_auto with same launcher_session_id; B launched successfully; launcher rc 0. Journals under .dev/combined-update-proof/install-root/versions/*/logs/.../events.jsonl and launcher journal .dev/combined-update-proof/install-root/logs/distribution-events.jsonl.
+3. Dev Loop Release Publishing GUI implemented and proven in real Tk widgets: devscripts/dev_loop/gui.py RELEASE PUBLISHING section, release_publishing.py, release_publishing_worker.py. Evidence docs/evidence/distribution/20261227-release-publishing-gui-proof.json: runs 20261227_194621_16664 passed, 20261227_194631_24296 failed injected upload_verify with safe error displayed, 20261227_194638_29360 Retry passed; all 8 stages completed in final run; package includes assets and scripts/apps/update-settings.luau; events .dev/release-publishing/events.jsonl. Real button submits root dev-loop release-build; mock uses test key/FakeGitHub/MockDiscordSender committed mock tree.
+4. Packaging fixes: optional committed scripts/ included, .gitkeep excluded, local toolchain runtime DLLs staged when absent; release_builder local builder dependency handling.
+
+Still pending:
+- Launcher rebuild with test-root-only --mutant hooks (games generation 1664 already has engine test hook); build request a706fbd3fe9f building, launcher-build queued. Then run prove_update_mutations.py for all 5 mutants with no shared source edits.
+- Production signing/public rollout still unverified; future push-notification milestone recorded in distribution spec only.
+
+## Attempt
+
+### 2026-12-27T20:14:03.713Z — updater-finish
+
+Source: build (build-request-3e789154f476:requested)
+Hypothesis: Launcher with test-root updater mutation hooks for isolated mutation proofs
+Result: unknown
+Files: launcher/main.cpp,launcher/updater_stage1.h
+Build: build-request-3e789154f476 generation=0
+Run: 
+Next: wait for build approval and publish
+
+## Agent suggestion
+
+### 2026-12-27T20:20:44.095Z — updater-finish
+
+COMPLETION EVIDENCE 2026-12-27 — updater verification + Release Publishing GUI
+
+All requested local areas now PASS (no production keys, no public publication):
+
+1. Failure/retry proof PASS — docs/evidence/distribution/20261227-update-ux-local-proof-final.json; launcher 2026-12-27T18-52-50.211Z sha256 a07da174...; journal .dev/updater-ux-proof-final/install-root/logs/distribution-events.jsonl. Corrupt archive/retry, interrupted download/no partial/retry, disk-full preflight/retry, invalid signature, auto on/off, wrong-channel decoy, channel switch, rollback, offline, no-process all pass.
+2. Mutation proof PASS (all 5 detected, no shared source mutation): docs/evidence/distribution/20261227-update-mutations-proof.json using launcher 2026-12-27T20-14-12.924Z sha256 22909f9a... (test-root-only --mutant hooks) and game generation 1664 (test hook). Failing proof messages: signature_bypass -> invalid signature fail-closed failed; wrong_channel_selection -> auto-download on/startup check (wrong-channel decoy) failed; ignore_auto_download -> auto-download off/manual accept failed; invalid_rollback -> rollback failed; unsafe_restart -> prove_restart_deferral failed (multiplayer_deferral A-DEFERRED, A-NO-RESTART; editor A-NO-RESTART).
+3. Combined real launcher -> real game -> Luau UI proof PASS: docs/evidence/distribution/20261227-combined-launcher-game-luau-proof.json; launcher session session-103470078-17248-1, A unstable-111... -> B unstable-222..., real game journal reports distribution.ui.reported banner_shown and restart_requested safe_menu_auto with same launcher_session_id; B activated/launched, launcher rc 0.
+4. Dev Loop Release Publishing GUI PASS: docs/evidence/distribution/20261227-release-publishing-gui-proof.json; real Tk widgets, runs 20261227_194621_16664 passed, 20261227_194631_24296 failed inject upload_verify with safe redacted error, 20261227_194638_29360 Retry passed; all 8 stages completed; package includes assets and scripts/apps/update-settings.luau; events .dev/release-publishing/events.jsonl, status .dev/release-publishing/status.json. Real button submits root dev-loop exact-commit release-build; mock uses test key/FakeGitHub/MockDiscordSender and committed mock tree.
+5. Luau GUI standalone proof remains PASS gen1661 run 20261227_183921 (also gen1664).
+
+Files: devscripts/dev_loop/gui.py, release_publishing.py, release_publishing_worker.py, devscripts/release_inventory.py, release_builder.py, devscripts/quality/prove_update_experience.py, prove_update_ui.py, prove_update_combined.py, prove_update_mutations.py, prove_release_publishing_gui.py, update_combined_game_wrapper.py, launcher/main.cpp, launcher/updater_stage1.h, src/engine/engine-tick.cpp, docs/specs/distribution/distribution.md, docs/operations/distribution/release-publishing.md, docs/evidence/distribution/*, changelog 2026-12-27/20261227_1720-automatic-updater-ux.md, handoff 2026-12-27-updater-proof-release-publishing-handoff.md.
+Future push notifications recorded as later milestone in distribution spec; periodic checks remain fallback. Production signing/bootstrap/public Windows rollout remains unverified; user to set up keys/custodian, embed reviewed public key, bootstrap launcher, authorize first release.

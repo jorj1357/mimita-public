@@ -2,6 +2,7 @@
 // Resident server transport adapter implementation.
 
 #include "host/host-server-transport-adapter.h"
+#include "network/server-player.h"
 
 #include <cstring>
 

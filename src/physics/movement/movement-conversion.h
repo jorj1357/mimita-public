@@ -11,6 +11,7 @@
 #pragma once
 
 #include "input/input-frame.h"
+#include "network/server-player.h"
 #include "input/input-state.h"
 #include "physics/movement/movement-types.h"
 #include "physics/movement/movement-config-types.h"

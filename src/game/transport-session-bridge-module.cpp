@@ -2,14 +2,16 @@
 // Game-DLL side of the resident listen-server session.
 
 #include "game/transport-session-bridge-module.h"
+#include "network/server-listen-state.h"
+#include "npc/npc.h"
 
 #include <cstdint>
 #include <string>
 
 #include "host/abi/transport-session-capability.h"
-#include "npc/npc.h"
 #include "network/net_common.h"
 #include "network/server.h"
+#include "world/world.h"
 
 namespace mimita::game {
 namespace {

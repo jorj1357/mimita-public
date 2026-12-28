@@ -1,6 +1,5 @@
 // Bloodtest presentation fade pass 2026-11-25
 #include "map/map-mesh-types.h"
-#include "physics/config.h"
 #include "render-world.h"
 #include "game/resident-state-module.h"
 #include "render/render-command.h"

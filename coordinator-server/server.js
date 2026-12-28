@@ -524,6 +524,9 @@ const routes = {
         const sdp = body.ice_description || "";
         if (!sdpHasUfragPwd(sdp))
             return json(res, 200, { ok: false, error: "invalid-sdp" });
+        const testDelayMs = Number(process.env.MIMITA_TEST_BEGIN_JOIN_DELAY_MS || 0);
+        if (Number.isFinite(testDelayMs) && testDelayMs > 0)
+            await new Promise(resolve => setTimeout(resolve, testDelayMs));
 
         const requestId = generateId();
         const joinToken = generateToken();

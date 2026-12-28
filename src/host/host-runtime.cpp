@@ -3,6 +3,7 @@
 // not a fallback.
 
 #include "host/host-runtime.h"
+#include "network/server-listen-state.h"
 #include "host/host-window-registry.h"
 #include "utils/thread-name.h"
 #include "renderer/renderer.h"

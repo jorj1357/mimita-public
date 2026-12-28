@@ -1,4 +1,5 @@
 #include "effects/hitfx-commands.h"
+#include "entities/player.h"
 #include "game/resident-state-module.h"
 #include "effects/hit-effects.h"
 #include "effects/effect-part.h"
@@ -7,7 +8,6 @@
 #include "debug/debug-log.h"
 #include "debug/structured-log.h"
 #include "config/player-settings.h"
-#include "entities/player.h"
 #include "camera.h"
 
 

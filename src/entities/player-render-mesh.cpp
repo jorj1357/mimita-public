@@ -1,4 +1,5 @@
 #include "entities/player-geometry.h"
+#include "entities/player-dimensions.h"
 #include "player.h"
 #include "entities/rig-skin-binding.h"
 #include "game/gl-resource-bridge-module.h"
@@ -15,7 +16,6 @@
 #include <unordered_map>
 #include <vector>
 
-#include "physics/config.h"
 #include "debug/debug-diag.h"
 #include "debug/gl-debug.h"
 #include "world/texture-store.h"

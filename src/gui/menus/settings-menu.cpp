@@ -12,6 +12,7 @@
 #include "debug/debug-log.h"
 #include "audio/music-manager.h"
 #include "video/video-settings.h"
+#include "update/update-client.h"
 #include "video/frame-pacer.h"
 #include "crosshair/crosshair-config.h"
 #include "crosshair/crosshair-render.h"
@@ -415,6 +416,23 @@ static void drawExtraTab(GLFWwindow* win, SettingsMenuResult& r)
             UiTypography::setFontFamily(nextFamily, "settings_font", true);
         }
         y += 55.0f;
+    }
+
+    drawSectionTitle("UPDATES", y); y += 50.0f;
+    if (uiButton(win, "UPDATE & RESTART SETTINGS",
+                 {60.0f, y, 420.0f, 40.0f},
+                 {0.16f, 0.42f, 0.46f, 1.0f},
+                 "settings-update-open").clicked) {
+        UpdateClient::openSettingsUi();
+    }
+    {
+        char line[200];
+        snprintf(line, sizeof(line),
+                 "Channel, auto-download and restart behavior open in the Luau Update & Settings app.");
+        y += 46.0f;
+        uiDrawText(line, uiScaleX(60.0f), uiScaleY(y), 0.26f,
+                   {0.7f, 0.85f, 0.88f, 1.0f});
+        y += 34.0f;
     }
 
     drawSectionTitle("ANALYTICS", y); y += 50.0f;

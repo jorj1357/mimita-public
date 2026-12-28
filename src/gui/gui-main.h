@@ -16,6 +16,7 @@
 #pragma once
 // Rule: R-COMMUNITY-PRESET-01 (shared preset launch entry point).
 #include <GLFW/glfw3.h>
+#include "network/server-listen-state.h"
 #include "game/game-state.h"
 #include "network/server.h"
 #include <string>

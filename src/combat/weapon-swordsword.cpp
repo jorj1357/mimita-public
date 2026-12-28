@@ -23,7 +23,6 @@
 #include "npc/npc.h"
 #include "perf/perf-spike.h"
 #include "physics/movement/physics-collision.h"
-#include "physics/config.h"
 #include "physics/movement/physics-collision-shared.h"
 #include "renderer/renderer.h"
 #include "world/texture-store.h"

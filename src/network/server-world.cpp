@@ -1,4 +1,5 @@
 #include "physics/collision-primitives.h"
+#include "network/server-headless-world.h"
 #include "physics/collision-constants.h"
 #include "network/server.h"
 #include "utils/path_utils.h"

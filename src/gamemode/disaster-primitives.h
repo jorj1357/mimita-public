@@ -14,6 +14,9 @@
 #pragma once
 
 #include <cstdint>
+#include "network/server-player.h"
+#include "network/server-npc.h"
+#include "network/server-headless-world.h"
 #include <string>
 #include <unordered_map>
 #include <unordered_set>

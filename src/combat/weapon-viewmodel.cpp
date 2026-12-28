@@ -1,10 +1,10 @@
 #include "combat/weapon-runtime-types.h"
+#include <nlohmann/json.hpp>
 #include "combat/player-weapon-runtime.h"
 #include "combat/player-weapon-collision-state.h"
 #include "entities/player-geometry.h"
 #include "combat/weapon-definition.h"
 #include "network/schema/packet-common.h"
-#include "physics/config.h"
 #include "weapon-viewmodel.h"
 #include "combat/weapon-attachment.h"
 #include "weapon-config.h"

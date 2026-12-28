@@ -1,6 +1,8 @@
 #pragma once
 
 #include <cstdint>
+#include "network/server-player.h"
+#include "network/server-npc.h"
 #include <map>
 #include <set>
 #include <string>

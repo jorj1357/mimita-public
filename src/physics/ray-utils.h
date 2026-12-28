@@ -1,5 +1,5 @@
 #pragma once
-#include "physics/collision-primitives.h"
+struct CollisionTriangle;
 #include <glm/glm.hpp>
 
 struct World;

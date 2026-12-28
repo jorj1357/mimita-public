@@ -1,4 +1,6 @@
 #include "physics/collision-primitives.h"
+#include "entities/player-dimensions.h"
+#include "physics/collision-tuning.h"
 #include "physics/movement/physics-collision-shared.h"
 
 #include <cstdio>
@@ -7,7 +9,6 @@
 #include <string>
 #include <unordered_set>
 #include <glm/glm.hpp>
-#include "physics/config.h"
 #include "world/world.h"
 #include "../../config.h"
 #include "debug/debug-log.h"

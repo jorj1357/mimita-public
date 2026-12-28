@@ -1,5 +1,6 @@
 // 2026-12-21
 #include "motion/motion-policy.h"
+#include <nlohmann/json.hpp>
 #include "physics/movement/movement-config-types.h"
 
 #include <algorithm>

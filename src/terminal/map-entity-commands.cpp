@@ -1,6 +1,7 @@
 #include "camera.h"
+#include "world/world.h"
+#include "entities/player.h"
 #include "terminal/map-entity-commands.h"
-#include "npc/npc.h"
 #include "game/resident-state-module.h"
 
 #include <algorithm>
@@ -12,7 +13,6 @@
 #include "debug/debug-visuals.h"
 #include "debug/entity-visibility.h"
 #include "devtools/terminal.h"
-#include "entities/player.h"
 #include "gamemode/map-config.h"
 #include "network/server-gamemode.h"
 #include "physics/movement/physics-collision.h"

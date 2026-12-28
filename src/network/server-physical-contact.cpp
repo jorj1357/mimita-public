@@ -8,7 +8,10 @@
 * Does NOT run local-only client prediction or single-player collision presentation.
 */
 
-#include "physics/config.h"
+#include "network/simulation-constants.h"
+#include "network/server-player.h"
+#include "network/server-npc.h"
+#include "network/server-headless-world.h"
 #include "network/server.h"
 #include "network/server-gamemode.h"
 #include "network/network-weapons.h"

@@ -15,5 +15,7 @@ namespace MimitaNet {
 
 constexpr uint32_t GAMEPLAY_SIMULATION_HZ = 60;
 constexpr float GAMEPLAY_FIXED_DT = 1.0f / static_cast<float>(GAMEPLAY_SIMULATION_HZ);
+constexpr float SERVER_TICK_RATE = static_cast<float>(GAMEPLAY_SIMULATION_HZ);
+constexpr float SERVER_DT = GAMEPLAY_FIXED_DT;
 
 } // namespace MimitaNet

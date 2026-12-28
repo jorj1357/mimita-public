@@ -9,6 +9,7 @@
 #pragma once
 
 #include <cstdint>
+#include "network/server-npc.h"
 #include <string>
 #include <glm/glm.hpp>
 

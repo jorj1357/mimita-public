@@ -6,8 +6,10 @@
 * Does NOT own weapon-specific traces or render/packet presentation.
 */
 
-#include "physics/config.h"
 #include "network/server-contact.h"
+#include "network/server-player.h"
+#include "network/server-npc.h"
+#include "network/server-headless-world.h"
 
 #include "combat/projectile-simulation.h"
 #include "network/server-gamemode.h"

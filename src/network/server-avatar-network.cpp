@@ -9,6 +9,7 @@
 */
 
 #include "network/server.h"
+#include "network/server-player.h"
 #include "network/avatar-transfer.h"
 #include "network/server-gamemode.h"
 #include "gamemode/match-roles.h"

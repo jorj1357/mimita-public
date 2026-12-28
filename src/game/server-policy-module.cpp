@@ -6,7 +6,8 @@
 // replaceable generation, behind the optional GameServerPolicyV1 export.
 
 #include "physics/collision-primitives.h"
-#include "physics/config.h"
+#include "network/server-npc.h"
+#include "network/server-headless-world.h"
 #include "host/abi/game-server-abi.h"
 
 #include <algorithm>

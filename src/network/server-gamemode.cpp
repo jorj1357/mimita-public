@@ -9,7 +9,12 @@
 */
 
 #include "physics/collision-primitives.h"
+#include "network/server-player.h"
+#include "network/server-npc.h"
+#include "network/server-headless-world.h"
+#include <nlohmann/json.hpp>
 #include "combat/player-weapon-runtime.h"
+#include "network/simulation-constants.h"
 #include "physics/collision-constants.h"
 #include "network/schema/packet-session.h"
 #include "network/schema/packet-luau.h"
@@ -17,7 +22,6 @@
 #include "network/schema/packet-gamemode.h"
 #include "network/schema/packet-common.h"
 #include "network/schema/packet-combat.h"
-#include "physics/config.h"
 #include "network/server-gamemode.h"
 #include "game/state-bridge-module.h"
 #include "network/server-authored-rebuild.h"
@@ -35,6 +39,8 @@
 #include <random>
 
 #include "luau/luau-script-host.h"
+#include "entities/luau-animation-authoring.h"
+#include "ragdoll/ragdoll-replication.h"
 #include "editor/creative-authoring.h"
 #include "vehicles/vehicle-script-capabilities.h"
 #include "gui/hud/world-labels.h"
@@ -11504,6 +11510,60 @@ void serverGamemodeTick(SOCKET sock,
     setServerCommunityMode(d.communityMode);
     if (!d.enabled) return;
     d.currentServerTick = tick;
+    // Server-authored Luau full-rig pose replication (~15 Hz, unreliable).
+    // Reuses the existing RagdollStatePacket limb wire format; remote clients
+    // apply the authoritative world transforms to the replica Player after
+    // procedural animation. Only actors with an active Luau claim emit.
+    {
+        static uint32_t sLastLuauPoseTick = 0;
+        if (sLastLuauPoseTick == 0 || tick >= sLastLuauPoseTick + 4u)
+        {
+            sLastLuauPoseTick = tick;
+            auto broadcastOwnedPose = [&](uint32_t actorId) {
+                RagdollReplicationPose pose;
+                if (!LuauAnim::replicatedPose(actorId, pose) ||
+                    !pose.active || pose.count == 0)
+                    return;
+                RagdollStatePacket pkt{};
+                pkt.header.type = PACKET_RAGDOLL_STATE;
+                pkt.header.tick = tick;
+                pkt.header.playerId = actorId;
+                pkt.ownerPlayerId = actorId;
+                pkt.sourceTick = pose.sourceTick;
+                pkt.rootX = pose.rootPosition.x;
+                pkt.rootY = pose.rootPosition.y;
+                pkt.rootZ = pose.rootPosition.z;
+                pkt.rootYaw = pose.rootYaw;
+                pkt.active = pose.active ? 1u : 0u;
+                pkt.mode = pose.mode;
+                pkt.count = pose.count > kRagdollLimbCount
+                    ? static_cast<uint8_t>(kRagdollLimbCount)
+                    : pose.count;
+                for (int i = 0; i < pkt.count; ++i)
+                {
+                    pkt.limbs[i].px = pose.limbs[i].position.x;
+                    pkt.limbs[i].py = pose.limbs[i].position.y;
+                    pkt.limbs[i].pz = pose.limbs[i].position.z;
+                    pkt.limbs[i].qx = pose.limbs[i].orientation.x;
+                    pkt.limbs[i].qy = pose.limbs[i].orientation.y;
+                    pkt.limbs[i].qz = pose.limbs[i].orientation.z;
+                    pkt.limbs[i].qw = pose.limbs[i].orientation.w;
+                    pkt.limbs[i].hx = pose.limbs[i].hitCenter.x;
+                    pkt.limbs[i].hy = pose.limbs[i].hitCenter.y;
+                    pkt.limbs[i].hz = pose.limbs[i].hitCenter.z;
+                    pkt.limbs[i].hhx = pose.limbs[i].hitHalf.x;
+                    pkt.limbs[i].hhy = pose.limbs[i].hitHalf.y;
+                    pkt.limbs[i].hhz = pose.limbs[i].hitHalf.z;
+                }
+                for (const auto& peer : players)
+                    serverSendToPlayer(sock, peer.second, &pkt, sizeof(pkt));
+            };
+            for (const auto& kv : players)
+                broadcastOwnedPose(kv.first);
+            for (const auto& kv : npcs)
+                broadcastOwnedPose(kv.first);
+        }
+    }
     // R-RL-PROFILE-PARITY-01: vehicle free play has no duel state packet, so
     // the client never learned the mode and fell back to rl_soccar. Broadcast
     // the shared mode state once per second; CommunityMatchClient::onState

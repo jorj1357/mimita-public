@@ -6769,6 +6769,8 @@ class DevLoop:
             client_base_env.pop("MIMITA_RL_PHYSICS_BACKEND", None)
         client_env = {
             **client_base_env,
+            **({"MIMITA_DISCORD_SDK_PATH": str(ROOT / "discord_partner_sdk.dll")}
+               if (ROOT / "discord_partner_sdk.dll").is_file() else {}),
             "MIMITA_EVENTS_FILE": self.client_journal_path or self.events_path,
             "MIMITA_INSTANCE_ID": "client-01",
             "MIMITA_LAUNCH_ID": self.launch_id or "",

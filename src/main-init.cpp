@@ -1,4 +1,5 @@
 #include "main-init.h"
+#include <nlohmann/json.hpp>
 #include "game/window-bridge-module.h"
 #include "main-systems.h"
 #include "host/host-runtime.h"

@@ -13,7 +13,7 @@
 
 #pragma once
 
-#include "physics/collision-primitives.h"
+struct CollisionTriangle;
 #include <vector>
 
 #include <glm/glm.hpp>

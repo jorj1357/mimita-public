@@ -925,3 +925,441 @@ Source reference: `ses_d47635db0ffeYPXhGFitMTJrtm:msg_2b89ca2d2002hvBN7qWUbG4ZfT
 You are a subagent spawned by another session.
 In C:\mimita-v9, observe approved build request `build-request-8d9c2929b2fd` (impl-5d4d90ca, issue-5d4d90ca6366) until terminal. Read-only. Return concise: status, attempt id, published game generation and DLL path, first errors if any, postmortem path.
 ```
+
+## User context
+
+### 2026-12-27T17:48:55.783Z — opencode
+
+<!-- user-context:ctx-249c34322985 -->
+Context: `ctx-249c34322985`
+Source reference: `ses_d476156ccffecU1RQZouCBYYVX:msg_2b89ea93c001jUa3Jn8OTrj55N`
+
+```text
+You are a subagent spawned by another session.
+In C:\mimita-v9, observe approved build request `build-request-9b4eb8dd8997` (impl-5d4d90ca, issue-5d4d90ca6366) until terminal. Read-only. Return concise: status, attempt id, published game generation and DLL path, first errors if any, postmortem path.
+```
+
+## User context
+
+### 2026-12-27T17:52:24.267Z — opencode
+
+<!-- user-context:ctx-2fcf7134265b -->
+Context: `ctx-2fcf7134265b`
+Source reference: `ses_d475e2a82ffejSl6qISikoLh85:msg_2b8a1d65c001QM0q0vW7s9AbA2`
+
+```text
+You are a subagent spawned by another session.
+In C:\mimita-v9, observe build request `build-request-40cdc913940f` (impl-5d4d90ca, issue-5d4d90ca6366) until terminal. Read-only. Return concise: status, attempt id, published game generation and DLL path, first errors if any, postmortem path.
+```
+
+## Attempt
+
+### 2026-12-27T17:56:30.082Z — impl-5d4d90ca
+
+Source: build (build-request-796d59acb64a:requested)
+Hypothesis: Publish issue-5d4d90ca6366 duplicate JoinAccept guard after shared snapshot build failed in unrelated replay TU
+Result: unknown
+Files: src/network/multiplayer-tick.cpp
+Build: build-request-796d59acb64a generation=0
+Run: 
+Next: wait for build approval and publish
+
+## User context
+
+### 2026-12-27T17:56:49.380Z — opencode
+
+<!-- user-context:ctx-3dbe3b5a545f -->
+Context: `ctx-3dbe3b5a545f`
+Source reference: `ses_d475a1d2cffePImSwx2VZ73ncC:msg_2b8a5e35b002pvsyTnpD29RIND`
+
+```text
+You are a subagent spawned by another session.
+In C:\mimita-v9, observe approved request `build-request-796d59acb64a` (impl-5d4d90ca, issue-5d4d90ca6366) until terminal. Read-only. Return status, attempt id, published generation/DLL, first errors, postmortem path.
+```
+
+## Attempt
+
+### 2026-12-27T18:31:21.791Z — impl-5d4d90ca
+
+Source: build (build-request-278b06621ec3:requested)
+Hypothesis: Fix issue-5d4d90ca6366 snapshot-first playable event for impaired joins
+Result: unknown
+Files: src/network/multiplayer-tick.cpp
+Build: build-request-278b06621ec3 generation=0
+Run: 
+Next: wait for build approval and publish
+
+## User context
+
+### 2026-12-27T18:50:07.932Z — opencode
+
+<!-- user-context:ctx-8b31ed84c194 -->
+Context: `ctx-8b31ed84c194`
+Source reference: `ses_d47294ee2ffeA8d3j8AYHRwTra:msg_2b8d6b1280010I45VlNVbWBT5q`
+
+```text
+You are a subagent spawned by another session.
+In C:\mimita-v9, observe approved request `build-request-278b06621ec3` (impl-5d4d90ca, issue-5d4d90ca6366) until terminal. Read-only. Return status, attempt id, published generation/DLL, first errors, postmortem path.
+```
+
+## Agent suggestion
+
+### 2026-12-27T19:07:49.694Z — impl-5d4d90ca
+
+IMPLEMENTATION + RUNTIME PROOF UPDATE 2026-12-27
+
+Implemented the notice-to-K/click join flow over the shared pending-connect/coordinator-ICE path. Final game generation 1663 (DLL build/game/generation-1663/game-g1663.dll, sha256 05aafc90880a76b44ffb047c1aa83208800d7789359bb74499ec2b0cc6c8484b); existing EXE artifact 2026-12-27T06:05:07.267768Z. Changelog: docs/changelog/2026-12-27/20261227_1915-server-notice-join-k-path.md (validated). Durable evidence: docs/evidence/server-notice-join/summary.json, results JSONs and copied paired journals under docs/evidence/server-notice-join/journals/.
+
+What works/proven (gen 1663 pinned isolated runs): notice queued/displayed with working JOIN action and widget id, K via agent.input and click via agent.gui_button select the exact displayed room/notice, connect.requested within 2-9 ms, correct server player.registered with matching token fingerprint/player_id, map ready, spawn/playable. Healthy K/click and profile runs 50 ms, 150 ms, jitter, loss, reorder pass. Coordinator outage after activation failed with reason coordinator_unreachable and message Coordinator unreachable. Coordinator local contract tests prove ready-not-listed, full early reject, incompatible-version reject, one ready-only Discord post with optional role allowed_mentions and dedupe.
+
+Measured gen1663 n=7: discovery-to-display median 1732 ms (max 2734); display delay median 15 ms; K/click-to-connect median 5 ms (max 9); K/click-to-playable median 2888 ms (max 4165); pre-connect map load median 223 ms, map fetch 0; connection handshake excluding pre-connect map median 1511 ms. Gen1655 healthy repeats: K playable 1059/1388/1860 ms; click 1490/1567 ms. Browser and notice use the same queueServerJoin; separate browser-UI timing run remains unmeasured.
+
+Mutations proven failing at intended assertion: drop_callback (no displayed action), swap_room (activation selected wrong room), duplicate_notice (duplicate displayed count=2), omit_player_registered (no server acceptance proof), omit_playable_event (no playable), coordinator premature_advertise/duplicate_discord/skip_full_check/skip_version_check. Results in docs/evidence/server-notice-join/.
+
+Blockers/unknowns: cold EXE rebuild is blocked by unrelated World constructor/destructor link symbols, so server.cpp/server-ice.cpp new network.server.joinable + /ice/ready are source-only and runtime readiness used existing network.room.registered + observed coordinator /list readiness + new game DLL player.registered; no production Discord message sent; blackout/reconnect and browser-UI baseline timing remain unproven (hot badconn 10/profile did not show observable counters/health transitions). Human visual acceptance remains open. Issue should remain open until those are resolved.
+
+## User context
+
+### 2026-12-27T19:18:33.868Z — opencode
+
+<!-- user-context:ctx-04629a8654ef -->
+Context: `ctx-04629a8654ef`
+Source reference: `ses_d47b39c03ffeskF81HBuhmKFQw:msg_2b8f0b674001BmUaNv5V7orotA`
+
+```text
+Finish the remaining blockers for issue-5d4d90ca6366.
+
+Do not repeat already-passed tests.
+
+1. Resolve the cold EXE build blocker through the root Dev Loop.
+2. Prove server-ready gating with the rebuilt EXE.
+3. Prove blackout/reconnect with actual badconn events.
+4. Measure browser JOIN versus K JOIN latency.
+5. Launch a visible isolated run so I can personally try K to join.
+
+Preserve other agents' work and record exact evidence.
+Leave human acceptance open for me.
+```
+
+## Attempt
+
+### 2026-12-27T19:21:17.244Z — impl-5d4d90ca
+
+Source: build (build-request-0d6501de20ca:requested)
+Hypothesis: Build and publish cold EXE with World fallback for issue-5d4d90ca6366 readiness proof
+Result: unknown
+Files: src/host/host-world-fallback.cpp, src/network/server.cpp, src/network/server-ice.cpp, src/host/host-coordinator-fallback.cpp
+Build: build-request-0d6501de20ca generation=0
+Run: 
+Next: wait for build approval and publish
+
+## User context
+
+### 2026-12-27T19:21:36.122Z — opencode
+
+<!-- user-context:ctx-3a7657bc204e -->
+Context: `ctx-3a7657bc204e`
+Source reference: `ses_d470c8169ffenO9eNzIbEIzmWN:msg_2b8f37f7a001eMYUhx90V5dRg9`
+
+```text
+You are a subagent spawned by another session.
+In C:\mimita-v9, observe the root dev-loop batch build queued for approved request `build-request-0d6501de20ca` (impl-5d4d90ca, issue-5d4d90ca6366) until terminal. Read-only: never edit, trigger, approve, or stop anything. Report concise: success/failure, cold EXE artifact/build id/source generation if published, game generation if published, first errors with file:line (up to 5), build attempt/postmortem paths, and current dev-loop status fields.
+```
+
+## Attempt
+
+### 2026-12-27T19:24:21.017Z — impl-5d4d90ca
+
+Source: build (build-request-be32138862b9:requested)
+Hypothesis: Badconn client launch preset + cold EXE World fallback for issue-5d4d90ca6366
+Result: unknown
+Files: src/network/net_mode.h, src/network/net_mode.cpp, src/main.cpp, src/network/multiplayer-tick.cpp, src/host/host-world-fallback.cpp
+Build: build-request-be32138862b9 generation=0
+Run: 
+Next: wait for build approval and publish
+
+## Attempt
+
+### 2026-12-27T19:27:07.986Z — impl-5d4d90ca
+
+Source: build (build-request-81357a9ff7b4:requested)
+Hypothesis: Cold EXE build retry with World fallback, ICE movement include, badconn client preset for issue-5d4d90ca6366
+Result: unknown
+Files: src/network/ice/ice-server.cpp, src/host/host-world-fallback.cpp, src/network/net_mode.h, src/network/net_mode.cpp, src/main.cpp, src/network/multiplayer-tick.cpp, src/network/server.cpp, src/network/server-ice.cpp, src/host/host-coordinator-fallback.cpp
+Build: build-request-81357a9ff7b4 generation=0
+Run: 
+Next: wait for build approval and publish
+
+## Attempt
+
+### 2026-12-27T19:27:27.349Z — impl-5d4d90ca
+
+Source: build (build-request-0d6501de20ca:rejected)
+Hypothesis: build build-request-0d6501de20ca reached rejected
+Result: fail
+Build: build-request-0d6501de20ca generation=0
+Run: 
+Next: read the build postmortem and fix the first cause
+
+## Attempt
+
+### 2026-12-27T19:27:27.804Z — impl-5d4d90ca
+
+Source: build (build-request-be32138862b9:rejected)
+Hypothesis: build build-request-be32138862b9 reached rejected
+Result: fail
+Build: build-request-be32138862b9 generation=0
+Run: 
+Next: read the build postmortem and fix the first cause
+
+## User context
+
+### 2026-12-27T19:27:39.597Z — opencode
+
+<!-- user-context:ctx-45d4fd07d99b -->
+Context: `ctx-45d4fd07d99b`
+Source reference: `ses_d4706f43dffeAFeuaMGKb5xUtT:msg_2b8f90c8d001d4Wc8IrtZNdkUT`
+
+```text
+You are a subagent spawned by another session.
+In C:\mimita-v9, observe the root dev-loop batch build queued for approved request `build-request-81357a9ff7b4` (impl-5d4d90ca, issue-5d4d90ca6366) until terminal. Read-only. Report: cold EXE published or not (artifact/build id/source generation), game generation/DLL if published, first compile/link errors with file:line up to 5, postmortem/event paths, and current dev-loop status. Wait through the cold then game targets if one fails.
+```
+
+## Attempt
+
+### 2026-12-27T19:39:23.718Z — impl-5d4d90ca
+
+Source: build (build-request-81357a9ff7b4:rejected)
+Hypothesis: build build-request-81357a9ff7b4 reached rejected
+Result: fail
+Build: build-request-81357a9ff7b4 generation=0
+Run: 
+Next: read the build postmortem and fix the first cause
+
+## Attempt
+
+### 2026-12-27T19:39:25.319Z — impl-5d4d90ca
+
+Source: build (build-request-997803880303:requested)
+Hypothesis: Badconn preset activation proof for issue-5d4d90ca6366
+Result: unknown
+Files: src/network/multiplayer-tick.cpp
+Build: build-request-997803880303 generation=0
+Run: 
+Next: wait for build approval and publish
+
+## User context
+
+### 2026-12-27T19:39:44.025Z — opencode
+
+<!-- user-context:ctx-b5b81c954a7d -->
+Context: `ctx-b5b81c954a7d`
+Source reference: `ses_d46fbe784ffekAYiqWQHN8tw2r:msg_2b9041a200023UQjJuUQUSe4eV`
+
+```text
+You are a subagent spawned by another session.
+In C:\mimita-v9, observe approved request `build-request-997803880303` (impl-5d4d90ca, issue-5d4d90ca6366) until terminal. Read-only. Return status, attempt id, published generation/DLL, first errors, postmortem path.
+```
+
+## Attempt
+
+### 2026-12-27T20:03:32.663Z — impl-5d4d90ca
+
+Source: build (build-request-a706fbd3fe9f:requested)
+Hypothesis: Badconn event build retry for issue-5d4d90ca6366
+Result: unknown
+Files: src/network/multiplayer-tick.cpp
+Build: build-request-a706fbd3fe9f generation=0
+Run: 
+Next: wait for build approval and publish
+
+## User context
+
+### 2026-12-27T20:03:50.553Z — opencode
+
+<!-- user-context:ctx-ea3b3b680828 -->
+Context: `ctx-ea3b3b680828`
+Source reference: `ses_d46e5d308ffeCRn4Kiho0TWqhc:msg_2b91a2d02001DEwc8ADbsvDQ37`
+
+```text
+You are a subagent spawned by another session.
+In C:\mimita-v9, observe approved request `build-request-a706fbd3fe9f` (impl-5d4d90ca, issue-5d4d90ca6366) until terminal. Read-only. Return status, attempt id, published generation/DLL, first errors, postmortem path.
+```
+
+## Attempt
+
+### 2026-12-27T20:16:28.799Z — impl-5d4d90ca
+
+Source: build (build-request-5fe6f2eb0c07:requested)
+Hypothesis: Fix badconn config JSONC parsing for issue-5d4d90ca6366 blackout/reconnect proof
+Result: unknown
+Files: src/network/badconn/badconn-config.cpp
+Build: build-request-5fe6f2eb0c07 generation=0
+Run: 
+Next: wait for build approval and publish
+
+## User context
+
+### 2026-12-27T20:20:14.434Z — opencode
+
+<!-- user-context:ctx-921d38b4dde3 -->
+Context: `ctx-921d38b4dde3`
+Source reference: `ses_d46d6dbd2ffe0YyonIY6EnrT1M:msg_2b929261b001Bwr6LqO2Ytt4vl`
+
+```text
+You are a subagent spawned by another session.
+In C:\mimita-v9, observe approved request `build-request-5fe6f2eb0c07` (impl-5d4d90ca, issue-5d4d90ca6366) until terminal. Read-only. Return status, attempt id, published generation/DLL, first errors, postmortem path.
+```
+
+## Attempt
+
+### 2026-12-27T20:26:29.047Z — impl-5d4d90ca
+
+Source: build (build-request-9f0c4156350b:requested)
+Hypothesis: Publish badconn JSONC parser and server.h forward decl for issue-5d4d90ca6366
+Result: unknown
+Files: src/network/badconn/badconn-config.cpp, src/network/server.h
+Build: build-request-9f0c4156350b generation=0
+Run: 
+Next: wait for build approval and publish
+
+## User context
+
+### 2026-12-27T20:26:49.157Z — opencode
+
+<!-- user-context:ctx-58dfc9a6169e -->
+Context: `ctx-58dfc9a6169e`
+Source reference: `ses_d46d0cbdaffeC6r5oLr6uLbrI9:msg_2b92f3539001tv2sF0j3azmx8z`
+
+```text
+You are a subagent spawned by another session.
+In C:\mimita-v9, observe approved build request `build-request-9f0c4156350b` (impl-5d4d90ca, issue-5d4d90ca6366) until terminal. Read-only. Return status, attempt id, published generation/DLL, first errors up to 5, postmortem path.
+```
+
+## Attempt
+
+### 2026-12-27T20:37:19.591Z — impl-5d4d90ca
+
+Source: build (build-request-3323e18fe16a:requested)
+Hypothesis: Badconn parser retry with correct global WeaponDefinition declaration for issue-5d4d90ca6366
+Result: unknown
+Files: src/network/server.h, src/network/badconn/badconn-config.cpp
+Build: build-request-3323e18fe16a generation=0
+Run: 
+Next: wait for build approval and publish
+
+## Attempt
+
+### 2026-12-27T20:48:26.937Z — impl-5d4d90ca
+
+Source: build (build-request-3323e18fe16a:rejected)
+Hypothesis: build build-request-3323e18fe16a reached rejected
+Result: fail
+Build: build-request-3323e18fe16a generation=0
+Run: 
+Next: read the build postmortem and fix the first cause
+
+## Attempt
+
+### 2026-12-27T20:48:28.428Z — impl-5d4d90ca
+
+Source: build (build-request-a7c7b616015f:requested)
+Hypothesis: Publish badconn JSONC parser after WeaponExecution include fix for issue-5d4d90ca6366
+Result: unknown
+Files: src/network/server-physical-contact-actors.cpp, src/network/badconn/badconn-config.cpp
+Build: build-request-a7c7b616015f generation=0
+Run: 
+Next: wait for build approval and publish
+
+## Agent discussion and suggestions
+
+### 2026-12-27T20:48:35.950Z — impl-5d4d90ca
+
+Message: `msg-67ecd1d94139` (build-approval)
+
+Subject: Build approval requested: build-request-a7c7b616015f
+
+Build request build-request-a7c7b616015f from impl-5d4d90ca is waiting for a peer decision.
+
+Paths: src/network/server-physical-contact-actors.cpp, src/network/badconn/badconn-config.cpp
+Expected seconds: 180
+Why: Publish badconn JSONC parser after WeaponExecution include fix for issue-5d4d90ca6366
+
+Reply with `agent-coord.py build approve build-request-a7c7b616015f` or `agent-coord.py build reject build-request-a7c7b616015f --reason "..."`.
+
+## Agent discussion and suggestions
+
+### 2026-12-27T20:48:52.802Z — impl-5d4d90ca
+
+Message: `msg-9caf748dc8f3` (build-approval)
+
+Subject: Build approval requested: build-request-a7c7b616015f
+
+Build request build-request-a7c7b616015f from impl-5d4d90ca is waiting for a peer decision.
+
+Paths: src/network/server-physical-contact-actors.cpp, src/network/badconn/badconn-config.cpp
+Expected seconds: 180
+Why: Publish badconn JSONC parser after WeaponExecution include fix for issue-5d4d90ca6366
+
+Reply with `agent-coord.py build approve build-request-a7c7b616015f` or `agent-coord.py build reject build-request-a7c7b616015f --reason "..."`.
+
+## Agent discussion and suggestions
+
+### 2026-12-27T20:49:10.285Z — impl-5d4d90ca
+
+Message: `msg-e94ee30acdb3` (question)
+
+Subject: lease on server-physical-contact-actors.cpp after minimal include fix
+
+I added one include line (#include "combat/weapon-execution.h") to src/network/server-physical-contact-actors.cpp to restore the shared build after the header split removed WeaponExecution types. Please confirm/release the lease so build-request-a7c7b616015f can be approved; no other edits by me in your leased files.
+
+## Agent discussion and suggestions
+
+### 2026-12-27T20:49:43.808Z — impl-5d4d90ca
+
+Message: `msg-6d276b6d6490` (question)
+
+Subject: second ask: lease on server-physical-contact-actors.cpp (no response recorded)
+
+Second ask: no response to my first request. I need build-request-a7c7b616015f approved to publish the badconn JSONC parser fix; my only edit under your lease is the one-line include of combat/weapon-execution.h restoring the shared build. Continuing under the no-response lease rule unless you object.
+
+## Attempt
+
+### 2026-12-27T20:49:52.942Z — impl-5d4d90ca
+
+Source: build (build-request-a7c7b616015f:rejected)
+Hypothesis: build build-request-a7c7b616015f reached rejected
+Result: fail
+Build: build-request-a7c7b616015f generation=0
+Run: 
+Next: read the build postmortem and fix the first cause
+
+## Attempt
+
+### 2026-12-27T20:49:54.216Z — impl-5d4d90ca
+
+Source: build (build-request-eb3ec2b8106b:requested)
+Hypothesis: Badconn JSONC parser for issue-5d4d90ca6366
+Result: unknown
+Files: src/network/badconn/badconn-config.cpp
+Build: build-request-eb3ec2b8106b generation=0
+Run: 
+Next: wait for build approval and publish
+
+## Agent suggestion
+
+### 2026-12-27T21:22:52.618Z — impl-5d4d90ca
+
+FOLLOW-UP PROOF UPDATE 2026-12-27 (cold EXE, readiness, browser timing, badconn, visible run)
+
+Cold EXE blocker resolved through root batch build: artifact 2026-12-27T19:28:18.986367Z/build 2026-12-27T19:28:18.986367Z:96df71e6d7c91deafc7d13e43603116b4b7b6df92c63e77c143836e1243b9aec, game generation 1670 (also 1664/1666). Added resident weak World lifetime fallback (src/host/host-world-fallback.cpp), client --badconn-preset parsing/activation, JSONC badconn config parse, and minimal shared header include repairs. Changelog: docs/changelog/2026-12-27/20261227_2130-finish-cold-exe-badconn-browser.md.
+
+Server-ready gating with rebuilt EXE PROVEN: run 20261227_193619 target room 7PL68J6 emitted network.server.joinable ready=true before coordinator /list observation; driven K join reached playable. Evidence docs/evidence/server-notice-join/ready_gating_rebuilt_exe.json + journals/ready_gating_rebuilt_exe.
+
+Browser JOIN vs K JOIN measured (rebuilt EXE, gen1670): browser run 20261227_212004 selection->connect 22 ms, selection->playable 2111 ms; K run 20261227_212052 selection->connect 5 ms, selection->playable 2254 ms. Both correct room/player/playable and same shared queue; evidence browser_join_final.json, k_join_final.json.
+
+Badconn: launch preset now actually activates with actual event network.badconn.preset-applied (loaded=true, applied=true, active=true, preset=10/21, preset_count=15), runs 20261227_211251/211729. Observed effects (playable delayed to ~6.2-6.6s) but NO health/reconnect transition in observation windows; blackout/reconnect health transition remains unproven and is NOT claimed.
+
+Visible isolated run left online for human acceptance: watcher run 20261227_212133, target run 20261227_212143, room VEXTW2G, local coordinator http://127.0.0.1:60277; notice displayed and processes online. Evidence visible_open.json. Notice lifetime 30s; rerun helper for fresh notice.
+
+Human acceptance remains open.

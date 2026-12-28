@@ -12,7 +12,6 @@
 #include "combat/player-weapon-runtime.h"
 #include "entities/player-geometry.h"
 #include "combat/weapon-definition.h"
-#include "physics/config.h"
 #include "weapon-quick-hit.h"
 #include "weapon-audio.h"
 #include "weapon-execution.h"

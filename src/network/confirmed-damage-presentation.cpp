@@ -9,7 +9,6 @@
 */
 
 #include "network/confirmed-damage-presentation.h"
-#include "npc/npc.h"
 #include "game/resident-state-module.h"
 
 #include "audio/hitmarker-audio.h"

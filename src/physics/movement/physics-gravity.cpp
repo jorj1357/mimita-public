@@ -9,11 +9,12 @@
 */
 
 #include "entities/avatar-rig.h"
+#include "physics/movement/movement-legacy-tuning.h"
+#include "physics/physics-config.h"
 #include "../../config.h"
 #include <cstdio>
 #include <algorithm>
 
-#include "physics/config.h"
 #include "physics/movement/movement-step.h"
 #include "entities/player.h"
 #include "debug/debug-log.h"

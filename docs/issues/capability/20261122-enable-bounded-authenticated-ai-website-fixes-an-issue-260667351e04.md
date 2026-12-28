@@ -116,3 +116,15 @@ Mitigation 2026-12-27 16:09 UTC: ran the existing local backup helper once. New 
 ### 2026-12-27T16:54:08.724Z — codex-privacy-ops
 
 The privacy/crash release needs the documented first website-only activation. Live remains on /root/mimita-site/website with the legacy monorepo and untracked persistent content. The release preflight rejects the historical non-website and migration diff. Preserve the legacy checkout for rollback; establish the isolated runtime, persistent links and readiness/rollback procedure before activation. No game code was newly transferred.
+
+## Agent suggestion
+
+### 2026-12-27T17:53:07.645Z — portfolio-landing
+
+Portfolio landing changes validated locally. Live deployment remains blocked by documented website-only activation setup and release preflight: deployed checkout HEAD f94b5636ff3431806b91e4966f85d2ecaa38a738 to current HEAD rejects migrations 009_social_features.sql and 010_release_notifications.sql. VPS PM2 uses /root/mimita-site/website and no /root/mimita-site-live/current exists. No production changes made. A reviewed frontend-only release path from the actual deployed content would avoid unauthorized schema changes.
+
+## Agent suggestion
+
+### 2026-12-27T18:15:02.678Z — codex-privacy-followup
+
+Deployment evidence 2026-12-27: isolated website release 55d63f0618dff8d81013ca958ca2902824127958 is active; nginx origin index matched package, public homepage/assets/readiness returned 200, PM2 online. Initial failed activations rolled back. Legacy checkout retained for persistent environment/articles and rollback.

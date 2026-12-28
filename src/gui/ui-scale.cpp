@@ -1,4 +1,5 @@
 #include "gui/ui-scale.h"
+#include <nlohmann/json.hpp>
 
 #include <algorithm>
 #include <atomic>

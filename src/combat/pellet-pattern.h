@@ -12,7 +12,7 @@
 
 #include <glm/glm.hpp>
 
-constexpr int MAX_PELLETS_PER_BLAST = 100;
+#include "combat/pellet-limits.h"
 
 struct PelletPatternConfig
 {

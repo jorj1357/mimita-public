@@ -123,7 +123,7 @@ def send_command(env: dict, run_id: str, command: str, timeout: float = 40.0) ->
 
 def main() -> int:
     parser = argparse.ArgumentParser()
-    parser.add_argument("--mode", choices=["key", "click"], default="key")
+    parser.add_argument("--mode", choices=["key", "click", "browser"], default="key")
     parser.add_argument("--mutation", default=os.environ.get("MIMITA_TEST_MUTATION", ""))
     parser.add_argument("--watcher-profile", default="rpg-grasslands")
     parser.add_argument("--watcher-launch-mode", default="82")
@@ -134,9 +134,12 @@ def main() -> int:
     parser.add_argument("--build-id", default="")
     parser.add_argument("--game-generation", default="")
     parser.add_argument("--post-blackout", action="store_true")
+    parser.add_argument("--observe-seconds", type=float, default=0.0)
     parser.add_argument("--coordinator-outage", action="store_true")
     parser.add_argument("--out", default="")
     parser.add_argument("--keep", action="store_true")
+    parser.add_argument("--visible", action="store_true")
+    parser.add_argument("--leave-open-before-join", action="store_true")
     parser.add_argument("--timeout", type=float, default=120.0)
     args = parser.parse_args()
 
@@ -154,6 +157,8 @@ def main() -> int:
     coord_env.pop("MIMITA_DISCORD_WEBHOOK_URL", None)
     coord_env.pop("MIMITA_DISCORD_SERVER_ROLE_ID", None)
     coord_env["COORDINATOR_PORT"] = str(coord_port)
+    if args.coordinator_outage:
+        coord_env["MIMITA_TEST_BEGIN_JOIN_DELAY_MS"] = "4000"
     coordinator = subprocess.Popen(["node", str(COORDINATOR)], cwd=str(ROOT),
                                     env=coord_env, stdout=subprocess.DEVNULL,
                                     stderr=subprocess.STDOUT)
@@ -169,12 +174,13 @@ def main() -> int:
             pin_args += ["--test-build-id", args.build_id]
         if args.game_generation:
             pin_args += ["--test-game-generation", str(args.game_generation)]
+        visibility_args = [] if args.visible else ["--test-headless"]
         watcher = run_json([
             str(DEV_LOOP), "--start-test-run", "--json",
             "--test-profile", args.watcher_profile,
             "--test-launch-mode", args.watcher_launch_mode,
-            "--test-map", args.watcher_map, "--test-headless",
-        ] + pin_args, env)
+            "--test-map", args.watcher_map,
+        ] + visibility_args + pin_args, env)
         watcher_run = watcher["run_id"]
         watcher_journal = Path(watcher["client_journal_path"])
         result["watcher_run"] = watcher_run
@@ -187,8 +193,8 @@ def main() -> int:
             str(DEV_LOOP), "--start-test-run", "--json",
             "--test-profile", args.target_profile,
             "--test-launch-mode", args.target_launch_mode,
-            "--test-map", args.target_map, "--test-headless",
-        ] + pin_args, env)
+            "--test-map", args.target_map,
+        ] + visibility_args + pin_args, env)
         target_run = target["run_id"]
         target_journal = Path(target["server_journal_path"])
         result["target_run"] = target_run
@@ -245,41 +251,95 @@ def main() -> int:
         result["discovery_to_queued_ms"] = round(queued_ms - joinable_ms, 1)
         result["notice_display_delay_ms"] = round(displayed_ms - queued_ms, 1)
 
-        if args.coordinator_outage:
-            coordinator.terminate()
-            try:
-                coordinator.wait(timeout=3)
-            except Exception:
-                coordinator.kill()
+        if args.leave_open_before_join:
+            result["ok"] = True
+            result["left_open"] = True
+            result["coordinator_url"] = base
+            result["target_server_journal"] = str(target_journal)
+            result["first_failing_stage"] = ""
+            raise _EarlySuccess()
+
+        activated = None
+        selection_event = None
         if args.mode == "key":
             send_command(env, watcher_run, "agent.input key k tap")
-        else:
+            activated = wait_for(
+                watcher_journal, "ui.server-notice.activated",
+                lambda r: fields(r).get("notice_id") == notice_id and
+                fields(r).get("input_source") == "key", timeout=8)
+            selection_event = activated
+            result["activated_room"] = fields(activated).get("room_code", "")
+            if result["activated_room"] != target_room:
+                raise AssertionError("activation selected wrong room")
+        elif args.mode == "click":
             widget_id = str(fields(displayed).get("widget_id") or "")
-            send_command(env, watcher_run, f"agent.gui_button {widget_id} click")
+            for attempt in range(3):
+                send_command(env, watcher_run, f"agent.gui_button {widget_id} click")
+                try:
+                    activated = wait_for(
+                        watcher_journal, "ui.server-notice.activated",
+                        lambda r: fields(r).get("notice_id") == notice_id and
+                        fields(r).get("input_source") == "click", timeout=3)
+                    break
+                except TimeoutError:
+                    send_command(env, watcher_run, f"agent.gui_button {widget_id} up")
+                    time.sleep(0.3)
+            if activated is None:
+                raise TimeoutError("click did not activate the displayed JOIN action after 3 attempts")
+            selection_event = activated
+            result["activated_room"] = fields(activated).get("room_code", "")
+            if result["activated_room"] != target_room:
+                raise AssertionError("activation selected wrong room")
+        else:
+            # Normal browser path: pause -> confirm leave -> online browser row JOIN.
+            send_command(env, watcher_run, "agent.input menu_toggle")
+            time.sleep(0.5)
+            send_command(env, watcher_run, "agent.gui_button leaveButton click")
+            time.sleep(0.5)
+            send_command(env, watcher_run, "agent.gui_button confirmYes click")
+            time.sleep(0.8)
+            row_id = "serverbrowser_join_" + target_room
+            browser_clicked = False
+            for attempt in range(8):
+                send_command(env, watcher_run, f"agent.gui_button {row_id} click")
+                time.sleep(0.4)
+                hits = [r for r in find_events(watcher_journal, "ui.button_input")
+                        if fields(r).get("element_id") == row_id and
+                        fields(r).get("clicked") is True]
+                if hits:
+                    browser_clicked = True
+                    break
+            if not browser_clicked:
+                raise TimeoutError(f"browser JOIN row {row_id} was not clickable")
+            selection_event = wait_for(
+                watcher_journal, "network.client.join.queued",
+                lambda r: fields(r).get("source") == "browser" and
+                fields(r).get("room_code") == target_room, timeout=8)
+            result["activated_room"] = fields(selection_event).get("room_code", "")
+        if args.mode != "browser":
+            displayed_events = [r for r in find_events(watcher_journal, "ui.server-notice.displayed")
+                                if fields(r).get("notice_id") == notice_id and
+                                fields(r).get("action_id") == "join_server"]
+            if len(displayed_events) != 1:
+                raise AssertionError(f"duplicate displayed notice count={len(displayed_events)}")
 
-        activated = wait_for(
-            watcher_journal, "ui.server-notice.activated",
-            lambda r: fields(r).get("notice_id") == notice_id and
-            fields(r).get("input_source") == args.mode, timeout=8)
-        result["activated_room"] = fields(activated).get("room_code", "")
-        if result["activated_room"] != target_room:
-            raise AssertionError("activation selected wrong room")
-        displayed_events = [r for r in find_events(watcher_journal, "ui.server-notice.displayed")
-                            if fields(r).get("notice_id") == notice_id and
-                            fields(r).get("action_id") == "join_server"]
-        if len(displayed_events) != 1:
-            raise AssertionError(f"duplicate displayed notice count={len(displayed_events)}")
-
-        connect = wait_for(
-            watcher_journal, "network.client.connect.requested",
-            lambda r: fields(r).get("notice_id") == notice_id, timeout=5)
+        if args.mode == "browser":
+            connect = wait_for(
+                watcher_journal, "network.client.connect.requested",
+                lambda r: fields(r).get("room_code") == target_room and
+                fields(r).get("join_request_id") not in (None, ""), timeout=5)
+        else:
+            connect = wait_for(
+                watcher_journal, "network.client.connect.requested",
+                lambda r: fields(r).get("notice_id") == notice_id, timeout=5)
         if fields(connect).get("join_request_id") in (None, ""):
             raise AssertionError("connect.requested has no join_request_id")
         join_request_id = str(fields(connect).get("join_request_id"))
         result["join_request_id"] = join_request_id
-        activated_ms = wall_ms(activated["wall_time"])
+        selection_ms = wall_ms(selection_event["wall_time"])
         connect_ms = wall_ms(connect["wall_time"])
-        result["k_to_connect_ms"] = round(connect_ms - activated_ms, 1)
+        result["k_to_connect_ms"] = round(connect_ms - selection_ms, 1)
+        result["selection_to_connect_ms"] = result["k_to_connect_ms"]
         if result["k_to_connect_ms"] > 50.0:
             raise AssertionError(f"connection did not begin immediately: {result['k_to_connect_ms']} ms")
         connect_events = [r for r in find_events(watcher_journal, "network.client.connect.requested")
@@ -288,6 +348,11 @@ def main() -> int:
             raise AssertionError("duplicate connect.requested for join_request_id")
 
         if args.coordinator_outage:
+            coordinator.terminate()
+            try:
+                coordinator.wait(timeout=3)
+            except Exception:
+                coordinator.kill()
             failed = wait_for(
                 watcher_journal, "network.client.join.failed",
                 lambda r: fields(r).get("notice_id") == notice_id, timeout=75)
@@ -335,7 +400,8 @@ def main() -> int:
             lambda r: fields(r).get("join_request_id") == join_request_id, timeout=30)
         result["playable_journal"] = str(watcher_journal)
         playable_ms = wall_ms(playable["wall_time"])
-        result["k_to_playable_ms"] = round(playable_ms - activated_ms, 1)
+        result["k_to_playable_ms"] = round(playable_ms - selection_ms, 1)
+        result["selection_to_playable_ms"] = result["k_to_playable_ms"]
         result["timings_ms"] = fields(playable).get("timings_ms", {})
         connection_total = int(result["timings_ms"].get("connection_ms", 0) or 0)
         pre_map = int(result.get("pre_connect_map_load_ms", 0) or 0)
@@ -355,6 +421,16 @@ def main() -> int:
                                                           fields(map_loaded).get("duration_ms", 0))
             result["map_fetch_ms"] = fields(map_loaded).get("map_fetch_ms", 0)
 
+        if args.observe_seconds > 0:
+            time.sleep(args.observe_seconds)
+            health_events = find_events(watcher_journal, "network.session.health")
+            result["observed_health_transitions"] = [
+                {"from": fields(r).get("from"), "to": fields(r).get("to"),
+                 "trigger": fields(r).get("trigger"), "wall_time": r.get("wall_time")}
+                for r in health_events if wall_ms(r["wall_time"]) > playable_ms]
+            result["observed_reconnect_accepted"] = len([
+                r for r in find_events(watcher_journal, "network.client.reconnect.accepted")
+                if wall_ms(r["wall_time"]) > playable_ms])
         if args.post_blackout:
             health_before = len(find_events(watcher_journal, "network.session.health"))
             send_command(env, watcher_run, "badconn 10")
@@ -369,9 +445,10 @@ def main() -> int:
             result["reconnect_journal"] = str(watcher_journal)
             result["reconnect_health_from"] = fields(recovered).get("from")
 
-        # Remaining duplicates after settle.
+        # Remaining duplicates after settle (browser mode has ui.button_input, not notice activation).
         time.sleep(0.3)
-        if len([r for r in find_events(watcher_journal, "ui.server-notice.activated")
+        if args.mode != "browser" and len([
+                r for r in find_events(watcher_journal, "ui.server-notice.activated")
                 if fields(r).get("notice_id") == notice_id]) != 1:
             raise AssertionError("duplicate activation for one notice")
         result["ok"] = True
@@ -383,21 +460,22 @@ def main() -> int:
         result["first_failing_stage"] = type(error).__name__
         result["error"] = str(error)
     finally:
-        if not args.keep:
-            for run_id in [target_run, watcher_run]:
-                if not run_id:
-                    continue
-                try:
-                    subprocess.run([sys.executable, str(DEV_LOOP), "--stop-test-run", run_id],
-                                   cwd=str(ROOT), env=env, capture_output=True,
-                                   text=True, timeout=40)
-                except Exception:
-                    pass
-        coordinator.terminate()
-        try:
-            coordinator.wait(timeout=3)
-        except Exception:
-            coordinator.kill()
+        if not args.leave_open_before_join:
+            if not args.keep:
+                for run_id in [target_run, watcher_run]:
+                    if not run_id:
+                        continue
+                    try:
+                        subprocess.run([sys.executable, str(DEV_LOOP), "--stop-test-run", run_id],
+                                       cwd=str(ROOT), env=env, capture_output=True,
+                                       text=True, timeout=40)
+                    except Exception:
+                        pass
+            coordinator.terminate()
+            try:
+                coordinator.wait(timeout=3)
+            except Exception:
+                coordinator.kill()
 
     text = json.dumps(result, indent=2)
     if args.out:

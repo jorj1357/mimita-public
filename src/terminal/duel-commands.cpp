@@ -1,6 +1,8 @@
 #include "replay/replay.h"
-#include <cstdio>
+#include "entities/player.h"
+#include "world/world.h"
 #include "npc/npc.h"
+#include <cstdio>
 #include <string>
 #include <vector>
 #include "devtools/terminal.h"

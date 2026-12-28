@@ -9,6 +9,7 @@
 */
 
 #include "auth/auth-system.h"
+#include "entities/player.h"
 #include "game/resident-state-module.h"
 #include "auth/auth-token.h"
 #include "website/api-client.h"
@@ -17,7 +18,6 @@
 #include <cstdlib>
 #include <random>
 #include <shellapi.h>
-#include "entities/player.h"
 
 
 AuthSystem& AuthSystem::instance()

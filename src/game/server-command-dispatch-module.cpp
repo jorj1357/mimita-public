@@ -7,7 +7,7 @@
 #include "network/schema/packet-header.h"
 #include "network/schema/packet-combat.h"
 #include "network/schema/packet-chat.h"
-#include "physics/config.h"
+#include "network/simulation-constants.h"
 #include "game/server-command-dispatch.h"
 
 #include <algorithm>

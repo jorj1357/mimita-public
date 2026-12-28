@@ -1,4 +1,5 @@
 #include "gui/ui-typography.h"
+#include <nlohmann/json.hpp>
 
 #include <algorithm>
 #include <atomic>

@@ -7,6 +7,7 @@
 */
 
 #include "config/collision-config.h"
+#include "physics/collision-tuning.h"
 
 #include <algorithm>
 #include <cmath>
@@ -18,7 +19,6 @@
 
 #include "debug/debug-log.h"
 #include "debug/structured-log.h"
-#include "physics/config.h"
 
 using json = nlohmann::json;
 

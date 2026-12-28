@@ -1,6 +1,5 @@
 // Rule: R-NPC-NAV-01 (ray AABB reject inside the bounded direction probes).
 #include "physics/collision-primitives.h"
-#include "physics/config.h"
 #include "npc-navigation.h"
 #include "npc.h"
 

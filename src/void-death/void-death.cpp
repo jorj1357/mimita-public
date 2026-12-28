@@ -1,3 +1,4 @@
+#include "entities/player.h"
 #include "void-death/void-death.h"
 
 #include <fstream>

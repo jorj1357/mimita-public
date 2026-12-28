@@ -407,6 +407,11 @@ inline std::string makeCorrelationId(const char* prefix) {
            std::to_string((unsigned long long)GetCurrentProcessId()) + "-" + std::to_string(n);
 }
 
+inline std::string& testMutant() {
+    static std::string mutant;
+    return mutant;
+}
+
 struct EventContext {
     std::string launcherSessionId;
     std::string launchId;
@@ -644,6 +649,7 @@ struct FeedTrust {
 };
 
 inline bool verifyManifestWithTrust(const Json& manifest, const FeedTrust& trust, std::string* error = nullptr) {
+    if (testMutant() == "signature_bypass") return true;
     const Json* signing = manifest.get("signing");
     if (!signing || !signing->isObject()) {
         if (error) *error = "manifest is unsigned";
@@ -672,6 +678,7 @@ inline bool verifyManifestWithTrust(const Json& manifest, const FeedTrust& trust
 }
 
 inline bool manifestEligibleForChannel(const Json& manifest, const std::string& channel) {
+    if (testMutant() == "wrong_channel_selection") return true;
     if (manifest.str("channel") != channel) return false;
     std::string id = manifest.str("build_id");
     if (channel == "unstable") return id.rfind("unstable-", 0) == 0 && id.size() > 9;
@@ -793,10 +800,12 @@ inline FeedResult resolveGitHubFeed(const std::string& repository, const std::st
         const Json* pre = release.get("prerelease");
         bool prerelease = pre && pre->type == Json::Bool && pre->boolean;
         std::string tag = release.str("tag_name");
-        if (channel == "stable") {
-            if (prerelease || tag.rfind("v", 0) != 0) continue;
-        } else {
-            if (!prerelease || tag.rfind("unstable-", 0) != 0) continue;
+        if (testMutant() != "wrong_channel_selection") {
+            if (channel == "stable") {
+                if (prerelease || tag.rfind("v", 0) != 0) continue;
+            } else {
+                if (!prerelease || tag.rfind("unstable-", 0) != 0) continue;
+            }
         }
         if (releaseAssetUrl(release, "release-manifest.json").empty()) continue;
         const long long id = release.integer("id", 0);
@@ -954,9 +963,17 @@ inline bool stageVerifiedBuild(const std::string& root, const FeedResult& feed, 
         WIN32_FILE_ATTRIBUTE_DATA data{};
         if (!GetFileAttributesExA(archivePath.c_str(), GetFileExInfoStandard, &data)) { if (error) *error = "archive_missing: archive missing"; return false; }
         unsigned long long size = ((unsigned long long)data.nFileSizeHigh << 32) | data.nFileSizeLow;
-        if ((long long)size != archive->integer("size", -1)) { if (error) *error = "archive_size_mismatch: archive size mismatch"; return false; }
+        if ((long long)size != archive->integer("size", -1)) {
+            if (archivePath == tempArchive) DeleteFileA(archivePath.c_str());
+            if (error) *error = "archive_size_mismatch: archive size mismatch";
+            return false;
+        }
         std::string hash;
-        if (!sha256File(archivePath, hash) || hash != archive->str("sha256")) { if (error) *error = "archive_hash_mismatch: archive sha256 mismatch"; return false; }
+        if (!sha256File(archivePath, hash) || hash != archive->str("sha256")) {
+            if (archivePath == tempArchive) DeleteFileA(archivePath.c_str());
+            if (error) *error = "archive_hash_mismatch: archive sha256 mismatch";
+            return false;
+        }
     }
     if (progress) progress(45, "extract");
     std::string stageDir = root + "\\versions\\staging-" + buildId;
@@ -1035,6 +1052,7 @@ inline bool rollbackToPrevious(const std::string& root, std::string* error) {
     std::string target;
     if (usable(lastGood)) target = lastGood;
     else if (usable(previous)) target = previous;
+    if (testMutant() == "invalid_rollback") target = current;
     if (target.empty()) {
         if (error) *error = "no previous verified working build";
         return false;
@@ -1075,6 +1093,7 @@ struct ManagedOptions {
     int startupTimeoutMs = 15000;
     int checkIntervalMs = 0;
     bool testMode = false;
+    std::string testMutant;
 };
 
 inline bool readActiveBuildInfo(const std::string& root, Json& out) {
@@ -1138,6 +1157,7 @@ inline int runManagedGameFlow(const ManagedOptions& options, bool allowAutoRollb
     CreateDirectoryA((root + "\\versions").c_str(), nullptr);
     CreateDirectoryA((root + "\\logs").c_str(), nullptr);
 
+    testMutant() = options.testMode ? options.testMutant : std::string();
     EventContext& ctx = eventContext();
     ctx = EventContext{};
     ctx.launcherSessionId = makeCorrelationId("session");
@@ -1686,6 +1706,13 @@ inline int runManagedGameFlow(const ManagedOptions& options, bool allowAutoRollb
         SetEnvironmentVariableA("MIMITA_HANDSHAKE_TOKEN", token.c_str());
         SetEnvironmentVariableA("MIMITA_STARTUP_READY", readyPath.c_str());
         SetEnvironmentVariableA("MIMITA_LAUNCHER_SESSION", ctx.launcherSessionId.c_str());
+        if (options.testMode && !options.testMutant.empty()) {
+            SetEnvironmentVariableA("MIMITA_TEST_UPDATE_MUTANT", options.testMutant.c_str());
+            SetEnvironmentVariableA("MIMITA_TEST_UPDATE_ROOT", root.c_str());
+        } else {
+            SetEnvironmentVariableA("MIMITA_TEST_UPDATE_MUTANT", nullptr);
+            SetEnvironmentVariableA("MIMITA_TEST_UPDATE_ROOT", nullptr);
+        }
 
         STARTUPINFOA si{}; si.cb = sizeof(si);
         PROCESS_INFORMATION pi{};
@@ -1745,6 +1772,9 @@ inline int runManagedGameFlow(const ManagedOptions& options, bool allowAutoRollb
                 errorStreak = 0;
                 retryAfterSeconds = 0;
             } else {
+                // A failed/unverified response must be retried next check; do
+                // not let its ETag turn that retry into a 304.
+                clearFile(feedCachePathFor(channel));
                 ++errorStreak;
                 retryAfterSeconds = o.meta.retryAfterSeconds;
             }
@@ -1805,7 +1835,7 @@ inline int runManagedGameFlow(const ManagedOptions& options, bool allowAutoRollb
                 }
                 hasAvailable = true;
                 availableFeed = o.feed;
-                if (settings.autoDownload) {
+                if (settings.autoDownload || testMutant() == "ignore_auto_download") {
                     appendEvent(root, "distribution.update.decision",
                         "{\"update_id\":" + jsonEscape(updateId) + ",\"candidate_build_id\":" + jsonEscape(candidateId) +
                         ",\"channel\":" + jsonEscape(channel) + ",\"auto_download\":true" +
@@ -1906,6 +1936,7 @@ inline int runManagedGameFlow(const ManagedOptions& options, bool allowAutoRollb
                     } else {
                         const std::string reason = reasonCodeFromError(result.error);
                         const std::string phase = phaseFromReason(reason);
+                        clearFile(feedCachePathFor(channel));
                         snap.percent = -1;
                         snap.reasonCode = reason;
                         publishState("failed", result.error, stagingBuildId, reason);

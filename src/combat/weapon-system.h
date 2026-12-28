@@ -13,8 +13,8 @@ extern bool gWeaponCollisionVisualsProbes;
 #include "weapon-godball.h"
 #include "weapon-swordsword.h"
 #include "weapon-hafs.h"
-#include "weapon-quick-hit.h"
-#include "weapon-spyknife.h"
+#include "weapon-quick-hit-state.h"
+#include "weapon-spyknife-state.h"
 #include "weapon-rocket-launcher.h"
 #include "weapon-grenade-launcher.h"
 

@@ -10,7 +10,6 @@
 * Does NOT implement gameplay ability formulas or prediction history.
 */
 
-#include "physics/config.h"
 #include "entities/player.h"
 #include "input/input-state.h"
 #include "input/input-poll.h"

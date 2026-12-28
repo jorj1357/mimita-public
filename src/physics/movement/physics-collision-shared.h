@@ -11,6 +11,7 @@
 #pragma once
 
 #include "physics/collision-primitives.h"
+#include "entities/player-dimensions.h"
 #include "physics/collision-contact.h"
 #include "physics/collision-mesh-types.h"
 #include <vector>
@@ -20,11 +21,9 @@
 #include <utility> // broadphase candidate ranges use pointer pairs
 #include <glm/glm.hpp>
 
-#include "physics/config.h"
 #include "entities/player.h"
 #include "config/collision-config.h"
 #include "physics/movement/physics-collision.h"
-#include "physics/movement/movement-contact-types.h"
 #include "physics/movement/actor-collision-mesh.h"
 
 class Player;
@@ -273,27 +272,6 @@ void applyCollisionContact(
     int triangleIndex,
     const char* label
 );
-
-MovementContactKind classifyCollisionMovementContactKind(const glm::vec3& normal,
-                                                         bool grounded,
-                                                         bool step = false);
-void appendPlayerMovementContact(Player& p,
-                                 MovementContactKind kind,
-                                 const glm::vec3& normal,
-                                 glm::vec3 point,
-                                 float penetration,
-                                 int triangleIndex,
-                                 MovementContactSource source =
-                                     MovementContactSource::StaticWorld);
-void appendPlayerMovementContactForNormal(Player& p,
-                                          bool grounded,
-                                          bool step,
-                                          const glm::vec3& normal,
-                                          glm::vec3 point,
-                                          float penetration,
-                                          int triangleIndex,
-                                          MovementContactSource source =
-                                              MovementContactSource::StaticWorld);
 
 void recoverInvalidPlayerCollisionState(Player& p, const glm::vec3& frameStart, const char* phase);
 

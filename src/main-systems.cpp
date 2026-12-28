@@ -1,11 +1,12 @@
 // 08 16 2026, 01 35
 #include "entities/player-geometry.h"
+#include "npc/npc-spawn-config.h"
+#include <nlohmann/json.hpp>
 #ifndef NOMINMAX
 #define NOMINMAX
 #endif
 #include "entities/avatar-rig.h"
 #include "entities/player-animation-types.h"
-#include "physics/config.h"
 #include <cstdint>
 /* purpose
 * Initializes MiMITA runtime subsystems, command registration, and default binds.

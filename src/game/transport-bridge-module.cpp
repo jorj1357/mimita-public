@@ -4,6 +4,7 @@
 // is stored here.
 
 #include "network/schema/packet-session.h"
+#include "network/server-player.h"
 #include "network/schema/packet-ids.h"
 #include "network/schema/packet-header.h"
 #include "game/transport-bridge-module.h"

@@ -9,7 +9,7 @@
 */
 
 #include "physics/movement/movement-step.h"
-#include "physics/config.h"
+#include "physics/collision-tuning.h"
 #include "debug/structured-log.h"
 #include "motion/motion-policy.h"
 

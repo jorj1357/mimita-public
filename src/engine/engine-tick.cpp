@@ -1,10 +1,11 @@
-#include "physics/config.h"
 #include "network/schema/packet-header.h"
+#include "network/server-listen-state.h"
+#include "entities/player.h"
+#include "npc/npc.h"
 #include "gui/hud/chat-bubble.h"
 #include "combat/weapon-viewmodel.h"
 #include "video/video-presentation.h"
 #include "engine/engine-tick.h"
-#include "npc/npc.h"
 #include "game/window-bridge-module.h"
 #include "game/resident-state-module.h"
 #include "engine/engine-tick-setup.h"
@@ -471,10 +472,20 @@ void engineTickSimulate(Engine& engine, EngineFrameState& state)
             GuiEditor::instance().isEnabled() ||
             GuiLayoutManager::instance().hasUnsaved() ||
             luauBufferDirty;
-        const bool updateSafe = GAME_STATE == GAME_MENU &&
+        bool updateSafe = GAME_STATE == GAME_MENU &&
             gGuiMenuState == GUI_MENU_MAIN &&
             !MP_CONTEXT.active &&
             !unsavedEditorWork;
+        {
+            const char* testMutant = std::getenv("MIMITA_TEST_UPDATE_MUTANT");
+            const char* testRoot = std::getenv("MIMITA_TEST_UPDATE_ROOT");
+            const char* installRoot = std::getenv("MIMITA_INSTALL_ROOT");
+            if (testMutant && testRoot && installRoot &&
+                std::string(testMutant) == "unsafe_restart" &&
+                std::string(testRoot) == std::string(installRoot)) {
+                updateSafe = true;
+            }
+        }
         std::vector<std::string> unsafeReasons;
         if (GAME_STATE != GAME_MENU) unsafeReasons.push_back("playing");
         if (gGuiMenuState != GUI_MENU_MAIN) unsafeReasons.push_back("main_menu_not_active");
@@ -492,6 +503,7 @@ void engineTickSimulate(Engine& engine, EngineFrameState& state)
         }
         UpdateClient::setMainMenuSafe(updateSafe, unsafeReasonText);
         UpdateClient::tick(gChatUiTickClock.getTick());
+        LuauScriptHost::updaterUiTick(dt);
     }
     NotificationSystem::instance().updateDevTimerTips();
     for (uint64_t i = 0; i < rewardTicks; ++i) RewardPopupSystem::instance().tick();

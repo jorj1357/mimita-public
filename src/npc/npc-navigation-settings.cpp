@@ -7,6 +7,7 @@
 */
 
 #include "npc/npc-navigation-settings.h"
+#include <nlohmann/json.hpp>
 
 #include <algorithm>
 #include <cmath>

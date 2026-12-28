@@ -7,6 +7,9 @@
 */
 
 #include "physics/collision-primitives.h"
+#include "network/server-player.h"
+#include "network/server-npc.h"
+#include "network/server-headless-world.h"
 #include "procedural/procedural-world.h"
 
 #include <algorithm>

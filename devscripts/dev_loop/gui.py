@@ -32,6 +32,7 @@ from .watcher_behavior import (
 from devscripts.dev_loop import agent_windows
 from .crash_display import crash_summary, show_crash_details
 from .control_retry import recent_events
+from . import release_publishing
 
 
 BLACK = "#000000"
@@ -83,7 +84,7 @@ PANEL_HEIGHT_DEFAULTS = {
     "build": 150, "overview": 150, "host": 250, "queue": 360,
     "build_details": 360, "checkouts": 170, "processes": 240,
     "runtimes": 150, "jobs": 240, "regression": 260, "coordination": 460,
-    "output": 190,
+    "output": 190, "release": 430,
 }
 REPO_ROOT = Path(__file__).resolve().parents[2]
 DASHBOARD_ICON = Path(__file__).resolve().parent / "assets" / "dev-loop.ico"
@@ -3096,6 +3097,138 @@ def run(status_provider: Callable[[], dict],
     host_usage.grid(row=1, column=0, sticky="ew")
     host_processes = label(host_card, "Process samples warming up", size=10)
     host_processes.grid(row=2, column=0, sticky="ew")
+
+    # ── Release Publishing (root dev-loop exact-commit pipeline) ──────────
+    release_host = collapsible_section(body, 12, "RELEASE PUBLISHING", "release", default_open=True)
+    release_card = frame(release_host, padx=7, pady=4)
+    release_card.grid(row=0, column=0, sticky="ew")
+    release_card.grid_columnconfigure(1, weight=1)
+    release_initial_commit = release_publishing.latest_pushed_commit(REPO_ROOT)
+    release_state = {
+        "commit": release_initial_commit,
+        "mock": False,
+        "after_id": None,
+        "last_run_id": "",
+    }
+    label(release_card, "Latest pushed unstable commit", size=10, bold=True).grid(
+        row=0, column=0, sticky="w", padx=(0, 8))
+    release_pushed = label(release_card, release_initial_commit or "unavailable", size=11, bold=True)
+    release_pushed.grid(row=0, column=1, sticky="ew")
+    label(release_card, "Latest published release", size=10, bold=True).grid(
+        row=1, column=0, sticky="w", padx=(0, 8))
+    release_published = label(release_card, "none recorded", size=11, bold=True)
+    release_published.grid(row=1, column=1, sticky="ew")
+    label(release_card, "Selected commit", size=10, bold=True).grid(
+        row=2, column=0, sticky="w", padx=(0, 8))
+    release_commit_entry = tk.Entry(release_card, bg=PANEL, fg=WHITE, insertbackground=WHITE,
+                                    relief="flat", highlightthickness=1,
+                                    highlightbackground=BORDER)
+    release_commit_entry.grid(row=2, column=1, sticky="ew")
+    release_commit_entry.insert(0, release_initial_commit)
+    label(release_card, "Channel", size=10, bold=True).grid(
+        row=3, column=0, sticky="w", padx=(0, 8))
+    release_channel = label(release_card, "unstable (published releases only)", size=10)
+    release_channel.grid(row=3, column=1, sticky="w")
+
+    release_controls = tk.Frame(release_card, bg=BLACK)
+    release_controls.grid(row=4, column=0, columnspan=2, sticky="ew", pady=(5, 2))
+    release_progress = label(release_card, "Idle", size=11, bold=True, wraplength=1050)
+    release_progress.grid(row=5, column=0, columnspan=2, sticky="ew")
+    release_elapsed = label(release_card, "Current step: —    Elapsed: 0.0s", size=10,
+                            wraplength=1050)
+    release_elapsed.grid(row=6, column=0, columnspan=2, sticky="ew")
+    release_bar = tk.Canvas(release_card, height=22, bg=PANEL, highlightthickness=1,
+                            highlightbackground=BORDER, bd=0)
+    release_bar.grid(row=7, column=0, columnspan=2, sticky="ew", pady=(2, 3))
+    release_message = label(release_card, "No release build started in this dashboard session.",
+                            size=10, wraplength=1050)
+    release_message.grid(row=8, column=0, columnspan=2, sticky="ew")
+    release_error = label(release_card, "", size=10, bold=True, color=RED, wraplength=1050)
+    release_error.grid(row=9, column=0, columnspan=2, sticky="ew")
+    release_stage_labels = {}
+    for stage_index, (stage_id, stage_title) in enumerate(release_publishing.STAGES):
+        stage_label = label(release_card, f"{stage_index + 1}. {stage_title}: waiting",
+                            size=9, wraplength=1050)
+        stage_label.grid(row=10 + stage_index, column=0, columnspan=2, sticky="w")
+        release_stage_labels[stage_id] = stage_label
+
+    def refresh_release_panel() -> None:
+        status = release_publishing.read_status(REPO_ROOT)
+        if status:
+            run_id = str(status.get("run_id") or "")
+            release_state["last_run_id"] = run_id
+            commit = str(status.get("commit") or "")
+            release_pushed.configure(text=commit or "unavailable")
+            published = str(status.get("latest_published") or "")
+            release_published.configure(text=published or "none recorded")
+            step_id = str(status.get("step") or "")
+            step_title = next((title for sid, title in release_publishing.STAGES if sid == step_id), step_id or "—")
+            release_elapsed.configure(
+                text=f"Current step: {step_title}    Elapsed: {float(status.get('elapsed_seconds') or 0.0):.1f}s"
+                     f"    Run: {run_id}")
+            release_progress.configure(text=f"{str(status.get('status') or 'idle').upper()}: {step_id or 'idle'}")
+            release_message.configure(text=str(status.get("message") or ""))
+            error_text = str(status.get("error") or "")
+            release_error.configure(text=("ERROR: " + error_text) if error_text else "")
+            step_index = int(status.get("step_index") or 0)
+            total = max(1, int(status.get("total_steps") or len(release_publishing.STAGES)))
+            release_bar.delete("all")
+            width = max(1, release_bar.winfo_width())
+            height = max(1, release_bar.winfo_height())
+            ratio = max(0.0, min(1.0, step_index / total))
+            color = GREEN if status.get("status") == "passed" else (
+                RED if status.get("status") == "failed" else YELLOW)
+            release_bar.create_rectangle(0, 0, width * ratio, height, fill=color, outline="")
+            release_bar.create_text(width / 2, height / 2,
+                                    text=f"{step_index}/{total} {status.get('status', '')}",
+                                    fill=WHITE, font=(family, _scaled_size(9), "bold"))
+            latest_stage_state = {}
+            for event in release_publishing.read_events(REPO_ROOT):
+                fields = event.get("fields") or {}
+                if str(fields.get("run_id") or "") != run_id:
+                    continue
+                stage = str(fields.get("stage") or "")
+                state_name = str(event.get("event") or "").rsplit(".", 1)[-1]
+                latest_stage_state[stage] = state_name
+            for stage_id, stage_title in release_publishing.STAGES:
+                state_name = latest_stage_state.get(stage_id, "waiting")
+                release_stage_labels[stage_id].configure(text=f"{stage_title}: {state_name}")
+        else:
+            current_commit = release_publishing.latest_pushed_commit(REPO_ROOT)
+            if current_commit:
+                release_pushed.configure(text=current_commit)
+        release_state["after_id"] = root.after(500, refresh_release_panel)
+
+    def start_release_publish(mock: bool):
+        commit = release_commit_entry.get().strip().lower()
+        if len(commit) != 40:
+            release_error.configure(text="ERROR: selected commit must be a full 40-character SHA")
+            return
+        release_state["commit"] = commit
+        release_state["mock"] = mock
+        try:
+            release_publishing.start_publish(REPO_ROOT, commit, "unstable", mock=mock)
+        except Exception as error:  # noqa: BLE001 - show safe bounded error
+            release_error.configure(text="ERROR: " + release_publishing.safe_error_text(str(error)))
+            return
+        release_error.configure(text="")
+        release_progress.configure(text="STARTING: " + ("local mock publish" if mock else "root dev-loop publish"))
+
+    publish_button = button(release_controls, "Build & Publish Unstable",
+                            lambda: start_release_publish(False))
+    publish_button.pack(side="left", padx=(0, 6))
+    mock_publish_button = button(release_controls, "Mock Publish (local test key)",
+                                 lambda: start_release_publish(True))
+    mock_publish_button.pack(side="left", padx=(0, 6))
+    retry_button = button(release_controls, "Retry last",
+                          lambda: start_release_publish(bool(release_state.get("mock"))))
+    retry_button.pack(side="left", padx=(0, 6))
+    refresh_publish_button = button(
+        release_controls, "Refresh commit",
+        lambda: release_commit_entry.delete(0, "end") or release_commit_entry.insert(
+            0, release_publishing.latest_pushed_commit(REPO_ROOT)))
+    refresh_publish_button.pack(side="left")
+    refresh_release_panel()
 
     game_queue_card = frame(queue_host, padx=7, pady=5)
     game_queue_card.grid(row=1, column=0, sticky="ew")

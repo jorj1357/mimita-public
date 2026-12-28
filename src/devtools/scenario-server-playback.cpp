@@ -1,4 +1,5 @@
 #include "devtools/scenario-server-playback.h"
+#include "network/server-player.h"
 
 #include <algorithm>
 #include <cctype>

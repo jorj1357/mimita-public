@@ -12,11 +12,11 @@
 // #pragma message("COMPILING physics-mini.cpp")
 
 #include "physics/collision-primitives.h"
+#include "physics/physics-config.h"
 #include "physics/movement/movement-config-types.h"
 #include "entities/avatar-rig.h"
 #include "network/multiplayer-context.h"
 #include <algorithm>
-#include "npc/npc.h"
 #include "game/resident-state-module.h"
 #include <chrono>
 #include <cmath>
@@ -30,7 +30,6 @@
 #include "entities/player-avatar-animations.h"
 #include "entities/aimbody-config.h"
 #include "world/world.h"
-#include "physics/config.h"
 #include "debug/structured-log.h"
 
 #include "physics/physics-mini.h"

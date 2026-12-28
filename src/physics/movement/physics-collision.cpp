@@ -11,7 +11,6 @@
 #include <string>
 #include <glm/glm.hpp>
 
-#include "physics/config.h"
 #include "world/world.h"
 #include "world/world-collision.h"
 #include "../../config.h"

@@ -1,3 +1,5 @@
+#include "entities/player.h"
+#include "npc/npc-spawn-config.h"
 #include "entities/player-geometry.h"
 #include "network/multiplayer-context.h"
 #include "combat/death-system.h"
@@ -25,7 +27,6 @@
 #include "audio/audio.h"
 #include "input/input-state.h"
 #include "npc/npc.h"
-#include "physics/config.h"
 #include "physics/physics-mini.h"
 #include "physics/movement/physics-collision.h"
 #include "render/render-player.h"

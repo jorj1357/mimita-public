@@ -1,4 +1,5 @@
 #include "combat/player-weapon-collision-state.h"
+#include "physics/collision-tuning.h"
 #include "entities/player-geometry.h"
 #include "combat/weapon-collision-debug.h"
 #include <algorithm>
@@ -7,7 +8,6 @@
 #include <vector>
 #include <cmath>
 #include <glm/glm.hpp>
-#include "physics/config.h"
 #include "entities/player.h"
 #include "world/world.h"
 #include "world/world-collision.h"

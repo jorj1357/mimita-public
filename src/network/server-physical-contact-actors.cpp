@@ -2,17 +2,23 @@
 // profiles provide a fixed-tick pose; rendering and contact share attachment
 // geometry, and every actor pair submits the same typed damage request.
 #include "network/movement-validation-types.h"
+#include "network/server-player.h"
+#include "network/server-npc.h"
+#include "network/server-headless-world.h"
+#include <nlohmann/json.hpp>
 #include "entities/player-geometry.h"
 #include "network/schema/packet-ids.h"
 #include "network/schema/packet-common.h"
 #include "network/schema/packet-combat.h"
 #include "network/server.h"
+#include "network/simulation-constants.h"
 #include "network/server-contact.h"
 #include "network/server-gamemode.h"
 #include "network/network-weapons.h"
 #include "gamemode/map-config.h"
 #include "npc/npc-template-runtime.h"
 #include "config/collision-config.h"
+#include "combat/weapon-execution.h"
 #include "combat/weapon-attachment.h"
 #include "combat/weapon-registry.h"
 #include "combat/weapon-melee-config.h"

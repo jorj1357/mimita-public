@@ -6,7 +6,6 @@
 * Does NOT run the fixed-step simulation tick or render viewmodels.
 */
 #include "physics/collision-primitives.h"
-#include "physics/config.h"
 #include "persistent-physics.h"
 
 #include <algorithm>

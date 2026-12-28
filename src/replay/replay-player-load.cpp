@@ -9,7 +9,6 @@
 #include <nlohmann/json.hpp>
 #include <glm/glm.hpp>
 
-#include "entities/player.h"
 #include "debug/debug-log.h"
 #include "perf/perf-spike.h"
 

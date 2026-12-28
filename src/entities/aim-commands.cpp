@@ -11,6 +11,7 @@
 // into a fresh whole-game revision after generation 835 no-op'd without compiling it.
 
 #include "entities/aim-commands.h"
+#include <nlohmann/json.hpp>
 
 #include <algorithm>
 #include <cctype>

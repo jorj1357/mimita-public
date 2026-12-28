@@ -1,0 +1,137 @@
+{
+  "evidence_kind": "isolated-test-mutations-no-shared-source-edits",
+  "launcher": "C:\\mimita-v9\\.dev\\launcher-builds\\2026-12-27T20-14-12.924Z\\MimitaLauncher.exe",
+  "launcher_sha256": "22909f9afde853782371b50817539c0aec0d8de68f363f0344df1d18e4d66a50",
+  "game_generation": 1664,
+  "game_dll": "C:\\mimita-v9\\build\\game\\generation-1664\\game-g1664.dll",
+  "mutants": [
+    {
+      "mutant": "signature_bypass",
+      "description": "Verify signature bypass",
+      "kind": "launcher-test-root-hook",
+      "source": "launcher/updater_stage1.h",
+      "proof": "devscripts/quality/prove_update_experience.py",
+      "command": "MIMITA_PROOF_MUTANT=signature_bypass prove_update_experience.py --launcher ...",
+      "started_utc": "2026-12-27T20:15:47Z",
+      "returncode": 1,
+      "detected": true,
+      "actual_failure": "RuntimeError: invalid signature fail-closed failed",
+      "expected_failing_step": "invalid_signature_fail_closed_failed",
+      "journal": "C:\\mimita-v9\\.dev\\update-mutations\\signature_bypass\\install-root\\logs\\distribution-events.jsonl"
+    },
+    {
+      "mutant": "wrong_channel_selection",
+      "description": "Wrong channel selection",
+      "kind": "launcher-test-root-hook",
+      "source": "launcher/updater_stage1.h",
+      "proof": "devscripts/quality/prove_update_experience.py",
+      "command": "MIMITA_PROOF_MUTANT=wrong_channel_selection prove_update_experience.py --launcher ...",
+      "started_utc": "2026-12-27T20:16:22Z",
+      "returncode": 1,
+      "detected": true,
+      "actual_failure": "RuntimeError: auto-download on/startup check failed",
+      "expected_failing_step": "auto_download_on_startup_check_failed",
+      "journal": "C:\\mimita-v9\\.dev\\update-mutations\\wrong_channel_selection\\install-root\\logs\\distribution-events.jsonl"
+    },
+    {
+      "mutant": "ignore_auto_download",
+      "description": "Ignored auto-download preference",
+      "kind": "launcher-test-root-hook",
+      "source": "launcher/updater_stage1.h",
+      "proof": "devscripts/quality/prove_update_experience.py",
+      "command": "MIMITA_PROOF_MUTANT=ignore_auto_download prove_update_experience.py --launcher ...",
+      "started_utc": "2026-12-27T20:16:49Z",
+      "returncode": 1,
+      "detected": true,
+      "actual_failure": "RuntimeError: auto-download off/manual accept failed",
+      "expected_failing_step": "auto_download_off_manual_accept_failed",
+      "journal": "C:\\mimita-v9\\.dev\\update-mutations\\ignore_auto_download\\install-root\\logs\\distribution-events.jsonl"
+    },
+    {
+      "mutant": "invalid_rollback",
+      "description": "Invalid rollback selection",
+      "kind": "launcher-test-root-hook",
+      "source": "launcher/updater_stage1.h",
+      "proof": "devscripts/quality/prove_update_experience.py",
+      "command": "MIMITA_PROOF_MUTANT=invalid_rollback prove_update_experience.py --launcher ...",
+      "started_utc": "2026-12-27T20:17:06Z",
+      "returncode": 1,
+      "detected": true,
+      "actual_failure": "RuntimeError: rollback failed",
+      "expected_failing_step": "rollback_failed",
+      "journal": "C:\\mimita-v9\\.dev\\update-mutations\\invalid_rollback\\install-root\\logs\\distribution-events.jsonl"
+    },
+    {
+      "mutant": "unsafe_restart",
+      "description": "Unsafe restart during gameplay/editor use",
+      "kind": "game-test-hook",
+      "source": "src/engine/engine-tick.cpp",
+      "proof": "devscripts/quality/prove_restart_deferral.py",
+      "command": "MIMITA_TEST_UPDATE_MUTANT=unsafe_restart prove_restart_deferral.py --game-generation ...",
+      "started_utc": "2026-12-27T20:17:46Z",
+      "returncode": 1,
+      "detected": true,
+      "expected_failing_step": "multiplayer_deferral A-NO-RESTART",
+      "actual_failure": {
+        "scenario": "multiplayer_deferral",
+        "assertion_id": "A-DEFERRED",
+        "expected": {
+          "id": "A-DEFERRED",
+          "type": "event_count_at_least",
+          "event": "distribution.update.restart_deferred",
+          "minimum": 1
+        },
+        "actual": {
+          "count": 0,
+          "minimum": 1
+        }
+      },
+      "failing_assertions": [
+        {
+          "scenario": "multiplayer_deferral",
+          "assertion_id": "A-DEFERRED",
+          "expected": {
+            "id": "A-DEFERRED",
+            "type": "event_count_at_least",
+            "event": "distribution.update.restart_deferred",
+            "minimum": 1
+          },
+          "actual": {
+            "count": 0,
+            "minimum": 1
+          }
+        },
+        {
+          "scenario": "multiplayer_deferral",
+          "assertion_id": "A-NO-RESTART",
+          "expected": {
+            "id": "A-NO-RESTART",
+            "type": "event_count_at_most",
+            "event": "distribution.update.restart_requested",
+            "maximum": 0
+          },
+          "actual": {
+            "count": 2,
+            "maximum": 0
+          }
+        },
+        {
+          "scenario": "multiplayer_safe_restart",
+          "assertion_id": "A-DEFERRED",
+          "expected": {
+            "id": "A-DEFERRED",
+            "type": "event_count_at_least",
+            "event": "distribution.update.restart_deferred",
+            "minimum": 1
+          },
+          "actual": {
+            "count": 0,
+            "minimum": 1
+          }
+        }
+      ],
+      "journal": "C:\\mimita-v9\\.dev\\update-mutations\\unsafe_restart\\multiplayer_deferral.log"
+    }
+  ],
+  "all_detected": true
+}

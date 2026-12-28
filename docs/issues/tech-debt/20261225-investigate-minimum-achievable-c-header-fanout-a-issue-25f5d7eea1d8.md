@@ -2324,3 +2324,1190 @@ Report:
 Success means ordinary gameplay edits rebuild as little code
 as possible while everything continues working correctly.
 ```
+
+## Attempt
+
+### 2026-12-27T17:47:58.438Z — header-fanout-v2
+
+Source: build (build-request-9b4eb8dd8997:requested)
+Hypothesis: Header fanout batch 1: split movement lifecycle/contact/validation vocabulary and prune unused includes
+Result: unknown
+Files: src/physics/movement/movement-lifecycle.h, src/physics/movement/movement-contact-types.h, src/network/movement-validation-types.h, src/physics/movement/movement-types.h, src/network/movement-validation.h, src/network/multiplayer-context.h, src/network/server.h, src/physics/movement/physics-collision.h, src/physics/movement/physics-collision-shared.h, src/map/map_loader.h, src/combat/weapon-fire.h, src/entities/player-model-load.h
+Build: build-request-9b4eb8dd8997 generation=0
+Run: 
+Next: wait for build approval and publish
+
+## Agent discussion and suggestions
+
+### 2026-12-27T17:47:59.723Z — header-fanout-v2
+
+Message: `msg-35436a98e02e` (build-approval)
+
+Subject: Build approval requested: build-request-9b4eb8dd8997
+
+Build request build-request-9b4eb8dd8997 from header-fanout-v2 is waiting for a peer decision.
+
+Paths: src/physics/movement/movement-lifecycle.h, src/physics/movement/movement-contact-types.h, src/network/movement-validation-types.h, src/physics/movement/movement-types.h, src/network/movement-validation.h, src/network/multiplayer-context.h, src/network/server.h, src/physics/movement/physics-collision.h
+Expected seconds: 400
+Why: Header fanout batch 1: split movement lifecycle/contact/validation vocabulary and prune unused includes
+
+Reply with `agent-coord.py build approve build-request-9b4eb8dd8997` or `agent-coord.py build reject build-request-9b4eb8dd8997 --reason "..."`.
+
+## Agent discussion and suggestions
+
+### 2026-12-27T17:48:36.214Z — header-fanout-v2
+
+Message: `msg-c704b7fdcfc4` (build-approval)
+
+Subject: Build approval requested: build-request-9b4eb8dd8997
+
+Build request build-request-9b4eb8dd8997 from header-fanout-v2 is waiting for a peer decision.
+
+Paths: src/physics/movement/movement-lifecycle.h, src/physics/movement/movement-contact-types.h, src/network/movement-validation-types.h, src/physics/movement/movement-types.h, src/network/movement-validation.h, src/network/multiplayer-context.h, src/network/server.h, src/physics/movement/physics-collision.h
+Expected seconds: 400
+Why: Header fanout batch 1: split movement lifecycle/contact/validation vocabulary and prune unused includes
+
+Reply with `agent-coord.py build approve build-request-9b4eb8dd8997` or `agent-coord.py build reject build-request-9b4eb8dd8997 --reason "..."`.
+
+## User context
+
+### 2026-12-27T17:48:54.154Z — opencode
+
+<!-- user-context:ctx-36b5d1ea54b2 -->
+Context: `ctx-36b5d1ea54b2`
+Source reference: `ses_d47615e38ffecFSiSIzV7TRYCe:msg_2b89ea2c7001Q4WvyrgjX3xsrf`
+
+```text
+You are a subagent spawned by another session.
+In C:\mimita-v9, observe build request `build-request-9b4eb8dd8997` (agent header-fanout-v2, issue-25f5d7eea1d8) through the root dev-loop/agent-coord until it reaches a terminal state (published/failed/rejected/superseded). Do not edit any files, do not start/approve builds, do not stop processes. Use read-only commands (`python devscripts/dev-loop.py --status`, `python devscripts/agent-coord.py --json build list`, `python devscripts/agent-coord.py build wait build-request-9b4eb8dd8997 --reason observe`, postmortem JSONL files) and return when terminal, including: request id, build attempt id, game generation if published, terminal status, status/compile error first lines with file:line (up to 5), compiled/skipped counts, compile_seconds, total_seconds, resource pressure fields if present, and the exact `.dev/build-timings/<attempt>.json` postmortem path. Be concise. If build is not yet active, wait using the coord build wait/status commands rather than editing anything.
+```
+
+## Attempt
+
+### 2026-12-27T17:51:44.963Z — header-fanout-v2
+
+Source: build (build-request-40cdc913940f:requested)
+Hypothesis: Header fanout batch 1 retry: split movement lifecycle/contact/validation vocabulary and prune unused includes; server.h direct movement include fix
+Result: unknown
+Files: src/network/server.h, src/physics/movement/movement-types.h, src/network/movement-validation.h, src/network/movement-validation-types.h, src/physics/movement/physics-collision.h, src/physics/movement/physics-collision-shared.h, src/physics/movement/movement-lifecycle.h, src/physics/movement/movement-contact-types.h
+Build: build-request-40cdc913940f generation=0
+Run: 
+Next: wait for build approval and publish
+
+## User context
+
+### 2026-12-27T17:51:55.105Z — opencode
+
+<!-- user-context:ctx-6f97e67d983c -->
+Context: `ctx-6f97e67d983c`
+Source reference: `ses_d475e9b93ffeGzQfycBzYqhSqp:msg_2b8a16523001LayyqnTxB6tkSR`
+
+```text
+You are a subagent spawned by another session.
+In C:\mimita-v9, observe build request `build-request-40cdc913940f` (agent header-fanout-v2, issue-25f5d7eea1d8) through the root dev-loop/agent-coord until terminal (published/failed/rejected/superseded). Read-only only: do not edit files, approve/start builds, or stop processes. Use read-only status/build list/build wait commands. Return concise: request id, attempt id, generation if published, terminal status, first compile/link errors with file:line (up to 8), compiled/skipped counts, compile_seconds, total_seconds, resource pressure summary, and exact `.dev/build-timings/<attempt>.json` path.
+```
+
+## Attempt
+
+### 2026-12-27T17:53:44.962Z — header-fanout-v2
+
+Source: build (build-request-6274688e1bf4:requested)
+Hypothesis: Header fanout batch 1 retry 2: movement vocabulary split and include pruning; restore world.h for ListenServerState dtor
+Result: unknown
+Files: src/network/server.h, src/physics/movement/movement-types.h, src/network/movement-validation.h, src/network/movement-validation-types.h, src/physics/movement/physics-collision.h, src/physics/movement/physics-collision-shared.h, src/physics/movement/movement-lifecycle.h, src/physics/movement/movement-contact-types.h, src/game/transport-session-bridge-module.cpp
+Build: build-request-6274688e1bf4 generation=0
+Run: 
+Next: wait for build approval and publish
+
+## User context
+
+### 2026-12-27T17:53:53.983Z — opencode
+
+<!-- user-context:ctx-530eda0acbf9 -->
+Context: `ctx-530eda0acbf9`
+Source reference: `ses_d475cca89ffeirgArgPD2fBd5D:msg_2b8a3364a002riEFY4DMKpLHpH`
+
+```text
+You are a subagent spawned by another session.
+In C:\mimita-v9, observe build request `build-request-6274688e1bf4` (agent header-fanout-v2, issue-25f5d7eea1d8) through the root dev-loop/agent-coord until terminal (published/failed/rejected/superseded). Read-only only: do not edit files, approve/start builds, or stop processes. Use read-only status/build list/build wait commands. Return concise: request id, attempt id, generation if published, terminal status, first compile/link errors with file:line (up to 8), compiled/skipped counts, compile_seconds, total_seconds, resource pressure summary, and exact `.dev/build-timings/<attempt>.json` path.
+```
+
+## Attempt
+
+### 2026-12-27T17:58:48.390Z — header-fanout-v2
+
+Source: build (build-request-36c89c3ad666:requested)
+Hypothesis: Header fanout batch 1 retry 3: movement vocabulary split and include pruning; restore player.h for replay-editor-commands complete Player
+Result: unknown
+Files: src/network/server.h, src/physics/movement/movement-types.h, src/network/movement-validation.h, src/network/movement-validation-types.h, src/physics/movement/physics-collision.h, src/physics/movement/physics-collision-shared.h, src/physics/movement/movement-lifecycle.h, src/physics/movement/movement-contact-types.h, src/game/transport-session-bridge-module.cpp, src/replay/replay-editor-commands.cpp
+Build: build-request-36c89c3ad666 generation=0
+Run: 
+Next: wait for build approval and publish
+
+## User context
+
+### 2026-12-27T17:58:57.670Z — opencode
+
+<!-- user-context:ctx-62935479087a -->
+Context: `ctx-62935479087a`
+Source reference: `ses_d475829c4ffenBilNpLeaYYmdt:msg_2b8a7d7b9001giKbrp0760UE90`
+
+```text
+You are a subagent spawned by another session.
+In C:\mimita-v9, observe build request `build-request-36c89c3ad666` (agent header-fanout-v2, issue-25f5d7eea1d8) through the root dev-loop/agent-coord until terminal (published/failed/rejected/superseded). Read-only only: do not edit files, approve/start builds, or stop processes. Use read-only status/build list/build wait commands. Return concise: request id, attempt id, generation if published, terminal status, first compile/link errors with file:line (up to 8), compiled/skipped counts, compile_seconds, total_seconds, resource pressure summary, and exact `.dev/build-timings/<attempt>.json` path.
+```
+
+## Attempt
+
+### 2026-12-27T18:01:00.559Z — header-fanout-v2
+
+Source: build (build-request-6f85582ef192:requested)
+Hypothesis: Header fanout batch 1 retry 4: movement vocabulary split and include pruning; refreshed packet ledger after include-line shifts
+Result: unknown
+Files: src/network/server.h, src/physics/movement/movement-types.h, src/network/movement-validation.h, src/network/movement-validation-types.h, src/physics/movement/physics-collision.h, src/physics/movement/physics-collision-shared.h, src/physics/movement/movement-lifecycle.h, src/physics/movement/movement-contact-types.h, src/game/transport-session-bridge-module.cpp, src/replay/replay-editor-commands.cpp, src/replay/replay-export.cpp, config/hot-reload/packet-ledger.json
+Build: build-request-6f85582ef192 generation=0
+Run: 
+Next: wait for build approval and publish
+
+## Agent discussion and suggestions
+
+### 2026-12-27T18:01:06.760Z — header-fanout-v2
+
+Message: `msg-930bcf76ea55` (build-approval)
+
+Subject: Build approval requested: build-request-6f85582ef192
+
+Build request build-request-6f85582ef192 from header-fanout-v2 is waiting for a peer decision.
+
+Paths: src/network/server.h, src/physics/movement/movement-types.h, src/network/movement-validation.h, src/network/movement-validation-types.h, src/physics/movement/physics-collision.h, src/physics/movement/physics-collision-shared.h, src/physics/movement/movement-lifecycle.h, src/physics/movement/movement-contact-types.h
+Expected seconds: 400
+Why: Header fanout batch 1 retry 4: movement vocabulary split and include pruning; refreshed packet ledger after include-line shifts
+
+Reply with `agent-coord.py build approve build-request-6f85582ef192` or `agent-coord.py build reject build-request-6f85582ef192 --reason "..."`.
+
+## Agent discussion and suggestions
+
+### 2026-12-27T18:01:12.433Z — header-fanout-v2
+
+Message: `msg-1d195dc9885c` (build-approval)
+
+Subject: Build approval requested: build-request-6f85582ef192
+
+Build request build-request-6f85582ef192 from header-fanout-v2 is waiting for a peer decision.
+
+Paths: src/network/server.h, src/physics/movement/movement-types.h, src/network/movement-validation.h, src/network/movement-validation-types.h, src/physics/movement/physics-collision.h, src/physics/movement/physics-collision-shared.h, src/physics/movement/movement-lifecycle.h, src/physics/movement/movement-contact-types.h
+Expected seconds: 400
+Why: Header fanout batch 1 retry 4: movement vocabulary split and include pruning; refreshed packet ledger after include-line shifts
+
+Reply with `agent-coord.py build approve build-request-6f85582ef192` or `agent-coord.py build reject build-request-6f85582ef192 --reason "..."`.
+
+## User context
+
+### 2026-12-27T18:01:21.472Z — opencode
+
+<!-- user-context:ctx-6065e11df8ab -->
+Context: `ctx-6065e11df8ab`
+Source reference: `ses_d4755f615ffe8LJ7UkpmOdjkU3:msg_2b8aa09f30012z0gFZ0EV7dkdH`
+
+```text
+You are a subagent spawned by another session.
+In C:\mimita-v9, observe build request `build-request-6f85582ef192` (agent header-fanout-v2, issue-25f5d7eea1d8) through the root dev-loop/agent-coord until terminal (published/failed/rejected/superseded). Read-only only: do not edit files, approve/start builds, or stop processes. Use read-only status/build list/build wait commands. Return concise: request id, attempt id, generation if published, terminal status, first compile/link errors with file:line (up to 8), compiled/skipped counts, compile_seconds, total_seconds, resource pressure summary, and exact `.dev/build-timings/<attempt>.json` path.
+```
+
+## Attempt
+
+### 2026-12-27T18:27:42.162Z — header-fanout-v2
+
+Source: build (build-request-90f546d42bf3:requested)
+Hypothesis: Header fanout batch 2: split collision movement-contact adapters and prune reference-only player/collision/mesh includes (bundled with batch1 verification)
+Result: unknown
+Files: src/physics/movement/collision-movement-contact.h, src/physics/movement/physics-collision-shared.h, src/combat/death-system.h, src/void-death/void-death.h, src/physics/movement/physics-freeze.h, src/map/map_render.h, src/map/map-boolean-geometry.h, src/map/map-static-union.h, src/npc/npc-navigation.h, src/physics/mesh-mass-properties.h, src/physics/ray-utils.h, src/physics/physical-body.h, src/physics/movement/actor-pair-collision.h, src/pobjects/persistent-physics.h, src/combat/client-collision-world-view.h
+Build: build-request-90f546d42bf3 generation=0
+Run: 
+Next: wait for build approval and publish
+
+## User context
+
+### 2026-12-27T18:27:57.719Z — opencode
+
+<!-- user-context:ctx-bdc441c7706c -->
+Context: `ctx-bdc441c7706c`
+Source reference: `ses_d473d9e50ffe7SRFbMSHBT6X49:msg_2b8c261ce001Fh5uHjFNSpjoZ3`
+
+```text
+You are a subagent spawned by another session.
+In C:\mimita-v9, observe build request `build-request-90f546d42bf3` (agent header-fanout-v2, issue-25f5d7eea1d8) through the root dev-loop/agent-coord until terminal (published/failed/rejected/superseded). Read-only only: do not edit files, approve/start builds, or stop processes. Use read-only status/build list/build wait commands. Return concise: request id, attempt id, generation if published, terminal status, first compile/link errors with file:line (up to 8), compiled/skipped counts, compile_seconds, total_seconds, resource pressure summary, and exact `.dev/build-timings/<attempt>.json` path.
+```
+
+## Research finding (implementation)
+
+### 2026-12-27T18:58:59.018Z — header-fanout-v2
+
+Finding: `finding-6fe861468cc0` (observed)
+
+2026-12-27 header-fanout-v2 batch 1+2 (context ctx-4d53a8e0b158). Canonical attempt depfiles baseline gen1654 attempt 742858 -> post-build gen1662 attempt 4bc9c9 (716 sources/736 headers/0 stale): movement-types.h 193->92; movement-validation.h 130->2; collision-primitives.h 209->198; player.h 228->222; world.h 135->119; map-mesh-types.h 152->148; spring-state.h 125 unchanged (verified by-value floor); player-movement-state.h 14 unchanged; physics-collision.h 100 unchanged facade but no-longer transmits movement-types; new movement-lifecycle.h 98, movement-contact-types.h 97, movement-validation-types.h 73, collision-movement-contact.h 7 (all <100). Changes: split movement lifecycle/contact types; split validation types from MovementValidationResult; moved collision contact adapters out of physics-collision-shared.h; removed movement-validation include from multiplayer-context.h; server.h uses narrow validation types + direct movement-types for by-value fields; forward-declared Player/CollisionTriangle/Capsule/Mesh in reference-only headers; pruned verified unused player/world includes. Decisions recorded in docs/architecture/headers/header-hygiene.md and docs/specs/movement/movement.md. Build gen1662 attempt 4bc9c9 compiled 103/skipped 694 compile 1189.865s link 8.168s (host saturated peak CPU 100%, min RAM 708MB; concurrent trees, not clean timing). Allowlist ratcheted movement-types 92, validation.h 2, collision-primitives 198, player.h 222, world.h 119, map-mesh 148; remaining 9 gate growth violations are pre-existing unrelated. Packet check ok packets=89; test_dependency_graph_gate 7 pass; reference/control coverage exit 0. Runtime proof isolated run 20261227_185514 pinned gen1663 (game-g1663.dll sha256 05aafc90880a76b44ffb047c1aa83208800d7789359bb74499ec2b0cc6c8484b; 1663 only recompiled multiplayer-tick.cpp over our 1662 build): server/client probe generation 1663, no swap, join accepted/playable, 9596 snapshots received / 21 missed, 104 apply rows, agent.move 1 0 60 applied 60 ticks with displacement, avatar.pose.sample model_loaded=true 6 parts; players_avg_ms median 1.7064 ms over 107 windows (contended sample, no clean perf baseline). Evidence: docs/evidence/header-fanout/20261227-canonical-fanout.md and 20261227_185514-runtime-proof.md; changelog docs/changelog/2026-12-27/20261227_1358-header-fanout-movement-validation-collision.md. Remaining floors: player.h 222 (by-value Npc::body + MultiplayerContext maps next), collision-primitives 198 (by-value mesh/collider floor; simulated Capsule/AABB/Triangle splits would be 160/150/192 so deferred), map-mesh 148 (Mesh by-value owners), spring-state 125 (tiny shared value), world.h 119 (direct users), movement-types 92 (state/step/server). Next highest value: move Player out of Npc::body and MultiplayerContext remote maps behind deep-copy handles.
+
+## Research finding (test)
+
+### 2026-12-27T18:59:42.618Z — header-fanout-v2
+
+Finding: `finding-c8f9ffd5a2d4` (observed)
+
+Validation for header-fanout-v2 batch 1+2 (2026-12-27): packet_registry_codegen.py --check -> ok packets=89 with generated header unchanged; test_dependency_graph_gate 7 tests OK; reference/control coverage exit 0; dependency_graph --attempt 4bc9c9 --gate -> only 9 pre-existing unrelated growth violations, all task headers at/under ratcheted maxima. Pinned isolated run 20261227_185514 on generation 1663 (game-g1663.dll sha256 05aafc90880a76b44ffb047c1aa83208800d7789359bb74499ec2b0cc6c8484b; server PID 1872, client PID 32776): both game.host.probe.started log generation 1663, no swap; join accepted/playable local_player_id=1; 104 snapshot apply rows, 9596 received, 21 missed, latest snapshot_tick 4643; two agent.snapshot rows model_loaded=true 6 parts; agent.move 1 0 60 applied_ticks=60 duration_ticks=60 at movement_simulation_tick 3598 with displacement. Server players_avg_ms over 107 windows median 1.7064 ms / p95 4.0769 ms / max 7.5011 ms; actual Hz median 45.41 and client FPS median 46.79 under concurrent host saturation (9 NPCs); raw sample, not clean matched performance baseline. Reports: docs/evidence/header-fanout/20261227_185514-{server-tick,frame}.md, 20261227_185514-runtime-proof.md, 20261227-canonical-fanout.md. Run stopped cleanly; PIDs exited. Changelog validated exit 0.
+
+Data: {
+  "collected_utc": "2026-12-27T18:59:41.973Z",
+  "commit": "4e84b8ba980a697fd483ac3066a75c03533032d0",
+  "dirty": true,
+  "file_sha256": "a8b3d01e20d9ed3b06628a67c5e5f55c649eef5eea129bfbf98d9c724bd3a209",
+  "path": "docs/evidence/header-fanout/20261227_185514-runtime-proof.md"
+}
+
+## User context
+
+### 2026-12-27T19:07:07.929Z — opencode
+
+<!-- user-context:ctx-e55aa44726f7 -->
+Context: `ctx-e55aa44726f7`
+Source reference: `ses_d4719c03dffeye5VMfnx6UvsL5:msg_2b8e63fbf001mcgj998DGwHkR2`
+
+```text
+Work in C:\mimita-v9 on the current checked-out branch.
+
+GOAL
+
+Create and execute ONE comprehensive master plan for minimizing
+C++ header fanout across the entire repository.
+
+I want ordinary gameplay changes to rebuild as close to
+1 translation unit as possible.
+
+Aim for zero unnecessary dependencies.
+
+Research the entire dependency graph, identify the remaining
+opportunities, write the durable plan, and then execute its safe
+implementation batches autonomously.
+
+Do not require me to keep requesting another plan after every batch.
+
+READ FIRST
+
+- AGENTS.md
+- docs/ROUTER.md
+- issue-25f5d7eea1d8 and its complete findings
+- docs/architecture/headers/header-hygiene.md
+- Latest header-fanout changelogs and evidence reports
+- Relevant movement, networking, physics and architecture specs
+
+PART 1 — BUILD THE COMPLETE INVENTORY
+
+Use canonical compiler dependencies:
+
+python devscripts/dependency_graph.py --attempt <attempt>
+
+Verify the latest published generation and its exact object mapping.
+
+For every project header, record:
+
+- Actual affected translation units
+- Direct includers
+- Transitive dependencies
+- Recent edit frequency
+- Measured compilation cost
+- Which symbols require the header
+- Whether complete definitions are necessary
+- Whether the dependency is removable
+- Lowest justified achievable fanout
+- Confidence and supporting evidence
+
+Account for stale depfiles, duplicate cached objects and PCH.
+
+Rank opportunities using actual rebuild cost and edit frequency.
+
+PART 2 — TRACE EVERY REMAINING LARGE DEPENDENCY
+
+Start with the latest reported residuals:
+
+- player.h: 222
+- collision-primitives.h: 198
+- map-mesh-types.h: 148
+- spring-state.h: 125
+- world.h: 119
+- movement-types.h: 92
+
+Investigate the proposed Player ownership through:
+- Npc::body
+- MultiplayerContext remote actor maps
+
+For each candidate, trace all include paths and actual symbol usage.
+
+Determine the exact changes needed.
+
+Consider:
+- Removing unnecessary includes
+- Forward declarations
+- Moving implementation into existing .cpp files
+- Narrow independent type headers
+- Existing handles and ownership patterns
+- Separating independently edited concepts
+- Opaque state where performance and ownership justify it
+
+Avoid simply moving high fanout into another header.
+
+Check complete-type requirements, templates, inline functions,
+copy/move behavior, lifetimes, networking, ABI and hot reload.
+
+PART 3 — WRITE THE MASTER PLAN
+
+Create one durable master plan document under docs/architecture/
+or the repository's appropriate existing documentation location.
+
+Link it from issue-25f5d7eea1d8.
+
+The plan must include an inventory and ordered implementation batches.
+
+For EVERY batch record:
+
+1. Problem and measured baseline
+2. Exact files and symbols
+3. Exact proposed moves
+4. Existing owners to reuse
+5. Dependencies on previous batches
+6. Predicted affected TU sets
+7. Predicted remaining fanout
+8. Runtime and compatibility risks
+9. Tests and live proof required
+10. Acceptance criteria
+11. Rollback strategy
+12. Status and evidence links
+
+Separate:
+- Safe include cleanup
+- Type ownership splits
+- Architectural changes requiring spec decisions
+- Genuine unavoidable dependencies
+
+Include a stopping condition for every remaining high-fanout header.
+
+Do not set an arbitrary target that requires breaking useful shared types.
+
+PART 4 — EXECUTE THE MASTER PLAN
+
+Follow the batches in dependency order.
+
+For each batch:
+
+1. Check current ownership and shared edits.
+2. Follow required spec-first and coordination rules.
+3. Make the smallest justified changes.
+4. Use the approved root dev-loop build workflow.
+5. Measure canonical compiler dependencies.
+6. Run relevant tests.
+7. Run live proof for behavior-sensitive changes.
+8. Update the plan with actual results.
+9. Continue to the next safe batch.
+
+Batch compatible changes to avoid unnecessary whole-DLL builds.
+
+If a prediction is wrong, investigate and update the plan.
+
+Do not stop after the first successful batch.
+
+Escalate only decisions that genuinely require human authorization
+or materially change gameplay, public contracts, or shared policy.
+
+PART 5 — PROTECT PERFORMANCE AND CORRECTNESS
+
+Preserve:
+- Gameplay
+- Network packet IDs and wire layouts
+- Public contracts
+- Copy/move semantics
+- Ownership and lifetimes
+- Hot reload
+- Server tick performance
+- Client frame performance
+
+Measure hot-path performance when introducing handles or changing
+Player, NPC, World, movement or collision ownership.
+
+Avoid expensive indirection solely to reduce header counts.
+
+Use existing runtime proof and focused tests.
+
+PART 6 — FINAL DEPENDENCY AUDIT
+
+After completing safe batches, regenerate the canonical graph.
+
+For every remaining high-fanout header, classify it as:
+
+- Removable dependency
+- Further safe split available
+- Architectural decision required
+- Genuine shared contract
+- Forced PCH dependency
+
+For genuine floors, explain exactly which consumers require them.
+
+Track the fanout of newly introduced headers.
+
+Check that frequently edited implementation code does not require
+large shared-header rebuilds.
+
+Measure matched incremental builds for representative edits.
+
+PART 7 — MAINTAIN THE PLAN
+
+The master plan remains the single source of truth.
+
+Update it after every batch with:
+- Completed work
+- Actual measurements
+- Failed approaches
+- Remaining work
+- Next executable batch
+
+If new opportunities are discovered, add them to the plan.
+
+If context runs low, leave a durable continuation point according
+to AGENTS.md so another agent can resume without repeating research.
+
+BUILD AUTHORITY
+
+Follow AGENTS.md.
+
+Use only the shared root dev-loop for builds and tests.
+Follow build notes, approval and edit coordination.
+
+Preserve unrelated work and user-owned processes.
+
+Update the existing issue and create the required validated changelog.
+
+SUCCESS
+
+- Every major remaining header has an evidence-backed classification.
+- All safe, worthwhile reductions are implemented and verified.
+- Private implementation headers ideally affect 1 TU.
+- Common gameplay edits rebuild only the code genuinely needed.
+- Shared types have the smallest justified dependency footprint.
+- No fake reductions from renaming or relocating dependencies.
+- Remaining expensive dependencies have documented reasons.
+- Tests and required runtime proof pass.
+
+Report the final before/after graph, actual rebuild measurements,
+remaining architectural decisions and master-plan location.
+```
+
+## User context
+
+### 2026-12-27T19:31:57.768Z — opencode
+
+<!-- user-context:ctx-65055a813bc1 -->
+Context: `ctx-65055a813bc1`
+Source reference: `ses_d4719c03dffeye5VMfnx6UvsL5:msg_2b8fcf831001Ez4nbUB4gw5Lze`
+
+```text
+Proceed in Build mode.
+
+Use your completed research as the master plan.
+
+Write it to:
+docs/architecture/headers/header-fanout-master-plan.md
+
+Link it to issue-25f5d7eea1d8.
+
+Execute batches 0–5 in the proposed order where safe.
+
+Measure actual compiler dependencies after each batch.
+Preserve behavior, ABI, networking and hot-reload correctness.
+
+For batch 6+, follow the required spec and ownership decisions.
+Do not force architectural changes solely to lower counts.
+
+Continue automatically through all safe batches.
+Update the master plan with measured results and remaining work.
+
+Follow AGENTS.md and the existing root dev-loop build workflow.
+```
+
+## Agent suggestion
+
+### 2026-12-27T19:36:37.715Z — header-fanout-master
+
+Master plan and baseline inventory are recorded at docs/architecture/headers/header-fanout-master-plan.md and docs/evidence/header-fanout/20261227-master-inventory-baseline.md (generation 1664, attempt 737298, 716 sources/736 headers/0 stale). Plan covers batches 0-5 safe work and classifies all high-fanout headers; Player/NPC/MultiplayerContext ownership is deferred to a spec decision, not forced for counts.
+
+## Agent discussion and suggestions
+
+### 2026-12-27T19:38:51.798Z — header-fanout-master
+
+Message: `msg-4f155650c0ea` (question)
+
+Subject: Direct include needed in leased multiplayer-tick.cpp
+
+Batch 1 header fanout removes network/local-gameplay-readiness.h from network/multiplayer-context.h. multiplayer-tick.cpp defines mpLocalGameplaySimulationReady and uses localGameplaySimulationReady, so it needs one direct include: #include "network/local-gameplay-readiness.h" after #include "network/multiplayer-context.h". I filed edit propose with the one-line patch and will apply it when your lease releases or you confirm; no other change is needed from me.
+
+## Agent discussion and suggestions
+
+### 2026-12-27T19:41:24.312Z — header-fanout-master
+
+Message: `msg-467b0b529756` (message)
+
+Subject: URGENT active build dedf81: multiplayer-tick.cpp missing local-gameplay-readiness include
+
+Active build attempt game-dll-20261227T193957242499Z-dedf81 snapshots our batch1 change where network/multiplayer-context.h no longer includes network/local-gameplay-readiness.h. Current multiplayer-tick.cpp has no direct include, and line 1678 uses localGameplaySimulationReady. Please add #include "network/local-gameplay-readiness.h" after #include "network/multiplayer-context.h" immediately (edit propose proposal-af012739354c) or the build will fail on compile. I will restore the old include in multiplayer-context.h now as a stopgap unless you confirm the direct include is already in your next save.
+
+## Attempt
+
+### 2026-12-27T20:19:59.047Z — header-fanout-master
+
+Source: build (build-request-63e03a680e1e:requested)
+Hypothesis: Header fanout master plan batch 3: weapon interface isolation and narrow state headers
+Result: unknown
+Files: src/combat/pellet-limits.h, src/combat/weapon-physical-contact.h, src/combat/weapon-quick-hit-state.h, src/combat/weapon-spyknife-state.h, src/combat/pellet-pattern.h, src/combat/weapon-definition.h, src/combat/weapon-execution.h, src/combat/weapon-execution.cpp, src/combat/weapon-quick-hit.h, src/combat/weapon-spyknife.h, src/combat/weapon-system.h, src/combat/weapon-system.cpp, src/network/server.h
+Build: build-request-63e03a680e1e generation=0
+Run: 
+Next: wait for build approval and publish
+
+## Attempt
+
+### 2026-12-27T21:08:41.112Z — header-fanout-master
+
+Source: build (build-request-74aaef7567d4:requested)
+Hypothesis: Header fanout master plan batch 4: avatar movement cap and movement observation splits
+Result: unknown
+Files: src/entities/avatar-movement-cap.h, src/physics/movement/movement-player-observation.h, src/entities/avatar-rig.h, src/network/server.h, src/physics/movement/movement-types.h, src/physics/movement/player-movement-state.h
+Build: build-request-74aaef7567d4 generation=0
+Run: 
+Next: wait for build approval and publish
+
+## Attempt
+
+### 2026-12-27T21:49:15.624Z — header-fanout-master
+
+Source: build (build-request-3945d6508eb7:requested)
+Hypothesis: Header fanout master plan batch 5 JSON forward declarations and Batch 4 revert
+Result: unknown
+Files: src/npc/npc-technique-tuning.h, src/entities/player-avatar-animations.h, src/npc/npc-movement-policy.h, src/npc/npc-navigation-settings.h, src/combat/weapon-melee-config.h, src/motion/motion-policy.h, src/gui/ui-scale.h, src/gui/ui-typography.h, src/npc/npc-movement-policy.cpp, src/npc/npc-navigation-settings.cpp, src/combat/weapon-melee-config.cpp, src/motion/motion-policy.cpp, src/gui/ui-scale.cpp, src/gui/ui-typography.cpp, src/main-init.cpp, src/main-systems.cpp, src/combat/weapon-viewmodel.cpp, src/engine/engine-tick-render.cpp, src/engine/engine-tick-ui.cpp, src/entities/aim-commands.cpp, src/entities/player-animation.cpp, src/entities/player-render.cpp, src/entities/player.cpp, src/game/game-cli.cpp, src/gui/ui-system-buttons.cpp, src/gui/ui-system-render.cpp, src/luau/luau-app-ui.cpp, src/network/multiplayer-interpolation.cpp, src/network/server-attack.cpp, src/network/server-gamemode.cpp, src/network/server-npcs.cpp, src/network/server-packet-handlers.cpp, src/network/server-physical-contact-actors.cpp, src/network/server-players.cpp, src/network/server-projectiles.cpp, src/npc/npc-navigator.cpp, src/npc/npc.cpp, src/sim/simulate-tick.cpp, src/entities/avatar-rig.h, src/physics/movement/movement-types.h, src/physics/movement/player-movement-state.h, src/network/server.h, config/hot-reload/packet-ledger.json
+Build: build-request-3945d6508eb7 generation=0
+Run: 
+Next: wait for build approval and publish
+
+## Agent suggestion
+
+### 2026-12-27T22:20:50.473Z — header-fanout-master
+
+Completed master plan batches 0-5 where safe. Final generation 1672 attempt game-dll-20261227T214926989691Z-935647 (716 sources/740 headers/0 stale): chunk-size 117->1; debug-visuals 134->70; input-frame 147->86; local-gameplay-readiness 89->2; game-transport 139->98; simulation-constants 80->22; weapon-definition 161->119; actor-body 92->83; pellet-pattern 86->5; weapon-execution 83->19; quick-hit/spyknife 90->2 with new state headers 90, pellet-limits 22, physical-contact 83. Batch 2 deferred for resident hot-reload safety; Batch 4 avatar-cap/observation split measured 117/92-TU replacement headers and was reverted. Plan: docs/architecture/headers/header-fanout-master-plan.md; results: docs/evidence/header-fanout/20261227-master-plan-results.md; runtime proof run 20261227_221727 pinned gen1672 join accepted/playable, 0 missed snapshots, move 60 ticks, model_loaded=true 6 parts; packet ok packets=89; dependency gate tests 7 pass; reference/control coverage 31/31. Changelog docs/changelog/2026-12-27/20261227_2225-header-fanout-master-plan.md validated.
+
+## User context
+
+### 2026-12-28T02:55:41.674Z — opencode
+
+<!-- user-context:ctx-2682f53f82a9 -->
+Context: `ctx-2682f53f82a9`
+Source reference: `ses_d45702044ffe5nk6WoHfQxXv1Z:msg_2ba933b2700126ucDF07n2zZID`
+
+```text
+Work in C:\mimita-v9 on the current checked-out branch.
+
+GOAL
+
+Get C++ header fanout as close to zero unnecessary dependencies
+as reasonably possible while preserving gameplay performance.
+
+We have completed the initial master plan. Continue from its
+architectural backlog.
+
+I want ordinary gameplay edits to rebuild one or very few files.
+Investigate deeper ownership changes where they can meaningfully
+reduce rebuilds.
+
+READ FIRST
+
+- AGENTS.md
+- docs/ROUTER.md
+- docs/architecture/headers/header-fanout-master-plan.md
+- docs/architecture/headers/header-hygiene.md
+- issue-25f5d7eea1d8
+- docs/evidence/header-fanout/20261227-master-plan-results.md
+- Relevant architecture, networking, movement and hot-reload specs
+
+PHASE 1 — DEEP ARCHITECTURAL INVESTIGATION
+
+Investigate these remaining candidates:
+
+1. Player / NPC ownership
+   - player.h: 222 TUs
+   - npc.h and NPC subheaders: 95–98 TUs
+   - Npc::body
+   - Determine whether NPCs genuinely need full Player ownership.
+   - Investigate existing shared actor/state owners before
+     introducing any new abstraction.
+
+2. Multiplayer / server ownership
+   - multiplayer-context.h: 89 TUs
+   - server.h: 72 TUs
+   - Trace resident objects, remote actor maps, cold state,
+     serialization and DLL-generation boundaries.
+   - Previous work deferred opaque ownership because
+     MultiplayerContext crosses hot-reload boundaries.
+   - Determine whether a safe design exists that respects this.
+
+3. Physics configuration
+   - physics/config.h: 117 TUs
+   - Trace each constant and actual consumer.
+   - Separate independently edited tuning concepts if doing so
+     reduces real rebuild sets.
+   - Preserve hot-path constant evaluation.
+
+4. Logging
+   - structured-log.h: 245 TUs
+   - debug-log.h: 248 TUs
+   - Investigate nlohmann JSON parsing and resident ABI costs.
+   - Determine whether cold JSON work can move behind existing
+     logging boundaries.
+   - Preserve resident ABI, logging behavior and useful diagnostics.
+
+5. Map and effects configuration
+   - map-config.h
+   - effect-part.h
+   - Find independently edited concepts with genuinely separate
+     consumers.
+
+6. Remaining structural floors
+   - collision-primitives.h: 198 TUs
+   - map-mesh-types.h: 148 TUs
+   - world.h: 119 TUs
+   - spring-state.h: 125 TUs
+   - movement-types.h: 92 TUs
+
+   Recheck previous conclusions only where new evidence or a
+   worthwhile ownership change makes another reduction possible.
+
+PHASE 2 — PROVE WHICH CHANGES ARE WORTH DOING
+
+For each candidate:
+
+- Use canonical published-attempt compiler depfiles.
+- Trace exact symbols, include paths and actual readers/writers.
+- Identify complete-type and by-value requirements.
+- Check existing owners and reuse opportunities.
+- Measure edit frequency from available history/build records.
+- Estimate affected TU sets before and after.
+- Track the new owner's fanout too.
+- Estimate compile work saved using actual TU timings.
+- Evaluate runtime cost, allocations, cache locality, copy/move
+  semantics, lifetime, ABI and hot reload.
+- Explain alternatives and rejected approaches.
+
+Be especially careful with Player, NPC, networking and
+server tick hot paths.
+
+Avoid expensive indirection just to make the fanout table look good.
+
+PHASE 3 — UPDATE THE EXISTING MASTER PLAN
+
+Extend header-fanout-master-plan.md with the next ordered batches.
+
+For each batch include:
+- Exact files and symbols.
+- Proposed ownership and include changes.
+- Existing owners to reuse.
+- Predicted fanout reduction.
+- Expected rebuild benefit.
+- Runtime and compatibility risks.
+- Required spec decisions.
+- Acceptance tests and rollback.
+- Dependencies on earlier batches.
+
+Classify each candidate as:
+- Implement safely.
+- Needs spec-first architectural work.
+- Needs a genuine human/product decision.
+- Keep as a justified dependency floor.
+
+Do not create a competing master plan.
+
+PHASE 4 — IMPLEMENT THE WORTHWHILE SAFE BATCHES
+
+Continue autonomously through justified changes.
+
+Prefer:
+1. Removing unnecessary includes.
+2. Moving implementation into existing .cpp files.
+3. Narrow independent contracts.
+4. Reusing existing state owners.
+5. Opaque handles only where ownership and measured benefit
+   justify them.
+
+Follow the repository's spec-first process for architectural changes.
+
+Do not stop after one successful batch if other safe, worthwhile
+batches remain.
+
+Escalate only actual product, public-contract, ABI or shared-policy
+decisions requiring authorization.
+
+PHASE 5 — VERIFY
+
+Use the approved root dev-loop workflow.
+
+For each batch measure:
+- Canonical before/after affected TU counts.
+- New-header fanout.
+- Actual compiled/skipped TUs.
+- Matched incremental rebuild time where practical.
+- Runtime performance for hot-path changes.
+- Relevant tests and live runtime evidence.
+
+For NPC, Player, World or networking changes, verify:
+- Join and snapshots.
+- NPC/player movement.
+- Copy/move and reset behavior.
+- Hot-reload ownership/lifetimes.
+- Server tick and client frame cost.
+
+Preserve packet IDs, wire layouts and public contracts.
+
+PHASE 6 — FINISH WITH A REAL STOPPING POINT
+
+Regenerate the canonical header inventory.
+
+For every remaining high-fanout header, document:
+- Current affected TUs.
+- Why those TUs still need it.
+- Whether further reduction is practical.
+- What architectural decision would be needed otherwise.
+
+Identify which common gameplay edits now rebuild only one or a few
+translation units.
+
+Do not keep splitting genuine shared contracts when the work merely
+moves fanout into another header.
+
+Update issue-25f5d7eea1d8, the master plan, relevant specs and the
+validated changelog.
+
+BUILD SAFETY
+
+Follow AGENTS.md coordination, build notes and approval gates.
+Use only the existing root dev-loop for builds and test runs.
+Preserve other agents' edits and user-owned processes.
+
+FINAL REPORT
+
+Show:
+1. What changed.
+2. Before/after fanout.
+3. Actual rebuild timing improvements.
+4. Runtime performance evidence.
+5. Remaining unavoidable dependencies.
+6. Any decisions that genuinely require my input.
+
+Success means the smallest justified dependency footprint,
+with gameplay performance and correctness preserved.
+```
+
+## User context
+
+### 2026-12-28T02:56:01.603Z — opencode
+
+<!-- user-context:ctx-e8553c8e9c5d -->
+Context: `ctx-e8553c8e9c5d`
+Source reference: `ses_d4719c03dffeye5VMfnx6UvsL5:msg_2ba9387a8001YGRz9DRUmmws7m`
+
+```text
+Work in C:\mimita-v9 on the current checked-out branch.
+
+GOAL
+
+Get C++ header fanout as close to zero unnecessary dependencies
+as reasonably possible while preserving gameplay performance.
+
+We have completed the initial master plan. Continue from its
+architectural backlog.
+
+I want ordinary gameplay edits to rebuild one or very few files.
+Investigate deeper ownership changes where they can meaningfully
+reduce rebuilds.
+
+READ FIRST
+
+- AGENTS.md
+- docs/ROUTER.md
+- docs/architecture/headers/header-fanout-master-plan.md
+- docs/architecture/headers/header-hygiene.md
+- issue-25f5d7eea1d8
+- docs/evidence/header-fanout/20261227-master-plan-results.md
+- Relevant architecture, networking, movement and hot-reload specs
+
+PHASE 1 — DEEP ARCHITECTURAL INVESTIGATION
+
+Investigate these remaining candidates:
+
+1. Player / NPC ownership
+   - player.h: 222 TUs
+   - npc.h and NPC subheaders: 95–98 TUs
+   - Npc::body
+   - Determine whether NPCs genuinely need full Player ownership.
+   - Investigate existing shared actor/state owners before
+     introducing any new abstraction.
+
+2. Multiplayer / server ownership
+   - multiplayer-context.h: 89 TUs
+   - server.h: 72 TUs
+   - Trace resident objects, remote actor maps, cold state,
+     serialization and DLL-generation boundaries.
+   - Previous work deferred opaque ownership because
+     MultiplayerContext crosses hot-reload boundaries.
+   - Determine whether a safe design exists that respects this.
+
+3. Physics configuration
+   - physics/config.h: 117 TUs
+   - Trace each constant and actual consumer.
+   - Separate independently edited tuning concepts if doing so
+     reduces real rebuild sets.
+   - Preserve hot-path constant evaluation.
+
+4. Logging
+   - structured-log.h: 245 TUs
+   - debug-log.h: 248 TUs
+   - Investigate nlohmann JSON parsing and resident ABI costs.
+   - Determine whether cold JSON work can move behind existing
+     logging boundaries.
+   - Preserve resident ABI, logging behavior and useful diagnostics.
+
+5. Map and effects configuration
+   - map-config.h
+   - effect-part.h
+   - Find independently edited concepts with genuinely separate
+     consumers.
+
+6. Remaining structural floors
+   - collision-primitives.h: 198 TUs
+   - map-mesh-types.h: 148 TUs
+   - world.h: 119 TUs
+   - spring-state.h: 125 TUs
+   - movement-types.h: 92 TUs
+
+   Recheck previous conclusions only where new evidence or a
+   worthwhile ownership change makes another reduction possible.
+
+PHASE 2 — PROVE WHICH CHANGES ARE WORTH DOING
+
+For each candidate:
+
+- Use canonical published-attempt compiler depfiles.
+- Trace exact symbols, include paths and actual readers/writers.
+- Identify complete-type and by-value requirements.
+- Check existing owners and reuse opportunities.
+- Measure edit frequency from available history/build records.
+- Estimate affected TU sets before and after.
+- Track the new owner's fanout too.
+- Estimate compile work saved using actual TU timings.
+- Evaluate runtime cost, allocations, cache locality, copy/move
+  semantics, lifetime, ABI and hot reload.
+- Explain alternatives and rejected approaches.
+
+Be especially careful with Player, NPC, networking and
+server tick hot paths.
+
+Avoid expensive indirection just to make the fanout table look good.
+
+PHASE 3 — UPDATE THE EXISTING MASTER PLAN
+
+Extend header-fanout-master-plan.md with the next ordered batches.
+
+For each batch include:
+- Exact files and symbols.
+- Proposed ownership and include changes.
+- Existing owners to reuse.
+- Predicted fanout reduction.
+- Expected rebuild benefit.
+- Runtime and compatibility risks.
+- Required spec decisions.
+- Acceptance tests and rollback.
+- Dependencies on earlier batches.
+
+Classify each candidate as:
+- Implement safely.
+- Needs spec-first architectural work.
+- Needs a genuine human/product decision.
+- Keep as a justified dependency floor.
+
+Do not create a competing master plan.
+
+PHASE 4 — IMPLEMENT THE WORTHWHILE SAFE BATCHES
+
+Continue autonomously through justified changes.
+
+Prefer:
+1. Removing unnecessary includes.
+2. Moving implementation into existing .cpp files.
+3. Narrow independent contracts.
+4. Reusing existing state owners.
+5. Opaque handles only where ownership and measured benefit
+   justify them.
+
+Follow the repository's spec-first process for architectural changes.
+
+Do not stop after one successful batch if other safe, worthwhile
+batches remain.
+
+Escalate only actual product, public-contract, ABI or shared-policy
+decisions requiring authorization.
+
+PHASE 5 — VERIFY
+
+Use the approved root dev-loop workflow.
+
+For each batch measure:
+- Canonical before/after affected TU counts.
+- New-header fanout.
+- Actual compiled/skipped TUs.
+- Matched incremental rebuild time where practical.
+- Runtime performance for hot-path changes.
+- Relevant tests and live runtime evidence.
+
+For NPC, Player, World or networking changes, verify:
+- Join and snapshots.
+- NPC/player movement.
+- Copy/move and reset behavior.
+- Hot-reload ownership/lifetimes.
+- Server tick and client frame cost.
+
+Preserve packet IDs, wire layouts and public contracts.
+
+PHASE 6 — FINISH WITH A REAL STOPPING POINT
+
+Regenerate the canonical header inventory.
+
+For every remaining high-fanout header, document:
+- Current affected TUs.
+- Why those TUs still need it.
+- Whether further reduction is practical.
+- What architectural decision would be needed otherwise.
+
+Identify which common gameplay edits now rebuild only one or a few
+translation units.
+
+Do not keep splitting genuine shared contracts when the work merely
+moves fanout into another header.
+
+Update issue-25f5d7eea1d8, the master plan, relevant specs and the
+validated changelog.
+
+BUILD SAFETY
+
+Follow AGENTS.md coordination, build notes and approval gates.
+Use only the existing root dev-loop for builds and test runs.
+Preserve other agents' edits and user-owned processes.
+
+FINAL REPORT
+
+Show:
+1. What changed.
+2. Before/after fanout.
+3. Actual rebuild timing improvements.
+4. Runtime performance evidence.
+5. Remaining unavoidable dependencies.
+6. Any decisions that genuinely require my input.
+
+Success means the smallest justified dependency footprint,
+with gameplay performance and correctness preserved.
+```
+
+## User context
+
+### 2026-12-28T03:19:46.756Z — opencode
+
+<!-- user-context:ctx-92c65346b066 -->
+Context: `ctx-92c65346b066`
+Source reference: `ses_d4719c03dffeye5VMfnx6UvsL5:msg_2baa94479001gzhnvTajskF5L6`
+
+```text
+Switch to implementation mode.
+
+Execute Batches 6, 7 and 8 from your completed research plan.
+
+First update the existing master plan:
+docs/architecture/headers/header-fanout-master-plan.md
+
+Then implement the batches in order:
+1. Remove verified unused includes.
+2. Split physics configuration by independent concepts.
+3. Split server.h into narrow ownership headers.
+
+Verify actual compiler dependency counts after each batch.
+Track new headers so fanout isn't simply relocated.
+
+Follow AGENTS.md, build approval and root dev-loop rules.
+Preserve gameplay, ABI, networking and hot reload.
+
+Leave Batch 9 deferred until the cold-ABI decision is authorized.
+Leave genuine shared dependency floors documented.
+
+Update the master plan and issue-25f5d7eea1d8 with results.
+Continue through all safe batches without asking for routine decisions.
+```
+
+## Attempt
+
+### 2026-12-28T03:24:24.713Z — header-fanout-b6-8
+
+Source: build (build-request-6893e416fbfb:requested)
+Hypothesis: Header fanout batch 6: verified unused include pruning
+Result: unknown
+Files: src/actor/player-ai.cpp, src/auth/auth-system.cpp, src/camera/camera-commands.cpp, src/combat/death-system-bodies.cpp, src/combat/melee-client.cpp, src/combat/revolver-system.cpp, src/combat/weapon-fire-raycast.cpp, src/combat/weapon-godball-physics.cpp, src/combat/weapon-grenade-launcher.cpp, src/combat/weapon-quick-hit.cpp, src/combat/weapon-rocket-launcher.cpp, src/combat/weapon-spyknife.cpp, src/combat/weapon-system.cpp, src/combat/weapon-viewmodel.cpp, src/debug/debug-diag-commands.cpp, src/debug/debug-diag.cpp, src/debug/debug-visuals-lines.cpp, src/debug/debug-visuals.cpp, src/debug/entity-visibility.cpp, src/devtools/dev-teleport.cpp, src/duel/duel-queue.cpp, src/effects/effect-part-blood.cpp, src/effects/effect-part-debris.cpp, src/effects/effect-part-particles.cpp, src/effects/hitfx-commands.cpp, src/engine/engine-tick-net.cpp, src/engine/engine-tick-render.cpp, src/engine/engine-tick-setup.cpp, src/engine/engine-tick-ui-hud.cpp, src/engine/engine-tick-ui-replay-hud.cpp, src/engine/engine-tick.cpp, src/entities/player-render.cpp, src/game/game-cli.cpp, src/game/main-menu-command-module.cpp, src/game/server-command-dispatch-module.cpp, src/game/server-policy-module.cpp, src/game/transport-session-bridge-module.cpp, src/gamemode/disaster-primitives.cpp, src/gui/gui-main.cpp, src/gui/menus/online-menu.cpp, src/input/input-poll.cpp, src/killfeed/killfeed.cpp, src/luau/luau-script-host.cpp, src/map/map-authored-geometry.cpp, src/map/map-static-union.cpp, src/map/map_loader.cpp, src/mapeditor/map-editor-commands.cpp, src/mapeditor/map-editor.cpp, src/network/community-match-client.cpp, src/network/confirmed-damage-presentation.cpp, src/network/multiplayer-interpolation.cpp, src/network/multiplayer-projectiles.cpp, src/network/multiplayer-shots.cpp, src/network/multiplayer-tick.cpp, src/network/server-body-template.cpp, src/network/server.cpp, src/network/vehicle-networking.cpp, src/npc/npc-combat.cpp, src/npc/npc-nav-graph.cpp, src/npc/npc-navigation.cpp, src/npc/npc-navigator.cpp, src/physics/physics-mini.cpp, src/pobjects/persistent-physics.cpp, src/render/render-player.cpp, src/render/render-world-mesh.cpp, src/render/render-world-shadow.cpp, src/render/render-world-sky.cpp, src/render/render-world.cpp, src/replay/replay-editor-commands.cpp, src/replay/replay-export.cpp, src/replay/replay-frame-provider.cpp, src/replay/replay-player-load.cpp, src/replay/replay-player.cpp, src/replay/replay-world.cpp, src/shadow/shadow-commands.cpp, src/terminal/auth-commands.cpp, src/terminal/crate-commands.cpp, src/terminal/duel-commands.cpp, src/terminal/map-entity-commands.cpp, src/terminal/network-commands.cpp, src/terminal/npc-commands.cpp, src/terminal/replay-commands.cpp, src/terminal/vip-commands.cpp, src/terminal/weapon-bench-commands.cpp, src/terminal/weapon-commands.cpp, src/vehicles/rocketsim-backend.cpp, src/vehicles/vehicle-system.cpp, src/world/streamed-world-layer.cpp, src/world/world.cpp, config/hot-reload/packet-ledger.json
+Build: build-request-6893e416fbfb generation=0
+Run: 
+Next: wait for build approval and publish
+
+## Attempt
+
+### 2026-12-28T03:29:05.673Z — header-fanout-b6-8
+
+Source: build (build-request-9f26fb0ef611:requested)
+Hypothesis: Header fanout batch 6 retry: verified unused include pruning after playerPtr include repair
+Result: unknown
+Files: src/actor/player-ai.cpp, src/auth/auth-system.cpp, src/camera/camera-commands.cpp, src/combat/death-system-bodies.cpp, src/combat/melee-client.cpp, src/combat/revolver-system.cpp, src/combat/weapon-fire-raycast.cpp, src/combat/weapon-godball-physics.cpp, src/combat/weapon-grenade-launcher.cpp, src/combat/weapon-quick-hit.cpp, src/combat/weapon-rocket-launcher.cpp, src/combat/weapon-spyknife.cpp, src/combat/weapon-system.cpp, src/combat/weapon-viewmodel.cpp, src/debug/debug-diag-commands.cpp, src/debug/debug-diag.cpp, src/debug/debug-visuals-lines.cpp, src/debug/debug-visuals.cpp, src/debug/entity-visibility.cpp, src/devtools/dev-teleport.cpp, src/duel/duel-queue.cpp, src/effects/effect-part-blood.cpp, src/effects/effect-part-debris.cpp, src/effects/effect-part-particles.cpp, src/effects/hitfx-commands.cpp, src/engine/engine-tick-net.cpp, src/engine/engine-tick-render.cpp, src/engine/engine-tick-setup.cpp, src/engine/engine-tick-ui-hud.cpp, src/engine/engine-tick-ui-replay-hud.cpp, src/engine/engine-tick.cpp, src/entities/player-render.cpp, src/game/game-cli.cpp, src/game/main-menu-command-module.cpp, src/game/server-command-dispatch-module.cpp, src/game/server-policy-module.cpp, src/game/transport-session-bridge-module.cpp, src/gamemode/disaster-primitives.cpp, src/gui/gui-main.cpp, src/gui/menus/online-menu.cpp, src/input/input-poll.cpp, src/killfeed/killfeed.cpp, src/luau/luau-script-host.cpp, src/map/map-authored-geometry.cpp, src/map/map-static-union.cpp, src/map/map_loader.cpp, src/mapeditor/map-editor-commands.cpp, src/mapeditor/map-editor.cpp, src/network/community-match-client.cpp, src/network/confirmed-damage-presentation.cpp, src/network/multiplayer-interpolation.cpp, src/network/multiplayer-projectiles.cpp, src/network/multiplayer-shots.cpp, src/network/multiplayer-tick.cpp, src/network/server-body-template.cpp, src/network/server.cpp, src/network/vehicle-networking.cpp, src/npc/npc-combat.cpp, src/npc/npc-nav-graph.cpp, src/npc/npc-navigation.cpp, src/npc/npc-navigator.cpp, src/physics/physics-mini.cpp, src/pobjects/persistent-physics.cpp, src/render/render-player.cpp, src/render/render-world-mesh.cpp, src/render/render-world-shadow.cpp, src/render/render-world-sky.cpp, src/render/render-world.cpp, src/replay/replay-editor-commands.cpp, src/replay/replay-export.cpp, src/replay/replay-frame-provider.cpp, src/replay/replay-player-load.cpp, src/replay/replay-player.cpp, src/replay/replay-world.cpp, src/shadow/shadow-commands.cpp, src/terminal/auth-commands.cpp, src/terminal/crate-commands.cpp, src/terminal/duel-commands.cpp, src/terminal/map-entity-commands.cpp, src/terminal/network-commands.cpp, src/terminal/npc-commands.cpp, src/terminal/replay-commands.cpp, src/terminal/vip-commands.cpp, src/terminal/weapon-bench-commands.cpp, src/terminal/weapon-commands.cpp, src/vehicles/rocketsim-backend.cpp, src/vehicles/vehicle-system.cpp, src/world/streamed-world-layer.cpp, src/world/world.cpp, config/hot-reload/packet-ledger.json
+Build: build-request-9f26fb0ef611 generation=0
+Run: 
+Next: wait for build approval and publish
+
+## Attempt
+
+### 2026-12-28T03:33:15.283Z — header-fanout-b6-8
+
+Source: build (build-request-a8715bced090:requested)
+Hypothesis: Header fanout batch 6 retry 2: unused include pruning after NpcSystem macro include repair
+Result: unknown
+Files: src/actor/player-ai.cpp, src/auth/auth-system.cpp, src/camera/camera-commands.cpp, src/combat/death-system-bodies.cpp, src/combat/melee-client.cpp, src/combat/revolver-system.cpp, src/combat/weapon-fire-raycast.cpp, src/combat/weapon-godball-physics.cpp, src/combat/weapon-grenade-launcher.cpp, src/combat/weapon-quick-hit.cpp, src/combat/weapon-rocket-launcher.cpp, src/combat/weapon-spyknife.cpp, src/combat/weapon-system.cpp, src/combat/weapon-viewmodel.cpp, src/debug/debug-diag-commands.cpp, src/debug/debug-diag.cpp, src/debug/debug-visuals-lines.cpp, src/debug/debug-visuals.cpp, src/debug/entity-visibility.cpp, src/devtools/dev-teleport.cpp, src/duel/duel-queue.cpp, src/effects/effect-part-blood.cpp, src/effects/effect-part-debris.cpp, src/effects/effect-part-particles.cpp, src/effects/hitfx-commands.cpp, src/engine/engine-tick-net.cpp, src/engine/engine-tick-render.cpp, src/engine/engine-tick-setup.cpp, src/engine/engine-tick-ui-hud.cpp, src/engine/engine-tick-ui-replay-hud.cpp, src/engine/engine-tick.cpp, src/entities/player-render.cpp, src/game/game-cli.cpp, src/game/main-menu-command-module.cpp, src/game/server-command-dispatch-module.cpp, src/game/server-policy-module.cpp, src/game/transport-session-bridge-module.cpp, src/gamemode/disaster-primitives.cpp, src/gui/gui-main.cpp, src/gui/menus/online-menu.cpp, src/input/input-poll.cpp, src/killfeed/killfeed.cpp, src/luau/luau-script-host.cpp, src/map/map-authored-geometry.cpp, src/map/map-static-union.cpp, src/map/map_loader.cpp, src/mapeditor/map-editor-commands.cpp, src/mapeditor/map-editor.cpp, src/network/community-match-client.cpp, src/network/confirmed-damage-presentation.cpp, src/network/multiplayer-interpolation.cpp, src/network/multiplayer-projectiles.cpp, src/network/multiplayer-shots.cpp, src/network/multiplayer-tick.cpp, src/network/server-body-template.cpp, src/network/server.cpp, src/network/vehicle-networking.cpp, src/npc/npc-combat.cpp, src/npc/npc-nav-graph.cpp, src/npc/npc-navigation.cpp, src/npc/npc-navigator.cpp, src/physics/physics-mini.cpp, src/pobjects/persistent-physics.cpp, src/render/render-player.cpp, src/render/render-world-mesh.cpp, src/render/render-world-shadow.cpp, src/render/render-world-sky.cpp, src/render/render-world.cpp, src/replay/replay-editor-commands.cpp, src/replay/replay-export.cpp, src/replay/replay-frame-provider.cpp, src/replay/replay-player-load.cpp, src/replay/replay-player.cpp, src/replay/replay-world.cpp, src/shadow/shadow-commands.cpp, src/terminal/auth-commands.cpp, src/terminal/crate-commands.cpp, src/terminal/duel-commands.cpp, src/terminal/map-entity-commands.cpp, src/terminal/network-commands.cpp, src/terminal/npc-commands.cpp, src/terminal/replay-commands.cpp, src/terminal/vip-commands.cpp, src/terminal/weapon-bench-commands.cpp, src/terminal/weapon-commands.cpp, src/vehicles/rocketsim-backend.cpp, src/vehicles/vehicle-system.cpp, src/world/streamed-world-layer.cpp, src/world/world.cpp, config/hot-reload/packet-ledger.json
+Build: build-request-a8715bced090 generation=0
+Run: 
+Next: wait for build approval and publish
+
+## Attempt
+
+### 2026-12-28T03:49:03.031Z — header-fanout-b6-8
+
+Source: build (build-request-3b9490f797a3:requested)
+Hypothesis: Header fanout batch 6 retry 3: unused include pruning after replay unique_ptr include repair
+Result: unknown
+Files: src/actor/player-ai.cpp, src/auth/auth-system.cpp, src/camera/camera-commands.cpp, src/combat/death-system-bodies.cpp, src/combat/melee-client.cpp, src/combat/revolver-system.cpp, src/combat/weapon-fire-raycast.cpp, src/combat/weapon-godball-physics.cpp, src/combat/weapon-grenade-launcher.cpp, src/combat/weapon-quick-hit.cpp, src/combat/weapon-rocket-launcher.cpp, src/combat/weapon-spyknife.cpp, src/combat/weapon-system.cpp, src/combat/weapon-viewmodel.cpp, src/debug/debug-diag-commands.cpp, src/debug/debug-diag.cpp, src/debug/debug-visuals-lines.cpp, src/debug/debug-visuals.cpp, src/debug/entity-visibility.cpp, src/devtools/dev-teleport.cpp, src/duel/duel-queue.cpp, src/effects/effect-part-blood.cpp, src/effects/effect-part-debris.cpp, src/effects/effect-part-particles.cpp, src/effects/hitfx-commands.cpp, src/engine/engine-tick-net.cpp, src/engine/engine-tick-render.cpp, src/engine/engine-tick-setup.cpp, src/engine/engine-tick-ui-hud.cpp, src/engine/engine-tick-ui-replay-hud.cpp, src/engine/engine-tick.cpp, src/entities/player-render.cpp, src/game/game-cli.cpp, src/game/main-menu-command-module.cpp, src/game/server-command-dispatch-module.cpp, src/game/server-policy-module.cpp, src/game/transport-session-bridge-module.cpp, src/gamemode/disaster-primitives.cpp, src/gui/gui-main.cpp, src/gui/menus/online-menu.cpp, src/input/input-poll.cpp, src/killfeed/killfeed.cpp, src/luau/luau-script-host.cpp, src/map/map-authored-geometry.cpp, src/map/map-static-union.cpp, src/map/map_loader.cpp, src/mapeditor/map-editor-commands.cpp, src/mapeditor/map-editor.cpp, src/network/community-match-client.cpp, src/network/confirmed-damage-presentation.cpp, src/network/multiplayer-interpolation.cpp, src/network/multiplayer-projectiles.cpp, src/network/multiplayer-shots.cpp, src/network/multiplayer-tick.cpp, src/network/server-body-template.cpp, src/network/server.cpp, src/network/vehicle-networking.cpp, src/npc/npc-combat.cpp, src/npc/npc-nav-graph.cpp, src/npc/npc-navigation.cpp, src/npc/npc-navigator.cpp, src/physics/physics-mini.cpp, src/pobjects/persistent-physics.cpp, src/render/render-player.cpp, src/render/render-world-mesh.cpp, src/render/render-world-shadow.cpp, src/render/render-world-sky.cpp, src/render/render-world.cpp, src/replay/replay-editor-commands.cpp, src/replay/replay-export.cpp, src/replay/replay-frame-provider.cpp, src/replay/replay-player-load.cpp, src/replay/replay-player.cpp, src/replay/replay-world.cpp, src/shadow/shadow-commands.cpp, src/terminal/auth-commands.cpp, src/terminal/crate-commands.cpp, src/terminal/duel-commands.cpp, src/terminal/map-entity-commands.cpp, src/terminal/network-commands.cpp, src/terminal/npc-commands.cpp, src/terminal/replay-commands.cpp, src/terminal/vip-commands.cpp, src/terminal/weapon-bench-commands.cpp, src/terminal/weapon-commands.cpp, src/vehicles/rocketsim-backend.cpp, src/vehicles/vehicle-system.cpp, src/world/streamed-world-layer.cpp, src/world/world.cpp, config/hot-reload/packet-ledger.json
+Build: build-request-3b9490f797a3 generation=0
+Run: 
+Next: wait for build approval and publish
+
+## Attempt
+
+### 2026-12-28T03:52:32.133Z — header-fanout-b6-8
+
+Source: build (build-request-4fcd76b85744:requested)
+Hypothesis: Header fanout batch 6 retry 4: unused include pruning with direct Player/World consumer repair
+Result: unknown
+Files: src/actor/player-ai.cpp, src/auth/auth-system.cpp, src/camera/camera-commands.cpp, src/combat/death-system-bodies.cpp, src/combat/melee-client.cpp, src/combat/revolver-system.cpp, src/combat/weapon-fire-raycast.cpp, src/combat/weapon-godball-physics.cpp, src/combat/weapon-grenade-launcher.cpp, src/combat/weapon-quick-hit.cpp, src/combat/weapon-rocket-launcher.cpp, src/combat/weapon-spyknife.cpp, src/combat/weapon-system.cpp, src/combat/weapon-viewmodel.cpp, src/debug/debug-diag-commands.cpp, src/debug/debug-diag.cpp, src/debug/debug-visuals-lines.cpp, src/debug/debug-visuals.cpp, src/debug/entity-visibility.cpp, src/devtools/dev-teleport.cpp, src/duel/duel-queue.cpp, src/effects/effect-part-blood.cpp, src/effects/effect-part-debris.cpp, src/effects/effect-part-particles.cpp, src/effects/hitfx-commands.cpp, src/engine/engine-tick-net.cpp, src/engine/engine-tick-render.cpp, src/engine/engine-tick-setup.cpp, src/engine/engine-tick-ui-hud.cpp, src/engine/engine-tick-ui-replay-hud.cpp, src/engine/engine-tick.cpp, src/entities/player-render.cpp, src/game/game-cli.cpp, src/game/main-menu-command-module.cpp, src/game/server-command-dispatch-module.cpp, src/game/server-policy-module.cpp, src/game/transport-session-bridge-module.cpp, src/gamemode/disaster-primitives.cpp, src/gui/gui-main.cpp, src/gui/menus/online-menu.cpp, src/input/input-poll.cpp, src/killfeed/killfeed.cpp, src/luau/luau-script-host.cpp, src/map/map-authored-geometry.cpp, src/map/map-static-union.cpp, src/map/map_loader.cpp, src/mapeditor/map-editor-commands.cpp, src/mapeditor/map-editor.cpp, src/network/community-match-client.cpp, src/network/confirmed-damage-presentation.cpp, src/network/multiplayer-interpolation.cpp, src/network/multiplayer-projectiles.cpp, src/network/multiplayer-shots.cpp, src/network/multiplayer-tick.cpp, src/network/server-body-template.cpp, src/network/server.cpp, src/network/vehicle-networking.cpp, src/npc/npc-combat.cpp, src/npc/npc-nav-graph.cpp, src/npc/npc-navigation.cpp, src/npc/npc-navigator.cpp, src/physics/physics-mini.cpp, src/pobjects/persistent-physics.cpp, src/render/render-player.cpp, src/render/render-world-mesh.cpp, src/render/render-world-shadow.cpp, src/render/render-world-sky.cpp, src/render/render-world.cpp, src/replay/replay-editor-commands.cpp, src/replay/replay-export.cpp, src/replay/replay-frame-provider.cpp, src/replay/replay-player-load.cpp, src/replay/replay-player.cpp, src/replay/replay-world.cpp, src/shadow/shadow-commands.cpp, src/terminal/auth-commands.cpp, src/terminal/crate-commands.cpp, src/terminal/duel-commands.cpp, src/terminal/map-entity-commands.cpp, src/terminal/network-commands.cpp, src/terminal/npc-commands.cpp, src/terminal/replay-commands.cpp, src/terminal/vip-commands.cpp, src/terminal/weapon-bench-commands.cpp, src/terminal/weapon-commands.cpp, src/vehicles/rocketsim-backend.cpp, src/vehicles/vehicle-system.cpp, src/world/streamed-world-layer.cpp, src/world/world.cpp, config/hot-reload/packet-ledger.json
+Build: build-request-4fcd76b85744 generation=0
+Run: 
+Next: wait for build approval and publish
+
+## Attempt
+
+### 2026-12-28T03:55:54.513Z — header-fanout-b6-8
+
+Source: build (build-request-3fcda5d1a6ff:requested)
+Hypothesis: Header fanout batch 6 retry 5: unused include pruning after transport bridge NpcSystem destructor repair
+Result: unknown
+Files: src/actor/player-ai.cpp, src/auth/auth-system.cpp, src/camera/camera-commands.cpp, src/combat/death-system-bodies.cpp, src/combat/melee-client.cpp, src/combat/revolver-system.cpp, src/combat/weapon-fire-raycast.cpp, src/combat/weapon-godball-physics.cpp, src/combat/weapon-grenade-launcher.cpp, src/combat/weapon-quick-hit.cpp, src/combat/weapon-rocket-launcher.cpp, src/combat/weapon-spyknife.cpp, src/combat/weapon-system.cpp, src/combat/weapon-viewmodel.cpp, src/debug/debug-diag-commands.cpp, src/debug/debug-diag.cpp, src/debug/debug-visuals-lines.cpp, src/debug/debug-visuals.cpp, src/debug/entity-visibility.cpp, src/devtools/dev-teleport.cpp, src/duel/duel-queue.cpp, src/effects/effect-part-blood.cpp, src/effects/effect-part-debris.cpp, src/effects/effect-part-particles.cpp, src/effects/hitfx-commands.cpp, src/engine/engine-tick-net.cpp, src/engine/engine-tick-render.cpp, src/engine/engine-tick-setup.cpp, src/engine/engine-tick-ui-hud.cpp, src/engine/engine-tick-ui-replay-hud.cpp, src/engine/engine-tick.cpp, src/entities/player-render.cpp, src/game/game-cli.cpp, src/game/main-menu-command-module.cpp, src/game/server-command-dispatch-module.cpp, src/game/server-policy-module.cpp, src/game/transport-session-bridge-module.cpp, src/gamemode/disaster-primitives.cpp, src/gui/gui-main.cpp, src/gui/menus/online-menu.cpp, src/input/input-poll.cpp, src/killfeed/killfeed.cpp, src/luau/luau-script-host.cpp, src/map/map-authored-geometry.cpp, src/map/map-static-union.cpp, src/map/map_loader.cpp, src/mapeditor/map-editor-commands.cpp, src/mapeditor/map-editor.cpp, src/network/community-match-client.cpp, src/network/confirmed-damage-presentation.cpp, src/network/multiplayer-interpolation.cpp, src/network/multiplayer-projectiles.cpp, src/network/multiplayer-shots.cpp, src/network/multiplayer-tick.cpp, src/network/server-body-template.cpp, src/network/server.cpp, src/network/vehicle-networking.cpp, src/npc/npc-combat.cpp, src/npc/npc-nav-graph.cpp, src/npc/npc-navigation.cpp, src/npc/npc-navigator.cpp, src/physics/physics-mini.cpp, src/pobjects/persistent-physics.cpp, src/render/render-player.cpp, src/render/render-world-mesh.cpp, src/render/render-world-shadow.cpp, src/render/render-world-sky.cpp, src/render/render-world.cpp, src/replay/replay-editor-commands.cpp, src/replay/replay-export.cpp, src/replay/replay-frame-provider.cpp, src/replay/replay-player-load.cpp, src/replay/replay-player.cpp, src/replay/replay-world.cpp, src/shadow/shadow-commands.cpp, src/terminal/auth-commands.cpp, src/terminal/crate-commands.cpp, src/terminal/duel-commands.cpp, src/terminal/map-entity-commands.cpp, src/terminal/network-commands.cpp, src/terminal/npc-commands.cpp, src/terminal/replay-commands.cpp, src/terminal/vip-commands.cpp, src/terminal/weapon-bench-commands.cpp, src/terminal/weapon-commands.cpp, src/vehicles/rocketsim-backend.cpp, src/vehicles/vehicle-system.cpp, src/world/streamed-world-layer.cpp, src/world/world.cpp, config/hot-reload/packet-ledger.json
+Build: build-request-3fcda5d1a6ff generation=0
+Run: 
+Next: wait for build approval and publish
+
+## Attempt
+
+### 2026-12-28T04:00:48.019Z — header-fanout-b6-8
+
+Source: build (build-request-efc029368f7d:requested)
+Hypothesis: Header fanout batch 7: physics config concept split and dead constant removal
+Result: unknown
+Files: src/actor/player-ai.cpp, src/combat/death-system.cpp, src/combat/weapon-swordsword.cpp, src/config/collision-config.cpp, src/config/movement-config.cpp, src/debug/debug-visuals-scene.cpp, src/devtools/terminal.cpp, src/engine/engine-tick-camera.cpp, src/engine/engine-tick-ui-game-hud.cpp, src/entities/player-animation.cpp, src/entities/player-loader.cpp, src/entities/player-render-mesh.cpp, src/entities/player.cpp, src/gui/hud/player-nameplates.cpp, src/main-systems.cpp, src/network/server-attack.cpp, src/network/server-contact.cpp, src/network/server-gamemode.cpp, src/network/server-melee-actions.cpp, src/network/server-packet-handlers.cpp, src/network/server-physical-contact.cpp, src/network/server-players.cpp, src/npc/npc-spawn.cpp, src/npc/npc.cpp, src/physics/movement/actor-triangle-solver.cpp, src/physics/movement/movement-step.cpp, src/physics/movement/physics-collision-block.cpp, src/physics/movement/physics-collision-body.cpp, src/physics/movement/physics-collision-core.cpp, src/physics/movement/physics-collision-dispatch.cpp, src/physics/movement/physics-collision-glb-body.cpp, src/physics/movement/physics-collision-glb-main.cpp, src/physics/movement/physics-collision-glb-safety.cpp, src/physics/movement/physics-collision-glb-setup.cpp, src/physics/movement/physics-collision-glb-sweep-slide.cpp, src/physics/movement/physics-collision-mesh.cpp, src/physics/movement/physics-collision-stress.cpp, src/physics/movement/physics-collision.cpp, src/physics/movement/physics-friction.cpp, src/physics/movement/physics-gravity.cpp, src/physics/movement/physics-ground-return.cpp, src/physics/movement/physics-jump.cpp, src/physics/movement/physics-walk.cpp, src/physics/physical-entity.cpp, src/physics/physics-mini.cpp, src/physics/movement/physics-collision-shared.h, src/physics/config.h, src/entities/player-dimensions.h, src/physics/physics-config.h, src/physics/movement/movement-legacy-tuning.h, src/physics/collision-tuning.h, src/npc/npc-spawn-config.h, config/hot-reload/packet-ledger.json
+Build: build-request-efc029368f7d generation=0
+Run: 
+Next: wait for build approval and publish
+
+## Attempt
+
+### 2026-12-28T04:05:23.334Z — header-fanout-b6-8
+
+Source: build (build-request-e951041febe4:requested)
+Hypothesis: Header fanout batch 7 retry: physics config concept split after direct owner include repair
+Result: unknown
+Files: src/actor/player-ai.cpp, src/combat/death-system.cpp, src/combat/weapon-swordsword.cpp, src/config/collision-config.cpp, src/config/movement-config.cpp, src/debug/debug-visuals-scene.cpp, src/devtools/terminal.cpp, src/engine/engine-tick-camera.cpp, src/engine/engine-tick-ui-game-hud.cpp, src/entities/player-animation.cpp, src/entities/player-loader.cpp, src/entities/player-render-mesh.cpp, src/entities/player.cpp, src/gui/hud/player-nameplates.cpp, src/main-systems.cpp, src/network/server-attack.cpp, src/network/server-contact.cpp, src/network/server-gamemode.cpp, src/network/server-melee-actions.cpp, src/network/server-packet-handlers.cpp, src/network/server-physical-contact.cpp, src/network/server-players.cpp, src/npc/npc-spawn.cpp, src/npc/npc.cpp, src/physics/movement/actor-triangle-solver.cpp, src/physics/movement/movement-step.cpp, src/physics/movement/physics-collision-block.cpp, src/physics/movement/physics-collision-body.cpp, src/physics/movement/physics-collision-core.cpp, src/physics/movement/physics-collision-dispatch.cpp, src/physics/movement/physics-collision-glb-body.cpp, src/physics/movement/physics-collision-glb-main.cpp, src/physics/movement/physics-collision-glb-safety.cpp, src/physics/movement/physics-collision-glb-setup.cpp, src/physics/movement/physics-collision-glb-sweep-slide.cpp, src/physics/movement/physics-collision-mesh.cpp, src/physics/movement/physics-collision-stress.cpp, src/physics/movement/physics-collision.cpp, src/physics/movement/physics-friction.cpp, src/physics/movement/physics-gravity.cpp, src/physics/movement/physics-ground-return.cpp, src/physics/movement/physics-jump.cpp, src/physics/movement/physics-walk.cpp, src/physics/physical-entity.cpp, src/physics/physics-mini.cpp, src/physics/movement/physics-collision-shared.h, src/physics/config.h, src/entities/player-dimensions.h, src/physics/physics-config.h, src/physics/movement/movement-legacy-tuning.h, src/physics/collision-tuning.h, src/npc/npc-spawn-config.h, src/host/host-server-spawn.cpp, src/physics/movement/physics-collision-glb-sweep.cpp, src/sim/simulate-tick.cpp, config/hot-reload/packet-ledger.json
+Build: build-request-e951041febe4 generation=0
+Run: 
+Next: wait for build approval and publish
+
+## Attempt
+
+### 2026-12-28T04:13:03.911Z — header-fanout-b6-8
+
+Source: build (build-request-2580e64bb7f3:requested)
+Hypothesis: Header fanout batch 8: server.h concept ownership split
+Result: unknown
+Files: src/network/server.h, src/network/server-player.h, src/network/server-npc.h, src/network/server-headless-world.h, src/network/server-listen-state.h, src/engine/engine-tick-ui-hud.cpp, config/hot-reload/packet-ledger.json, src/combat/weapon-contact-local.cpp, src/devtools/scenario-server-playback.cpp, src/devtools/scenario-server-playback.h, src/devtools/scenario-server-recorder.cpp, src/devtools/scenario-server-recorder.h, src/ecs/components.h, src/engine/engine-tick-state.cpp, src/engine/engine-tick.cpp, src/game/server-policy-module.cpp, src/game/server-runtime-module.cpp, src/game/transport-bridge-module.cpp, src/game/transport-session-bridge-module.cpp, src/game/transport-session-bridge-module.h, src/gamemode/disaster-primitives.cpp, src/gamemode/disaster-primitives.h, src/gui/gui-main.cpp, src/gui/gui-main.h, src/host/host-runtime.cpp, src/host/host-server-entity-adapter.cpp, src/host/host-server-entity-adapter.h, src/host/host-server-ice-fallback.cpp, src/host/host-server-session-events.cpp, src/host/host-server-session-events.h, src/host/host-server-spawn.cpp, src/host/host-server-spawn.h, src/host/host-server-transport-adapter.cpp, src/host/host-server-transport-adapter.h, src/host/host-server-world-adapter.cpp, src/host/host-server-world-adapter.h, src/luau/luau-script-host.cpp, src/map/authored-block-rebuild.cpp, src/map/authored-block-rebuild.h, src/map/map-authored-geometry.cpp, src/map/map-authored-geometry.h, src/mapeditor/map-editor.cpp, src/network/movement-validation-types.h, src/network/movement-validation.cpp, src/network/movement-validation.h, src/network/net_mode.h, src/network/physical-entity-replication.cpp, src/network/reliable-gameplay-events.cpp, src/network/server-attack.cpp, src/network/server-authored-rebuild.cpp, src/network/server-authored-rebuild.h, src/network/server-avatar-network.cpp, src/network/server-body-contact.cpp, src/network/server-body-template.cpp, src/network/server-contact.cpp, src/network/server-contact.h, src/network/server-damage.cpp, src/network/server-gamemode.cpp, src/network/server-gamemode.h, src/network/server-ice.cpp, src/network/server-melee-actions.cpp, src/network/server-npc-admission.h, src/network/server-npcs.cpp, src/network/server-packet-chat.cpp, src/network/server-packet-handlers.cpp, src/network/server-packets.cpp, src/network/server-physical-contact-actors.cpp, src/network/server-physical-contact.cpp, src/network/server-players.cpp, src/network/server-projectiles.cpp, src/network/server-rpg-drops.cpp, src/network/server-rpg-shop.cpp, src/network/server-world-destruction.cpp, src/network/server-world.cpp, src/network/server.cpp, src/network/vehicle-networking.cpp, src/persistence/persistence-emit.cpp, src/persistence/persistence-emit.h, src/procedural/procedural-world.cpp, src/terminal/debug-commands.cpp, src/terminal/network-commands.cpp, src/vehicles/vehicle-script-capabilities.cpp, src/physics/movement/movement-conversion.cpp, src/physics/movement/movement-conversion.h
+Build: build-request-2580e64bb7f3 generation=0
+Run: 
+Next: wait for build approval and publish
+
+## Attempt
+
+### 2026-12-28T04:15:18.438Z — header-fanout-b6-8
+
+Source: build (build-request-f439896db664:requested)
+Hypothesis: Header fanout batch 8 retry: server.h concept ownership split
+Result: unknown
+Files: src/network/server.h, src/network/server-player.h, src/network/server-npc.h, src/network/server-headless-world.h, src/network/server-listen-state.h, src/network/server-transport-types.h, src/engine/engine-tick-ui-hud.cpp, config/hot-reload/packet-ledger.json, src/combat/weapon-contact-local.cpp, src/devtools/scenario-server-playback.cpp, src/devtools/scenario-server-playback.h, src/devtools/scenario-server-recorder.cpp, src/devtools/scenario-server-recorder.h, src/ecs/components.h, src/engine/engine-tick-state.cpp, src/engine/engine-tick.cpp, src/game/server-policy-module.cpp, src/game/server-runtime-module.cpp, src/game/transport-bridge-module.cpp, src/game/transport-session-bridge-module.cpp, src/game/transport-session-bridge-module.h, src/gamemode/disaster-primitives.cpp, src/gamemode/disaster-primitives.h, src/gui/gui-main.cpp, src/gui/gui-main.h, src/host/host-runtime.cpp, src/host/host-server-entity-adapter.cpp, src/host/host-server-entity-adapter.h, src/host/host-server-ice-fallback.cpp, src/host/host-server-session-events.cpp, src/host/host-server-session-events.h, src/host/host-server-spawn.cpp, src/host/host-server-spawn.h, src/host/host-server-transport-adapter.cpp, src/host/host-server-transport-adapter.h, src/host/host-server-world-adapter.cpp, src/host/host-server-world-adapter.h, src/luau/luau-script-host.cpp, src/map/authored-block-rebuild.cpp, src/map/authored-block-rebuild.h, src/map/map-authored-geometry.cpp, src/map/map-authored-geometry.h, src/mapeditor/map-editor.cpp, src/network/movement-validation-types.h, src/network/movement-validation.cpp, src/network/movement-validation.h, src/network/net_mode.h, src/network/physical-entity-replication.cpp, src/network/reliable-gameplay-events.cpp, src/network/server-attack.cpp, src/network/server-authored-rebuild.cpp, src/network/server-authored-rebuild.h, src/network/server-avatar-network.cpp, src/network/server-body-contact.cpp, src/network/server-body-template.cpp, src/network/server-contact.cpp, src/network/server-contact.h, src/network/server-damage.cpp, src/network/server-gamemode.cpp, src/network/server-gamemode.h, src/network/server-ice.cpp, src/network/server-melee-actions.cpp, src/network/server-npc-admission.h, src/network/server-npcs.cpp, src/network/server-packet-chat.cpp, src/network/server-packet-handlers.cpp, src/network/server-packets.cpp, src/network/server-physical-contact-actors.cpp, src/network/server-physical-contact.cpp, src/network/server-players.cpp, src/network/server-projectiles.cpp, src/network/server-rpg-drops.cpp, src/network/server-rpg-shop.cpp, src/network/server-world-destruction.cpp, src/network/server-world.cpp, src/network/server.cpp, src/network/vehicle-networking.cpp, src/persistence/persistence-emit.cpp, src/persistence/persistence-emit.h, src/procedural/procedural-world.cpp, src/terminal/debug-commands.cpp, src/terminal/network-commands.cpp, src/vehicles/vehicle-script-capabilities.cpp, src/physics/movement/movement-conversion.cpp, src/physics/movement/movement-conversion.h
+Build: build-request-f439896db664 generation=0
+Run: 
+Next: wait for build approval and publish
+
+## Attempt
+
+### 2026-12-28T04:17:20.615Z — header-fanout-b6-8
+
+Source: build (build-request-d3087a5984be:requested)
+Hypothesis: Header fanout batch 8 retry 2: server.h concept ownership split
+Result: unknown
+Files: src/network/server.h, src/network/server-player.h, src/network/server-npc.h, src/network/server-headless-world.h, src/network/server-listen-state.h, src/network/server-transport-types.h, src/network/movement-validation-types.h, src/engine/engine-tick-ui-hud.cpp, config/hot-reload/packet-ledger.json, src/combat/weapon-contact-local.cpp, src/devtools/scenario-server-playback.cpp, src/devtools/scenario-server-playback.h, src/devtools/scenario-server-recorder.cpp, src/devtools/scenario-server-recorder.h, src/ecs/components.h, src/engine/engine-tick-state.cpp, src/engine/engine-tick.cpp, src/game/server-policy-module.cpp, src/game/server-runtime-module.cpp, src/game/transport-bridge-module.cpp, src/game/transport-session-bridge-module.cpp, src/game/transport-session-bridge-module.h, src/gamemode/disaster-primitives.cpp, src/gamemode/disaster-primitives.h, src/gui/gui-main.cpp, src/gui/gui-main.h, src/host/host-runtime.cpp, src/host/host-server-entity-adapter.cpp, src/host/host-server-entity-adapter.h, src/host/host-server-ice-fallback.cpp, src/host/host-server-session-events.cpp, src/host/host-server-session-events.h, src/host/host-server-spawn.cpp, src/host/host-server-spawn.h, src/host/host-server-transport-adapter.cpp, src/host/host-server-transport-adapter.h, src/host/host-server-world-adapter.cpp, src/host/host-server-world-adapter.h, src/luau/luau-script-host.cpp, src/map/authored-block-rebuild.cpp, src/map/authored-block-rebuild.h, src/map/map-authored-geometry.cpp, src/map/map-authored-geometry.h, src/mapeditor/map-editor.cpp, src/network/movement-validation.cpp, src/network/movement-validation.h, src/network/net_mode.h, src/network/physical-entity-replication.cpp, src/network/reliable-gameplay-events.cpp, src/network/server-attack.cpp, src/network/server-authored-rebuild.cpp, src/network/server-authored-rebuild.h, src/network/server-avatar-network.cpp, src/network/server-body-contact.cpp, src/network/server-body-template.cpp, src/network/server-contact.cpp, src/network/server-contact.h, src/network/server-damage.cpp, src/network/server-gamemode.cpp, src/network/server-gamemode.h, src/network/server-ice.cpp, src/network/server-melee-actions.cpp, src/network/server-npc-admission.h, src/network/server-npcs.cpp, src/network/server-packet-chat.cpp, src/network/server-packet-handlers.cpp, src/network/server-packets.cpp, src/network/server-physical-contact-actors.cpp, src/network/server-physical-contact.cpp, src/network/server-players.cpp, src/network/server-projectiles.cpp, src/network/server-rpg-drops.cpp, src/network/server-rpg-shop.cpp, src/network/server-world-destruction.cpp, src/network/server-world.cpp, src/network/server.cpp, src/network/vehicle-networking.cpp, src/persistence/persistence-emit.cpp, src/persistence/persistence-emit.h, src/procedural/procedural-world.cpp, src/terminal/debug-commands.cpp, src/terminal/network-commands.cpp, src/vehicles/vehicle-script-capabilities.cpp, src/physics/movement/movement-conversion.cpp, src/physics/movement/movement-conversion.h
+Build: build-request-d3087a5984be generation=0
+Run: 
+Next: wait for build approval and publish
+
+## Attempt
+
+### 2026-12-28T04:19:06.551Z — header-fanout-b6-8
+
+Source: build (build-request-0a7b89fb8ebe:requested)
+Hypothesis: Header fanout batch 8 retry 3: server.h concept ownership split
+Result: unknown
+Files: src/network/server.h, src/network/server-player.h, src/network/server-npc.h, src/network/server-headless-world.h, src/network/server-listen-state.h, src/network/server-transport-types.h, src/network/movement-validation-types.h, src/engine/engine-tick-ui-hud.cpp, config/hot-reload/packet-ledger.json, src/combat/weapon-contact-local.cpp, src/devtools/scenario-server-playback.cpp, src/devtools/scenario-server-playback.h, src/devtools/scenario-server-recorder.cpp, src/devtools/scenario-server-recorder.h, src/ecs/components.h, src/engine/engine-tick-state.cpp, src/engine/engine-tick.cpp, src/game/server-policy-module.cpp, src/game/server-runtime-module.cpp, src/game/transport-bridge-module.cpp, src/game/transport-session-bridge-module.cpp, src/game/transport-session-bridge-module.h, src/gamemode/disaster-primitives.cpp, src/gamemode/disaster-primitives.h, src/gui/gui-main.cpp, src/gui/gui-main.h, src/host/host-runtime.cpp, src/host/host-server-entity-adapter.cpp, src/host/host-server-entity-adapter.h, src/host/host-server-ice-fallback.cpp, src/host/host-server-session-events.cpp, src/host/host-server-session-events.h, src/host/host-server-spawn.cpp, src/host/host-server-spawn.h, src/host/host-server-transport-adapter.cpp, src/host/host-server-transport-adapter.h, src/host/host-server-world-adapter.cpp, src/host/host-server-world-adapter.h, src/luau/luau-script-host.cpp, src/map/authored-block-rebuild.cpp, src/map/authored-block-rebuild.h, src/map/map-authored-geometry.cpp, src/map/map-authored-geometry.h, src/mapeditor/map-editor.cpp, src/network/movement-validation.cpp, src/network/movement-validation.h, src/network/net_mode.h, src/network/physical-entity-replication.cpp, src/network/reliable-gameplay-events.cpp, src/network/server-attack.cpp, src/network/server-authored-rebuild.cpp, src/network/server-authored-rebuild.h, src/network/server-avatar-network.cpp, src/network/server-body-contact.cpp, src/network/server-body-template.cpp, src/network/server-contact.cpp, src/network/server-contact.h, src/network/server-damage.cpp, src/network/server-gamemode.cpp, src/network/server-gamemode.h, src/network/server-ice.cpp, src/network/server-melee-actions.cpp, src/network/server-npc-admission.h, src/network/server-npcs.cpp, src/network/server-packet-chat.cpp, src/network/server-packet-handlers.cpp, src/network/server-packets.cpp, src/network/server-physical-contact-actors.cpp, src/network/server-physical-contact.cpp, src/network/server-players.cpp, src/network/server-projectiles.cpp, src/network/server-rpg-drops.cpp, src/network/server-rpg-shop.cpp, src/network/server-world-destruction.cpp, src/network/server-world.cpp, src/network/server.cpp, src/network/vehicle-networking.cpp, src/persistence/persistence-emit.cpp, src/persistence/persistence-emit.h, src/procedural/procedural-world.cpp, src/terminal/debug-commands.cpp, src/terminal/network-commands.cpp, src/vehicles/vehicle-script-capabilities.cpp, src/physics/movement/movement-conversion.cpp, src/physics/movement/movement-conversion.h
+Build: build-request-0a7b89fb8ebe generation=0
+Run: 
+Next: wait for build approval and publish
+
+## Attempt
+
+### 2026-12-28T04:23:40.588Z — header-fanout-b6-8
+
+Source: build (build-request-407ab69b1788:requested)
+Hypothesis: Header fanout batch 8 retry 4: server.h concept ownership split
+Result: unknown
+Files: src/network/server.h, src/network/server-player.h, src/network/server-npc.h, src/network/server-headless-world.h, src/network/server-listen-state.h, src/network/server-transport-types.h, src/network/movement-validation-types.h, src/engine/engine-tick-ui-hud.cpp, src/combat/weapon-fire-raycast.cpp, config/hot-reload/packet-ledger.json, src/combat/weapon-contact-local.cpp, src/devtools/scenario-server-playback.cpp, src/devtools/scenario-server-playback.h, src/devtools/scenario-server-recorder.cpp, src/devtools/scenario-server-recorder.h, src/ecs/components.h, src/engine/engine-tick-state.cpp, src/engine/engine-tick.cpp, src/game/server-policy-module.cpp, src/game/server-runtime-module.cpp, src/game/transport-bridge-module.cpp, src/game/transport-session-bridge-module.cpp, src/game/transport-session-bridge-module.h, src/gamemode/disaster-primitives.cpp, src/gamemode/disaster-primitives.h, src/gui/gui-main.cpp, src/gui/gui-main.h, src/host/host-runtime.cpp, src/host/host-server-entity-adapter.cpp, src/host/host-server-entity-adapter.h, src/host/host-server-ice-fallback.cpp, src/host/host-server-session-events.cpp, src/host/host-server-session-events.h, src/host/host-server-spawn.cpp, src/host/host-server-spawn.h, src/host/host-server-transport-adapter.cpp, src/host/host-server-transport-adapter.h, src/host/host-server-world-adapter.cpp, src/host/host-server-world-adapter.h, src/luau/luau-script-host.cpp, src/map/authored-block-rebuild.cpp, src/map/authored-block-rebuild.h, src/map/map-authored-geometry.cpp, src/map/map-authored-geometry.h, src/mapeditor/map-editor.cpp, src/network/movement-validation.cpp, src/network/movement-validation.h, src/network/net_mode.h, src/network/physical-entity-replication.cpp, src/network/reliable-gameplay-events.cpp, src/network/server-attack.cpp, src/network/server-authored-rebuild.cpp, src/network/server-authored-rebuild.h, src/network/server-avatar-network.cpp, src/network/server-body-contact.cpp, src/network/server-body-template.cpp, src/network/server-contact.cpp, src/network/server-contact.h, src/network/server-damage.cpp, src/network/server-gamemode.cpp, src/network/server-gamemode.h, src/network/server-ice.cpp, src/network/server-melee-actions.cpp, src/network/server-npc-admission.h, src/network/server-npcs.cpp, src/network/server-packet-chat.cpp, src/network/server-packet-handlers.cpp, src/network/server-packets.cpp, src/network/server-physical-contact-actors.cpp, src/network/server-physical-contact.cpp, src/network/server-players.cpp, src/network/server-projectiles.cpp, src/network/server-rpg-drops.cpp, src/network/server-rpg-shop.cpp, src/network/server-world-destruction.cpp, src/network/server-world.cpp, src/network/server.cpp, src/network/vehicle-networking.cpp, src/persistence/persistence-emit.cpp, src/persistence/persistence-emit.h, src/procedural/procedural-world.cpp, src/terminal/debug-commands.cpp, src/terminal/network-commands.cpp, src/vehicles/vehicle-script-capabilities.cpp, src/physics/movement/movement-conversion.cpp, src/physics/movement/movement-conversion.h
+Build: build-request-407ab69b1788 generation=0
+Run: 
+Next: wait for build approval and publish
+
+## Agent suggestion
+
+### 2026-12-28T04:32:12.619Z — header-fanout-b6-8
+
+Executed master plan Batches 6-8. Batch 6 unused include pruning published gen1680 attempt fd2ac2: physics/config.h 117->59, npc.h 95->77, player.h 222->217. Batch 7 physics config split published gen1682 attempt 690d7a: physics/config.h 0 active; player-dimensions 38, physics-config 10, movement-legacy-tuning 8, collision-tuning 16, npc-spawn-config 4; 20 dead constants removed. Batch 8 server.h ownership split published gen1687 attempt 25ba47: server-player 65, server-npc 60, server-headless-world 65, server-listen-state 21, server-transport-types 78; server.h 73 remains function-API floor. All new headers <100. Packet ok packets=89; dependency tests 7 pass; runtime run 20261228_042918 pinned gen1687 join/playable, 56 snapshot rows 0 missed, move 60 ticks, model_loaded true, server players_avg_ms median 0.6889 ms; stopped cleanly. Plan/evidence: docs/architecture/headers/header-fanout-master-plan.md, docs/evidence/header-fanout/20261228-batches6-8-results.md, docs/evidence/header-fanout/20260228_042918-runtime-proof.md (actual path 20261228_042918-runtime-proof.md). Batch 9 cold logging deferred pending cold-ABI authorization. Changelog validated.

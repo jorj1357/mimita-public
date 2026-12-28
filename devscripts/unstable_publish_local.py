@@ -151,6 +151,9 @@ def publish_push_locally(
     if snapshot.exists():
         shutil.rmtree(snapshot)
     extract_commit_tree(repo, commit, snapshot)
+    sdk_runtime = repo / "discord_partner_sdk.dll"
+    if sdk_runtime.is_file():
+        shutil.copyfile(sdk_runtime, snapshot / sdk_runtime.name)
     # Build outputs are supplied only by the approved pinned build identity.
     shutil.copyfile(executable, snapshot / "mimita.exe")
     shutil.copyfile(game_dll, snapshot / "game.dll")

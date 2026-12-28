@@ -9,13 +9,13 @@
 */
 
 #include "terminal/auth-commands.h"
+#include "entities/player.h"
 #include "game/resident-state-module.h"
 
 #include "auth/auth-controller.h"
 #include "auth/auth-system.h"
 #include "auth/auth-token.h"
 #include "devtools/terminal.h"
-#include "entities/player.h"
 #include "website/api-client.h"
 
 #include <string>

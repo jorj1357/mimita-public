@@ -4,6 +4,7 @@
 #pragma once
 
 #include <cstdint>
+#include "network/server-player.h"
 #include <unordered_map>
 
 #include "host/abi/session-events-capability.h"

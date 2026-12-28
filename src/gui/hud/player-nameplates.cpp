@@ -9,6 +9,7 @@
 */
 
 #include "entities/player-geometry.h"
+#include "entities/player-dimensions.h"
 #include "player-nameplates.h"
 #include "healthbar-config.h"
 #include "debug/structured-log.h"
@@ -25,7 +26,6 @@
 #include "entities/player.h"
 #include "gui/ui-system.h"
 #include "network/multiplayer-context.h"
-#include "physics/config.h"
 #include "debug/debug-log.h"
 #include "replay/replay-export.h"
 #include "terminal/terminal-state.h"

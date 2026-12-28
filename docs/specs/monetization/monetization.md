@@ -448,3 +448,21 @@ with the existing monetization direction above.
 
 No storefront, payment integration, price, or monetization mechanism is
 approved by this direction note.
+
+
+## Independent creator platform direction — 2026-12-27
+
+Decision: Keep MiMITA independent first and consider Steam later. Explore optional
+cosmetics, server hosting and creator payouts as potential revenue paths.
+The owner mentioned a personal goal of USD 20,000 per month, after the
+platform can cover its own costs. This is a planning goal, not a revenue forecast.
+
+The user proposed buying gold and using it to buy another creator's hat.
+The exchange rate, fee allocation, redemption rights and payout model remain
+open. Compare direct fiat checkout with prepaid credits and an explicitly
+funded creator earnings balance. Do not promise a cash redemption rate or
+enable transfers or payouts until payment-provider, legal, tax, refund and
+fraud requirements have been reviewed. Preserve local creation and independent
+hosting where possible. Existing real-world-value proposal gates still apply.
+
+Context: ctx-79c5aab7e59b, issue-35736d408bd4.

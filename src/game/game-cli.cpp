@@ -1,5 +1,6 @@
 // 08 16 2026, 01 35
 #include "game/window-bridge-module.h"
+#include <nlohmann/json.hpp>
 /* purpose
 * Owns lightweight command-line self-tests and diagnostic launch paths.
 * Runs requested checks before normal graphics or gameplay startup.
@@ -29,7 +30,6 @@
 #include <GLFW/glfw3.h>
 #include <glad/glad.h>
 #include "engine/engine.h"
-#include "npc/npc.h"
 #include "physics/runtime-objects.h"
 #include "camera.h"
 #include "terminal/terminal-state.h"

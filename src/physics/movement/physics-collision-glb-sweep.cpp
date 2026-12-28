@@ -1,4 +1,5 @@
 #include "physics/collision-primitives.h"
+#include "physics/collision-tuning.h"
 #include "physics/collision-sweep-hit.h"
 #include "physics/movement/physics-collision-shared.h"
 #include "physics/movement/physics-collision-glb-sweep.h"

@@ -6,6 +6,7 @@
 #pragma once
 
 #include "host/abi/world-capability.h"
+#include "network/server-headless-world.h"
 
 namespace MimitaNet {
 struct HeadlessWorld;

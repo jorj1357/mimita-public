@@ -35,6 +35,9 @@ enum RagdollReplicationMode : uint8_t {
     // Only rightArm is physically simulated; the other limb slots carry the
     // current animation pose for body-volume validation.
     RAGDOLL_NET_ARM_RAGDOLL = 4,
+    // Server-authored Luau full-rig pose. The wire carries the six canonical
+    // limb world transforms; remote clients apply them directly to the replica.
+    RAGDOLL_NET_LUAU = 5,
 };
 
 struct RagdollLimbState {

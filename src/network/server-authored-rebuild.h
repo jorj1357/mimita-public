@@ -7,6 +7,7 @@
 */
 #pragma once
 #include "physics/collision-primitives.h"
+#include "network/server-headless-world.h"
 
 #include <condition_variable>
 #include <cstdint>

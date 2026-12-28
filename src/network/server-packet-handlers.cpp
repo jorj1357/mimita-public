@@ -9,9 +9,12 @@
 */
 
 #include "physics/collision-primitives.h"
+#include "network/server-player.h"
+#include "network/server-npc.h"
+#include "network/server-headless-world.h"
+#include <nlohmann/json.hpp>
 #include "network/schema/packet-session.h"
 #include "network/schema/packet-ids.h"
-#include "physics/config.h"
 #include "network/server.h"
 #include "network/server-contact.h"
 #include "network/server-gamemode.h"

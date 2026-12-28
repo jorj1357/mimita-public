@@ -7,6 +7,8 @@
 */
 
 #include "combat/player-weapon-runtime.h"
+#include "entities/player-dimensions.h"
+#include "npc/npc-spawn-config.h"
 #include "npc.h"
 #include "npc/npc-internal.h"
 #include "npc/npc-difficulty-config.h"
@@ -24,7 +26,6 @@
 #include "debug/structured-log.h"
 #include "perf/perf-spike.h"
 #include "perf/perf-frame.h"
-#include "physics/config.h"
 #include "game/spawn-override.h"
 #include "audio/audio.h"
 #include "effects/effect-part.h"

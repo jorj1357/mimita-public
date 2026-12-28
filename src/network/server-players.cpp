@@ -9,12 +9,15 @@
 */
 
 #include "network/movement-validation-types.h"
+#include "network/server-player.h"
+#include "network/server-headless-world.h"
+#include <nlohmann/json.hpp>
 #include "physics/collision-primitives.h"
 #include "combat/weapon-definition.h"
 #include "network/schema/packet-snapshot.h"
 #include "network/schema/packet-player.h"
 #include "network/schema/packet-ids.h"
-#include "physics/config.h"
+#include "network/simulation-constants.h"
 #include "config.h"
 #include "network/server.h"
 #include "network/vehicle-seat-policy.h"

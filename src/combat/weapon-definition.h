@@ -16,7 +16,7 @@ class Player;
 class NpcSystem;
 struct World;
 
-enum class WeaponBehaviorType {
+enum class WeaponBehaviorType : int {
     None,
     Hitscan,
     Projectile,
@@ -30,7 +30,7 @@ enum class WeaponBehaviorType {
     SpyKnife
 };
 
-enum class WeaponExecutionType {
+enum class WeaponExecutionType : int {
     Hitscan,
     Projectile,
     PhysicalContact

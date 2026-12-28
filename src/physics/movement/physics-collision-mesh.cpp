@@ -16,7 +16,6 @@
 #include "physics/movement/physics-collision.h"
 #include "physics/movement/actor-collision-mesh.h"
 #include "physics/movement/collision-aabb-tree.h"
-#include "physics/config.h"
 #include "config/collision-config.h"
 #include "debug/structured-log.h"
 #include "entities/player.h"

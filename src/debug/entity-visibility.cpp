@@ -6,7 +6,6 @@
 * authored material opacity, or saved map data.
 * Does NOT render geometry itself.
 */
-#include "physics/config.h"
 #include "debug/entity-visibility.h"
 
 #include <algorithm>

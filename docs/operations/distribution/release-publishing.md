@@ -294,3 +294,31 @@ restart_deferred|restart_requested`, `startup.confirmed|failed`,
 the flow. `distribution.install.failed` carries a bounded `reason_code` and
 `active_unchanged`; absence of checks while closed is verified by an empty
 check-event window plus process/service inspection.
+
+## Dev Loop Release Publishing GUI (2026-12-27)
+
+The dashboard's RELEASE PUBLISHING panel is implemented in
+`devscripts/dev_loop/gui.py` with state/launch helpers in
+`devscripts/dev_loop/release_publishing.py` and a background worker in
+`devscripts/dev_loop/release_publishing_worker.py`. Status and events live in
+`.dev/release-publishing/status.json` and `events.jsonl`; stages emit
+`release.publish.<stage>.started|completed|failed|queued|progress` records with
+run_id, commit, channel and stage fields.
+
+- **Build & Publish Unstable**: verifies the selected 40-char commit is the
+  latest `origin/unstable`, creates a verified push-job file and auto-approved
+  coordination build request, then submits the existing root dev-loop
+  `release-build` action. Rejections and dirty/wrong checkouts are shown as
+  bounded redacted errors; no compile or upload happens in the GUI process.
+- **Mock Publish (local test key)**: runs the same release_builder pipeline
+  against a committed local mock tree with test key, FakeGitHub and
+  MockDiscordSender. It proves packaging, Luau script inclusion, signing,
+  upload/verify, publish and notify locally only.
+- **Retry last**: starts a fresh run for the selected commit/channel after a
+  failure; no partial lease or release is reused.
+- Secrets remain server-side environment only; labels show commit IDs, stage
+  state, elapsed time and redacted errors never token/webhook values.
+
+Local GUI proof: `docs/evidence/distribution/20261227-release-publishing-gui-proof.json`
+(real Tk widgets, success run, injected upload_verify failure, retry success).
+No production keys were generated and nothing was published publicly.

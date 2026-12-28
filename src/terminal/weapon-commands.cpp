@@ -1,5 +1,4 @@
 #include "combat/player-weapon-collision-state.h"
-#include "physics/config.h"
 #include "config.h"
 #include "world/world.h"
 #include "camera.h"

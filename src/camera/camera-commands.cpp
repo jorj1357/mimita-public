@@ -21,7 +21,6 @@
 #include "replay/replay.h"
 #include "gui/menus/menu-avatar-preview.h"
 
-#include "physics/config.h"
 
 void registerCameraCommands()
 {

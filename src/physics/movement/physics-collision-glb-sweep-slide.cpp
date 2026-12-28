@@ -8,6 +8,8 @@
 * Does NOT replace body, safety, or block collision phases.
 */
 
+#include "physics/movement/collision-movement-contact.h"
+#include "physics/collision-tuning.h"
 #include "physics/collision-primitives.h"
 #include "physics/collision-contact.h"
 #include "physics/collision-sweep-hit.h"
@@ -29,7 +31,6 @@
 #include <unordered_set>
 #include <glm/glm.hpp>
 #include <nlohmann/json.hpp>
-#include "physics/config.h"
 #include "world/world.h"
 #include "world/world-collision.h"
 #include "entities/player.h"

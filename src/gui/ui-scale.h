@@ -5,7 +5,7 @@
 // measurement/draw path read this value every frame so changes apply live with
 // no recompilation or restart.
 
-#include <nlohmann/json.hpp>
+#include <nlohmann/json_fwd.hpp>
 
 namespace UiScale {
 

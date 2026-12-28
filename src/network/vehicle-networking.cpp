@@ -7,9 +7,10 @@
 */
 
 #include "physics/collision-primitives.h"
+#include "network/server-player.h"
 #include "network/schema/packet-vehicle.h"
 #include "network/schema/packet-ids.h"
-#include "physics/config.h"
+#include "network/simulation-constants.h"
 #include "network/server.h"
 #include "network/vehicle-seat-policy.h"
 

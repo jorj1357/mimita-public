@@ -5,7 +5,6 @@
 * Does NOT own hit detection, damage authority, or decal rendering.
 */
 #include "physics/collision-primitives.h"
-#include "physics/config.h"
 #include "effect-part.h"
 #include "combat/actor-preset-weapons.h"
 #include "gamemode/gamemode.h"

@@ -6,6 +6,8 @@
 // scan is acceptable.
 
 #include "physics/collision-primitives.h"
+#include "network/server-headless-world.h"
+#include "entities/player-dimensions.h"
 #include "physics/collision-constants.h"
 #include "host/host-server-spawn.h"
 

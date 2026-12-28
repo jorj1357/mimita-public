@@ -26,11 +26,12 @@
 #include "network/schema/packet-gamemode.h"
 #include "network/schema/packet-common.h"
 #include "network/schema/packet-combat.h"
+#include "ragdoll/ragdoll-replication.h"
 #include "network/schema/packet-chat.h"
 #include "network/schema/packet-avatar.h"
 #include "network/multiplayer-context.h"
+#include "network/local-gameplay-readiness.h"
 #include "audio/audio.h"
-#include "npc/npc.h"
 #include "network/network-events.h"
 #include "game/socket-bridge-module.h"
 #include "game/resident-state-module.h"
@@ -1743,6 +1744,37 @@ static void emitClientMetricsWindow(MultiplayerContext& ctx)
 void mpTick(MultiplayerContext& ctx, const std::string& playerName, float dt, const MpInput* input, World& world)
 {
     MIMITA_PERF_SCOPE("Network::MpTick");
+    {
+        static bool badconnLaunchPresetApplied = false;
+        if (!badconnLaunchPresetApplied) {
+            badconnLaunchPresetApplied = true;
+            const char* preset = std::getenv("MIMITA_BADCONN_PRESET");
+            if (preset && *preset) {
+                const bool loaded = badconn::loadConfig(badconn::configPath());
+                bool applied = false;
+                if (std::strcmp(preset, "0") == 0) {
+                    badconn::disable();
+                    applied = true;
+                } else {
+                    applied = badconn::activatePreset(preset);
+                }
+                StructuredLogger::instance().writeEvent(
+                    StructuredCategory::Network,
+                    applied && badconn::active() ? StructuredLevel::Important : StructuredLevel::Errors,
+                    "network.badconn.preset-applied", preset,
+                    applied && badconn::active()
+                        ? "client badconn launch preset activated"
+                        : "client badconn launch preset could not be activated",
+                    0,
+                    {{"preset", preset}, {"loaded", loaded}, {"applied", applied},
+                     {"active", badconn::active()},
+                     {"active_preset_id", badconn::activePresetId()},
+                     {"preset_count", badconn::presets().size()},
+                     {"config_path", badconn::configPath()}},
+                    __FILE__, __LINE__, __FUNCTION__);
+            }
+        }
+    }
     ctx.activeWorld = &world;
     // Seed the server with this client's loaded profile once per connection so
     // the server can act as the shop/purchase authority. Retry until the server
@@ -3511,7 +3543,8 @@ void mpTick(MultiplayerContext& ctx, const std::string& playerName, float dt, co
         {
             const RagdollStatePacket* rs =
                 reinterpret_cast<const RagdollStatePacket*>(buffer);
-            if (rs->ownerPlayerId != ctx.localPlayerId)
+            if (rs->ownerPlayerId != ctx.localPlayerId ||
+                rs->mode == RAGDOLL_NET_LUAU)
             {
                 RagdollReplicationPose pose;
                 pose.active = rs->active != 0;
@@ -3532,6 +3565,25 @@ void mpTick(MultiplayerContext& ctx, const std::string& playerName, float dt, co
                         {rs->limbs[i].hhx, rs->limbs[i].hhy, rs->limbs[i].hhz};
                 }
                 ctx.remoteRagdoll[rs->ownerPlayerId].push(pose, (double)nowMs());
+                if (rs->mode == RAGDOLL_NET_LUAU)
+                {
+                    static std::unordered_map<uint32_t, uint32_t> lastLogTick;
+                    uint32_t& logged = lastLogTick[rs->ownerPlayerId];
+                    if (logged == 0 || ctx.tick >= logged + 60u)
+                    {
+                        logged = ctx.tick == 0 ? 1u : ctx.tick;
+                        StructuredLogger::instance().writeEvent(
+                            StructuredCategory::Avatar, StructuredLevel::Important,
+                            "luau.pose.received", std::to_string(rs->ownerPlayerId),
+                            "client received server-authored Luau limb pose",
+                            ctx.tick,
+                            {{"actor_id", rs->ownerPlayerId},
+                             {"source_tick", rs->sourceTick},
+                             {"limb_count", pose.count},
+                             {"mode", rs->mode},
+                             {"active", pose.active}});
+                    }
+                }
             }
         }
         else if (header->type == PACKET_SERVER_COMMAND_RESULT &&
@@ -4419,12 +4471,14 @@ void mpTick(MultiplayerContext& ctx, const std::string& playerName, float dt, co
         ctx.lastPingSentMs = currentMs;
     }
 
+    const bool spawnStateInstalled = ctx.spawnAppliedMs != 0 ||
+        (ctx.gameplayActive && ctx.hasLocalServerPosition);
     if (ctx.active && ctx.connected && !ctx.playableEmitted &&
         ctx.clientMapReadySent &&
         ctx.clientMapReadySentForPlayerId == ctx.localPlayerId &&
         ctx.hasLocalServerPosition && ctx.lastKnownSpawnGeneration != 0 &&
         ctx.localServerEpoch != 0 && ctx.lastAppliedEpoch == ctx.localServerEpoch &&
-        ctx.spawnAppliedMs != 0 &&
+        spawnStateInstalled &&
         ctx.snapshotsReceived > ctx.spawnAppliedSnapshotBaseline)
     {
         ctx.playableEmitted = true;
@@ -4433,6 +4487,7 @@ void mpTick(MultiplayerContext& ctx, const std::string& playerName, float dt, co
             std::strcmp(mutationEnv, "omit_playable_event") == 0;
         const uint64_t playableNow = nowMs();
         const uint64_t accepted = ctx.joinAcceptedMs ? ctx.joinAcceptedMs : ctx.connectStartMs;
+        const uint64_t spawnAppliedAt = ctx.spawnAppliedMs ? ctx.spawnAppliedMs : accepted;
         if (!omitPlayable)
         {
             NetworkEvents::Context context;
@@ -4459,7 +4514,7 @@ void mpTick(MultiplayerContext& ctx, const std::string& playerName, float dt, co
                     {"timings_ms", {
                         {"pre_connect_ms", ctx.joinActivatedMs && ctx.joinRequestedMs >= ctx.joinActivatedMs ? ctx.joinRequestedMs - ctx.joinActivatedMs : 0},
                         {"connection_ms", ctx.joinRequestedMs && accepted >= ctx.joinRequestedMs ? accepted - ctx.joinRequestedMs : 0},
-                        {"spawn_ms", ctx.spawnAppliedMs && accepted >= ctx.spawnAppliedMs ? 0 : (ctx.spawnAppliedMs >= accepted ? ctx.spawnAppliedMs - accepted : 0)},
+                        {"spawn_ms", spawnAppliedAt >= accepted ? spawnAppliedAt - accepted : 0},
                         {"playable_ms", ctx.joinActivatedMs && playableNow >= ctx.joinActivatedMs ? playableNow - ctx.joinActivatedMs : 0},
                         {"playable_since_connect_ms", ctx.joinRequestedMs && playableNow >= ctx.joinRequestedMs ? playableNow - ctx.joinRequestedMs : 0}}}},
                 __FILE__, __LINE__, __FUNCTION__);

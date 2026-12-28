@@ -35,6 +35,7 @@ mimita.sound = mimita.sound or {}
 function mimita.sound.broadcast(name, position, volume) end
 function mimita.sound.play(name, volume) end
 mimita.game = mimita.game or {}
+function mimita.game.mode() end
 function mimita.game.round() end
 function mimita.game.on_round_phase(fn) end
 function mimita.on_tick(fn) end
@@ -228,3 +229,4 @@ mimita.update = mimita.update or {}
 function mimita.update.get_snapshot() end
 function mimita.update.set_preferences(preferences) end
 function mimita.update.request(action) end
+function mimita.update.ui_report(phase, detail) end

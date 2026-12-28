@@ -9,6 +9,7 @@
 */
 
 #include "physics/movement/movement-conversion.h"
+#include "network/server-player.h"
 
 #include <cmath>
 

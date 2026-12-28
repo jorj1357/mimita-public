@@ -948,6 +948,8 @@ def start_parallel_run(profile_name: str, launch_mode_id: str,
             client_args.extend(["--badconn-preset", badconn_preset])
         client_env = {
             **os.environ, "MIMITA_EVENTS_FILE": str(layout.client_journal),
+            **({"MIMITA_DISCORD_SDK_PATH": str(ROOT / "discord_partner_sdk.dll")}
+               if (ROOT / "discord_partner_sdk.dll").is_file() else {}),
             "MIMITA_INSTANCE_ID": "client-01", "MIMITA_LAUNCH_ID": launch_id,
             "MIMITA_DEV_LOOP_SERVER": "1", "MIMITA_RUN_ID": run_id,
             "MIMITA_AGENT_HEADLESS_GUI": "1",

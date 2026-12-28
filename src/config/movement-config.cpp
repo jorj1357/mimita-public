@@ -9,6 +9,9 @@
 */
 
 #include "config/movement-config.h"
+#include "physics/collision-tuning.h"
+#include "physics/movement/movement-legacy-tuning.h"
+#include "physics/physics-config.h"
 
 #include <algorithm>
 #include <filesystem>
@@ -18,7 +21,6 @@
 #include <nlohmann/json.hpp>
 
 #include "debug/debug-log.h"
-#include "physics/config.h"
 #include "config/collision-config.h"
 
 using json = nlohmann::json;

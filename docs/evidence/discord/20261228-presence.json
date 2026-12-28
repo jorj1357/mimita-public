@@ -1,0 +1,42 @@
+{
+  "scope": "Desktop SDK initialization and activity callback only",
+  "run_id": "20261228_154839",
+  "game_generation": 1692,
+  "game_code_hash": "84c87be8c54baa3f58285834ea3ac3696d7df91261571a14ba84876d85893349",
+  "exe_build_id": "2026-12-27T19:28:18.986367Z:96df71e6d7c91deafc7d13e43603116b4b7b6df92c63e77c143836e1243b9aec",
+  "build_attempt": "game-dll-20261228T154434607561Z-91d92a",
+  "sdk_version": "1.11.25943",
+  "sdk_archive_sha256": "88f2ff9761f6534cfd2ed197c569d568331398386b0658220dde6e35364804c6",
+  "journal": "logs/2026-12-28/20261228_154839/client-01/events.jsonl",
+  "events": [
+    {
+      "event": "discord.presence.sdk_loaded",
+      "fields": {
+        "result": "success"
+      },
+      "reason": "desktop SDK initialized",
+      "run_id": "20261228_154839",
+      "wall_time": "2026-12-28T15:48:50.973Z",
+      "t": 4.8536211,
+      "seq": 218
+    },
+    {
+      "event": "discord.presence.updated",
+      "fields": {
+        "activity_kind": "multiplayer",
+        "result": "success"
+      },
+      "reason": "SDK confirmed activity",
+      "run_id": "20261228_154839",
+      "wall_time": "2026-12-28T15:48:52.594Z",
+      "t": 6.4742561,
+      "seq": 330
+    }
+  ],
+  "limitations": [
+    "Test run stopped after server tick stalls; gameplay completion was not established.",
+    "Discord profile display and second-account observation were not verified.",
+    "OAuth, friends and Join Game are not implemented."
+  ],
+  "post_build_verification": ".dev/post-build-verification/game-dll-20261228T154434607561Z-91d92a.json"
+}

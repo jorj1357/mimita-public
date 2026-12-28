@@ -10,6 +10,9 @@
 
 #include "network/schema/packet-common.h"
 #include "combat/weapon-execution.h"
+#include "combat/weapon-definition.h"
+#include "combat/pellet-pattern.h"
+#include "entities/actor-body.h"
 
 #include <algorithm>
 #include <cmath>

@@ -11,6 +11,8 @@
 * Does NOT delete or replace the legacy owners.
 */
 
+#include "physics/movement/collision-movement-contact.h"
+#include "physics/collision-tuning.h"
 #include "combat/player-weapon-collision-state.h"
 #include "entities/player-geometry.h"
 #include "combat/weapon-collision-debug.h"
@@ -27,7 +29,6 @@
 #include <glm/glm.hpp>
 #include <glm/gtc/matrix_transform.hpp>
 
-#include "physics/config.h"
 #include "config/collision-config.h"
 #include "debug/structured-log.h"
 #include "hot-reload/module-host.h"

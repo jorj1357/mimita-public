@@ -11,6 +11,7 @@
 #pragma once
 
 #include <string>
+#include "network/server-listen-state.h"
 #include <vector>
 
 namespace MimitaNet {
@@ -50,6 +51,7 @@ struct LaunchOptions
     bool autoMapRotation = true;
     uint32_t mapRotationMinutes = 15;
     bool discordNotification = true;
+    std::string badconnPreset;
     // Client-only terminal commands executed once after the room connection
     // and gameplay world/player are ready.
     std::vector<std::string> startupCommands;

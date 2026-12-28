@@ -8,8 +8,8 @@
 * DOES NOT persist account style changes.
 */
 
-#include "entities/player.h"
 #include "terminal/vip-commands.h"
+#include "entities/player.h"
 #include "game/resident-state-module.h"
 
 #include "auth/auth-system.h"

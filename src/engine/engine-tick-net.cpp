@@ -51,7 +51,6 @@
 #include "effects/hit-effects.h"
 #include "ragdoll/ragdoll-mode.h"
 #include "physics/runtime-objects.h"
-#include "physics/config.h"
 #include "physics/movement/physics-collision.h"
 #include "replay/replay.h"
 #include "gui/hud/chat-bubble.h"

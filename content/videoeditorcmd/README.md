@@ -413,3 +413,15 @@ Planned expansion points:
 - auto cut/stitch
 - auto captions
 - batch shorts generation
+
+
+## YouTube video downloads
+
+Run `setup-youtube-downloads.bat` once, then run
+`python youtube_downloads.py`. Paste one link per line and press Enter on an
+empty line. You can also pass multiple quoted links as command arguments.
+
+Files use the YouTube title and go to `output/ytdownloads/`. The downloader
+selects video-only streams and omits audio. It requires Node.js and a
+YouTube video format without an audio track. Existing files are preserved.
+The editor's `main.py` remains available for normal editing.

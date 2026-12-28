@@ -14,6 +14,7 @@
 
 #include <algorithm>
 #include <fstream>
+#include <iterator>
 
 namespace badconn {
 
@@ -291,8 +292,10 @@ bool loadConfig(const std::string& path)
             return false;
         }
 
-        nlohmann::json root;
-        stream >> root;
+        const std::string text((std::istreambuf_iterator<char>(stream)),
+                               std::istreambuf_iterator<char>());
+        const nlohmann::json root =
+            nlohmann::json::parse(text, nullptr, true, true);
 
         if (!root.is_object())
         {

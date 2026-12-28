@@ -6,6 +6,7 @@
 * This file DOES NOT own map data, rendering, navmesh baking, or the editor.
 */
 #include "physics/collision-primitives.h"
+#include "network/server-headless-world.h"
 #include "physics/collision-constants.h"
 #include "map/authored-block-rebuild.h"
 

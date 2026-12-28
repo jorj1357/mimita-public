@@ -9,6 +9,8 @@
 */
 
 #include "physics/collision-primitives.h"
+#include "network/server-player.h"
+#include "network/server-headless-world.h"
 #include "physics/movement/movement-config-types.h"
 #include "network/movement-validation.h"
 

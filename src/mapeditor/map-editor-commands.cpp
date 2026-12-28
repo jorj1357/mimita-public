@@ -1,6 +1,5 @@
 // 2026-12-17: template maps and shared gizmo configuration share this command owner (g3).
 // 2026-10-23
-#include "physics/config.h"
 #include "world/world.h"
 #include "entities/player.h"
 #include "mapeditor/map-editor-commands.h"

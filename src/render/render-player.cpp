@@ -12,10 +12,8 @@
 
 #include "entities/player-geometry.h"
 #include "entities/actor-body.h"
-#include "physics/config.h"
 #include "avatar/avatar.h"
 #include "render-player.h"
-#include "npc/npc.h"
 #include "game/gl-resource-bridge-module.h"
 #include "entities/player.h"
 #include "entities/player-avatar-animations.h"
