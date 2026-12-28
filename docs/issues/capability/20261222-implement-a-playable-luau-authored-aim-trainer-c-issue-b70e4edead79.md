@@ -688,3 +688,24 @@ Files: config/world-projects/templates/aimtrainer/scripts/main.luau, devscripts/
 Build:  generation=1480
 Run: 20261222_051352
 Evidence: logs/2026-12-22/20261222_051352/scenario-results/aimtrainer_e2e2_v1-scenario-aimtrainer_e2e2_v1-859f323b.json
+
+## User context
+
+### 2026-12-28T18:20:25.752Z — aimtrainer-capability-review
+
+<!-- user-context:ctx-5df9c6f40747 -->
+Context: `ctx-5df9c6f40747`
+Source reference: `aimtrainer-capability-review-user-1`
+
+```text
+can we make a aim trainer in mimita like  do we ahve one  made thru lua
+what lua capabilites we ahve vs dont have 
+
+i want ot make it so its just like 1 npc that spawns over and over and shoots at u and u are using a hitscan weapon and have like ffatest movement mode  and both instant respawn at opposite sides of the map and its just shooting at them over and over
+```
+
+## Agent suggestion
+
+### 2026-12-28T18:20:26.285Z — aimtrainer-capability-review
+
+Observed 2026-12-28: existing aimtrainer template uses physical targets (scripts/main.luau), while ffatest template already authors NPC roster, motion policy and weapon grants. Proposed one-NPC duel is a separate scenario. Source shows actor.spawn/remove/get_state, npc.set_move_input, motion.set_policy and world.return_to_spawn exist. Global spawn override is shared, so it cannot by itself guarantee opposite per-actor respawns; world.return_to_spawn only accepts player ID. Native respawn timing and spawn policy need verification. No live duel run performed. Preserve existing trainer; evaluate a separate editable scenario and verify one NPC, opposing spawn positions and repeatable respawns in a pinned runtime.

@@ -186,13 +186,17 @@ client authority attempts are denied; two clients see the same result.
    `build-request-df3c6a89cdf6`; runtime on isolated run `20261228_042522`
    proved project load, movement-policy activation, live edit `5ba5… -> 748b…`
    with policy revision 2, NPC input correlation, and two-client snapshots.
-   Player/NPC rig claims did not activate because `rig_info` exposed only raw
-   skeleton node names; canonical physical limb names are missing from the
-   discovery result. Disjoint patch proposed for `describeRig`; limb proof and
-   client pose replication remain open. Evidence:
-   `docs/evidence/luau-tdm/20261228-slice1-runtime.md`.
+   Runtime proof for generation 1696/1699 now shows virtual-canonical-6
+   claims on server actors and `luau.pose.received` mode-5 six-limb poses on
+   clients for player 1 and NPCs. A clean full-duration two-client run and
+   human visual acceptance remain open. Evidence:
+   `docs/evidence/luau-tdm/20261228-slice1-runtime.md` and
+   `docs/evidence/luau-tdm/20261228-limb-map-partial.md`.
 2. **Slice 2 — native lifecycle handoff and Luau lifecycle/scoring/map
-   selection.** Not yet implemented.
+   selection.** Phase notifications (`luau.round.phase`) and the read-only
+   `game.mode` plus `game.request_map` capability are implemented and phase
+   dispatch is observed. The Luau script now requests the next map on each
+   intermission; full lifecycle/scoring ownership and map voting remain open.
 3. **Slice 3 — Luau-authored weapon definitions and presentation for revolver,
    shotgun and rocket launcher.** Not yet implemented.
 4. **Slice 4 — replicated client presentation for Luau-owned poses, models,

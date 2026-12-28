@@ -105,3 +105,28 @@ portfolio header and other routes retain their native audio behavior.
 When staging a frontend with identical files, verify the active manifest and
 hard-link those files into the new release. Count only newly written bytes
 against the disk floor and retain the previous release for rollback.
+
+## Scoped backend releases
+
+A backend-only release may replace the reviewed website API files in a new
+release built from the active runtime. Verify the active manifest, the exact
+pushed source, and the replacement file hashes. Hard-link unchanged immutable
+files without modifying them. Preserve persistent links and the previous release.
+Restart only mimita-api after switching the symlink. Verify API and public
+readiness and restore the previous symlink and API on failure. Enforce the
+5 GiB free-space floor throughout staging and activation.
+
+- 2026-12-28, context ctx-1e3bc28f26fd, issue issue-99d779b91335.
+  Deploy the crash-post disable without activating unrelated social or schema
+  changes. The live runtime predates those changes and disk headroom is limited.
+  Verify the replacement hash, API readiness and rollback target.
+
+Generated article and news JSON in public and dist are writable at startup.
+Detach those files from hard links before restarting the API. Verify immutable
+entries by hash and retain the generated files as runtime data.
+
+The crash-post disable activated as release 9a468def1f2fad3f3eb7df066b4c95812ebc0a04.
+The first attempt rolled back after the public readiness probe received HTTP 403
+from the Python HTTP client. Curl returned 200. A subsequent preflight detected
+regenerated JSON and stopped before switching. The corrected activation passed
+API and public readiness, with the previous release retained for rollback.

@@ -265,3 +265,35 @@ Files: src/luau/luau-script-host.cpp config/hot-reload/packet-ledger.json
 Build: build-request-8c13294baedc generation=0
 Run: 
 Next: wait for build approval and publish
+
+## Agent suggestion
+
+### 2026-12-28T18:47:14.496Z — lua-tdm-734b
+
+Limb/replication partial runtime evidence: docs/evidence/luau-tdm/20261228-limb-map-partial.md. Builds 1696/1699 fixed virtual-canonical-6 claims and client mode-5 six-limb pose receipt. Runs 172558/181403/181557 show server activations/evaluations, no join crash, client luau.pose.received for player 1 and NPCs, and TDM phase notifications (intermission/countdown). Isolated launcher still fails startup health due host-contended boot time; map request on initial intermission added on-tick but not yet runtime-observed; lifecycle/scoring/map voting and weapons remain open.
+
+## User context
+
+### 2026-12-28T18:53:08.200Z — opencode
+
+<!-- user-context:ctx-437de8cd64f1 -->
+Context: `ctx-437de8cd64f1`
+Source reference: `ses_d45702044ffe5nk6WoHfQxXv1Z:msg_2bdffcd910011WmZ409hNgBfSc`
+
+```text
+Continue issue-734b62c71cd1 autonomously.
+
+Next slice: move TDM match lifecycle, teams, scoring, results, timeout and respawn policy into Luau.
+
+Then finish:
+1. Luau map voting UI and selection.
+2. Full Luau NPC behavior and movement policy.
+3. Shared player/NPC limb control with visible multiplayer proof.
+4. Luau-authored revolver, shotgun and rocket launcher models, animations, effects and gameplay.
+
+Resolve the launcher startup health-gate issue so full-duration multiplayer proof can run reliably. Investigate measured startup contention and distinguish launcher failure from game failure.
+
+Keep normal TDM playable throughout. Remove competing native policies as each Luau replacement is proven.
+
+Continue through all slices using AGENTS.md build gates. Update the issue with evidence. Do not mark the overall issue complete until the full TDM experience works through editable Luau.
+```

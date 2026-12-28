@@ -1,5 +1,5 @@
 -- @bind world
--- @capabilities actor.get_state, animation.claim, animation.rig_info, animation.set_pose, game.mode, game.on_round_phase, game.request_map, log.error, log.info, log.warn, motion.set_policy, npc.set_move_input, world.find_actors
+-- @capabilities actor.get_state, animation.claim, animation.rig_info, animation.set_pose, game.mode, game.on_round_phase, game.request_map, game.round, log.error, log.info, log.warn, motion.set_policy, npc.set_move_input, world.find_actors
 -- Luau-authored Team Deathmatch control slice (issue-734b62c71cd1).
 -- Slice 1 owns shared movement policy, NPC target/move decisions and full rig
 -- pose ownership for players and NPCs. Native code supplies the shared
@@ -223,8 +223,7 @@ end
 
 local mapPickIndex = 0
 local lastMapRound = nil
-mimita.game.on_round_phase(function(phase)
-    if mimita.game.mode() ~= "tdm" then return end
+local function pickMapForPhase(phase)
     if not phase or phase.phase ~= "intermission" then return end
     local round = tonumber(phase.round) or 0
     if lastMapRound == round then return end
@@ -235,11 +234,17 @@ mimita.game.on_round_phase(function(phase)
     local applied = mimita.game.request_map(chosen)
     mimita.log.info("TDM Luau map pick " .. tostring(chosen) ..
         " round=" .. tostring(round) .. " applied=" .. tostring(applied))
+end
+mimita.game.on_round_phase(function(phase)
+    if mimita.game.mode() ~= "tdm" then return end
+    pickMapForPhase(phase)
 end)
 
 mimita.on_tick(function()
     if mimita.game.mode() ~= "tdm" then return end
     tick = tick + 1
+    -- Catch the intermission already in progress when the script first loads.
+    pickMapForPhase(mimita.game.round())
     ensurePolicy()
     local living, states = livingActors()
     if not loggedReady and #living > 0 and policyRevision > 0 then
