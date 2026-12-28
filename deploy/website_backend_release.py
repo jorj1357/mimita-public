@@ -14,6 +14,8 @@ BASE = "ebcdf102ee0022e67db710f96a73d4919ad3ff9d"
 TARGET = "website/server/gameAnalytics.js"
 OLD_HASH = "d9df1e3fbd078809619d8423796a5f2cb6b0c4d4942e3daab74c4ea2c3e18354"
 FLOOR = 5 * 1024**3
+GENERATED = {f"website/{folder}/{name}.generated.json"
+             for folder in ("public", "dist") for name in ("articles", "news")}
 
 
 def sha(value):
@@ -36,7 +38,9 @@ def check_entries(root, entries):
         path = root / name
         if (not name.startswith(("website/", "content/")) or
                 ".." in Path(name).parts or path.is_symlink() or
-                not path.is_file() or digest(path.read_bytes()) != entry["sha256"]):
+                not path.is_file() or
+                (not (name in GENERATED and entry.get("mutable_generated"))
+                 and digest(path.read_bytes()) != entry["sha256"])):
             raise ValueError("runtime entry mismatch: " + name)
 
 
@@ -130,6 +134,30 @@ def ready(release):
     raise RuntimeError("readiness failed")
 
 
+def detach_generated(old, dest, manifest):
+    # The API rewrites these files on startup. Never leave shared hard links.
+    entries = manifest["entries"]
+    check_entries(dest, [e for e in entries if e["path"] not in GENERATED])
+    for name in GENERATED:
+        original, target = old / name, dest / name
+        if not original.is_file() or original.is_symlink() or target.is_symlink():
+            raise ValueError("generated file identity")
+        data = original.read_bytes()
+        temporary = target.with_name(target.name + ".release-next")
+        with temporary.open("xb") as stream:
+            stream.write(data)
+        os.replace(temporary, target)
+    manifest["entries"] = [
+        {**e, "sha256": digest((dest / e["path"]).read_bytes()), "mutable_generated": True}
+        if e["path"] in GENERATED else e for e in entries
+    ]
+    temporary = dest / "release-manifest.next"
+    with temporary.open("x") as stream:
+        json.dump(manifest, stream, indent=2)
+    temporary.chmod(0o600)
+    os.replace(temporary, dest / "release-manifest.json")
+
+
 def activate(source, expected_hash):
     source = sha(source)
     old = (ROOT / "current").resolve()
@@ -139,9 +167,10 @@ def activate(source, expected_hash):
     m = json.loads((dest / "release-manifest.json").read_text())
     if m.get("base") != BASE or m.get("source") != source or not m.get("backend_only"):
         raise ValueError("staged identity")
-    check_entries(dest, m["entries"])
     if digest((dest / TARGET).read_bytes()) != expected_hash:
         raise ValueError("target hash")
+    detach_generated(old, dest, m)
+    check_entries(dest, m["entries"])
     switch(dest)
     try:
         run(["pm2", "restart", "mimita-api"])
