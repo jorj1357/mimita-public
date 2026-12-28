@@ -1,3 +1,4 @@
+import SiteSound from "../components/SiteSound"
 import { useSiteSound } from "../audio/useSiteSound"
 import { setSiteSound } from "../audio/site-sound"
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react"
@@ -96,7 +97,7 @@ function PortfolioOrnaments({ motionEnabled, mode }) {
   )
 }
 
-function PortfolioVideo({ src, poster, label, motionEnabled, hasAudio = true, className = "portfolio-preview silent-video", children }) {
+function PortfolioVideo({ src, poster, label, motionEnabled, hasAudio = true, className = "portfolio-preview silent-video", fitViewport = false, children }) {
   const video = useRef(null)
   const userPaused = useRef(false)
   const soundEnabled = useSiteSound()
@@ -162,12 +163,16 @@ function PortfolioVideo({ src, poster, label, motionEnabled, hasAudio = true, cl
     }
   }
 
+  const player = (
+    <video ref={video} src={src} poster={poster} controls playsInline muted={muted}
+      loop autoPlay={motionEnabled} preload="metadata" aria-label={label}
+      onVolumeChange={onVolumeChange} onPlay={() => setPlaying(true)}
+      onPause={() => setPlaying(false)} />
+  )
+
   return (
     <figure className={className}>
-      <video ref={video} src={src} poster={poster} controls playsInline muted={muted}
-        data-site-sound-managed="" loop autoPlay={motionEnabled} preload="metadata" aria-label={label}
-        onVolumeChange={onVolumeChange} onPlay={() => setPlaying(true)}
-        onPause={() => setPlaying(false)} />
+      {fitViewport ? <div className="portfolio-video-stage">{player}</div> : player}
       <figcaption>
         {children || label}
         <span className="portfolio-video-actions">
@@ -240,6 +245,7 @@ export default function Portfolio() {
         <div className="portfolio-landing">
         <header className="portfolio-header">
           <Link to="/">← Back to MiMITA.fun</Link>
+          <SiteSound />
           <button type="button" className="portfolio-motion-toggle" aria-pressed={motionEnabled} onClick={toggleMotion}>
             M-M-M-M-Motion {motionEnabled ? "on" : "off"}
           </button>
@@ -252,7 +258,7 @@ export default function Portfolio() {
           <h1 id="portfolio-name">jorj1357 ≈ Tyler Ali</h1>
           <p>C++ engineer and real-time systems maker guy</p>
         </section>
-        <PortfolioVideo className="portfolio-feature" src={DUST2_VIDEO}
+        <PortfolioVideo className="portfolio-feature" src={DUST2_VIDEO} fitViewport
           poster="/portfolio-dust2-lucki-poster.jpg" label="MiMITA Dust2 gameplay" motionEnabled={motionEnabled}>
           This is MiMITA footage. It's Team Deathmatch mode, on the map "dust2cyberiav4". Sickest 180 no-look flick at 0:24 btw ;;;;;
           <a href="https://www.youtube.com/watch?v=YnvTKsPvc7E">Also here's the original video ↗</a>

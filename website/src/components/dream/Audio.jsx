@@ -1,4 +1,3 @@
-import { getSiteSound, subscribeSiteSound } from "../../audio/site-sound"
 import { useRef, useCallback, useEffect } from "react"
 
 export function useDreamAudio() {
@@ -18,7 +17,7 @@ export function useDreamAudio() {
     if (ctxRef.current) return ctxRef.current
     const ctx = new (window.AudioContext || window.webkitAudioContext)()
     const master = ctx.createGain()
-    master.gain.value = getSiteSound() && !mutedRef.current ? 0.5 : 0
+    master.gain.value = 0.5
     master.connect(ctx.destination)
     ctxRef.current = ctx
     masterRef.current = master
@@ -98,12 +97,8 @@ export function useDreamAudio() {
 
   const setMuted = useCallback((m) => {
     mutedRef.current = m
-    if (masterRef.current) masterRef.current.gain.value = m || !getSiteSound() ? 0 : 0.5
+    if (masterRef.current) masterRef.current.gain.value = m ? 0 : 0.5
   }, [])
-
-  useEffect(() => subscribeSiteSound(() => {
-    if (masterRef.current) masterRef.current.gain.value = getSiteSound() && !mutedRef.current ? 0.5 : 0
-  }), [])
 
   const isMuted = useCallback(() => mutedRef.current, [])
 

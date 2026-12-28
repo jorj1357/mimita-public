@@ -94,3 +94,14 @@ built frontend and on the live portfolio before accepting the release.
 
 Stage checks the uncompressed archive size plus 16 MiB of working headroom
 above the 5 GiB floor. The uploaded archive is already included in disk usage.
+
+
+### 2026-12-28 portfolio framing release
+
+Advance the frontend release base to the current portfolio clips release.
+Keep the API and persistent paths unchanged. The sound switch belongs to the
+portfolio header and other routes retain their native audio behavior.
+
+When staging a frontend with identical files, verify the active manifest and
+hard-link those files into the new release. Count only newly written bytes
+against the disk floor and retain the previous release for rollback.

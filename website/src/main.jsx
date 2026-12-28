@@ -1,4 +1,3 @@
-import SiteSound from "./components/SiteSound"
 import React from "react"
 import ReactDOM from "react-dom/client"
 
@@ -79,7 +78,6 @@ ReactDOM.createRoot(
   <React.StrictMode>
 
     <BrowserRouter>
-      <SiteSound />
 
       <Routes>
 

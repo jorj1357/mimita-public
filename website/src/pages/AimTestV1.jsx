@@ -1,4 +1,3 @@
-import { createSiteAudio } from "../audio/site-sound"
 import { useState, useEffect, useRef, useCallback } from "react"
 import { Link } from "react-router-dom"
 import Layout from "../components/Layout"
@@ -107,11 +106,11 @@ export default function AimTestV1() {
   const debugMode = isDebugMode()
 
   function getHitAudio() {
-    if (!hitAudioRef.current) hitAudioRef.current = createSiteAudio(ASSET_PATHS.hitSound)
+    if (!hitAudioRef.current) hitAudioRef.current = new Audio(ASSET_PATHS.hitSound)
     return hitAudioRef.current
   }
   function getMissAudio() {
-    if (!missAudioRef.current) missAudioRef.current = createSiteAudio(ASSET_PATHS.missSound)
+    if (!missAudioRef.current) missAudioRef.current = new Audio(ASSET_PATHS.missSound)
     return missAudioRef.current
   }
 
@@ -124,7 +123,7 @@ export default function AimTestV1() {
       img.onerror = () => console.log("[AimTrainer][Assets] " + label + " failed", JSON.stringify({ src: path }))
       img.src = path
     } else {
-      const audio = createSiteAudio(path)
+      const audio = new Audio(path)
       audio.oncanplaythrough = () => console.log("[AimTrainer][Assets] " + type + " loaded", JSON.stringify({ src: path }))
       audio.onerror = (e) => console.log("[AimTrainer][Assets] " + type + " failed", JSON.stringify({ src: path, error: e.message || "unknown", networkState: audio.networkState, readyState: audio.readyState }))
     }

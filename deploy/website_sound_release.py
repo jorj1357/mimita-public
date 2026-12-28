@@ -17,7 +17,7 @@ import tarfile
 import tempfile
 import time
 
-BASE = "75b7aef5fce0f5da06f3b810f9be626d87133944"
+BASE = "724644f8fea150f038493857cf893d76729bf3c4"
 FRONTEND_BASE = "f94b5636ff3431806b91e4966f85d2ecaa38a738"
 ROOT = Path("/root/mimita-site-live")
 FLOOR = 5 * 1024**3
@@ -103,11 +103,6 @@ def build(source, branch, out):
         if text.count(anchor) != 1 or text.count(route) != 1:
             raise ValueError("unexpected live route source")
         text = text.replace(anchor, 'import Portfolio from "./pages/Portfolio"\n' + anchor)
-        text = 'import SiteSound from "./components/SiteSound"\n' + text
-        router = '    <BrowserRouter>'
-        if text.count(router) != 1:
-            raise ValueError("unexpected live router")
-        text = text.replace(router, router + '\n      <SiteSound />')
         text = text.replace(route, route + '\n        <Route path="/jorj1357/portfolio" element={<Portfolio />} />')
         main.write_text(text, encoding="utf-8")
         artist = root / "website/src/pages/Socials-jorj.jsx"
@@ -182,9 +177,12 @@ def stage(source, archive, manifest, expected):
         raise ValueError("missing frontend")
     inherited = [e for e in prior["entries"] if not e["path"].startswith("website/dist/")]
     check_entries(old, inherited)
-    # The uploaded archive already occupies disk. Measure the bytes stage will write.
+    prior_entries = {e["path"]: e["sha256"] for e in prior["entries"] if frontend_path(e["path"])}
+    reused = {name for name, checksum in entries.items() if prior_entries.get(name) == checksum}
+    check_entries(old, [{"path": name, "sha256": entries[name]} for name in reused])
+    # Unchanged files are hard-linked from the verified active release.
     with tarfile.open(archive) as tar:
-        extracted_bytes = sum(item.size for item in tar if item.isfile())
+        extracted_bytes = sum(item.size for item in tar if item.isfile() and item.name not in reused)
     if shutil.disk_usage(ROOT).free < FLOOR + extracted_bytes + 16 * 1024**2:
         raise ValueError("disk headroom")
     dest = ROOT / "releases" / source
@@ -212,9 +210,12 @@ def stage(source, archive, manifest, expected):
     for name, data in members.items():
         path = dest / name
         path.parent.mkdir(parents=True, exist_ok=True)
-        with path.open("xb") as stream:
-            stream.write(data)
-        path.chmod(0o644)
+        if name in reused:
+            os.link(old / name, path)
+        else:
+            with path.open("xb") as stream:
+                stream.write(data)
+            path.chmod(0o644)
     combined = {**m, "entries": inherited + m["entries"], "frontend_only": True}
     fd = os.open(dest / "release-manifest.json", os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
     with os.fdopen(fd, "w") as stream:

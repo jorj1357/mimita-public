@@ -1,22 +1,16 @@
 import test from "node:test"
 import assert from "node:assert/strict"
 
-test("site sound starts off and silences active audio", async () => {
+test("portfolio sound starts off and notifies players", async () => {
   globalThis.localStorage = { getItem: () => null, setItem: () => {} }
-  globalThis.Audio = class extends EventTarget {
-    muted = false
-  }
   const sound = await import("../audio/site-sound.js")
   assert.equal(sound.getSiteSound(), false)
-  const audio = sound.createSiteAudio("test.mp3")
-  assert.equal(audio.muted, true)
   let changes = 0
   const unsubscribe = sound.subscribeSiteSound(() => changes++)
   sound.setSiteSound(true)
-  audio.dispatchEvent(new Event("play"))
-  assert.equal(audio.muted, false)
+  assert.equal(sound.getSiteSound(), true)
   sound.setSiteSound(false)
-  assert.equal(audio.muted, true)
+  assert.equal(sound.getSiteSound(), false)
   assert.equal(changes, 2)
   unsubscribe()
 })

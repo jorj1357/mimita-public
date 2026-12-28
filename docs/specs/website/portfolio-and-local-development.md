@@ -338,3 +338,20 @@ existing sound controls for all three clips. Keep the original files intact.
 The user requested middle sections after supplying audio-bearing files.
 Verify video dimensions, duration and non-silent audio, then check live mute
 and unmute behavior for each clip. Source links remain available.
+
+
+### 2026-12-28 portfolio-only sound and hero fit
+
+The Sound control appears only on /jorj1357/portfolio. It governs portfolio
+players, with sound off by default and 10% initial volume where supported.
+Other site pages retain their own audio behavior. The opening video keeps a
+square frame sized to the available viewport width and height. Show the entire
+frame without cropping, including on wide or short screens. Keep the header,
+title and caption visible when space permits.
+
+Decision log
+- The user reported the wide-screen hero showing a 16:9 cutout. Fit the square
+  player within the space remaining after the opening controls and caption.
+  Verify the frame bounds on wide desktop and narrow mobile viewports.
+- RocketGPU already uses the supplied David Smith file's first 15 seconds with
+  AAC audio. Verify the deployed asset and source audio before replacing it.

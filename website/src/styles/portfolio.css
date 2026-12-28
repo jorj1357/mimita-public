@@ -493,3 +493,48 @@
   text-decoration: underline;
   cursor: pointer;
 }
+
+/* Fit the complete square hero within the space left by the opening controls. */
+.portfolio-landing {
+  display: flex;
+  flex-direction: column;
+  max-height: calc(100vh - 22px);
+  max-height: calc(100svh - 22px);
+}
+.portfolio-landing > .portfolio-header,
+.portfolio-landing > .portfolio-title { flex: 0 0 auto; }
+.portfolio-landing .portfolio-feature {
+  display: flex;
+  flex: 0 1 auto;
+  flex-direction: column;
+  min-height: 0;
+  margin-bottom: 0;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+}
+.portfolio-video-stage {
+  display: grid;
+  place-items: center;
+  flex: 0 1 auto;
+  width: 100%;
+  min-height: 0;
+  aspect-ratio: 1;
+  container-type: size;
+}
+.portfolioPage .portfolio-feature .portfolio-video-stage video {
+  width: min(100cqw, 100cqh);
+  height: auto;
+  aspect-ratio: 1;
+  object-fit: fill;
+  box-sizing: border-box;
+  border: 2px solid #b52626;
+}
+.portfolio-landing .portfolio-feature figcaption {
+  flex: 0 0 auto;
+  text-align: center;
+  background: #050505;
+}
+.portfolio-landing .portfolio-video-actions { justify-content: center; }
+.portfolio-landing .portfolio-title h1 { font-size: clamp(20px, min(6vw, 8svh), 67px); }
+.portfolio-landing .portfolio-title p { font-size: clamp(15px, min(3vw, 4svh), 32px); }
