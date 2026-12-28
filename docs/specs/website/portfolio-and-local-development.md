@@ -198,3 +198,92 @@ Evidence contract
 - 2026-12-26, user request. Restore the locally available remix-named clip
   to the hero and move the current multiplayer clip to Networking. Retain
   the source audio for optional playback and link the supplied video.
+
+## Single-page portfolio landing
+
+### Rule R-PORTFOLIO-LANDING-05
+
+Open the portfolio in Mode 4. Keep history available by its existing route for
+later work, and remove links to history from the portfolio. Fill the square
+hero video frame by stretching the footage. On mobile, fit the navigation,
+title, video and caption in the first viewport without scrolling to see them.
+The remaining portfolio sections stay on the same page below the opening.
+
+Evidence contract
+
+- Good: a fresh visit shows Mode 4, no history links on the portfolio, and a
+  filled square video with the opening visible at mobile viewport sizes.
+- Bad: a history link remains, the hero letterboxes, or the opening requires
+  scrolling on a typical mobile viewport.
+- Check rendered layout at narrow and desktop widths and run the frontend build.
+
+### Decision log
+
+- 2026-12-27, user request, R-PORTFOLIO-LANDING-05. Make Mode 4 the default
+  and defer history navigation. Stretch the hero to fill its square frame,
+  keeping the opening within the mobile viewport. Preserve the remaining
+  content on the portfolio page and retain the history route for later.
+
+## Compact square portfolio media
+
+### Rule R-PORTFOLIO-CLIPS-06
+
+Keep the opening compact, with natural header and footer spacing. Display every
+portfolio video in a square frame filled by the source image. Provide media
+slots for jorj1357, 3cage and Roblox, with links to the supplied originals when
+local clips are unavailable. Prepare local, user-supplied footage with a
+repeatable command that trims and stretches it to a square. Preserve optional
+audio for manual playback and start videos muted.
+
+Existing owners and reuse
+
+- Portfolio.jsx renders the media and resolves prepared local assets.
+- portfolio.css owns the square frames and spacing.
+- website/scripts/prepare-portfolio-clip.py prepares local footage with FFmpeg.
+
+Evidence contract
+
+- Good: no viewport-sized gap before the header, square filled video frames,
+  and each new project has a local clip or an identifiable source link.
+- Bad: letterboxing from the player, missing source links, or overwriting an
+  existing clip without an explicit request.
+- Verify the frontend build and a generated local test clip's dimensions.
+
+### Decision log
+
+- 2026-12-27, user request. Remove viewport centering and use square filled
+  frames throughout. Add a local-file preparation command and retain source
+  links until the user supplies footage. This avoids fetching music from
+  external sites and makes repeatable clipping available.
+
+### 2026-12-27 decision
+
+Prepare the three requested portfolio visuals as local 20-second square clips.
+Use the Roblox segment beginning at 268 seconds. The standalone
+`content/videoeditorcmd/youtube_downloads.py` tool saves video-only streams
+under their titles in `output/ytdownloads/`. Audio requires a user-supplied
+local source. Verify the clips are 720 by 720 and appear in the frontend build.
+
+## Portfolio video sound
+
+### Rule R-PORTFOLIO-AUDIO-07
+
+Start each video muted. Provide a per-video sound button that changes the
+actual media element's muted state and reflects native control changes.
+Only offer sound for sources with an audio track. Identify silent sources
+clearly and retain their original links where available. Unmuting a video
+mutes the other portfolio videos.
+
+Evidence contract
+
+- Good: each audio-bearing video starts muted and a user gesture unmutes it.
+- Bad: a sound button claims to unmute a source without an audio stream, or
+  multiple videos remain audible at once.
+- Verify native volume changes, mobile and desktop browser playback, and
+  the deployed asset identities. Supply original local audio for silent clips.
+
+### Decision log
+
+- 2026-12-28, user request. Use a shared video control with muted playback by
+  default. Four existing clips lack audio streams. Keep their unavailable
+  state visible until original audio is supplied locally.

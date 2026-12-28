@@ -89,7 +89,7 @@
 }
 .portfolioPage .copy-button.copied { background: #16803b; color: white; }
 .portfolioPage .portfolio-preview { width: min(480px, 100%); margin: 16px 0; }
-.portfolioPage video, .portfolioPage .video-placeholder { display: block; width: 100%; aspect-ratio: 1; object-fit: contain; background: #000; }
+.portfolioPage video, .portfolioPage .video-placeholder { display: block; width: 100%; aspect-ratio: 1; object-fit: fill; background: #000; }
 .portfolioPage .silent-video figcaption button {
   font-size: inherit;
   color: var(--link-color);
@@ -228,7 +228,7 @@
   --content-width: 980px;
   --font-size: 19px;
   background: var(--background-color);
-  padding: 10px clamp(12px, 4vw, 60px) 50px;
+  padding: 10px clamp(12px, 4vw, 60px) 12px;
 }
 .portfolioPage::before { background-size: 1100px auto; background-repeat: repeat; }
 .portfolioPage > .portfolio-screen { max-width: 980px; margin: 0 auto; }
@@ -256,8 +256,8 @@
 }
 .portfolioPage .portfolio-feature video, .portfolioPage .portfolio-project-video video,
 .portfolioPage .silent-video video {
-  display: block; width: 100%; height: auto; max-height: 65vh;
-  aspect-ratio: 16 / 9; object-fit: contain; background: #080808;
+  display: block; width: 100%; height: auto; max-height: none;
+  aspect-ratio: 1; object-fit: fill; background: #080808;
 }
 .portfolioPage figure figcaption { padding: 5px 10px; color: #ddd; }
 .portfolioPage .portfolio-block { margin: 24px 0; }
@@ -287,7 +287,7 @@
   .portfolioPage video { scroll-behavior: auto; }
 }
 
-.portfolioPage .portfolio-feature video { aspect-ratio: 1; max-height: 55vh; }
+
 
 
 /* Tune artwork size and motion in data/portfolio-motion.js. */
@@ -369,7 +369,7 @@
   box-shadow: none;
   text-shadow: none;
 }
-.portfolioPage footer.portfolio-header { margin: 24px 0 0; }
+.portfolioPage footer.portfolio-header { margin: 10px 0 0; }
 .portfolioPage .featured-projects h4 { color: #fff; font-size: clamp(21px, 2.5vw, 30px); margin: 10px 0; }
 .spotify-embed { display: grid; gap: 6px; margin: 10px 0; max-width: 520px; }
 .spotify-embed iframe { border: 0; border-radius: 10px; width: 100%; }
@@ -409,7 +409,7 @@
   border: 2px solid #f00;
 }
 :is(.portfolio-mode-3, .portfolio-mode-4) .portfolio-feature,
-:is(.portfolio-mode-3, .portfolio-mode-4) .silent-video { padding: 6px; }
+:is(.portfolio-mode-3, .portfolio-mode-4) .silent-video { padding: 0; }
 :is(.portfolio-mode-3, .portfolio-mode-4) .portfolio-block > p,
 :is(.portfolio-mode-3, .portfolio-mode-4) .featured-projects article,
 :is(.portfolio-mode-3, .portfolio-mode-4) .featured-projects details > p {
@@ -458,4 +458,38 @@
   --art-x: var(--panel-art-1-x);
   --art-y: var(--panel-art-1-y);
   --art-angle: var(--panel-art-1-angle);
+}
+
+/* R-PORTFOLIO-CLIPS-06. Keep the opening compact and media square. */
+.portfolio-landing { display: flow-root; }
+.portfolioPage .portfolio-clip-preview {
+  width: 100%;
+  max-width: 720px;
+  margin: 12px 0;
+}
+.portfolio-clip-preview a { display: block; }
+.portfolio-clip-preview img {
+  display: block;
+  width: 100%;
+  aspect-ratio: 1;
+  object-fit: fill;
+}
+.portfolio-clip-preview figcaption a { display: inline; }
+
+/* R-PORTFOLIO-AUDIO-07. Controls share the video's actual mute state. */
+.portfolio-video-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 14px;
+  margin-top: 6px;
+}
+.portfolioPage .portfolio-video-actions button {
+  color: var(--link-color);
+  background: none;
+  border: 0;
+  padding: 2px 0;
+  font: inherit;
+  text-decoration: underline;
+  cursor: pointer;
 }

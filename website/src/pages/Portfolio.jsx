@@ -1,12 +1,16 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react"
 import { Link } from "react-router-dom"
-import SpotifyEmbed from "../components/SpotifyEmbed"
 import { makePortfolioOrnaments, portfolioMotion } from "../data/portfolio-motion"
 import "../styles/portfolio.css"
 
 const EMAIL = "ta999003@gmail.com"
 const GAMEPLAY_VIDEO = "/portfolio-multiplayer-20261226.mp4"
 const DUST2_VIDEO = "/portfolio-dust2-lucki.mp4"
+
+// Prepared local clips are added automatically by prepare-portfolio-clip.py.
+const preparedClips = import.meta.glob("../assets/portfolio-clips/*.mp4", {
+  eager: true, query: "?url", import: "default"
+})
 
 // R-PORTFOLIO-ART-04. Keep each panel's artwork fixed while Mode 4 is open.
 const PANEL_ART_SELECTOR = [
@@ -90,19 +94,24 @@ function PortfolioOrnaments({ motionEnabled, mode }) {
   )
 }
 
-function SilentVideo({ src, poster, label, motionEnabled, controls = false }) {
+function PortfolioVideo({ src, poster, label, motionEnabled, hasAudio = true, className = "portfolio-preview silent-video", children }) {
   const video = useRef(null)
   const userPaused = useRef(false)
   const [playing, setPlaying] = useState(false)
+  const [muted, setMuted] = useState(true)
+
   useEffect(() => {
     const element = video.current
     let inView = false
     function update() {
-      if (inView && motionEnabled && !userPaused.current) {
+      if (inView && !document.hidden && motionEnabled && !userPaused.current) {
         element.play().catch(() => {})
       } else {
         element.pause()
       }
+    }
+    function muteOtherVideo(event) {
+      if (event.detail !== element && !element.muted) element.muted = true
     }
     const observer = new IntersectionObserver(([entry]) => {
       inView = entry.isIntersecting
@@ -110,13 +119,16 @@ function SilentVideo({ src, poster, label, motionEnabled, controls = false }) {
     }, { threshold: 0.15 })
     observer.observe(element)
     document.addEventListener("visibilitychange", update)
+    window.addEventListener("portfolio-video-unmute", muteOtherVideo)
     return () => {
       observer.disconnect()
       document.removeEventListener("visibilitychange", update)
+      window.removeEventListener("portfolio-video-unmute", muteOtherVideo)
       element.pause()
     }
   }, [motionEnabled])
-  function toggle() {
+
+  function togglePlayback() {
     const element = video.current
     if (element.paused) {
       userPaused.current = false
@@ -126,12 +138,64 @@ function SilentVideo({ src, poster, label, motionEnabled, controls = false }) {
       element.pause()
     }
   }
+
+  function onVolumeChange() {
+    const element = video.current
+    setMuted(element.muted)
+    if (!element.muted) {
+      window.dispatchEvent(new CustomEvent("portfolio-video-unmute", { detail: element }))
+    }
+  }
+
+  function toggleSound() {
+    const element = video.current
+    if (element.muted && element.volume === 0) {
+      try { element.volume = 1 } catch { /* Some mobile browsers own volume. */ }
+    }
+    element.muted = !element.muted
+    onVolumeChange()
+  }
+
   return (
-    <figure className="portfolio-preview silent-video">
-      <video ref={video} src={src} poster={poster} controls={controls} playsInline muted loop autoPlay={motionEnabled} preload="metadata"
-        aria-label={label} onPlay={() => setPlaying(true)} onPause={() => setPlaying(false)} />
-      <figcaption>{label} ;; <button type="button" onClick={toggle}>{playing ? "Pause video" : "Play video"}</button></figcaption>
+    <figure className={className}>
+      <video ref={video} src={src} poster={poster} controls playsInline muted={muted}
+        loop autoPlay={motionEnabled} preload="metadata" aria-label={label}
+        onVolumeChange={onVolumeChange} onPlay={() => setPlaying(true)}
+        onPause={() => setPlaying(false)} />
+      <figcaption>
+        {children || label}
+        <span className="portfolio-video-actions">
+          <button type="button" onClick={togglePlayback}>{playing ? "Pause video" : "Play video"}</button>
+          {hasAudio ? (
+            <button type="button" onClick={toggleSound} aria-pressed={!muted}
+              aria-label={`${muted ? "Unmute" : "Mute"} ${label}`}>
+              {muted ? "Unmute sound" : "Mute sound"}
+            </button>
+          ) : <span>Audio unavailable</span>}
+        </span>
+      </figcaption>
     </figure>
+  )
+}
+
+function PortfolioClip({ project, videoId, label, motionEnabled, start = 0 }) {
+  const src = preparedClips[`../assets/portfolio-clips/${project}.mp4`]
+  const url = `https://www.youtube.com/watch?v=${videoId}${start ? `&t=${start}s` : ""}`
+  return (
+    <div className="portfolio-clip">
+      {src ? (
+        <PortfolioVideo src={src} label={label} motionEnabled={motionEnabled} hasAudio={false} />
+      ) : (
+        <figure className="portfolio-clip-preview">
+          <a href={url}>
+            <img src={`https://i.ytimg.com/vi/${videoId}/mqdefault.jpg`}
+              alt={`${label} on YouTube`} loading="lazy" />
+          </a>
+          <figcaption><a href={url}>Watch {label} on YouTube ↗</a></figcaption>
+        </figure>
+      )}
+      {src && <p><a href={url}>Original video ↗</a></p>}
+    </div>
   )
 }
 
@@ -149,8 +213,7 @@ function RocketProject() {
 
 export default function Portfolio() {
   const page = useRef(null)
-  const heroVideo = useRef(null)
-  const [mode, setMode] = useState(1)
+  const [mode, setMode] = useState(4)
   useStaticPanelArtwork(page, mode)
   const [motionEnabled, setMotionEnabled] = useState(() => {
     try {
@@ -159,11 +222,6 @@ export default function Portfolio() {
     } catch { /* Storage may be unavailable. */ }
     return !window.matchMedia("(prefers-reduced-motion: reduce)").matches
   })
-  useEffect(() => {
-    const video = heroVideo.current
-    if (motionEnabled) video.play().catch(() => {})
-    else video.pause()
-  }, [motionEnabled])
   function toggleMotion() {
     const next = !motionEnabled
     setMotionEnabled(next)
@@ -180,6 +238,7 @@ export default function Portfolio() {
     <main ref={page} className={`portfolioPage portfolio-mode-${mode}`} id="top">
       <PortfolioOrnaments motionEnabled={motionEnabled} mode={mode === 4 ? 3 : mode} />
       <div className="portfolio-screen">
+        <div className="portfolio-landing">
         <header className="portfolio-header">
           <Link to="/">← Back to MiMITA.fun</Link>
           <button type="button" className="portfolio-motion-toggle" aria-pressed={motionEnabled} onClick={toggleMotion}>
@@ -189,18 +248,17 @@ export default function Portfolio() {
             title="Cycle normal, full-page contrast, professional, and static artwork modes" onClick={() => setMode(current => current % 4 + 1)}>
             Mode {mode}
           </button>
-          <Link to="/jorj1357/history">History ↗</Link>
         </header>
         <section className="portfolio-title" aria-labelledby="portfolio-name">
           <h1 id="portfolio-name">jorj1357 ≈ Tyler Ali</h1>
           <p>C++ engineer and real-time systems maker guy</p>
         </section>
-        <figure className="portfolio-feature">
-          <video ref={heroVideo} controls autoPlay={motionEnabled} muted loop playsInline preload="metadata"
-            src={DUST2_VIDEO} poster="/portfolio-dust2-lucki-poster.jpg"
-            aria-label="MiMITA Dust2 gameplay" />
-          <figcaption>This is MiMITA footage. It's Team Deathmatch mode, on the map "dust2cyberiav4". Sickest 180 no-look flick at 0:24 btw ;;;;;<a href="https://www.youtube.com/watch?v=YnvTKsPvc7E">Also here's the original video ↗</a></figcaption>
-        </figure>
+        <PortfolioVideo className="portfolio-feature" src={DUST2_VIDEO}
+          poster="/portfolio-dust2-lucki-poster.jpg" label="MiMITA Dust2 gameplay" motionEnabled={motionEnabled}>
+          This is MiMITA footage. It's Team Deathmatch mode, on the map "dust2cyberiav4". Sickest 180 no-look flick at 0:24 btw ;;;;;
+          <a href="https://www.youtube.com/watch?v=YnvTKsPvc7E">Also here's the original video ↗</a>
+        </PortfolioVideo>
+        </div>
 
         <section className="portfolio-block">
           <h2>So who are you #randomkid</h2>
@@ -221,7 +279,7 @@ export default function Portfolio() {
               <h4>Networking</h4>
               <p>A player can run the game with <code>"path/to/mimita.exe --server"</code> to host a session. Each player runs a client that connects to that host, even the host themselves. ICE and libjuice help establish connections.</p>
               <p>I work on client-side prediction, server reconciliation and lag compensation, so movement and interactions feel responsive and don't suck, even across different connections.</p>
-              <SilentVideo motionEnabled={motionEnabled} src={GAMEPLAY_VIDEO} controls
+              <PortfolioVideo motionEnabled={motionEnabled} src={GAMEPLAY_VIDEO}
                 label="MiMITA networking · Me vs KLEBNiKOV" />
               <h4>Physics and p99 240fps net_graph 1 727fps donk 1v5 mirage clutch level performance</h4>
               <p>The collision system uses broad-phase filtering to limit detailed checks. Continuous collision detection helps account for motion between simulation ticks, like if a bullet is traveling ~99,928.53 m/s at a 60hz tick rate, it comes out to be ~1665 meters in 1/60th of a second, which, without continuous collision detection, would result in tunneling, which sucks. Also NPC navigation uses Recast.</p>
@@ -232,10 +290,10 @@ export default function Portfolio() {
               <p>I use Blender, Visual Studio Code, FL Studio, ChatGPT, OpenCode and notes to develop and document work. I use AI to inspect code, investigate problems and propose changes, then review evidence and test the result. I want to make tools that let people solve more problems themselves.</p>
               <p><a href="https://github.com/jorj1357/mimita-public">GitHub public source ↗</a></p>
             </details>
-            <SilentVideo motionEnabled={motionEnabled} src="/portfolio-creator-tools.mp4" label="Using creator tools inside MiMITA like a boss" />
+            <PortfolioVideo motionEnabled={motionEnabled} src="/portfolio-creator-tools.mp4" label="Using creator tools inside MiMITA like a boss" />
           </article>
           <article>
-            <SilentVideo motionEnabled={motionEnabled} src="/portfolio-rocketgpu.mp4" label="RocketGPU physics recreation" />
+            <PortfolioVideo hasAudio={false} motionEnabled={motionEnabled} src="/portfolio-rocketgpu.mp4" label="RocketGPU physics recreation" />
             <h4>1.1 Rocket League recreation</h4>
             <p>If you can build MiMITA on your device, you can play this mode right now. I compared functions that help recreate physics against a recorded RL replay, tick by tick. The goal was to reproduce the replay's exact information, with 0 tolerances, using code.</p>
             <RocketProject />
@@ -243,10 +301,11 @@ export default function Portfolio() {
           <article>
             <h3>2. jorj1357</h3>
             <p>My main music artist project, with tracks released on streaming platforms.</p>
+            <PortfolioClip project="jorj1357" videoId="ZsiJ1P6rYDw" label="jorj1357 video" motionEnabled={motionEnabled} />
             <details><summary>Listen to tracks</summary>
-              <SpotifyEmbed id="1Lcf1wNp5feZOvHIjjIvqq" title="sometimes im inconsistent" />
-              <SpotifyEmbed id="4C4wDfpBE98WeOaNimstF1" title="？？" />
-              <SpotifyEmbed id="2zU4FsPP1Hz5NJv4P4gDXk" title="MiMITA theme v1" />
+              <p><a href="https://open.spotify.com/track/1Lcf1wNp5feZOvHIjjIvqq">sometimes im inconsistent on Spotify ↗</a></p>
+              <p><a href="https://open.spotify.com/track/4C4wDfpBE98WeOaNimstF1">？？ on Spotify ↗</a></p>
+              <p><a href="https://open.spotify.com/track/2zU4FsPP1Hz5NJv4P4gDXk">MiMITA theme v1 on Spotify ↗</a></p>
               <p><a href="https://open.spotify.com/artist/4Hdu6WV1G7zlNAs22Uv9Qn">Spotify artist ↗</a> ;; <Link to="/jorj1357">Artist page</Link></p>
               <p><a href="https://osu.ppy.sh/beatmaps/artists/556">I can't believe I became an osu! Featured Artist ↗</a> ;; <a href="https://osu.ppy.sh/home/news/2026-08-09-new-featured-artist-jorj1357">Announcement ↗</a></p>
             </details>
@@ -254,15 +313,17 @@ export default function Portfolio() {
           <article>
             <h4>2.1 3cage</h4>
             <p>Another music project I worked on for a shorter time.</p>
+            <PortfolioClip project="3cage" videoId="nage43yLyU8" label="3cage video" motionEnabled={motionEnabled} />
             <details><summary>Listen to 3cage</summary>
               <p>3cage was an experiment; if I focus on a specific genre, and a more professional release style, and better promotion across social media, could I reach 1,000,000 monthly listeners on Spotify before the end of 2024? I didn't. I got to ~440 max. But that's huge evidence for the belief that, with skill/value, you can gain a following/do significant things, even from absolute 0.</p>
-              <SpotifyEmbed id="2IONszCJQJUJBjQ8fxonLn" title="OY OY OY" />
-              <Link to="/3cage">Artist page ↗</Link>
+              <p><a href="https://open.spotify.com/track/2IONszCJQJUJBjQ8fxonLn">OY OY OY on Spotify ↗</a></p>
+              <a href="https://www.youtube.com/watch?v=nage43yLyU8">3cage video ↗</a>
             </details>
           </article>
           <article>
             <h4>2.2 Roblox games</h4>
             <p>Early games I built, including Infinite Dungeon Slayer (best) and Knife Tag (second best).</p>
+            <PortfolioClip project="roblox" videoId="q0Uo8iWzxzU" label="Roblox games video" motionEnabled={motionEnabled} start={268} />
             <details><summary>Games and links</summary> 
               <ul>
                 <li><a href="https://www.roblox.com/games/126120811396387">Infinite Dungeon Slayer ↗</a></li>
@@ -273,7 +334,6 @@ export default function Portfolio() {
               </ul>
             </details>
           </article>
-          <p><Link to="/jorj1357/history" onClick={() => window.scrollTo(0, 0)}>Explore the history and evidence →</Link></p>
         </section>
 
         <section className="portfolio-block" id="contact">

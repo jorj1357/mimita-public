@@ -51,3 +51,21 @@ accepting a public-edge response, which may be cached.
   matched the package, the public assets and readiness endpoint returned
   HTTP 200, and a labeled crash test was delivered. Preserve the legacy
   checkout while persistent links and rollback still depend on it.
+
+## Routine frontend releases
+
+A frontend-only release builds the frontend from an exact pushed commit.
+The website diff from the active source may contain only frontend paths.
+The live API, dependencies, environment and persistent links remain unchanged.
+Prepare a SHA-named release by hard-linking the immutable active runtime
+except its dist directory and manifest. Install the verified new dist in the
+new release. Switch the current symlink atomically and verify origin index,
+public assets and API readiness. Restore the previous symlink on failure.
+Retain the previous release for rollback and enforce the 5 GiB disk floor.
+
+### Decision log
+
+- 2026-12-28, portfolio publication request. Add a guarded frontend-only
+  release path that preserves the live API byte-for-byte. The bootstrap
+  helper is pinned to initial separation and cannot activate a second release.
+  Verify the frontend diff, archive hashes, origin and rollback behavior.
