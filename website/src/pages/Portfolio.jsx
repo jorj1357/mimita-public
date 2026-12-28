@@ -190,7 +190,7 @@ function PortfolioClip({ project, videoId, label, motionEnabled, start = 0 }) {
   return (
     <div className="portfolio-clip">
       {src ? (
-        <PortfolioVideo src={src} label={label} motionEnabled={motionEnabled} hasAudio={false} />
+        <PortfolioVideo src={src} label={label} motionEnabled={motionEnabled} />
       ) : (
         <figure className="portfolio-clip-preview">
           <a href={url}>

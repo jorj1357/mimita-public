@@ -84,3 +84,10 @@ Preserve the currently active portfolio frontend and API while overlaying the
 site sound owner and its audio consumers. Build from an exact pushed commit,
 verify the new frontend and retain the previous release for rollback. This
 avoids activating unrelated frontend or API changes in the shared checkout.
+
+
+### 2026-12-28 portfolio clip release
+
+Advance the guarded frontend release base to the active sound-control release.
+Retain the API and previous release. Verify the three supplied clips in the
+built frontend and on the live portfolio before accepting the release.

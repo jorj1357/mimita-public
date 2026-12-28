@@ -327,3 +327,14 @@ Use one site sound owner and the existing portfolio player controls. Keep local
 clips with their supplied audio. Replacing video-only files requires an
 audio-bearing source. Retain the existing motion toggle and bound the fall
 period to make the default movement observable.
+
+
+### 2026-12-28 supplied audio clips
+
+Under R-PORTFOLIO-CLIPS-06 and R-WEBSITE-SOUND-01, use the three supplied
+originals for jorj1357, 3cage and Roblox. Take 15 seconds centered on each
+source duration, stretch to 720 by 720, and preserve AAC audio. Expose the
+existing sound controls for all three clips. Keep the original files intact.
+The user requested middle sections after supplying audio-bearing files.
+Verify video dimensions, duration and non-silent audio, then check live mute
+and unmute behavior for each clip. Source links remain available.

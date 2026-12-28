@@ -17,7 +17,7 @@ import tarfile
 import tempfile
 import time
 
-BASE = "abcc5b3c8dc6b82f95dc0b7c3e7a538b564a5494"
+BASE = "75b7aef5fce0f5da06f3b810f9be626d87133944"
 FRONTEND_BASE = "f94b5636ff3431806b91e4966f85d2ecaa38a738"
 ROOT = Path("/root/mimita-site-live")
 FLOOR = 5 * 1024**3
