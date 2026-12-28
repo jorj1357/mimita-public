@@ -1,3 +1,4 @@
+import { createSiteAudio } from "../audio/site-sound"
 import { useState, useEffect, useRef } from "react"
 import { Link } from "react-router-dom"
 import Layout from "../components/Layout"
@@ -130,7 +131,7 @@ export default function ChiliRace() {
 
   function getMusic() {
     if (!musicRef.current) {
-      musicRef.current = new Audio(ASSET_PATHS.music)
+      musicRef.current = createSiteAudio(ASSET_PATHS.music)
       musicRef.current.loop = true
       musicRef.current.volume = MUSIC_VOLUME
     }
@@ -152,19 +153,19 @@ export default function ChiliRace() {
     musicFadeRef.current = requestAnimationFrame(step)
   }
   function getClickAudio() {
-    if (!clickAudioRef.current) clickAudioRef.current = new Audio(ASSET_PATHS.clickSound)
+    if (!clickAudioRef.current) clickAudioRef.current = createSiteAudio(ASSET_PATHS.clickSound)
     return clickAudioRef.current
   }
   function getLoseAudio() {
-    if (!loseAudioRef.current) loseAudioRef.current = new Audio(ASSET_PATHS.loseSound)
+    if (!loseAudioRef.current) loseAudioRef.current = createSiteAudio(ASSET_PATHS.loseSound)
     return loseAudioRef.current
   }
   function getCountAudio() {
-    if (!countAudioRef.current) countAudioRef.current = new Audio(ASSET_PATHS.countSound)
+    if (!countAudioRef.current) countAudioRef.current = createSiteAudio(ASSET_PATHS.countSound)
     return countAudioRef.current
   }
   function getGoAudio() {
-    if (!goAudioRef.current) goAudioRef.current = new Audio(ASSET_PATHS.goSound)
+    if (!goAudioRef.current) goAudioRef.current = createSiteAudio(ASSET_PATHS.goSound)
     return goAudioRef.current
   }
   function playCountdownTick() {

@@ -76,3 +76,11 @@ Portfolio release `abcc5b3c8dc6b82f95dc0b7c3e7a538b564a5494` activated
 successfully from `55d63f0618dff8d81013ca958ca2902824127958`. The origin and
 public index matched the packaged frontend, API readiness passed, and the
 previous release remains intact. No API restart or database change occurred.
+
+
+### 2026-12-28 site sound release decision
+
+Preserve the currently active portfolio frontend and API while overlaying the
+site sound owner and its audio consumers. Build from an exact pushed commit,
+verify the new frontend and retain the previous release for rollback. This
+avoids activating unrelated frontend or API changes in the shared checkout.

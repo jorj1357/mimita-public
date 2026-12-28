@@ -295,3 +295,35 @@ Release `abcc5b3c8dc6b82f95dc0b7c3e7a538b564a5494` is live at
 three audio-bearing clips start muted, play after unmuting and mute each
 other. RocketGPU, jorj1357, 3cage and Roblox still require original audio
 files. Their controls show Audio unavailable.
+
+
+## Site sound and initial portfolio motion
+
+### Rule R-WEBSITE-SOUND-01
+
+The site header exposes a Sound on/off control. Sound starts off for a new
+visitor and the choice is retained when storage is available. Off silences
+site-owned media and synthesized audio. On permits playback subject to browser
+policies and the individual video mute control. Videos start at volume 0.10
+where the browser permits programmatic volume. Preserve the audio streams of
+provided clips. A clip without an audio stream remains labeled unavailable.
+
+### Rule R-PORTFOLIO-MOTION-07
+
+Mode 4 opens with falling artwork moving immediately. The motion toggle can
+pause it. Keep the stationary panel artwork from R-PORTFOLIO-ART-04 and bound
+fall durations so the movement is visible during the first visit.
+
+### Evidence and decisions
+
+Good evidence includes a visible Sound control on every route, video volume
+0.10, silent playback when off, and changing ornament positions over a short
+sample in Mode 4. Bad evidence includes audible playback while off, a silent
+clip presented as containing audio, or stationary ornaments while motion is on.
+Browser and device volume restrictions remain a review item.
+
+2026-12-28, user requests for global sound and moving Mode 4 backgrounds.
+Use one site sound owner and the existing portfolio player controls. Keep local
+clips with their supplied audio. Replacing video-only files requires an
+audio-bearing source. Retain the existing motion toggle and bound the fall
+period to make the default movement observable.

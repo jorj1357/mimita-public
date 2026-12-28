@@ -1,3 +1,5 @@
+import { useSiteSound } from "../audio/useSiteSound"
+import { setSiteSound } from "../audio/site-sound"
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react"
 import { Link } from "react-router-dom"
 import { makePortfolioOrnaments, portfolioMotion } from "../data/portfolio-motion"
@@ -58,14 +60,14 @@ function useStaticPanelArtwork(root, mode) {
 function PortfolioOrnaments({ motionEnabled, mode }) {
   const [count, setCount] = useState(portfolioMotion.lowPowerImages)
   const ornaments = useMemo(() => makePortfolioOrnaments(
-    mode === 3 ? Math.ceil(portfolioMotion.maxImages / portfolioMotion.mode3.countDivisor) : portfolioMotion.maxImages,
+    mode >= 3 ? Math.ceil(portfolioMotion.maxImages / portfolioMotion.mode3.countDivisor) : portfolioMotion.maxImages,
     Math.random, mode
   ), [mode])
   useEffect(() => {
     const small = window.matchMedia("(max-width: 720px)")
     function update() {
       const lowPower = navigator.hardwareConcurrency && navigator.hardwareConcurrency <= 4
-      const divisor = mode === 3 ? portfolioMotion.mode3.countDivisor : 1
+      const divisor = mode >= 3 ? portfolioMotion.mode3.countDivisor : 1
       const limit = !motionEnabled ? portfolioMotion.reducedMotionImages
         : small.matches ? (lowPower ? portfolioMotion.lowPowerImages : portfolioMotion.mobileImages)
         : portfolioMotion.maxImages
@@ -97,12 +99,24 @@ function PortfolioOrnaments({ motionEnabled, mode }) {
 function PortfolioVideo({ src, poster, label, motionEnabled, hasAudio = true, className = "portfolio-preview silent-video", children }) {
   const video = useRef(null)
   const userPaused = useRef(false)
+  const soundEnabled = useSiteSound()
   const [playing, setPlaying] = useState(false)
-  const [muted, setMuted] = useState(true)
+  const [inView, setInView] = useState(false)
+  const [locallyMuted, setLocallyMuted] = useState(false)
+  const muted = !soundEnabled || locallyMuted || !inView
 
   useEffect(() => {
     const element = video.current
-    let inView = false
+    try { element.volume = 0.1 } catch { /* Some mobile browsers own volume. */ }
+    const observer = new IntersectionObserver(([entry]) => {
+      setInView(entry.isIntersecting)
+    }, { threshold: 0.15 })
+    observer.observe(element)
+    return () => observer.disconnect()
+  }, [])
+
+  useEffect(() => {
+    const element = video.current
     function update() {
       if (inView && !document.hidden && motionEnabled && !userPaused.current) {
         element.play().catch(() => {})
@@ -110,23 +124,10 @@ function PortfolioVideo({ src, poster, label, motionEnabled, hasAudio = true, cl
         element.pause()
       }
     }
-    function muteOtherVideo(event) {
-      if (event.detail !== element && !element.muted) element.muted = true
-    }
-    const observer = new IntersectionObserver(([entry]) => {
-      inView = entry.isIntersecting
-      update()
-    }, { threshold: 0.15 })
-    observer.observe(element)
+    update()
     document.addEventListener("visibilitychange", update)
-    window.addEventListener("portfolio-video-unmute", muteOtherVideo)
-    return () => {
-      observer.disconnect()
-      document.removeEventListener("visibilitychange", update)
-      window.removeEventListener("portfolio-video-unmute", muteOtherVideo)
-      element.pause()
-    }
-  }, [motionEnabled])
+    return () => document.removeEventListener("visibilitychange", update)
+  }, [inView, motionEnabled])
 
   function togglePlayback() {
     const element = video.current
@@ -139,27 +140,32 @@ function PortfolioVideo({ src, poster, label, motionEnabled, hasAudio = true, cl
     }
   }
 
-  function onVolumeChange() {
+  function toggleSound() {
     const element = video.current
-    setMuted(element.muted)
-    if (!element.muted) {
-      window.dispatchEvent(new CustomEvent("portfolio-video-unmute", { detail: element }))
+    if (!soundEnabled) {
+      setSiteSound(true)
+      setLocallyMuted(false)
+      element.muted = false
+      element.play().catch(() => {})
+    } else {
+      setLocallyMuted(!locallyMuted)
+      element.muted = !locallyMuted
+      if (locallyMuted) element.play().catch(() => {})
     }
   }
 
-  function toggleSound() {
+  function onVolumeChange() {
     const element = video.current
-    if (element.muted && element.volume === 0) {
-      try { element.volume = 1 } catch { /* Some mobile browsers own volume. */ }
+    if (!soundEnabled && !element.muted) element.muted = true
+    else if (soundEnabled && inView && element.muted !== locallyMuted) {
+      setLocallyMuted(element.muted)
     }
-    element.muted = !element.muted
-    onVolumeChange()
   }
 
   return (
     <figure className={className}>
       <video ref={video} src={src} poster={poster} controls playsInline muted={muted}
-        loop autoPlay={motionEnabled} preload="metadata" aria-label={label}
+        data-site-sound-managed="" loop autoPlay={motionEnabled} preload="metadata" aria-label={label}
         onVolumeChange={onVolumeChange} onPlay={() => setPlaying(true)}
         onPause={() => setPlaying(false)} />
       <figcaption>
@@ -215,17 +221,10 @@ export default function Portfolio() {
   const page = useRef(null)
   const [mode, setMode] = useState(4)
   useStaticPanelArtwork(page, mode)
-  const [motionEnabled, setMotionEnabled] = useState(() => {
-    try {
-      const saved = localStorage.getItem("portfolio-motion")
-      if (saved !== null) return saved === "on"
-    } catch { /* Storage may be unavailable. */ }
-    return !window.matchMedia("(prefers-reduced-motion: reduce)").matches
-  })
+  const [motionEnabled, setMotionEnabled] = useState(true)
   function toggleMotion() {
     const next = !motionEnabled
     setMotionEnabled(next)
-    try { localStorage.setItem("portfolio-motion", next ? "on" : "off") } catch { /* Optional preference. */ }
   }
 
   useEffect(() => {
@@ -236,7 +235,7 @@ export default function Portfolio() {
 
   return (
     <main ref={page} className={`portfolioPage portfolio-mode-${mode}`} id="top">
-      <PortfolioOrnaments motionEnabled={motionEnabled} mode={mode === 4 ? 3 : mode} />
+      <PortfolioOrnaments motionEnabled={motionEnabled} mode={mode} />
       <div className="portfolio-screen">
         <div className="portfolio-landing">
         <header className="portfolio-header">
@@ -293,7 +292,7 @@ export default function Portfolio() {
             <PortfolioVideo motionEnabled={motionEnabled} src="/portfolio-creator-tools.mp4" label="Using creator tools inside MiMITA like a boss" />
           </article>
           <article>
-            <PortfolioVideo hasAudio={false} motionEnabled={motionEnabled} src="/portfolio-rocketgpu.mp4" label="RocketGPU physics recreation" />
+            <PortfolioVideo motionEnabled={motionEnabled} src="/portfolio-rocketgpu.mp4" label="RocketGPU physics recreation" />
             <h4>1.1 Rocket League recreation</h4>
             <p>If you can build MiMITA on your device, you can play this mode right now. I compared functions that help recreate physics against a recorded RL replay, tick by tick. The goal was to reproduce the replay's exact information, with 0 tolerances, using code.</p>
             <RocketProject />

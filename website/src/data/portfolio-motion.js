@@ -29,12 +29,12 @@ export const portfolioMotion = {
 export function makePortfolioOrnaments(count, random = Math.random, mode = 1) {
   const between = (a, b) => a + random() * (b - a)
   const c = portfolioMotion
-  const professional = mode === 3
+  const professional = mode >= 3
   return Array.from({ length: count }, (_, i) => {
     // Spread starting positions across the viewport, with jitter in each column.
     const x = ((i * 17) % count + random()) / count * 110 - 5
     const speed = Math.abs(c.speedMin + (c.speedMax - c.speedMin) * Math.pow(random(), 1 / c.speedBias))
-    const duration = c.fallSeconds / Math.max(speed, 0.01)
+    const duration = mode === 4 ? 35 + random() * 35 : c.fallSeconds / Math.max(speed, 0.01)
     const minTurns = professional ? c.mode3.minTurnsPerSecond : c.minTurnsPerSecond
     const maxTurns = professional ? c.mode3.maxTurnsPerSecond : c.maxTurnsPerSecond
     const turns = minTurns + Math.pow(random(), c.rotationBias) * (maxTurns - minTurns)
