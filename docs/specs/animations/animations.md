@@ -2850,3 +2850,38 @@ a compatibility surface.
   observe hash A -> B, a new revision, a changed applied skeleton transform
   and a rendered frame consuming it with no rebuild and no animation JSON
   change.
+
+### 2026-12-31 — Primitive-part rig under R-ANIM-LUA-03 (context `ctx-e38c5aa8cf20`)
+
+Primitive-part actors added by `R-MAP-EDITOR-AUTHORED-ACTOR-01` reuse the same
+`LuauAnim` owner as avatars. Their synthetic skeleton root is
+`__primitive_root` and each authored part is one named node with one
+`PhysicalBodyPart`. `animation.rig_info` returns those actual part names and a
+rest-hierarchy hash; `animation.claim` and `animation.set_pose` accept named
+parts with local rotation/translation/scale, reject unknown names/non-finite or
+out-of-range values atomically, and keep the last valid pose. A primitive rig
+with more than six parts rejects claim because the existing mode-5
+`RagdollStatePacket` has six slots.
+
+The server writes the accepted pose to the primitive skeleton before NPC
+body samples/snapshots are built each fixed tick, so collision/hit validation follows the
+animated parts. Replication uses mode-5 slots in `rig_info.nodes` order:
+`position` = local translation, `orientation` = local rotation quaternion,
+`hitCenter` = local scale. Clients interpolate through the existing
+`RagdollReplicationState` prev/target buffer, apply the local pose to the
+primitive skeleton, and emit bounded 30 Hz `anim.primitive.pose.applied` samples
+(part names, local/world transforms, tick/source tick) for continuity
+measurement; 30 Hz is twice the packet arrival rate so consecutive samples do
+not alias the packet rate. Mode-5 sampling presents one arriving packet interval behind the
+newest packet (`now - clamp(targetMs - prevMs, 60..120 ms)`) so a two-sample
+buffer interpolates across the interval, hands off continuously at the next
+packet, and does not compress a late or batched delivery into a fast spike. A fixed 100 ms delay with only two samples falls before `prevMs` at
+the 15 Hz snapshot arrival and would step every packet; the shared
+`RagdollReplicationState::sample` fallback is left unchanged for other modes
+and filed as `issue-c3e55bcb26e8` (2026-12-31, context `ctx-e38c5aa8cf20`).
+The client's procedural animation returns before legacy branches for primitive
+rigs; no second pose writer is added. Good evidence: consecutive applied
+samples advance by small bounded angular/position steps with no discontinuity
+after packet interpolation; both clients match while the script holds one
+pose. Bad evidence: a snap, a rejected pose changing a node, or rendered parts
+diverging from server hitboxes.

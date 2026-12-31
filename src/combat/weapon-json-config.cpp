@@ -952,4 +952,234 @@ bool hasCachedWeaponDefinitionRoot()
     return !gWeaponConfigRoot.empty();
 }
 
+namespace {
+WeaponViewModelConfig parseViewModelSpecForLuau(const json& root)
+{
+    WeaponViewModelConfig cfg;
+    if (root.contains("model") && root["model"].is_object())
+        cfg.modelPath = root["model"].value("path", std::string());
+    if (root.contains("viewmodel") && root["viewmodel"].is_object())
+    {
+        const json& vm = root["viewmodel"];
+        cfg.enabled = vm.value("enabled", true);
+        if (vm.contains("position") && vm["position"].is_array() &&
+            vm["position"].size() >= 3)
+            cfg.positionOffset = glm::vec3(
+                vm["position"][0].get<float>(), vm["position"][1].get<float>(),
+                vm["position"][2].get<float>());
+        if (vm.contains("rotation_degrees") &&
+            vm["rotation_degrees"].is_array() &&
+            vm["rotation_degrees"].size() >= 3)
+            cfg.rotationDegrees = glm::vec3(
+                vm["rotation_degrees"][0].get<float>(),
+                vm["rotation_degrees"][1].get<float>(),
+                vm["rotation_degrees"][2].get<float>());
+        if (vm.contains("scale") && vm["scale"].is_array() &&
+            vm["scale"].size() >= 3)
+            cfg.scale = glm::vec3(vm["scale"][0].get<float>(),
+                                  vm["scale"][1].get<float>(),
+                                  vm["scale"][2].get<float>());
+        if (vm.contains("color") && vm["color"].is_array() &&
+            vm["color"].size() >= 3)
+            cfg.color = glm::vec3(vm["color"][0].get<float>(),
+                                  vm["color"][1].get<float>(),
+                                  vm["color"][2].get<float>());
+    }
+    if (root.contains("ads") && root["ads"].is_object())
+    {
+        const json& ads = root["ads"];
+        cfg.ads.enabled = ads.value("enabled", true);
+        if (ads.contains("position") && ads["position"].is_array() &&
+            ads["position"].size() >= 3)
+            cfg.ads.positionOffset = glm::vec3(
+                ads["position"][0].get<float>(), ads["position"][1].get<float>(),
+                ads["position"][2].get<float>());
+        if (ads.contains("rotation_degrees") &&
+            ads["rotation_degrees"].is_array() &&
+            ads["rotation_degrees"].size() >= 3)
+            cfg.ads.rotationDegrees = glm::vec3(
+                ads["rotation_degrees"][0].get<float>(),
+                ads["rotation_degrees"][1].get<float>(),
+                ads["rotation_degrees"][2].get<float>());
+        cfg.ads.blendRate = std::clamp(
+            ads.value("blend_rate", cfg.ads.blendRate), 1.0f, 60.0f);
+        cfg.ads.blendSeconds = std::clamp(
+            ads.value("blend_seconds", cfg.ads.blendSeconds), 0.0f, 2.0f);
+        cfg.ads.fov = std::clamp(
+            ads.value("fov", cfg.ads.fov), 0.0f, 180.0f);
+    }
+    if (root.contains("animations") && root["animations"].is_object())
+    {
+        const json& anims = root["animations"];
+        if (anims.contains("fire") && anims["fire"].is_object())
+        {
+            const json& fire = anims["fire"];
+            cfg.hasFireAnim = true;
+            cfg.fireAnim.duration = fire.value("duration", 0.12f);
+            if (fire.contains("position_offset") &&
+                fire["position_offset"].is_array() &&
+                fire["position_offset"].size() >= 3)
+                cfg.fireAnim.positionOffset = glm::vec3(
+                    fire["position_offset"][0].get<float>(),
+                    fire["position_offset"][1].get<float>(),
+                    fire["position_offset"][2].get<float>());
+            if (fire.contains("rotation_offset") &&
+                fire["rotation_offset"].is_array() &&
+                fire["rotation_offset"].size() >= 3)
+                cfg.fireAnim.rotationOffset = glm::vec3(
+                    fire["rotation_offset"][0].get<float>(),
+                    fire["rotation_offset"][1].get<float>(),
+                    fire["rotation_offset"][2].get<float>());
+            cfg.fireAnim.recover = fire.value("recover", true);
+        }
+        if (anims.contains("reload_pose") &&
+            anims["reload_pose"].is_object())
+        {
+            const json& rp = anims["reload_pose"];
+            cfg.hasReloadPose = true;
+            if (rp.contains("position") && rp["position"].is_array() &&
+                rp["position"].size() >= 3)
+                cfg.reloadPose.position = glm::vec3(
+                    rp["position"][0].get<float>(),
+                    rp["position"][1].get<float>(),
+                    rp["position"][2].get<float>());
+            if (rp.contains("rotation") && rp["rotation"].is_array() &&
+                rp["rotation"].size() >= 3)
+                cfg.reloadPose.rotation = glm::vec3(
+                    rp["rotation"][0].get<float>(),
+                    rp["rotation"][1].get<float>(),
+                    rp["rotation"][2].get<float>());
+        }
+    }
+    return cfg;
+}
+
+bool validWeaponAssetPath(const json& root, const char* key,
+                          std::string& error)
+{
+    if (!root.contains(key) || !root[key].is_string())
+        return true;
+    const std::string path = root[key].get<std::string>();
+    if (path.empty())
+        return true;
+    if (path.size() > 260 || path.find("..") != std::string::npos)
+    {
+        error = std::string("invalid_asset_path:") + key;
+        return false;
+    }
+    return true;
+}
+} // namespace
+
+bool parseLuauWeaponDefinition(const std::string& id,
+                               const json& spec,
+                               WeaponDefinition& outDef,
+                               WeaponViewModelConfig& outVm,
+                               std::string& error)
+{
+    if (id.empty() || id.size() > 64)
+    {
+        error = "invalid_weapon_id";
+        return false;
+    }
+    if (!spec.is_object())
+    {
+        error = "spec_must_be_object";
+        return false;
+    }
+    const WeaponDefinition* base =
+        WeaponRegistry::instance().getBase(id);
+    if (!base)
+    {
+        error = "unknown_weapon_id";
+        return false;
+    }
+    if (spec.contains("model") && spec["model"].is_object())
+    {
+        if (!validWeaponAssetPath(spec["model"], "path", error))
+            return false;
+    }
+    if (spec.contains("render") && spec["render"].is_object())
+    {
+        const json& render = spec["render"];
+        if (render.contains("projectile") && render["projectile"].is_object())
+        {
+            if (!validWeaponAssetPath(render["projectile"], "model", error))
+                return false;
+        }
+        if (render.contains("explosion") && render["explosion"].is_object())
+        {
+            const json& explosion = render["explosion"];
+            for (const char* key : {"markTexture", "shockwaveModel",
+                                    "shockwaveTexture"})
+            {
+                if (!validWeaponAssetPath(explosion, key, error))
+                    return false;
+            }
+        }
+    }
+    json overlay = spec;
+    overlay["id"] = id;
+    WeaponDefinition def = *base;
+    applyWeaponJson(def, overlay);
+    def.id = id;
+    def.executionType = weaponExecutionTypeForBehavior(def.behaviorType);
+    auto finite = [](float v) { return std::isfinite(v); };
+    if (!finite(def.damage) || def.damage < 0.0f || def.damage > 1.0e6f ||
+        !finite(def.damageScale) || !finite(def.headshotMultiplier) ||
+        !finite(def.fireDelay) || def.fireDelay < 0.001f ||
+        def.fireDelay > 60.0f ||
+        !finite(def.reloadTime) || def.reloadTime < 0.0f ||
+        def.reloadTime > 60.0f ||
+        def.magazineSize < 0 || def.magazineSize > 100000 ||
+        def.pelletCount < 1 || def.pelletCount > 64 ||
+        !finite(def.spread) || def.spread < 0.0f || def.spread > 180.0f ||
+        !finite(def.projectileSpeed) || def.projectileSpeed < 0.0f ||
+        def.projectileSpeed > 100000.0f ||
+        !finite(def.projectileRadius) || def.projectileRadius < 0.0f ||
+        def.projectileRadius > 100.0f ||
+        !finite(def.projectileLifetime) || def.projectileLifetime < 0.0f ||
+        def.projectileLifetime > 120.0f)
+    {
+        error = "invalid_gameplay_range";
+        return false;
+    }
+    for (const auto& entry : def.customParams)
+    {
+        if (!finite(entry.second))
+        {
+            error = "non_finite_custom_param";
+            return false;
+        }
+    }
+    outDef = def;
+    outVm = parseViewModelSpecForLuau(overlay);
+    return true;
+}
+
+bool applyLuauWeaponDefinition(const std::string& id,
+                               const json& spec,
+                               std::string& error)
+{
+    WeaponDefinition def;
+    WeaponViewModelConfig vm;
+    if (!parseLuauWeaponDefinition(id, spec, def, vm, error))
+        return false;
+    WeaponRegistry::instance().setLuauDefinition(def);
+    WeaponConfig::instance().setOverride(id, vm);
+    return true;
+}
+
+void clearLuauWeaponDefinition(const std::string& id)
+{
+    WeaponRegistry::instance().clearLuauDefinition(id);
+    WeaponConfig::instance().clearOverride(id);
+}
+
+void clearLuauWeaponDefinitions()
+{
+    WeaponRegistry::instance().clearLuauDefinitions();
+    WeaponConfig::instance().clearOverrides();
+}
+
 } // namespace WeaponData

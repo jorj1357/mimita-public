@@ -102,9 +102,25 @@ bool clientProjectSnapshot(std::string& json, std::string& revision);
 bool takeClientProjectChanged(std::string& json, std::string& revision);
 bool interactionsSnapshot(std::string& json, std::uint64_t& revision);
 bool takeInteractionsChanged(std::string& json, std::uint64_t& revision);
+// R-TDM-LUAU-WEAPON-01: canonical validated Luau weapon definition snapshot.
+bool weaponsSnapshot(std::string& json, std::uint64_t& revision);
+bool takeWeaponsChanged(std::string& json, std::uint64_t& revision);
+bool applyRemoteWeaponDefinitions(const std::string& json,
+                                  std::uint64_t revision,
+                                  std::uint32_t tick);
+// R-AIM-MP-03..06: installs the replicated presentation-only tool visuals
+// snapshot for client rendering and local camera/sensitivity modifiers.
+bool applyRemoteToolVisuals(const std::string& json,
+                            std::uint64_t revision,
+                            std::uint32_t tick);
 bool applyRemoteClientProject(const std::string& projectId,
                               const std::string& json,
                               const std::string& revision);
+// R-TDM-LUAU-LIFECYCLE-01: installs the replicated authoritative map-vote
+// snapshot for client-context scripts (read-only presentation state).
+bool applyRemoteMapVote(const std::string& json,
+                        std::uint64_t revision,
+                        std::uint32_t tick);
 
 // One-line status for the terminal/editor.
 std::string status();

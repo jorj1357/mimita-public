@@ -50,8 +50,13 @@ UIButtonState uiButton(GLFWwindow* win, const char* text, UIRect r, glm::vec4 co
 
     UIButtonState s;
     const bool rawHovered = pointIn(fbx, fby, fbR);
-    s.pressed = rawHovered && gMouseDown;
-    s.clicked = !gUiEditMode && rawHovered && gMouseClickEdge && !gDropdownModalActive;
+    // Locked gameplay cursors (cursor_mode 2) must never activate UI; raw
+    // geometric hover is retained only for the bounded negative diagnostic.
+    const bool pointerInteractive = mimita::game::hostCursorMode() != 2;
+    s.hovered = pointerInteractive && rawHovered;
+    s.pressed = pointerInteractive && rawHovered && gMouseDown;
+    s.clicked = pointerInteractive && !gUiEditMode && rawHovered &&
+        gMouseClickEdge && !gDropdownModalActive;
     if (s.clicked) {
         gMouseClickEdge = false;
         gMouseClickEdgeFramesRemaining = 0;
@@ -62,8 +67,7 @@ UIButtonState uiButton(GLFWwindow* win, const char* text, UIRect r, glm::vec4 co
 
     const char* key = id ? id : text;
 
-    s.hovered = rawHovered;
-    if (rawHovered) {
+    if (s.hovered) {
         gHoverOwnerKey = key;
     }
 
@@ -105,13 +109,15 @@ UIButtonState uiButton(GLFWwindow* win, const char* text, UIRect r, glm::vec4 co
         StructuredLogger::instance().shouldLog(
             StructuredCategory::Gui, StructuredLevel::Important)) {
         const char* rejectionReason = s.clicked ? "accepted" :
-            (gUiEditMode ? "ui_edit_mode" :
-             (!gMouseClickEdge ? "mouse_click_edge_missing" :
-              (gDropdownModalActive ? "dropdown_modal_active" : "unknown")));
+            (!pointerInteractive ? "cursor_locked" :
+             (gUiEditMode ? "ui_edit_mode" :
+              (!gMouseClickEdge ? "mouse_click_edge_missing" :
+               (gDropdownModalActive ? "dropdown_modal_active" : "unknown"))));
         nlohmann::json fields = {
             {"element_id", key ? key : ""},
             {"text", text ? text : ""},
             {"raw_hovered", rawHovered},
+            {"pointer_interactive", pointerInteractive},
             {"pressed", s.pressed},
             {"clicked", s.clicked},
             {"mouse_down", gMouseDown},
@@ -119,6 +125,7 @@ UIButtonState uiButton(GLFWwindow* win, const char* text, UIRect r, glm::vec4 co
             {"ui_edit_mode", gUiEditMode},
             {"dropdown_modal_active", gDropdownModalActive},
             {"cursor_mode", mimita::game::hostCursorMode()},
+            {"frame", UISys::gFrame},
             {"decision", s.clicked ? "accepted" : "rejected"},
             {"rejection_reason", rejectionReason}
         };
@@ -148,9 +155,13 @@ UIButtonState uiButton(GLFWwindow* win, const char* text, UIRect r, glm::vec4 co
     return s;
 }
 
-bool uiCheckbox(GLFWwindow* win, const char* label, UIRect r, bool* value)
+bool uiCheckbox(GLFWwindow* win, const char* label, UIRect r, bool* value,
+                const char* id)
 {
-    UIButtonState s = uiButton(win, *value ? "ON" : "OFF", r, *value ? glm::vec4(0.2f,0.8f,0.35f,1) : glm::vec4(0.7f,0.25f,0.25f,1));
+    const char* key = id ? id : label;
+    UIButtonState s = uiButton(win, *value ? "ON" : "OFF", r,
+        *value ? glm::vec4(0.2f,0.8f,0.35f,1) : glm::vec4(0.7f,0.25f,0.25f,1),
+        key);
     GuiCoordinateSystem& cs = GuiCoordinateSystem::instance();
     uiDrawText(label, cs.designToScreenX(r.x + r.w + 14.0f),
                cs.designToScreenY(r.y + 10.0f), 0.42f, {0.88f,0.9f,0.94f,1});
@@ -173,7 +184,8 @@ static bool drawSlider(GLFWwindow* win, const char* label, UIRect fbR,
     double fbx = mx, fby = my;
     cs.cursorWindowToScreen(mx, my, fbx, fby);
 
-    bool hovered = pointIn(fbx, fby, fbR);
+    const bool pointerInteractive = mimita::game::hostCursorMode() != 2;
+    bool hovered = pointerInteractive && pointIn(fbx, fby, fbR);
     if (!gUiEditMode && hovered && gMouseDown) {
         float t = std::clamp((float(fbx) - fbR.x) / fbR.w, 0.0f, 1.0f);
         *value = minValue + t * (maxValue - minValue);
@@ -194,8 +206,10 @@ static bool drawSlider(GLFWwindow* win, const char* label, UIRect fbR,
 }
 
 bool uiSlider(GLFWwindow* win, const char* label, UIRect r, float* value,
-              float minValue, float maxValue)
+              float minValue, float maxValue, const char* id)
 {
+    const char* key = id ? id : label;
+    uiTrackWidget(key ? key : "slider", r);
     return drawSlider(win, label, GuiCoordinateSystem::instance().designToScreen(r),
                       value, minValue, maxValue, false);
 }

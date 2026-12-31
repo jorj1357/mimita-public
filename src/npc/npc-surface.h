@@ -35,6 +35,7 @@ enum class NavCapability : uint8_t
     Fly,
     Roll,
     Teleport,
+    Ladder,
 };
 
 // One standable surface detected inside a grid column. Multiple surfaces may

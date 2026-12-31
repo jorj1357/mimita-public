@@ -8,6 +8,11 @@ namespace MimitaNet {
 
 #pragma pack(push, 1)
 
+// Normalized secondary/aim action bit carried in InputPacket::movementFlags.
+// Existing bits 0..19 are movement report flags; this bit is input intent only
+// and is never interpreted by movement validation.
+constexpr uint32_t INPUT_MOVEMENT_FLAG_SECONDARY_HELD = 1u << 24;
+
 struct InputCommandRedundancySlot
 {
     uint32_t inputCommandSequence = 0;

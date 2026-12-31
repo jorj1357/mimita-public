@@ -89,6 +89,12 @@ void closeScript(const std::string& scriptId);
 // branch. Returns true when Luau owns this actor and has written the skeleton.
 bool applyOwnedPose(Player& player);
 
+// Applies the accepted Luau pose for actorId directly to a caller-owned Player
+// skeleton (server NPC primitive rigs, which do not run client presentation
+// updateProceduralAnimation). Returns false when actorId is not claimed.
+bool applyOwnedPoseForActor(std::uint32_t actorId, Player& player,
+                            std::uint64_t tickOverride = 0);
+
 // Called by the renderer after it consumed the current skeleton pose. Emits a
 // bounded first-render event per (revision, has-pose) transition.
 void noteRendered(const Player& player, std::uint64_t frameId);

@@ -67,6 +67,7 @@ const char* traversalTypeName(TraversalType type)
         case TraversalType::Dash:     return "dash";
         case TraversalType::DashJump: return "dash_jump";
         case TraversalType::RocketJump: return "rocket_jump";
+        case TraversalType::Ladder:   return "ladder";
     }
     return "walk";
 }
@@ -99,6 +100,8 @@ TraversalType NpcTraversalExecutor::select(Npc& npc, const NpcNavResult& nav,
     const float dz = nav.heightDelta;
     const float dist = nav.distance;
 
+    if (nav.capability == NavCapability::Ladder)
+        return TraversalType::Ladder;
     if (nav.hasGap) {
         if (!dashReady) { feasible = false; return TraversalType::Walk; }
         return dz > tuning.traversal.stepUpM
@@ -302,11 +305,19 @@ NpcTraversalStep NpcTraversalExecutor::update(Npc& npc, const NpcNavResult& nav,
             }
             break;
         }
+        case TraversalType::Ladder:
+            // Shared movement kernel owns attach/climb/detach. Steering keeps
+            // pushing toward the ladder waypoint; no jump/dash is needed.
+            break;
     }
 
     // Fail when the actor stops making progress (do not retry forever).
-    if (planar < mLastDist - tuning.progressEpsilonM) {
-        mLastDist = planar;
+    // A ladder climb makes progress vertically while planar distance stays
+    // fixed on the ladder face, so use the remaining vertical distance there.
+    const float progressMetric = (mType == TraversalType::Ladder)
+        ? std::fabs(target.z - npc.body.pos.z) : planar;
+    if (progressMetric < mLastDist - tuning.progressEpsilonM) {
+        mLastDist = progressMetric;
         mNoProgressTicks = 0;
     } else {
         ++mNoProgressTicks;

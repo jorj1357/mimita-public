@@ -73,8 +73,10 @@ UIButtonState uiButton(GLFWwindow* win, const char* text, UIRect r, glm::vec4 co
                         const char* hoverSound = nullptr,
                         const char* clickSound = nullptr,
                         float fontSize = 0.0f);
-bool uiCheckbox(GLFWwindow* win, const char* label, UIRect r, bool* value);
-bool uiSlider(GLFWwindow* win, const char* label, UIRect r, float* value, float minValue, float maxValue);
+bool uiCheckbox(GLFWwindow* win, const char* label, UIRect r, bool* value,
+                const char* id = nullptr);
+bool uiSlider(GLFWwindow* win, const char* label, UIRect r, float* value, float minValue, float maxValue,
+              const char* id = nullptr);
 bool uiSliderScreen(GLFWwindow* win, const char* label, UIRect r, float* value,
                     float minValue, float maxValue);
 void uiPlaceholderImageButton(GLFWwindow* win, const char* label, UIRect r);
@@ -118,6 +120,7 @@ void uiRenderFrameDebugOverlay(GLFWwindow* win, const char* activeScene, bool wo
 
 // Widget tracking for GUI editor
 const std::vector<UITrackedWidget>& uiGetTrackedWidgets();
+const std::vector<UITrackedWidget>& uiGetStableTrackedWidgets();
 void uiTrackWidget(const char* id, UIRect designRect);
 
 // Coordinate debug overlay

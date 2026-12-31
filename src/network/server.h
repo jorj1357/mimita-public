@@ -264,6 +264,10 @@ struct ServerActorDamageRequest
     uint64_t correlationId = 0;
     uint32_t mapEpoch = 0;
     uint32_t serverTick = 0;
+    // Tool/runtime attribution (AimTools and other generic tool owners).
+    std::string damageId;
+    std::string toolId;
+    std::string actionId;
 };
 
 struct ServerDamageResult
@@ -272,6 +276,7 @@ struct ServerDamageResult
     bool killed = false;
     int healthBefore = 0;
     int healthAfter = 0;
+    int damageApplied = 0;
     ActorBodyPart bodyPart = ActorBodyPart::Unknown;
     uint8_t partHealthBefore = 0;
     uint8_t partHealthAfter = 0;

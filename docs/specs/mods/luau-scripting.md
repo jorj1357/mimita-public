@@ -436,6 +436,8 @@ Exposed server API (capability-scoped, all validated):
 | `actor.play_action(actor, action_id, phase)` | request an authored action/phase | server-owned action evaluator, validates ids |
 | `actor.set_phase_tint(actor, phase, material_or_color)` | presentation tint of a phase | visual only, never damage |
 | `trigger.on(event, fn)` | receive volume events | registration only |
+| `trigger.add(spec)` / `trigger.on_touch(fn)` / `trigger.on_leave(fn)` | script-owned fixed-tick trigger volumes; optional `block`/`block_id` + block-local `offset` binds position, size and orientation to the authoritative authored block owner, tracks move/resize, emits `luau.trigger.binding.*` on missing/deleted/restored blocks, and removes owned triggers on script reload/removal/failure | server-only, capability-scoped; actors are tested at their authoritative position inside the oriented box |
+| `world.get_block(id)` / `world.set_block(id, changes)` | read/update runtime authored-block state by stable ID (`color`, `opacity`, `visible`, `enabled`, `collision`, `material`, `position`, `size`, `rotation`) | server-authoritative overlay through `MapConfigRegistry` and the existing map config snapshot replication; validated atomically (invalid IDs, unknown/out-of-range properties, client context and undeclared capability reject without partial changes). Authored base is restored on script stop/reload/failure/removal so runtime presentation never persists into the map document |
 | `profile.grant(player, item, qty)` | profile transaction | server-authorized op, idempotent |
 | `world.give_item`, `world.set_flag` | world-scoped state | bounded, persisted with world |
 | `npc.request_goal(actor, goal)` | provide the NPC's current authored destination to the shared navigation mechanism | server-only, target must belong to the loaded world; goal is bounded (`duration_seconds` in (0, 600]); Luau owns destination commitment, route choice, route variation, and replan timing; native navigation computes bounded reachable route facts and executes the selected movement. One `luau.world.npc_goal` row per accepted actor carries `decision_id`, `actor`, `source_hash`, `kind`, goal position, `tolerance`, `ticks`; they join to `npc.goal-changed` (`goal_decision`, `goal_script_hash`, `goal_source`, `goal_pos`) and `npc.goal.outcome` (`reached`/`expired`/`superseded`/`cleared`/`preempted`). Malformed or unknown-actor requests emit `luau.world.npc_goal.rejected` with `reason_code` and change nothing |
@@ -1410,6 +1412,25 @@ proven 1:1.
 Context: `issue-f671d8d149fd`; the capability map is
 [luau-rpg-capability-gap.md](luau-rpg-capability-gap.md).
 
+### 2026-12-29 — Interactive Lua proof capture
+
+Decision, context `ctx-c515ade87ef8`, issue `issue-551d13c0da34`. Creators need to trace a
+visible button through native input, Lua API use and handler outcomes in the
+process journal. Keep ordinary API aggregates for continuous play and allow
+explicit script-filtered per-call capture for debugging. Log authorization
+separately from operation results. GUI button state changes report on-screen,
+hover, press and click state. A rendered widget alone cannot prove its action
+succeeded. Verify a click against its native event, script outcome and the
+feature owner's applied event. Missing evidence leaves the action unproven.
+
+Set `MIMITA_LUAU_TRACE_SCRIPT` in the process environment before launch to a
+script ID, or `*` for all scripts. The host emits `luau.api.checked` for each
+capability check and `luau.handler.completed` for callback returns. These
+events can be very frequent for tick handlers. Limit capture duration and
+unset the variable for normal play. `gui.button.state` reports state changes
+in the native GUI host. Its `on_screen` field checks rectangle intersection
+with the design viewport and does not establish lack of occlusion.
+
 ### 2026-12-15 — Discoverable capability registry v2 (C02)
 
 Decision: promote `config/luau/capabilities.json` from static metadata to the
@@ -1583,3 +1604,64 @@ following and blending in Luau. A project should be able to copy or import
 that library and edit its behavior live. Preserve existing modes while the
 replacement is verified. This is a direction for further specification and
 implementation; the complete menu and TDM migration remain open.
+
+### 2026-12-31 — Runtime authored-object access and block-bound triggers
+
+Context: `issue-71388a825c56`, `issue-90346cebf5f2`, `ctx-36de0dc146aa`.
+Problem observed: `trigger.add` accepted only standalone position/size/radius,
+so moving an authored block left the trigger at its old coordinates; no Luau
+operation could update an authored block's runtime color/opacity/visual while
+preserving the authored base.
+
+Decision:
+- Add server-only, capability-scoped `world.get_block(id)` and
+  `world.set_block(id, changes)` operating on the existing `MapConfigRegistry`
+  authored blocks. Validated fields are `color`, `opacity`, `visible`,
+  `enabled`, `collision`, `material`, `position`, `size`, `rotation`.
+  Validation is atomic and rejects missing IDs, unknown properties,
+  out-of-range/non-finite values, client context, undeclared capabilities, and a
+  block already overlaid by another active script. Successful writes mutate the
+  existing map owner and replicate through the existing authoritative map
+  config snapshot; no second block or replication owner is created.
+- Keep each script's original authored values in an in-memory overlay record
+  and restore them on script stop/reload/failure/removal (`luau.block.overlay_released`);
+  runtime presentation is not persisted into the map document.
+- Extend `trigger.add(spec)` with optional `block`/`block_id` and block-local
+  `offset`. Bound triggers derive position, half-size and orientation from the
+  authored block through the map owner, refresh only when the map revision or
+  block count changes, emit `luau.trigger.binding.updated` on move/resize,
+  `luau.trigger.binding.missing` + deactivate on deletion/disable,
+  `luau.trigger.binding.restored` on return, and `luau.trigger.binding.rejected`
+  + id 0 when added for a missing block. Trigger volumes are owned per script
+  and removed (`luau.trigger.removed`) on reload/removal/failure so no ghost
+  trigger remains.
+- Rejected alternatives: a parallel Luau-owned block table (duplicates the map
+  owner and breaks editor save/load and collision parity); client-local color
+  only (second client cannot observe the authoritative highlight); polling
+  every block per frame (unnecessary scan; revision-gated refresh reuses the
+  map owner); persisting runtime highlights into map JSON (would leak Play Test
+  state into authored content).
+- Falsifiable check: a Play Test scenario with a real server Luau script
+  creates/uses an authored spawn-region block, updates its color/opacity on
+  player touch/leave with two overlapping players (no premature reset; red
+  while any player inside, restored only on last leave), moves/resizes the
+  block through `world.set_block` and observes the bound trigger touch only at
+  the new location (old location inactive), spawns an actor on touch, and
+  observes replication on a second client; negative cases cover invalid block
+  ID, invalid property, client-context mutation denial, missing/deleted bound
+  block diagnostic, and script reload cleanup with no ghost trigger. Evidence
+  is recorded on the two issues and in the changelog.
+
+Replication follow-up (2026-12-31): a dedicated-server two-client run showed
+that `serverSendMapConfigSnapshotToPlayer` skipped the first joiner because
+`isHost` is assigned to the first accepted session for administration. In a
+dedicated process that client owns no local editor/project, so skipping it
+left its authored blocks stale while a later joiner received updates. Decision:
+skip the map-config snapshot only for an integrated listen-server host
+(`player.isHost` without a dedicated-server command line); dedicated servers
+send to every connected player. The first join still gets the current snapshot
+and later revisions, and client apply remains the existing authoritative
+snapshot path. Falsifiable check: both clients in the two-client run log
+`map.geometry.snapshot.applied` for the moved/red/black revisions and render the
+same block state; the integrated listen-server host keeps sharing its local
+registry without receiving a duplicate snapshot.

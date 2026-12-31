@@ -45,3 +45,21 @@ or whatm issing to do that
 ### 2026-12-24T22:00:54.469Z — object-ops-clarification
 
 User clarification codex-object-hierarchy-clarification-20261224: actor limbs should be general editable parts, and Rope, Rod and Attachment should all be hierarchy parents and children. Explorer must allow dropping any authored object on any other authored object with arbitrary nesting. Reject cycles and invalid transforms. Preserve rig bindings, stable IDs and independent constraint endpoints. Folder organization remains separate. Implement mixed-kind nesting, inherited frames for non-spatial parents, undo/save/reload and GUI/command/Luau parity. Verify Rope and Rod runtime behavior under parent-frame edits and endpoint movement. This extends the existing handoff; it remains unimplemented.
+
+## Research finding (test)
+
+### 2026-12-31T00:40:09.226Z — game-authoring-plan
+
+Finding: `finding-c124568161a1` (pass)
+
+Generation 1722 run 20261231_003920: editor.request world.group_model and world.set_primary now execute through MapEditor; PASS 11/11 scenario game_authoring_shape_request_v1. Remaining shared-op gaps (universal parenting, Explorer model rows/arrow, copy/paste, reparent rotation/scale) remain.
+
+Data: {
+  "collected_utc": "2026-12-31T00:40:09.078Z",
+  "commit": "6cf2756ca031fc8001464703d0a2de12dcecc983",
+  "dirty": true,
+  "file_sha256": "b2a0e0db35958a1f98fe0fbb1139de33acfb8c1c33cff1e0e3d4b47e4aba5fce",
+  "generation": 1722,
+  "path": "devscripts/scenarios/game_authoring_shape_request_v1.json",
+  "run_id": "20261231_003920"
+}

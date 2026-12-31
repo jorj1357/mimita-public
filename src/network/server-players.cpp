@@ -43,6 +43,7 @@
 #include "config/spawn-velocity-config.h"
 #include "config/movement-config.h"
 #include "motion/motion-policy.h"
+#include "tools/aim-tool-runtime.h"
 #include "debug/debug-log.h"
 #include "debug/structured-log.h"
 
@@ -1767,6 +1768,19 @@ void simulatePlayer(ServerPlayer& p, const HeadlessWorld& world)
             ? applyRuntimeMovementTuning(*roleMove)
             : makeCurrentRuntimeMovementConfig();
         LuauMotionPolicy::applyMovementOverlay(cfg);
+        // Per-actor tool/action speed modifier (scope/bow charge): identity
+        // when no modifier is active, so non-trainer modes are unchanged.
+        const float toolSpeedScale =
+            AimTools::movementSpeedScale(p.id, false);
+        if (toolSpeedScale > 0.0f &&
+            std::fabs(toolSpeedScale - 1.0f) > 1e-4f) {
+            cfg.groundSpeed *= toolSpeedScale;
+            cfg.airSpeed *= toolSpeedScale;
+            if (cfg.sourceMaxSpeed > 0.0f)
+                cfg.sourceMaxSpeed *= toolSpeedScale;
+            if (cfg.speedLimitEnabled && cfg.speedLimit > 0.0f)
+                cfg.speedLimit *= toolSpeedScale;
+        }
         // R-MOVE-GROUND-DIRECT-01: input packets carry camera-relative axes.
         // The shared movement kernel consumes world-space directions.
         const glm::vec2 packetWish = p.input.wish;
@@ -1806,6 +1820,69 @@ void simulatePlayer(ServerPlayer& p, const HeadlessWorld& world)
         MovementStepResult stepResult = applyPostCollisionMovementWithSpecials(
             state, cmd, effectiveCfg, collision, SERVER_DT, preEvents);
         applyMovementStateToServerPlayer(stepResult.state, p);
+        if (preEvents.ladderAttached || preEvents.ladderDetached ||
+            preEvents.ladderClimbing || preEvents.ladderAttachRejected)
+        {
+            const std::string ladderId(preEvents.ladderId.data());
+            const uint32_t ladderTick = static_cast<uint32_t>(cmd.clientSimulationTick);
+            if (preEvents.ladderAttached)
+                StructuredLogger::instance().writeEvent(
+                    StructuredCategory::Physics, StructuredLevel::Important,
+                    "ladder.attach", std::to_string(p.id),
+                    "server actor attached to ladder", ladderTick,
+                    {{"actor", p.id}, {"ladder", ladderId},
+                     {"tick", ladderTick}, {"entry", "climb"}},
+                    __FILE__, __LINE__, __FUNCTION__);
+            if (preEvents.ladderDetached)
+            {
+                const char* reason = preEvents.ladderDetachReason == 1
+                    ? "removed" : preEvents.ladderDetachReason == 2
+                    ? "top" : preEvents.ladderDetachReason == 3
+                    ? "bottom" : preEvents.ladderDetachReason == 4
+                    ? "jump" : "left_volume";
+                StructuredLogger::instance().writeEvent(
+                    StructuredCategory::Physics, StructuredLevel::Important,
+                    "ladder.detach", std::to_string(p.id),
+                    "server actor detached from ladder", ladderTick,
+                    {{"actor", p.id}, {"ladder", ladderId},
+                     {"tick", ladderTick}, {"reason", reason}},
+                    __FILE__, __LINE__, __FUNCTION__);
+                if (preEvents.ladderJumpedOff)
+                    StructuredLogger::instance().writeEvent(
+                        StructuredCategory::Physics, StructuredLevel::Important,
+                        "ladder.jump_off", std::to_string(p.id),
+                        "server actor jumped off ladder", ladderTick,
+                        {{"actor", p.id}, {"ladder", ladderId},
+                         {"tick", ladderTick},
+                         {"velocity", {p.vel.x, p.vel.y, p.vel.z}}},
+                        __FILE__, __LINE__, __FUNCTION__);
+            }
+            if (preEvents.ladderClimbing && (ladderTick % 6u) == 0u)
+                StructuredLogger::instance().writeEvent(
+                    StructuredCategory::Physics, StructuredLevel::Important,
+                    "ladder.climb", std::to_string(p.id),
+                    "server actor climbing ladder", ladderTick,
+                    {{"actor", p.id}, {"ladder", ladderId},
+                     {"tick", ladderTick},
+                     {"speed", preEvents.ladderSpeed},
+                     {"height", preEvents.ladderHeight},
+                     {"position", {p.pos.x, p.pos.y, p.pos.z}}},
+                    __FILE__, __LINE__, __FUNCTION__);
+            if (preEvents.ladderAttachRejected)
+            {
+                const char* rejectReason = preEvents.ladderRejectReason == 1
+                    ? "wrong_side" : preEvents.ladderRejectReason == 2
+                    ? "out_of_bounds" : "lateral";
+                StructuredLogger::instance().writeEvent(
+                    StructuredCategory::Physics, StructuredLevel::Important,
+                    "ladder.attach_rejected", std::to_string(p.id),
+                    "server actor ladder entry rejected", ladderTick,
+                    {{"actor", p.id}, {"ladder", ladderId},
+                     {"tick", ladderTick}, {"reason", rejectReason},
+                     {"position", {p.pos.x, p.pos.y, p.pos.z}}},
+                    __FILE__, __LINE__, __FUNCTION__);
+            }
+        }
         // Keep the input owner in packet coordinates for fallback commands.
         if (cfg.directGroundDirection)
             p.input.wish = packetWish;
@@ -2285,8 +2362,10 @@ SnapshotEntity makePlayerEntity(const ServerPlayer& player)
         out.px = bp.x;
         out.py = bp.y;
         out.pz = bp.z;
-        const glm::vec3 bv = player.hasAcceptedClientTransform
-            ? player.lastAcceptedClientVelocity : player.vel;
+        const glm::vec3 bv = player.movement.ladder.attached
+            ? player.vel
+            : (player.hasAcceptedClientTransform
+                ? player.lastAcceptedClientVelocity : player.vel);
         out.vx = bv.x;
         out.vy = bv.y;
         out.vz = bv.z;
@@ -2473,6 +2552,15 @@ SnapshotEntity makePlayerEntity(const ServerPlayer& player)
     out.godballVx = player.godballVx;
     out.godballVy = player.godballVy;
     out.godballVz = player.godballVz;
+    {
+        const MovementLadderState& ladder = player.movement.ladder;
+        out.ladderIdHash = ladder.ladderSerial;
+        out.ladderSerial = static_cast<uint8_t>(ladder.attachSerial & 0xFFu);
+        const uint8_t reason = static_cast<uint8_t>(
+            std::min<uint32_t>(ladder.detachReason, 7u));
+        out.ladderState = static_cast<uint8_t>(
+            (ladder.attached ? 1u : 0u) | (reason << 1));
+    }
     return out;
 }
 

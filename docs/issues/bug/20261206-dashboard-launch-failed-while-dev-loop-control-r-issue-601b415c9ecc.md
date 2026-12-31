@@ -133,3 +133,21 @@ Source reference: `dashboard-launch-recovery-user-20261217`
 ### 2026-12-17T19:21:28.574Z — dashboard-permanent-fix
 
 Source repair completed in post_build_verify.py, hotswap.py and check-dashboard-launch.py. Verification is PID-scoped with explicit stop intent required for exclusions; unexpected exits still fail. Matching failed marker retired only after verified promotion. 63 focused tests passed. Live launch check passed for generation 1357, run 20261217_191951_01, report .dev/launch-reports/2026-12-17T19-19-51.965Z. Historical 1355 was not re-promoted. Live multi-client stop during a swap remains unproven.
+
+## Agent suggestion
+
+### 2026-12-29T17:31:55.955Z — daemon-gui-reliability
+
+Control framing follow-up, context ctx-6cec230a0707. Live status measured 74949 bytes, exceeding the old single recv(65536). Shared newline framing now passes fragmented UTF-8 tests and live snapshot on client 2320, server 19924, run 20261229_172228. Earlier failure phase was not captured, so the precise cause of that incident remains unconfirmed. Daemon 24144 answered health and status. See docs/changelog/2026-12-29/20261229-dev-loop-control-framing.md.
+
+## User context
+
+### 2026-12-29T17:32:11.301Z — daemon-gui-reliability
+
+<!-- user-context:ctx-6cec230a0707 -->
+Context: `ctx-6cec230a0707`
+Source reference: `codex-daemon-20261229-01`
+
+```text
+why dev loop daemon unreachable lets mkae it so its never not reachable i thougth in events.jsonl it epxoses buttons i press like luau.button.(name of the button in the project).press or unpress or hover etc events we have those?
+```

@@ -15,6 +15,7 @@
 #include <vector>
 
 #include <glm/glm.hpp>
+#include <glm/gtc/quaternion.hpp>
 
 struct BombSite
 {
@@ -333,17 +334,45 @@ struct AuthoredBlock
     std::string booleanData;
 };
 
-// R-EDITOR-AGENT-03: authored physical rope between two authored blocks.
-// `length` is the maximum separation in metres enforced by the shared
-// ConstraintSystem rope solver; endpoints are stable block ids.
-struct AuthoredRope
+// R-MAP-EDITOR-CONSTRAINT-01: one authored physical constraint between two
+// stable endpoint ids (authored blocks or attachment nodes). The shared
+// ConstraintSystem is the only solver; MapConfigRegistry only stores data.
+// `kind` is rope|point|rod|spring|hinge|motor|weld.
+struct AuthoredConstraint
 {
     std::string id;
+    std::string kind = "rope";
     std::string from;
     std::string to;
-    float length = 1.0f;
     bool enabled = true;
     std::string name;
+    // Rope maximum length in metres (legacy field name kept in map JSON).
+    float length = 1.0f;
+    // Rod/Spring target distance in metres. 0 means use authored separation.
+    float restLength = 0.0f;
+    float stiffness = 0.0f;
+    float damping = 0.0f;
+    float maxForce = 0.0f;
+    // Hinge/Motor world-space axis at authoring time; resolved to each body's
+    // local axis at runtime.
+    glm::vec3 axis{0.0f, 1.0f, 0.0f};
+    float motorSpeed = 0.0f;
+    float motorMaxForce = 0.0f;
+    float breakForce = 0.0f;
+};
+
+// Resolved authored endpoint frame. Position/orientation are relative to the
+// owning authored block; world fields include the block's authored rotation.
+struct AuthoredEndpointFrame
+{
+    std::string blockId;
+    glm::vec3 blockPosition{0.0f};
+    glm::vec3 localPosition{0.0f};
+    glm::vec3 worldPosition{0.0f};
+    glm::quat blockRotation{1.0f, 0.0f, 0.0f, 0.0f};
+    glm::quat localRotation{1.0f, 0.0f, 0.0f, 0.0f};
+    glm::quat worldRotation{1.0f, 0.0f, 0.0f, 0.0f};
+    bool valid = false;
 };
 
 // One authored vehicle placement. The template owns chassis/wheel/tuning data;
@@ -618,7 +647,7 @@ struct MapObjectiveConfig
     bool spawnManifestComplete = false;
     std::vector<MapSpawnManifestEntry> spawnManifest;
     std::vector<AuthoredBlock> blocks;
-    std::vector<AuthoredRope> ropes;
+    std::vector<AuthoredConstraint> constraints;
     std::vector<MapVehicleSpawn> vehicles;
     std::vector<MapGLBObjectOverride> glbObjects;
     std::vector<AuthoredChunk> chunks;
@@ -716,12 +745,20 @@ public:
                             const std::string& requestedId = "",
                             const std::string& shape = "box");
     bool deleteBlock(const std::string& id);
-    const AuthoredRope* findRope(const std::string& id) const;
-    AuthoredRope* findRopeMutable(const std::string& id);
-    const std::vector<AuthoredRope>& ropes() const { return mCurrent.ropes; }
-    std::vector<AuthoredRope>& ropesMutable() { return mCurrent.ropes; }
-    std::string createRope(const AuthoredRope& rope);
-    bool deleteRope(const std::string& id);
+    const AuthoredConstraint* findConstraint(const std::string& id) const;
+    AuthoredConstraint* findConstraintMutable(const std::string& id);
+    const AuthoredConstraint* findRope(const std::string& id) const;
+    AuthoredConstraint* findRopeMutable(const std::string& id);
+    const std::vector<AuthoredConstraint>& constraints() const { return mCurrent.constraints; }
+    std::vector<AuthoredConstraint>& constraintsMutable() { return mCurrent.constraints; }
+    std::string createConstraint(const AuthoredConstraint& constraint);
+    bool deleteConstraint(const std::string& id);
+    bool resolveAuthoredEndpoint(const std::string& endpointId,
+                                 AuthoredEndpointFrame& out) const;
+    bool constraintEndpointCycle(const std::string& from,
+                                 const std::string& to,
+                                 const std::string& excludeId = {}) const;
+    std::string uniqueConstraintId(const std::string& kind) const;
     bool deleteChunk(const std::string& id);
 
     const MapVehicleSpawn* findVehicle(const std::string& id) const;

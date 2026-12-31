@@ -10,6 +10,7 @@
 
 #include "network/movement-validation.h"
 #include "network/server-player.h"
+#include "network/server-player-aux.h"
 #include "network/server-npc.h"
 #include "network/server-headless-world.h"
 #include "physics/collision-primitives.h"
@@ -18,6 +19,8 @@
 #include "combat/weapon-definition.h"
 #include "network/schema/packet-session.h"
 #include "network/schema/packet-gamemode.h"
+#include "network/schema/packet-luau.h"
+#include "luau/luau-session-state.h"
 #include "network/schema/packet-ids.h"
 #include "network/server.h"
 #if defined(MIMITA_GAME_DLL)
@@ -70,6 +73,7 @@
 #include <random>
 #include <unordered_map>
 #include <unordered_set>
+#include <vector>
 #include <nlohmann/json.hpp>
 
 namespace MimitaNet {
@@ -79,6 +83,17 @@ bool serverValidateAuthoritativeSpawn(const HeadlessWorld& world,
                                       glm::vec3& outStanding,
                                       float* outYaw = nullptr);
 namespace {
+struct SessionReqAssembly
+{
+    bool active = false;
+    std::string action;
+    std::uint32_t totalBytes = 0;
+    std::uint32_t bytesReceived = 0;
+    std::uint32_t lastTick = 0;
+    std::string bytes;
+    std::vector<uint8_t> received;
+};
+
 
 // This is the bounded pre-fragmentation list for the chunked snapshot path.
 // Keep MAX_SNAPSHOT_ENTITIES as the size of the legacy fixed packet instead.
@@ -691,6 +706,13 @@ void applyAcceptedInputPresentation(ServerPlayer& player,
     if (attackPressed && !player.input.attackPressed)
         player.attackQueued = true;
     player.input.attackPressed = attackPressed;
+    const bool secondaryHeld =
+        (report.movementFlags & INPUT_MOVEMENT_FLAG_SECONDARY_HELD) != 0;
+    {
+        ServerPlayerAux& aux = serverPlayerAux(player.id);
+        aux.secondaryPressed = secondaryHeld && !aux.secondaryHeld;
+        aux.secondaryHeld = secondaryHeld;
+    }
 }
 
 void logMovementValidation(const ServerPlayer& player,
@@ -834,6 +856,7 @@ void serverLogPlayerSessionRemoval(const ServerPlayer& player,
                                   uint32_t tick,
                                   size_t playersBefore)
 {
+    LuauSession::serverOnPlayerDisconnected(player.id, tick);
     const uint64_t silentMs = removalTimeMs >= player.lastHeardMs
         ? removalTimeMs - player.lastHeardMs : 0;
     StructuredLogger::instance().writeEvent(
@@ -1603,6 +1626,8 @@ void handleHello(SOCKET sock, const sockaddr_in& from, const char* buffer, int b
         reinterpret_cast<const HelloPacket*>(buffer)->avatarName, 16);
 
     assignHostFlag(p, existingId != 0);
+    LuauSession::serverOnPlayerJoined(p.id, p.name, p.isHost,
+                                      serverPasswordProtected(), tick);
 
     if (!existingId)
     {
@@ -2060,6 +2085,7 @@ void handleDisconnect(SOCKET sock, std::unordered_map<uint32_t, ServerPlayer>& p
         }
         printf("%s [SERVER LEAVE] id=%u name=\"%s\"\n",
                serverTimestamp(), it->second.id, it->second.name.c_str());
+        LuauSession::serverOnPlayerDisconnected(it->second.id, tick);
 
         // Broadcast leave message to all remaining players
         {
@@ -2578,6 +2604,8 @@ void handleJoinRequest(SOCKET sock, const sockaddr_in& from, const char* buffer,
     p.avatarName = boundedPacketString(join->avatarName, sizeof(join->avatarName));
     // Same stable-ID host rule as the legacy Hello path.
     assignHostFlag(p, existingId != 0);
+    LuauSession::serverOnPlayerJoined(p.id, p.name, p.isHost,
+                                      serverPasswordProtected(), tick);
     if (hasVerifiedVipTicket)
     {
         p.vipAccountId = verifiedVipAccountId;
@@ -3328,6 +3356,141 @@ ServerPacketProcessResult processServerPacket(
         serverGamemodeRematchNow();
         result.handled = true;
     }
+    else if (header->type == PACKET_LUAU_CLIENT_REQUEST &&
+             bytes >= static_cast<int>(sizeof(LuauClientRequestPacket)))
+    {
+        const LuauClientRequestPacket* req =
+            reinterpret_cast<const LuauClientRequestPacket*>(buffer);
+        auto it = players.find(req->header.playerId);
+        if (it != players.end() &&
+            playerOwnsConnectionSource(it->second, &from, sourceConnection) &&
+            req->requestKind == LUAU_CLIENT_REQUEST_VOTE_MAP)
+        {
+            const std::string mapId(
+                req->mapId,
+                strnlen(req->mapId, sizeof(req->mapId)));
+            serverGamemodeRecordMapVote(it->first, mapId);
+        }
+        else
+        {
+            StructuredLogger::instance().writeEvent(
+                StructuredCategory::Duel, StructuredLevel::Important,
+                "luau.game.map_vote_rejected",
+                std::to_string(req->header.playerId),
+                "client map vote request denied", tick,
+                nlohmann::json{{"player_id", req->header.playerId},
+                               {"request_kind", req->requestKind},
+                               {"reason", "unauthorized-or-unknown-kind"}},
+                __FILE__, __LINE__, __FUNCTION__);
+        }
+        result.handled = true;
+    }
+    else if (header->type == PACKET_LUAU_SESSION_REQUEST &&
+             bytes >= (int)offsetof(LuauSessionRequestPacket, data))
+    {
+        const LuauSessionRequestPacket* req =
+            reinterpret_cast<const LuauSessionRequestPacket*>(buffer);
+        auto it = players.find(req->header.playerId);
+        if (it != players.end() &&
+            playerOwnsConnectionSource(it->second, &from, sourceConnection) &&
+            req->requestId != 0 && req->totalBytes > 0 &&
+            req->totalBytes <= LUAU_SESSION_MAX_PAYLOAD_BYTES &&
+            req->offset <= req->totalBytes &&
+            req->chunkBytes <= sizeof(req->data) &&
+            req->chunkBytes <= req->totalBytes - req->offset)
+        {
+            const std::string action(req->action,
+                strnlen(req->action, sizeof(req->action)));
+            static std::unordered_map<uint64_t, SessionReqAssembly>
+                assemblies;
+            const uint64_t key = (static_cast<uint64_t>(it->first) << 32) |
+                                 req->requestId;
+            auto& entry = assemblies[key];
+            if (!entry.active || entry.action != action ||
+                entry.totalBytes != req->totalBytes)
+            {
+                entry = SessionReqAssembly{};
+                entry.active = true;
+                entry.action = action;
+                entry.totalBytes = req->totalBytes;
+                entry.bytes.assign(req->totalBytes, 0);
+                entry.received.assign(req->totalBytes, 0);
+            }
+            entry.lastTick = tick;
+            for (uint32_t i = 0; i < req->chunkBytes; ++i)
+            {
+                const uint32_t at = req->offset + i;
+                if (!entry.received[at])
+                {
+                    entry.received[at] = 1;
+                    entry.bytes[at] = static_cast<char>(req->data[i]);
+                    ++entry.bytesReceived;
+                }
+            }
+            if (entry.bytesReceived >= entry.totalBytes)
+            {
+                const std::string payload = entry.bytes;
+                const std::string completedAction = entry.action;
+                const uint32_t completedId = req->requestId;
+                assemblies.erase(key);
+                if (completedAction == "__vote__")
+                {
+                    const nlohmann::json vote =
+                        nlohmann::json::parse(payload, nullptr, false);
+                    const uint32_t proposalId =
+                        vote.is_object() && vote.contains("proposal_id") &&
+                        vote["proposal_id"].is_number()
+                            ? static_cast<uint32_t>(
+                                  vote["proposal_id"].get<double>())
+                            : 0;
+                    const std::string choice =
+                        vote.is_object() && vote.contains("choice") &&
+                        vote["choice"].is_string()
+                            ? vote["choice"].get<std::string>() : "";
+                    const bool ok = LuauSession::serverCastVote(
+                        it->first, proposalId, choice, tick);
+                    const bool exists = players.find(req->header.playerId) !=
+                                        players.end();
+                    if (exists)
+                    {
+                        serverSendLuauSessionResultToPlayer(
+                            sock, players[req->header.playerId],
+                            completedId, ok, ok ? "" : "vote_rejected",
+                            "{}", LuauSession::serverStateRevision(), tick,
+                            totalPacketsOut);
+                    }
+                }
+                else
+                {
+                    LuauSession::serverReceiveRequest(
+                        it->first, completedId, completedAction, payload, tick);
+                }
+            }
+            else if (assemblies.size() > 256)
+            {
+                for (auto a = assemblies.begin(); a != assemblies.end();)
+                {
+                    if (tick > a->second.lastTick + 600 ||
+                        assemblies.size() > 256)
+                        a = assemblies.erase(a);
+                    else
+                        ++a;
+                }
+            }
+        }
+        else
+        {
+            StructuredLogger::instance().writeEvent(
+                StructuredCategory::World, StructuredLevel::Important,
+                "luau.session.request.rejected", "server",
+                "invalid session request packet", tick,
+                nlohmann::json{{"player", req->header.playerId},
+                               {"request", req->requestId},
+                               {"reason", "invalid_request_packet"}},
+                __FILE__, __LINE__, __FUNCTION__);
+        }
+        result.handled = true;
+    }
     else if (header->type == PACKET_SPAWN_ACK &&
              bytes >= (int)sizeof(SpawnAckPacket))
     {
@@ -3480,6 +3643,10 @@ ServerPacketProcessResult processServerPacket(
                     sock, it->second, tick, totalPacketsOut);
                 serverSendLuauInteractionsToPlayer(sock, it->second, tick,
                                                    totalPacketsOut);
+                serverGamemodeSendLuauMapVoteToPlayer(sock, it->second, tick,
+                                                      totalPacketsOut);
+                serverGamemodeSendLuauWeaponDefinitionsToPlayer(
+                    sock, it->second, tick, totalPacketsOut);
             }
         }
         result.handled = true;
@@ -3821,12 +3988,38 @@ void buildAndSendSnapshot(SOCKET sock,
         uint64_t peerSentChunks = 0;
         uint64_t peerFailedChunks = 0;
         uint64_t peerSentBytes = 0;
-        if (previous)
+        std::vector<std::vector<uint8_t>> peerChunks;
+        const std::vector<std::vector<uint8_t>>* sendChunks = &chunks;
+        if (LuauSession::serverHasVisibilityScopes())
+        {
+            CompactEntityData filtered[SERVER_CHUNKED_SNAPSHOT_ENTITY_CAPACITY];
+            uint32_t filteredCount = 0;
+            for (uint32_t i = 0; i < entityCount; ++i)
+            {
+                const CompactEntityData& entity = entities[i];
+                const bool self = entity.entityType == ENTITY_PLAYER &&
+                    entity.networkEntityId == kv.first;
+                if (self ||
+                    LuauSession::serverActorVisibleToPlayer(
+                        kv.first, entity.networkEntityId))
+                {
+                    if (filteredCount < SERVER_CHUNKED_SNAPSHOT_ENTITY_CAPACITY)
+                        filtered[filteredCount++] = entity;
+                }
+            }
+            if (entityCount > 0 && filteredCount == 0)
+                continue;
+            if (!buildSnapshotChunks(filtered, filteredCount, tick, 0,
+                                     peerChunks))
+                continue;
+            sendChunks = &peerChunks;
+        }
+        if (previous && sendChunks == &chunks)
             for (const auto& chunk : *previous)
                 sendPayload(chunk, kv.second, peerSentChunks,
                             peerFailedChunks, peerSentBytes);
         for (int copy = 0; copy <= redundancyCopies; ++copy)
-            for (const auto& chunk : chunks)
+            for (const auto& chunk : *sendChunks)
                 sendPayload(chunk, kv.second, peerSentChunks,
                             peerFailedChunks, peerSentBytes);
         if (capturePeerSends)

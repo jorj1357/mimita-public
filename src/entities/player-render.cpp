@@ -3,6 +3,7 @@
 #include "entities/player-geometry.h"
 #include <nlohmann/json.hpp>
 #include "entities/actor-body.h"
+#include "entities/actor-part-transforms.h"
 #include "entities/luau-animation-authoring.h"
 #include "input/input-router.h"
 #include "avatar/avatar.h"
@@ -616,11 +617,12 @@ void Player::renderCurrentPose(mimita::game::render::ShaderProgram& shader,
             r::uniform4f(uColorLoc, outlineColor.r, outlineColor.g,
                          outlineColor.b, outlineColor.a);
         }
-        if (moduleDrawPlan && drawPlan.combineAllowed && !rigSkinHasAny(this))
+        if (moduleDrawPlan && drawPlan.combineAllowed && !rigSkinHasAny(this) &&
+            !ActorParts::isPrimitiveRig(*this))
             combinedDrawn = drawCombinedBodyParts(*this, shader, outlinePass);
         if (!moduleDrawPlan && allPartsSkin && !hideHead &&
             (!whiteOverride || outlinePass) && !DebugConfig::DEBUG_CULL &&
-            !rigSkinHasAny(this)) {
+            !rigSkinHasAny(this) && !ActorParts::isPrimitiveRig(*this)) {
             bool validPartSet = true;
             for (const PhysicalBodyPart& part : geometry().physicalBody.parts) {
                 if (part.nodeIndex >= 0 &&
@@ -725,9 +727,15 @@ void Player::renderCurrentPose(mimita::game::render::ShaderProgram& shader,
                         outlinePass ? outlineColor.b : tint.b,
                         outlinePass ? outlineColor.a : deathAlpha);
 
+            const bool primitiveRig = ActorParts::isPrimitiveRig(*this);
             for (const Mesh::Batch& batch : drawMesh->batches)
             {
-                bindAvatarTexture(*this, batch, username, part.name.c_str());
+                // Primitive authored parts carry flat authored colours; the
+                // avatar atlas/default texture is not meaningful for them.
+                if (!primitiveRig)
+                    bindAvatarTexture(*this, batch, username, part.name.c_str());
+                if (primitiveRig)
+                    r::uniform1i(uUseColorLoc, 1);
 
                 // Cull debug mode: enable culling + solid color to expose winding issues
                 if (DebugConfig::DEBUG_CULL) {
@@ -754,6 +762,8 @@ void Player::renderCurrentPose(mimita::game::render::ShaderProgram& shader,
                     r::drawArrays(r::Primitive::Triangles,
                                   static_cast<std::int32_t>(batch.first),
                                   static_cast<std::int32_t>(batch.count));
+                    if (primitiveRig)
+                        r::uniform1i(uUseColorLoc, whiteOverride ? 1 : 0);
                 }
                 diagRenderCountPlayerDraw();
 

@@ -1007,8 +1007,10 @@ void registerWorldProjectCommands()
                 WorldProjectScriptDocument document;
                 document.scriptId = scriptId;
                 document.path = args[3];
-                document.kind = "world";
-                document.context = "server";
+                document.context =
+                    LuauScriptHost::declaredSourceContext(source);
+                document.kind = document.context == "editor"
+                    ? "editor_automation" : "world";
                 document.apiVersion = "1";
                 document.source = std::move(source);
                 document.capabilities =

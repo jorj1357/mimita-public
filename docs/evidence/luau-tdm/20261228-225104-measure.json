@@ -1,0 +1,503 @@
+{
+  "counts": {
+    "luau.game.match_commit": 20,
+    "luau.npc.loadout": 24,
+    "luau.pose.received": 2961,
+    "luau.weapon.define": 3,
+    "npc.projectile-created": 68,
+    "npc.respawn": 14,
+    "npc.shot": 337,
+    "world.destructible-explosion": 64
+  },
+  "identity": [
+    "- run: `20261228_225104`",
+    "- game generation: `1706` (dll `fbaa099339f1`)",
+    "- mode/map/profile: `tdm networking validation` / `atdm` / `tdm-validation`",
+    "- run dir: `C:\\mimita-v9\\logs\\2026-12-28\\20261228_225104`",
+    "- journals:",
+    "  - `C:\\mimita-v9\\logs\\2026-12-28\\20261228_225104\\client-01\\events.jsonl`",
+    "  - `C:\\mimita-v9\\logs\\2026-12-28\\20261228_225104\\client-02\\events.jsonl`",
+    "  - `C:\\mimita-v9\\logs\\2026-12-28\\20261228_225104\\dev-loop\\events.jsonl`",
+    "  - `C:\\mimita-v9\\logs\\2026-12-28\\20261228_225104\\server-01\\events.jsonl`"
+  ],
+  "latency": null,
+  "values": {
+    "luau.game.match_commit:blue_score": {
+      "max": 13.0,
+      "mean": 4.85,
+      "min": 0.0,
+      "n": 20,
+      "p50": 4.5,
+      "p95": 12.05,
+      "sum": 97.0
+    },
+    "luau.game.match_commit:phase_timer_seconds": {
+      "max": 180.0,
+      "mean": 122.44916653633118,
+      "min": 0.75,
+      "n": 20,
+      "p50": 157.5250015258789,
+      "p95": 176.86499710083007,
+      "sum": 2448.9833307266235
+    },
+    "luau.game.match_commit:red_score": {
+      "max": 0.0,
+      "mean": 0.0,
+      "min": 0.0,
+      "n": 20,
+      "p50": 0.0,
+      "p95": 0.0,
+      "sum": 0.0
+    },
+    "luau.game.match_commit:respawn_seconds": {
+      "max": 0.009999999776482582,
+      "mean": 0.009999999776482582,
+      "min": 0.009999999776482582,
+      "n": 20,
+      "p50": 0.009999999776482582,
+      "p95": 0.009999999776482582,
+      "sum": 0.19999999552965164
+    },
+    "luau.game.match_commit:round": {
+      "max": 1.0,
+      "mean": 0.9,
+      "min": 0.0,
+      "n": 20,
+      "p50": 1.0,
+      "p95": 1.0,
+      "sum": 18.0
+    },
+    "luau.game.match_commit:seed": {
+      "max": 17.0,
+      "mean": 13.05,
+      "min": 1.0,
+      "n": 20,
+      "p50": 17.0,
+      "p95": 17.0,
+      "sum": 261.0
+    },
+    "luau.game.match_commit:since_reload_ms": {
+      "max": 28.0,
+      "mean": 28.0,
+      "min": 28.0,
+      "n": 1,
+      "p50": 28.0,
+      "p95": 28.0,
+      "sum": 28.0
+    },
+    "luau.game.match_commit:team_assignment_count": {
+      "max": 11.0,
+      "mean": 9.15,
+      "min": 1.0,
+      "n": 20,
+      "p50": 10.0,
+      "p95": 11.0,
+      "sum": 183.0
+    },
+    "luau.game.match_commit:winner_team": {
+      "max": -1.0,
+      "mean": -1.0,
+      "min": -1.0,
+      "n": 20,
+      "p50": -1.0,
+      "p95": -1.0,
+      "sum": -20.0
+    },
+    "luau.npc.loadout:count": {
+      "max": 3.0,
+      "mean": 3.0,
+      "min": 3.0,
+      "n": 24,
+      "p50": 3.0,
+      "p95": 3.0,
+      "sum": 72.0
+    },
+    "luau.npc.loadout:npc": {
+      "max": 200008.0,
+      "mean": 191711.75,
+      "min": 1004.0,
+      "n": 24,
+      "p50": 200003.0,
+      "p95": 200006.85,
+      "sum": 4601082.0
+    },
+    "luau.npc.loadout:round": {
+      "max": 2.0,
+      "mean": 1.9166666666666667,
+      "min": 1.0,
+      "n": 24,
+      "p50": 2.0,
+      "p95": 2.0,
+      "sum": 46.0
+    },
+    "luau.npc.loadout:seed": {
+      "max": 17.0,
+      "mean": 12.0,
+      "min": 1.0,
+      "n": 24,
+      "p50": 17.0,
+      "p95": 17.0,
+      "sum": 288.0
+    },
+    "luau.pose.received:actor_id": {
+      "max": 200008.0,
+      "mean": 164137.6268152651,
+      "min": 1.0,
+      "n": 2961,
+      "p50": 200003.0,
+      "p95": 200008.0,
+      "sum": 486011513.0
+    },
+    "luau.pose.received:limb_count": {
+      "max": 6.0,
+      "mean": 6.0,
+      "min": 6.0,
+      "n": 2961,
+      "p50": 6.0,
+      "p95": 6.0,
+      "sum": 17766.0
+    },
+    "luau.pose.received:mode": {
+      "max": 5.0,
+      "mean": 5.0,
+      "min": 5.0,
+      "n": 2961,
+      "p50": 5.0,
+      "p95": 5.0,
+      "sum": 14805.0
+    },
+    "luau.pose.received:source_tick": {
+      "max": 663.0,
+      "mean": 329.15940560621414,
+      "min": 1.0,
+      "n": 2961,
+      "p50": 325.0,
+      "p95": 509.0,
+      "sum": 974641.0
+    },
+    "luau.weapon.define:damage": {
+      "max": 18.0,
+      "mean": 8.0,
+      "min": 0.0,
+      "n": 3,
+      "p50": 6.0,
+      "p95": 16.8,
+      "sum": 24.0
+    },
+    "luau.weapon.define:fire_delay": {
+      "max": 0.75,
+      "mean": 0.33666666666666667,
+      "min": 0.12,
+      "n": 3,
+      "p50": 0.14,
+      "p95": 0.689,
+      "sum": 1.01
+    },
+    "luau.weapon.define:magazine_size": {
+      "max": 8.0,
+      "mean": 5.333333333333333,
+      "min": 2.0,
+      "n": 3,
+      "p50": 6.0,
+      "p95": 7.8,
+      "sum": 16.0
+    },
+    "luau.weapon.define:pellet_count": {
+      "max": 12.0,
+      "mean": 4.666666666666667,
+      "min": 1.0,
+      "n": 3,
+      "p50": 1.0,
+      "p95": 10.899999999999999,
+      "sum": 14.0
+    },
+    "luau.weapon.define:reload_time": {
+      "max": 1.5,
+      "mean": 1.1666666666666667,
+      "min": 1.0,
+      "n": 3,
+      "p50": 1.0,
+      "p95": 1.45,
+      "sum": 3.5
+    },
+    "luau.weapon.define:revision": {
+      "max": 3.0,
+      "mean": 2.0,
+      "min": 1.0,
+      "n": 3,
+      "p50": 2.0,
+      "p95": 2.9,
+      "sum": 6.0
+    },
+    "luau.weapon.define:round": {
+      "max": 1.0,
+      "mean": 1.0,
+      "min": 1.0,
+      "n": 3,
+      "p50": 1.0,
+      "p95": 1.0,
+      "sum": 3.0
+    },
+    "luau.weapon.define:seed": {
+      "max": 1.0,
+      "mean": 1.0,
+      "min": 1.0,
+      "n": 3,
+      "p50": 1.0,
+      "p95": 1.0,
+      "sum": 3.0
+    },
+    "npc.projectile-created:lifetime": {
+      "max": 5.0,
+      "mean": 5.0,
+      "min": 5.0,
+      "n": 68,
+      "p50": 5.0,
+      "p95": 5.0,
+      "sum": 340.0
+    },
+    "npc.projectile-created:owner_npc_id": {
+      "max": 200008.0,
+      "mean": 191224.83823529413,
+      "min": 1004.0,
+      "n": 68,
+      "p50": 200003.0,
+      "p95": 200008.0,
+      "sum": 13003289.0
+    },
+    "npc.projectile-created:pellet_count": {
+      "max": 1.0,
+      "mean": 1.0,
+      "min": 1.0,
+      "n": 68,
+      "p50": 1.0,
+      "p95": 1.0,
+      "sum": 68.0
+    },
+    "npc.projectile-created:pellet_index": {
+      "max": 0.0,
+      "mean": 0.0,
+      "min": 0.0,
+      "n": 68,
+      "p50": 0.0,
+      "p95": 0.0,
+      "sum": 0.0
+    },
+    "npc.projectile-created:projectile_id": {
+      "max": 68.0,
+      "mean": 34.5,
+      "min": 1.0,
+      "n": 68,
+      "p50": 34.5,
+      "p95": 64.65,
+      "sum": 2346.0
+    },
+    "npc.projectile-created:weapon_def_network_id": {
+      "max": 8.0,
+      "mean": 8.0,
+      "min": 8.0,
+      "n": 68,
+      "p50": 8.0,
+      "p95": 8.0,
+      "sum": 544.0
+    },
+    "npc.respawn:actor": {
+      "max": 200005.0,
+      "mean": 200003.0,
+      "min": 200001.0,
+      "n": 14,
+      "p50": 200003.0,
+      "p95": 200003.7,
+      "sum": 2800042.0
+    },
+    "npc.respawn:team": {
+      "max": 1.0,
+      "mean": 0.07142857142857142,
+      "min": 0.0,
+      "n": 14,
+      "p50": 0.0,
+      "p95": 0.34999999999999964,
+      "sum": 1.0
+    },
+    "npc.respawn:transform_epoch": {
+      "max": 13.0,
+      "mean": 6.714285714285714,
+      "min": 2.0,
+      "n": 14,
+      "p50": 6.5,
+      "p95": 12.35,
+      "sum": 94.0
+    },
+    "npc.shot:actor": {
+      "max": 200008.0,
+      "mean": 189375.77744807123,
+      "min": 1004.0,
+      "n": 337,
+      "p50": 200005.0,
+      "p95": 200008.0,
+      "sum": 63819637.0
+    },
+    "npc.shot:actual_error_deg": {
+      "max": 176.57125854492188,
+      "mean": 57.192964781285745,
+      "min": 0.15576636791229248,
+      "n": 337,
+      "p50": 25.254638671875,
+      "p95": 158.95242004394527,
+      "sum": 19274.029131293297
+    },
+    "npc.shot:angle_diff_deg": {
+      "max": 176.57125854492188,
+      "mean": 57.192964781285745,
+      "min": 0.15576636791229248,
+      "n": 337,
+      "p50": 25.254638671875,
+      "p95": 158.95242004394527,
+      "sum": 19274.029131293297
+    },
+    "npc.shot:damage_on_target_mirror": {
+      "max": 93.0,
+      "mean": 4.857566765578635,
+      "min": 0.0,
+      "n": 337,
+      "p50": 0.0,
+      "p95": 31.0,
+      "sum": 1637.0
+    },
+    "npc.shot:facing_aim_deg": {
+      "max": 74.89765167236328,
+      "mean": 6.50700343048714,
+      "min": 0.03426402062177658,
+      "n": 337,
+      "p50": 4.929666519165039,
+      "p95": 16.82208938598632,
+      "sum": 2192.8601560741663
+    },
+    "npc.shot:max_error_deg": {
+      "max": 10.020000457763672,
+      "mean": 10.020000457763672,
+      "min": 10.020000457763672,
+      "n": 337,
+      "p50": 10.020000457763672,
+      "p95": 10.020000457763672,
+      "sum": 3376.7401542663574
+    },
+    "npc.shot:target_distance": {
+      "max": 49.6864128112793,
+      "mean": 10.944703076642769,
+      "min": 0.0,
+      "n": 337,
+      "p50": 6.296247482299805,
+      "p95": 43.94077911376953,
+      "sum": 3688.3649368286133
+    },
+    "npc.shot:target_health_after": {
+      "max": 100.0,
+      "mean": 72.35014836795253,
+      "min": 0.0,
+      "n": 337,
+      "p50": 95.0,
+      "p95": 100.0,
+      "sum": 24382.0
+    },
+    "npc.shot:target_health_before": {
+      "max": 100.0,
+      "mean": 76.7299703264095,
+      "min": 1.0,
+      "n": 337,
+      "p50": 100.0,
+      "p95": 100.0,
+      "sum": 25858.0
+    },
+    "npc.shot:target_id": {
+      "max": 200008.0,
+      "mean": 160833.50148367952,
+      "min": 1.0,
+      "n": 337,
+      "p50": 200003.0,
+      "p95": 200003.0,
+      "sum": 54200890.0
+    },
+    "npc.shot:team": {
+      "max": 1.0,
+      "mean": 0.8041543026706232,
+      "min": 0.0,
+      "n": 337,
+      "p50": 1.0,
+      "p95": 1.0,
+      "sum": 271.0
+    },
+    "world.destructible-explosion:candidates": {
+      "max": 7.0,
+      "mean": 2.0625,
+      "min": 0.0,
+      "n": 64,
+      "p50": 1.0,
+      "p95": 7.0,
+      "sum": 132.0
+    },
+    "world.destructible-explosion:energy_j": {
+      "max": 5062.5009765625,
+      "mean": 5062.500076293945,
+      "min": 5062.5,
+      "n": 64,
+      "p50": 5062.5,
+      "p95": 5062.5009765625,
+      "sum": 324000.0048828125
+    },
+    "world.destructible-explosion:max_nodes": {
+      "max": 8.0,
+      "mean": 8.0,
+      "min": 8.0,
+      "n": 64,
+      "p50": 8.0,
+      "p95": 8.0,
+      "sum": 512.0
+    },
+    "world.destructible-explosion:occluded": {
+      "max": 7.0,
+      "mean": 1.015625,
+      "min": 0.0,
+      "n": 64,
+      "p50": 0.0,
+      "p95": 5.699999999999989,
+      "sum": 65.0
+    },
+    "world.destructible-explosion:radius": {
+      "max": 12.0,
+      "mean": 12.0,
+      "min": 12.0,
+      "n": 64,
+      "p50": 12.0,
+      "p95": 12.0,
+      "sum": 768.0
+    },
+    "world.destructible-explosion:source_entity": {
+      "max": 68.0,
+      "mean": 33.515625,
+      "min": 1.0,
+      "n": 64,
+      "p50": 33.5,
+      "p95": 63.69999999999999,
+      "sum": 2145.0
+    },
+    "world.destructible-explosion:source_mass_kg": {
+      "max": 5.0,
+      "mean": 5.0,
+      "min": 5.0,
+      "n": 64,
+      "p50": 5.0,
+      "p95": 5.0,
+      "sum": 320.0
+    },
+    "world.destructible-explosion:submitted": {
+      "max": 7.0,
+      "mean": 1.046875,
+      "min": 0.0,
+      "n": 64,
+      "p50": 1.0,
+      "p95": 3.0,
+      "sum": 67.0
+    }
+  }
+}

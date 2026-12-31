@@ -1,0 +1,170 @@
+{
+  "schema_version": 1,
+  "id": "aimtrainer_mp_feedback_share_v1",
+  "proof_grade": true,
+  "description": "P30 private-by-default feedback: metrics windows create private feedback; an unconsented requester is rejected; explicit window share delivers only that window to chosen recipients; revoke withdraws access. No raw samples are shared unless separately opted in.",
+  "launch": {
+    "profile": "rpg-grasslands",
+    "launch_mode": "82",
+    "map": "grasslands",
+    "visibility": "visible",
+    "visible_reason": "Aim Trainer multiplayer creation proof uses the real client journal, server authority and screenshots when visible.",
+    "run_scope": "isolated",
+    "reuse_matching_run": false
+  },
+  "setup": [
+    {
+      "id": "wait_connected",
+      "wait_for_event": "network.client.join.accepted",
+      "timeout_seconds": 60
+    },
+    {
+      "id": "pin_resolution",
+      "command": "resolution",
+      "args": [
+        "2"
+      ],
+      "delay_ms_after": 800
+    },
+    {
+      "id": "template",
+      "command": "creator_template",
+      "args": [
+        "aimtrainer_mp_feedback_share_v1",
+        "aimtrainer"
+      ],
+      "delay_ms_after": 4500
+    },
+    {
+      "id": "probe_config",
+      "command": "worldproject",
+      "args": [
+        "script-save",
+        "aimtrainer_mp_feedback_share_v1",
+        "mp_probe",
+        "scripts/mp_probe.luau",
+        "--\\s@bind\\sworld\\n--\\s@capabilities\\slog.error,\\slog.warn,\\sproject.file_write\\nlocal\\sok\\s=\\smimita.project.file_write(\"aim_trainer/mp_config.json\",\\s[==[{\"schema\":2,\"isolation\":\"private\",\"friendly_fire\":false,\"forced_mode\":0,\"default_mode\":2,\"allowed_tools\":[\"beam\",\"rifle\",\"scoped\",\"bow\",\"grapple\"],\"spawn\":{\"separation\":2.0,\"player_y\":-12.0,\"npc_y\":2.0},\"npc\":{\"attacks_enabled\":false,\"aim_error_deg\":0.0,\"attack_rate_hz\":0.5,\"health\":50,\"count\":1,\"loadout\":[\"beam\"],\"movement_profile\":\"left_right\",\"policy\":\"left_right\",\"interval_ticks\":60,\"reaction_ticks\":6,\"speed_scale\":0.0},\"target\":{\"distance_m\":50.0,\"count\":1,\"radius_m\":0.4,\"speed_mps\":0.0,\"axes\":{\"x\":true,\"y\":false,\"z\":true},\"seed\":777,\"sample_ticks\":30,\"bounds\":{\"minX\":-4.0,\"maxX\":4.0,\"minY\":36.0,\"maxY\":37.2,\"minZ\":2.0,\"maxZ\":6.0}},\"metrics\":{\"sample_ticks\":2,\"window_ticks\":60,\"gap_ticks\":12,\"punch_exclusion_ticks\":8,\"target_switch_exclusion_ticks\":6,\"include_raw_samples\":false},\"load_sample_ticks\":120}]==])\\nif\\sok\\sthen\\n\\s\\s\\s\\smimita.log.warn(\"aim.mp.probe.config_written\")\\nelse\\n\\s\\s\\s\\smimita.log.error(\"aim.mp.probe.config_write_failed\")\\nend\\n"
+      ],
+      "delay_ms_after": 1000
+    },
+    {
+      "id": "probe_fbprobe",
+      "command": "worldproject",
+      "args": [
+        "script-save",
+        "aimtrainer_mp_feedback_share_v1",
+        "fbprobe",
+        "scripts/fbprobe.luau",
+        "--\\s@bind\\sworld\\n--\\s@capabilities\\slog.warn,\\smetrics.feedback_get,\\smetrics.feedback_revoke,\\smetrics.feedback_share,\\son_tick,\\sworld.find_actors\\nlocal\\st\\s=\\s0\\nlocal\\sowner\\s=\\s0\\nlocal\\ssharedOnce\\s=\\sfalse\\nmimita.on_tick(function()\\n\\s\\s\\s\\st\\s=\\st\\s+\\s1\\n\\s\\s\\s\\sif\\st\\s==\\s300\\sthen\\n\\s\\s\\s\\s\\s\\s\\s\\slocal\\sids\\s=\\smimita.world.find_actors({\\skind\\s=\\s\"player\"\\s})\\n\\s\\s\\s\\s\\s\\s\\s\\sif\\s#ids\\s>\\s0\\sthen\\sowner\\s=\\sids[1]\\send\\n\\s\\s\\s\\s\\s\\s\\s\\sif\\sowner\\s>\\s0\\sthen\\n\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\slocal\\sokOwner\\s=\\smimita.metrics.feedback_get(owner,\\s1)\\n\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\slocal\\sdenied\\s=\\smimita.metrics.feedback_get(9001,\\s1)\\n\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\slocal\\sshared\\s=\\smimita.metrics.feedback_share(owner,\\s1,\\s{\\s9001\\s},\\sfalse)\\n\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\smimita.log.warn(\"aim.probe.feedback\\sphase=share\\sowner=\"\\s..\\stostring(okOwner)\\s..\\s\"\\sdenied=\"\\s..\\stostring(denied)\\s..\\s\"\\sshared=\"\\s..\\stostring(shared))\\n\\s\\s\\s\\s\\s\\s\\s\\send\\n\\s\\s\\s\\selseif\\st\\s==\\s360\\sand\\sowner\\s>\\s0\\sthen\\n\\s\\s\\s\\s\\s\\s\\s\\slocal\\sgot\\s=\\smimita.metrics.feedback_get(9001,\\s1)\\n\\s\\s\\s\\s\\s\\s\\s\\slocal\\srev\\s=\\smimita.metrics.feedback_revoke(owner,\\s1)\\n\\s\\s\\s\\s\\s\\s\\s\\slocal\\safter\\s=\\smimita.metrics.feedback_get(9001,\\s1)\\n\\s\\s\\s\\s\\s\\s\\s\\smimita.log.warn(\"aim.probe.feedback\\sphase=revoke\\sgot=\"\\s..\\stostring(got)\\s..\\s\"\\srevoke=\"\\s..\\stostring(rev)\\s..\\s\"\\safter=\"\\s..\\stostring(after))\\n\\s\\s\\s\\send\\nend)\\n"
+      ],
+      "delay_ms_after": 800
+    },
+    {
+      "id": "open",
+      "command": "worldproject",
+      "args": [
+        "open",
+        "aimtrainer_mp_feedback_share_v1"
+      ],
+      "delay_ms_after": 6000
+    },
+    {
+      "id": "play_local",
+      "command": "mapeditor",
+      "args": [
+        "play_local",
+        "aimtrainer_mp_feedback_share_v1"
+      ],
+      "delay_ms_after": 14000
+    },
+    {
+      "id": "await_mp_loaded",
+      "wait_for_event": "luau.script.loaded",
+      "where": {
+        "script_id": "multiplayer"
+      },
+      "timeout_seconds": 35
+    },
+    {
+      "id": "await_menu_loaded",
+      "wait_for_event": "luau.script.loaded",
+      "where": {
+        "script_id": "menu"
+      },
+      "timeout_seconds": 20
+    },
+    {
+      "id": "await_mp_ready",
+      "wait_for_event": "luau.script.event",
+      "where": {
+        "script_id": "multiplayer",
+        "name": "aim.mp.script.ready"
+      },
+      "timeout_seconds": 20
+    }
+  ],
+  "steps": [
+    {
+      "id": "await_first_window",
+      "wait_for_event": "luau.metrics.feedback.created",
+      "timeout_seconds": 25
+    },
+    {
+      "id": "settle_feedback",
+      "wait_seconds": 7
+    },
+    {
+      "id": "screenshot_feedback",
+      "command": "screenshot_at_tick",
+      "args": [
+        "now",
+        "aimtrainer_mp_feedback"
+      ],
+      "delay_ms_after": 400
+    }
+  ],
+  "assertions": [
+    {
+      "id": "A-FEEDBACK-CREATED",
+      "type": "event_count_at_least",
+      "event": "luau.metrics.feedback.created",
+      "minimum": 1
+    },
+    {
+      "id": "A-FEEDBACK-SHARED",
+      "type": "event_count_at_least",
+      "event": "luau.metrics.feedback.shared",
+      "minimum": 1
+    },
+    {
+      "id": "A-FEEDBACK-RECEIVED",
+      "type": "event_count_at_least",
+      "event": "luau.metrics.feedback.received",
+      "minimum": 1
+    },
+    {
+      "id": "A-FEEDBACK-REVOKED",
+      "type": "event_count_at_least",
+      "event": "luau.metrics.feedback.revoked",
+      "minimum": 1
+    },
+    {
+      "id": "A-FEEDBACK-DENIED",
+      "type": "event_count_at_least",
+      "event": "luau.metrics.feedback.rejected",
+      "minimum": 1
+    },
+    {
+      "id": "A-NO-SCRIPT-FAIL",
+      "type": "event_count_at_most",
+      "event": "luau.script.failed",
+      "maximum": 0
+    },
+    {
+      "id": "A-NO-PROCESS-CRASH",
+      "type": "event_absent",
+      "event": "process.crash"
+    }
+  ],
+  "timeout_seconds": 240
+}

@@ -1,0 +1,2918 @@
+{
+  "run_id": "20261231_190212",
+  "run_dir": "C:\\mimita-v9\\logs\\2026-12-31\\20261231_190212",
+  "build_id": "2026-12-31T07-40-12.041170Z",
+  "generation": 1760,
+  "errors": [],
+  "playtest_spawned": {
+    "actor_id": "prim_actor",
+    "avatar": "primitive_actor",
+    "behavior_profile": "idle",
+    "heal_amount": 0,
+    "heal_delay_ticks": 0,
+    "heal_interval_ticks": 0,
+    "health": 150,
+    "inventory_weapons": [
+      "revolver"
+    ],
+    "map": "authored_primitive_actor_mp_proof",
+    "maxhp": 150,
+    "mode": "sandbox",
+    "movement_profile": "",
+    "name": "prim_actor",
+    "npc_id": 1073741824,
+    "position": [
+      0.0,
+      0.0,
+      1.75
+    ],
+    "preset_animation": "",
+    "preset_id": "",
+    "preset_revision": 0,
+    "primitive": true,
+    "primitive_part_count": 6,
+    "role_id": "",
+    "source": "playtest",
+    "starting_hp": 150,
+    "team": 1,
+    "yaw_deg": 0.0
+  },
+  "npc_id": 1073741824,
+  "script_rig_info": {
+    "api_version": "1",
+    "bind": "world",
+    "context": "server",
+    "fields": {
+      "actor": 1073741824,
+      "kind": "npc",
+      "node_count": 6,
+      "nodes": "head,leftArm,leftLeg,rightArm,rightLeg,torso",
+      "rig_hash": "0183bd70f8d31821"
+    },
+    "kind": "world",
+    "name": "primitive.rig_info",
+    "path": "scripts/primitive_anim.luau",
+    "producer": "luau_script",
+    "script_id": "primitive_anim",
+    "session_id": 2656888455,
+    "source_hash": "da10db61482361a2458ff1af50bc3eac90279f790ca3fac3403d93c9444c2f24",
+    "tick": 0,
+    "world_id": "authored_primitive_actor_mp_proof"
+  },
+  "script_claim": {
+    "api_version": "1",
+    "bind": "world",
+    "context": "server",
+    "fields": {
+      "claimed": 1,
+      "negative_rejected": 1,
+      "negative_rev": 0,
+      "node_count": 6,
+      "rev": 1,
+      "rig_hash": "0183bd70f8d31821"
+    },
+    "kind": "world",
+    "name": "primitive.claim",
+    "path": "scripts/primitive_anim.luau",
+    "producer": "luau_script",
+    "script_id": "primitive_anim",
+    "session_id": 2656888455,
+    "source_hash": "da10db61482361a2458ff1af50bc3eac90279f790ca3fac3403d93c9444c2f24",
+    "tick": 0,
+    "world_id": "authored_primitive_actor_mp_proof"
+  },
+  "script_pose_negative": {
+    "api_version": "1",
+    "bind": "world",
+    "context": "server",
+    "fields": {
+      "negative_rejected": 1,
+      "negative_rev": 0
+    },
+    "kind": "world",
+    "name": "primitive.pose_negative",
+    "path": "scripts/primitive_anim.luau",
+    "producer": "luau_script",
+    "script_id": "primitive_anim",
+    "session_id": 2656888455,
+    "source_hash": "da10db61482361a2458ff1af50bc3eac90279f790ca3fac3403d93c9444c2f24",
+    "tick": 0,
+    "world_id": "authored_primitive_actor_mp_proof"
+  },
+  "client02": {
+    "primitive_bind": [
+      {
+        "actor_id": 1073741824,
+        "authored_actor_id": "prim_actor",
+        "avatar": "primitive_actor",
+        "model_loaded": true,
+        "part_count": 6
+      }
+    ],
+    "rig_built": [
+      {
+        "actor_id": "prim_actor",
+        "built": true,
+        "error": "",
+        "names": [
+          "head",
+          "leftArm",
+          "leftLeg",
+          "rightArm",
+          "rightLeg",
+          "torso"
+        ],
+        "npc_id": 1073741824,
+        "parts": 6,
+        "rejected": 0,
+        "source": "client_snapshot"
+      },
+      {
+        "actor_id": "prim_actor",
+        "built": true,
+        "error": "",
+        "names": [
+          "head",
+          "leftArm",
+          "leftLeg",
+          "rightArm",
+          "rightLeg",
+          "torso"
+        ],
+        "npc_id": 1073741824,
+        "parts": 6,
+        "rejected": 0,
+        "source": "client_runtime"
+      }
+    ],
+    "avatar_bind_for_prim_actor": [],
+    "pose_analysis": {
+      "sample_count": 287,
+      "parts_seen": [
+        "head",
+        "leftArm",
+        "leftLeg",
+        "rightArm",
+        "rightLeg",
+        "torso"
+      ],
+      "max_angular_step_deg": 77.62084247327697,
+      "max_angular_rate_deg_s": 1687.409618984282,
+      "clean_max_angular_step_deg": 13.785592757036225,
+      "clean_max_angular_rate_deg_s": 372.5835880280061,
+      "clean_pairs": 1410,
+      "stall_gaps_ms": [
+        4377.0,
+        210.0,
+        211.0,
+        222.0
+      ],
+      "max_sample_gap_ms": 4377.0,
+      "max_translation_step_m": 0.0,
+      "clean_max_translation_step_m": 0.0,
+      "max_angular_range_deg": 104.41208238604982,
+      "source_tick_min": 189,
+      "source_tick_max": 499,
+      "first_tick": 384,
+      "last_tick": 1267
+    },
+    "pose_sample_count": 287,
+    "last_pose_sample": {
+      "actor": "prim_actor",
+      "part_count": 6,
+      "parts": [
+        {
+          "local_quat": [
+            0.9964075088500977,
+            -0.012431439012289047,
+            0.0837644636631012,
+            -0.0010450670961290598
+          ],
+          "local_translation": [
+            0.0,
+            0.0,
+            1.0199999809265137
+          ],
+          "node": "head",
+          "node_index": 1,
+          "world_quat": [
+            0.9964075088500977,
+            -0.012431439012289047,
+            0.0837644636631012,
+            -0.0010450670961290598
+          ],
+          "world_translation": [
+            0.0,
+            0.0,
+            2.8299999237060547
+          ]
+        },
+        {
+          "local_quat": [
+            0.9979487657546997,
+            0.06401807069778442,
+            0.0,
+            0.0
+          ],
+          "local_translation": [
+            0.0,
+            0.7200000286102295,
+            0.9399999976158142
+          ],
+          "node": "leftArm",
+          "node_index": 2,
+          "world_quat": [
+            0.9979487657546997,
+            0.06401807069778442,
+            0.0,
+            0.0
+          ],
+          "world_translation": [
+            0.0,
+            0.7200000286102295,
+            2.75
+          ]
+        },
+        {
+          "local_quat": [
+            0.9990396499633789,
+            -0.04381778836250305,
+            0.0,
+            0.0
+          ],
+          "local_translation": [
+            0.0,
+            0.3199999928474426,
+            -0.14000000059604645
+          ],
+          "node": "leftLeg",
+          "node_index": 3,
+          "world_quat": [
+            0.9990396499633789,
+            -0.04381778836250305,
+            0.0,
+            0.0
+          ],
+          "world_translation": [
+            0.0,
+            0.3199999928474426,
+            1.6699999570846558
+          ]
+        },
+        {
+          "local_quat": [
+            0.7891911864280701,
+            -0.6141476035118103,
+            0.0,
+            0.0
+          ],
+          "local_translation": [
+            0.0,
+            -0.7200000286102295,
+            0.9399999976158142
+          ],
+          "node": "rightArm",
+          "node_index": 4,
+          "world_quat": [
+            0.7891911864280701,
+            -0.6141476035118103,
+            0.0,
+            0.0
+          ],
+          "world_translation": [
+            0.0,
+            -0.7200000286102295,
+            2.75
+          ]
+        },
+        {
+          "local_quat": [
+            0.9990396499633789,
+            0.04381778836250305,
+            0.0,
+            0.0
+          ],
+          "local_translation": [
+            0.0,
+            -0.3199999928474426,
+            -0.14000000059604645
+          ],
+          "node": "rightLeg",
+          "node_index": 5,
+          "world_quat": [
+            0.9990396499633789,
+            0.04381778836250305,
+            0.0,
+            0.0
+          ],
+          "world_translation": [
+            0.0,
+            -0.3199999928474426,
+            1.6699999570846558
+          ]
+        },
+        {
+          "local_quat": [
+            0.9993610978126526,
+            -0.008424007333815098,
+            0.0002927831083070487,
+            0.03473358601331711
+          ],
+          "local_translation": [
+            0.0,
+            0.0,
+            0.4000000059604645
+          ],
+          "node": "torso",
+          "node_index": 6,
+          "world_quat": [
+            0.9993610978126526,
+            -0.008424007333815098,
+            0.0002927831083070487,
+            0.03473358601331711
+          ],
+          "world_translation": [
+            0.0,
+            0.0,
+            2.2100000381469727
+          ]
+        }
+      ],
+      "source_tick": 499,
+      "tick": 1267
+    },
+    "screenshots": [
+      "C:\\mimita-v9\\logs\\2026-12-31\\20261231_190212\\client-02\\screenshots\\830-primitive_actor_client02.png",
+      "C:\\mimita-v9\\logs\\2026-12-31\\20261231_190212\\client-02\\screenshots\\845-primitive_actor_client02_late.png",
+      "C:\\mimita-v9\\logs\\2026-12-31\\20261231_190212\\client-02\\screenshots\\1107-primitive_actor_hold.png"
+    ],
+    "session_mismatch": 0
+  },
+  "script_raycast": {
+    "api_version": "1",
+    "bind": "world",
+    "context": "server",
+    "fields": {
+      "actor": 1073741824,
+      "ax": 0,
+      "ay": 0,
+      "az": 1.809999942779541,
+      "head_distance": 1.659999966621399,
+      "head_flag": 1,
+      "head_hit": 1,
+      "head_part": "head",
+      "miss_hit": 0,
+      "miss_part": "",
+      "player": 1,
+      "torso_distance": 1.659999966621399,
+      "torso_hit": 1,
+      "torso_part": "torso"
+    },
+    "kind": "world",
+    "name": "primitive.collision_raycast",
+    "path": "scripts/primitive_anim.luau",
+    "producer": "luau_script",
+    "script_id": "primitive_anim",
+    "session_id": 2656888455,
+    "source_hash": "da10db61482361a2458ff1af50bc3eac90279f790ca3fac3403d93c9444c2f24",
+    "tick": 154,
+    "world_id": "authored_primitive_actor_mp_proof"
+  },
+  "hold_window": {
+    "hold_start": {
+      "api_version": "1",
+      "bind": "world",
+      "context": "server",
+      "fields": {
+        "tick": 1000
+      },
+      "kind": "world",
+      "name": "primitive.hold_start",
+      "path": "scripts/primitive_anim.luau",
+      "producer": "luau_script",
+      "script_id": "primitive_anim",
+      "session_id": 2656888455,
+      "source_hash": "da10db61482361a2458ff1af50bc3eac90279f790ca3fac3403d93c9444c2f24",
+      "tick": 999,
+      "world_id": "authored_primitive_actor_mp_proof"
+    },
+    "hold_end": {
+      "api_version": "1",
+      "bind": "world",
+      "context": "server",
+      "fields": {
+        "tick": 1120
+      },
+      "kind": "world",
+      "name": "primitive.hold_end",
+      "path": "scripts/primitive_anim.luau",
+      "producer": "luau_script",
+      "script_id": "primitive_anim",
+      "session_id": 2656888455,
+      "source_hash": "da10db61482361a2458ff1af50bc3eac90279f790ca3fac3403d93c9444c2f24",
+      "tick": 1119,
+      "world_id": "authored_primitive_actor_mp_proof"
+    },
+    "hold_wall_ms": 1798743749145.0
+  },
+  "server": {
+    "rig_built": [
+      {
+        "actor_id": "prim_actor",
+        "built": true,
+        "error": "",
+        "names": [
+          "head",
+          "leftArm",
+          "leftLeg",
+          "rightArm",
+          "rightLeg",
+          "torso"
+        ],
+        "npc_id": 1073741824,
+        "parts": 6,
+        "rejected": 0,
+        "source": "server_playtest"
+      },
+      {
+        "actor_id": "prim_actor",
+        "built": true,
+        "error": "",
+        "names": [
+          "head",
+          "leftArm",
+          "leftLeg",
+          "rightArm",
+          "rightLeg",
+          "torso"
+        ],
+        "npc_id": 1073741824,
+        "parts": 6,
+        "refresh": true,
+        "rejected": 0,
+        "source": "server_playtest_tick"
+      }
+    ],
+    "pose_applied": [
+      {
+        "actor": "prim_actor",
+        "actor_id": 1073741824,
+        "actor_kind": "npc",
+        "avatar": "primitive_actor",
+        "has_pose": false,
+        "legacy_contribution": 0.0,
+        "owned_channels": "all_local_rotation_translation_scale",
+        "owner_mode": "luau_full",
+        "parts": [
+          {
+            "angular_error_deg": 0.0,
+            "applied_actor_relative_translation": "0.000000,0.000000,1.020000",
+            "applied_local_euler_deg": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "applied_local_quat": [
+              1.0,
+              0.0,
+              0.0,
+              0.0
+            ],
+            "applied_local_translation": "0.000000,0.000000,1.020000",
+            "applied_world_quat": [
+              1.0,
+              0.0,
+              0.0,
+              0.0
+            ],
+            "applied_world_translation": "0.000000,0.000000,2.770000",
+            "expected_local_translation": "0.000000,0.000000,1.020000",
+            "legacy_contribution": 0.0,
+            "node": "head",
+            "node_index": 1,
+            "parent": "__primitive_root",
+            "parent_index": 0,
+            "parent_transform": {
+              "index": 0,
+              "local_translation": "0.000000,0.000000,0.000000",
+              "node": "__primitive_root",
+              "world_translation": "0.000000,0.000000,1.750000"
+            },
+            "position_error_m": 0.0,
+            "requested_local_quat": [
+              1.0,
+              0.0,
+              0.0,
+              0.0
+            ],
+            "requested_rotation_deg": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "requested_scale": [
+              1.0,
+              1.0,
+              1.0
+            ],
+            "requested_translation": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "source": "luau_neutral",
+            "space": "local"
+          },
+          {
+            "angular_error_deg": 0.0,
+            "applied_actor_relative_translation": "0.000000,0.000000,0.400000",
+            "applied_local_euler_deg": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "applied_local_quat": [
+              1.0,
+              0.0,
+              0.0,
+              0.0
+            ],
+            "applied_local_translation": "0.000000,0.000000,0.400000",
+            "applied_world_quat": [
+              1.0,
+              0.0,
+              0.0,
+              0.0
+            ],
+            "applied_world_translation": "0.000000,0.000000,2.150000",
+            "expected_local_translation": "0.000000,0.000000,0.400000",
+            "legacy_contribution": 0.0,
+            "node": "torso",
+            "node_index": 6,
+            "parent": "__primitive_root",
+            "parent_index": 0,
+            "parent_transform": {
+              "index": 0,
+              "local_translation": "0.000000,0.000000,0.000000",
+              "node": "__primitive_root",
+              "world_translation": "0.000000,0.000000,1.750000"
+            },
+            "position_error_m": 0.0,
+            "requested_local_quat": [
+              1.0,
+              0.0,
+              0.0,
+              0.0
+            ],
+            "requested_rotation_deg": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "requested_scale": [
+              1.0,
+              1.0,
+              1.0
+            ],
+            "requested_translation": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "source": "luau_neutral",
+            "space": "local"
+          },
+          {
+            "angular_error_deg": 0.0,
+            "applied_actor_relative_translation": "0.000000,0.720000,0.940000",
+            "applied_local_euler_deg": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "applied_local_quat": [
+              1.0,
+              0.0,
+              0.0,
+              0.0
+            ],
+            "applied_local_translation": "0.000000,0.720000,0.940000",
+            "applied_world_quat": [
+              1.0,
+              0.0,
+              0.0,
+              0.0
+            ],
+            "applied_world_translation": "0.000000,0.720000,2.690000",
+            "expected_local_translation": "0.000000,0.720000,0.940000",
+            "legacy_contribution": 0.0,
+            "node": "leftArm",
+            "node_index": 2,
+            "parent": "__primitive_root",
+            "parent_index": 0,
+            "parent_transform": {
+              "index": 0,
+              "local_translation": "0.000000,0.000000,0.000000",
+              "node": "__primitive_root",
+              "world_translation": "0.000000,0.000000,1.750000"
+            },
+            "position_error_m": 0.0,
+            "requested_local_quat": [
+              1.0,
+              0.0,
+              0.0,
+              0.0
+            ],
+            "requested_rotation_deg": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "requested_scale": [
+              1.0,
+              1.0,
+              1.0
+            ],
+            "requested_translation": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "source": "luau_neutral",
+            "space": "local"
+          },
+          {
+            "angular_error_deg": 0.0,
+            "applied_actor_relative_translation": "0.000000,-0.720000,0.940000",
+            "applied_local_euler_deg": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "applied_local_quat": [
+              1.0,
+              0.0,
+              0.0,
+              0.0
+            ],
+            "applied_local_translation": "0.000000,-0.720000,0.940000",
+            "applied_world_quat": [
+              1.0,
+              0.0,
+              0.0,
+              0.0
+            ],
+            "applied_world_translation": "0.000000,-0.720000,2.690000",
+            "expected_local_translation": "0.000000,-0.720000,0.940000",
+            "legacy_contribution": 0.0,
+            "node": "rightArm",
+            "node_index": 4,
+            "parent": "__primitive_root",
+            "parent_index": 0,
+            "parent_transform": {
+              "index": 0,
+              "local_translation": "0.000000,0.000000,0.000000",
+              "node": "__primitive_root",
+              "world_translation": "0.000000,0.000000,1.750000"
+            },
+            "position_error_m": 0.0,
+            "requested_local_quat": [
+              1.0,
+              0.0,
+              0.0,
+              0.0
+            ],
+            "requested_rotation_deg": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "requested_scale": [
+              1.0,
+              1.0,
+              1.0
+            ],
+            "requested_translation": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "source": "luau_neutral",
+            "space": "local"
+          },
+          {
+            "angular_error_deg": 0.0,
+            "applied_actor_relative_translation": "0.000000,0.320000,-0.140000",
+            "applied_local_euler_deg": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "applied_local_quat": [
+              1.0,
+              0.0,
+              0.0,
+              0.0
+            ],
+            "applied_local_translation": "0.000000,0.320000,-0.140000",
+            "applied_world_quat": [
+              1.0,
+              0.0,
+              0.0,
+              0.0
+            ],
+            "applied_world_translation": "0.000000,0.320000,1.610000",
+            "expected_local_translation": "0.000000,0.320000,-0.140000",
+            "legacy_contribution": 0.0,
+            "node": "leftLeg",
+            "node_index": 3,
+            "parent": "__primitive_root",
+            "parent_index": 0,
+            "parent_transform": {
+              "index": 0,
+              "local_translation": "0.000000,0.000000,0.000000",
+              "node": "__primitive_root",
+              "world_translation": "0.000000,0.000000,1.750000"
+            },
+            "position_error_m": 0.0,
+            "requested_local_quat": [
+              1.0,
+              0.0,
+              0.0,
+              0.0
+            ],
+            "requested_rotation_deg": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "requested_scale": [
+              1.0,
+              1.0,
+              1.0
+            ],
+            "requested_translation": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "source": "luau_neutral",
+            "space": "local"
+          },
+          {
+            "angular_error_deg": 0.0,
+            "applied_actor_relative_translation": "0.000000,-0.320000,-0.140000",
+            "applied_local_euler_deg": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "applied_local_quat": [
+              1.0,
+              0.0,
+              0.0,
+              0.0
+            ],
+            "applied_local_translation": "0.000000,-0.320000,-0.140000",
+            "applied_world_quat": [
+              1.0,
+              0.0,
+              0.0,
+              0.0
+            ],
+            "applied_world_translation": "0.000000,-0.320000,1.610000",
+            "expected_local_translation": "0.000000,-0.320000,-0.140000",
+            "legacy_contribution": 0.0,
+            "node": "rightLeg",
+            "node_index": 5,
+            "parent": "__primitive_root",
+            "parent_index": 0,
+            "parent_transform": {
+              "index": 0,
+              "local_translation": "0.000000,0.000000,0.000000",
+              "node": "__primitive_root",
+              "world_translation": "0.000000,0.000000,1.750000"
+            },
+            "position_error_m": 0.0,
+            "requested_local_quat": [
+              1.0,
+              0.0,
+              0.0,
+              0.0
+            ],
+            "requested_rotation_deg": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "requested_scale": [
+              1.0,
+              1.0,
+              1.0
+            ],
+            "requested_translation": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "source": "luau_neutral",
+            "space": "local"
+          }
+        ],
+        "pose_intent_id": "neutral-hold",
+        "pose_revision": 0,
+        "revision": 1,
+        "rig_hash": "0183bd70f8d31821",
+        "script_closed": false,
+        "script_hash": "da10db61482361a2458ff1af50bc3eac90279f790ca3fac3403d93c9444c2f24",
+        "script_id": "primitive_anim",
+        "tick": 1
+      },
+      {
+        "actor": "prim_actor",
+        "actor_id": 1073741824,
+        "actor_kind": "npc",
+        "avatar": "primitive_actor",
+        "has_pose": true,
+        "legacy_contribution": 0.0,
+        "owned_channels": "all_local_rotation_translation_scale",
+        "owner_mode": "luau_full",
+        "parts": [
+          {
+            "angular_error_deg": 0.0,
+            "applied_actor_relative_translation": "0.000000,0.000000,1.020000",
+            "applied_local_euler_deg": [
+              0.3993377685546875,
+              0.666168212890625,
+              0.0
+            ],
+            "applied_local_quat": [
+              0.9999770522117615,
+              0.0034847776405513287,
+              0.00581338768824935,
+              2.025882713496685e-05
+            ],
+            "applied_local_translation": "0.000000,0.000000,1.020000",
+            "applied_world_quat": [
+              0.9999770522117615,
+              0.0034847776405513287,
+              0.00581338768824935,
+              2.025882713496685e-05
+            ],
+            "applied_world_translation": "0.000000,0.000000,2.770000",
+            "expected_local_translation": "0.000000,0.000000,1.020000",
+            "legacy_contribution": 0.0,
+            "node": "head",
+            "node_index": 1,
+            "parent": "__primitive_root",
+            "parent_index": 0,
+            "parent_transform": {
+              "index": 0,
+              "local_translation": "0.000000,0.000000,0.000000",
+              "node": "__primitive_root",
+              "world_translation": "0.000000,0.000000,1.750000"
+            },
+            "position_error_m": 0.0,
+            "requested_local_quat": [
+              0.9999770522117615,
+              0.0034847776405513287,
+              0.00581338768824935,
+              2.025882713496685e-05
+            ],
+            "requested_rotation_deg": [
+              0.399333655834198,
+              0.6661729216575623,
+              0.0
+            ],
+            "requested_scale": [
+              1.0,
+              1.0,
+              1.0
+            ],
+            "requested_translation": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "source": "luau_pose",
+            "space": "local"
+          },
+          {
+            "angular_error_deg": 0.0,
+            "applied_actor_relative_translation": "0.000000,0.000000,0.400000",
+            "applied_local_euler_deg": [
+              1.1561126708984375,
+              0.0,
+              0.465606689453125
+            ],
+            "applied_local_quat": [
+              0.9999409317970276,
+              0.010088701732456684,
+              -4.099266880075447e-05,
+              0.004062986001372337
+            ],
+            "applied_local_translation": "0.000000,0.000000,0.400000",
+            "applied_world_quat": [
+              0.9999409317970276,
+              0.010088701732456684,
+              -4.099266880075447e-05,
+              0.004062986001372337
+            ],
+            "applied_world_translation": "0.000000,0.000000,2.150000",
+            "expected_local_translation": "0.000000,0.000000,0.400000",
+            "legacy_contribution": 0.0,
+            "node": "torso",
+            "node_index": 6,
+            "parent": "__primitive_root",
+            "parent_index": 0,
+            "parent_transform": {
+              "index": 0,
+              "local_translation": "0.000000,0.000000,0.000000",
+              "node": "__primitive_root",
+              "world_translation": "0.000000,0.000000,1.750000"
+            },
+            "position_error_m": 0.0,
+            "requested_local_quat": [
+              0.9999409317970276,
+              0.010088701732456684,
+              -4.099266880075447e-05,
+              0.004062986001372337
+            ],
+            "requested_rotation_deg": [
+              1.1561089754104614,
+              0.0,
+              0.46560874581336975
+            ],
+            "requested_scale": [
+              1.0,
+              1.0,
+              1.0
+            ],
+            "requested_translation": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "source": "luau_pose",
+            "space": "local"
+          },
+          {
+            "angular_error_deg": 0.0,
+            "applied_actor_relative_translation": "0.000000,0.720000,0.940000",
+            "applied_local_euler_deg": [
+              -8.786422729492188,
+              0.0,
+              0.0
+            ],
+            "applied_local_quat": [
+              0.9970618486404419,
+              -0.07660094648599625,
+              0.0,
+              0.0
+            ],
+            "applied_local_translation": "0.000000,0.720000,0.940000",
+            "applied_world_quat": [
+              0.9970618486404419,
+              -0.07660094648599625,
+              0.0,
+              0.0
+            ],
+            "applied_world_translation": "0.000000,0.720000,2.690000",
+            "expected_local_translation": "0.000000,0.720000,0.940000",
+            "legacy_contribution": 0.0,
+            "node": "leftArm",
+            "node_index": 2,
+            "parent": "__primitive_root",
+            "parent_index": 0,
+            "parent_transform": {
+              "index": 0,
+              "local_translation": "0.000000,0.000000,0.000000",
+              "node": "__primitive_root",
+              "world_translation": "0.000000,0.000000,1.750000"
+            },
+            "position_error_m": 0.0,
+            "requested_local_quat": [
+              0.9970618486404419,
+              -0.07660094648599625,
+              0.0,
+              0.0
+            ],
+            "requested_rotation_deg": [
+              -8.786428451538086,
+              0.0,
+              0.0
+            ],
+            "requested_scale": [
+              1.0,
+              1.0,
+              1.0
+            ],
+            "requested_translation": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "source": "luau_pose",
+            "space": "local"
+          },
+          {
+            "angular_error_deg": 0.0,
+            "applied_actor_relative_translation": "0.000000,-0.720000,0.940000",
+            "applied_local_euler_deg": [
+              8.68426513671875,
+              0.0,
+              0.0
+            ],
+            "applied_local_quat": [
+              0.9971297383308411,
+              0.07571195811033249,
+              0.0,
+              0.0
+            ],
+            "applied_local_translation": "0.000000,-0.720000,0.940000",
+            "applied_world_quat": [
+              0.9971297383308411,
+              0.07571195811033249,
+              0.0,
+              0.0
+            ],
+            "applied_world_translation": "0.000000,-0.720000,2.690000",
+            "expected_local_translation": "0.000000,-0.720000,0.940000",
+            "legacy_contribution": 0.0,
+            "node": "rightArm",
+            "node_index": 4,
+            "parent": "__primitive_root",
+            "parent_index": 0,
+            "parent_transform": {
+              "index": 0,
+              "local_translation": "0.000000,0.000000,0.000000",
+              "node": "__primitive_root",
+              "world_translation": "0.000000,0.000000,1.750000"
+            },
+            "position_error_m": 0.0,
+            "requested_local_quat": [
+              0.9971297383308411,
+              0.07571195811033249,
+              0.0,
+              0.0
+            ],
+            "requested_rotation_deg": [
+              8.684261322021484,
+              0.0,
+              0.0
+            ],
+            "requested_scale": [
+              1.0,
+              1.0,
+              1.0
+            ],
+            "requested_translation": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "source": "luau_pose",
+            "space": "local"
+          },
+          {
+            "angular_error_deg": 0.0,
+            "applied_actor_relative_translation": "0.000000,0.320000,-0.140000",
+            "applied_local_euler_deg": [
+              6.0117645263671875,
+              0.0,
+              0.0
+            ],
+            "applied_local_quat": [
+              0.9986241459846497,
+              0.05243849754333496,
+              0.0,
+              0.0
+            ],
+            "applied_local_translation": "0.000000,0.320000,-0.140000",
+            "applied_world_quat": [
+              0.9986241459846497,
+              0.05243849754333496,
+              0.0,
+              0.0
+            ],
+            "applied_world_translation": "0.000000,0.320000,1.610000",
+            "expected_local_translation": "0.000000,0.320000,-0.140000",
+            "legacy_contribution": 0.0,
+            "node": "leftLeg",
+            "node_index": 3,
+            "parent": "__primitive_root",
+            "parent_index": 0,
+            "parent_transform": {
+              "index": 0,
+              "local_translation": "0.000000,0.000000,0.000000",
+              "node": "__primitive_root",
+              "world_translation": "0.000000,0.000000,1.750000"
+            },
+            "position_error_m": 0.0,
+            "requested_local_quat": [
+              0.9986241459846497,
+              0.05243849754333496,
+              0.0,
+              0.0
+            ],
+            "requested_rotation_deg": [
+              6.0117669105529785,
+              0.0,
+              0.0
+            ],
+            "requested_scale": [
+              1.0,
+              1.0,
+              1.0
+            ],
+            "requested_translation": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "source": "luau_pose",
+            "space": "local"
+          },
+          {
+            "angular_error_deg": 0.0,
+            "applied_actor_relative_translation": "0.000000,-0.320000,-0.140000",
+            "applied_local_euler_deg": [
+              -6.0117645263671875,
+              0.0,
+              0.0
+            ],
+            "applied_local_quat": [
+              0.9986241459846497,
+              -0.05243849754333496,
+              0.0,
+              0.0
+            ],
+            "applied_local_translation": "0.000000,-0.320000,-0.140000",
+            "applied_world_quat": [
+              0.9986241459846497,
+              -0.05243849754333496,
+              0.0,
+              0.0
+            ],
+            "applied_world_translation": "0.000000,-0.320000,1.610000",
+            "expected_local_translation": "0.000000,-0.320000,-0.140000",
+            "legacy_contribution": 0.0,
+            "node": "rightLeg",
+            "node_index": 5,
+            "parent": "__primitive_root",
+            "parent_index": 0,
+            "parent_transform": {
+              "index": 0,
+              "local_translation": "0.000000,0.000000,0.000000",
+              "node": "__primitive_root",
+              "world_translation": "0.000000,0.000000,1.750000"
+            },
+            "position_error_m": 0.0,
+            "requested_local_quat": [
+              0.9986241459846497,
+              -0.05243849754333496,
+              0.0,
+              0.0
+            ],
+            "requested_rotation_deg": [
+              -6.0117669105529785,
+              0.0,
+              0.0
+            ],
+            "requested_scale": [
+              1.0,
+              1.0,
+              1.0
+            ],
+            "requested_translation": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "source": "luau_pose",
+            "space": "local"
+          }
+        ],
+        "pose_intent_id": "pose-1",
+        "pose_revision": 1,
+        "revision": 1,
+        "rig_hash": "0183bd70f8d31821",
+        "script_closed": false,
+        "script_hash": "da10db61482361a2458ff1af50bc3eac90279f790ca3fac3403d93c9444c2f24",
+        "script_id": "primitive_anim",
+        "tick": 2
+      }
+    ],
+    "pose_applied_count": 2,
+    "pose_ticks": [
+      {
+        "api_version": "1",
+        "bind": "world",
+        "context": "server",
+        "fields": {
+          "attack": 0.25925925925925924,
+          "ax": 0,
+          "ay": 0,
+          "az": 1.7999999523162842,
+          "health": 150,
+          "left_leg_x": -9.120363919930115,
+          "px": -999,
+          "py": -999,
+          "pz": -999,
+          "right_arm_x": -31.477910800353705,
+          "right_leg_x": 9.120363919930115,
+          "tick": 30,
+          "walk": -0.35078322768961984
+        },
+        "kind": "world",
+        "name": "primitive.pose_tick",
+        "path": "scripts/primitive_anim.luau",
+        "producer": "luau_script",
+        "script_id": "primitive_anim",
+        "session_id": 2656888455,
+        "source_hash": "da10db61482361a2458ff1af50bc3eac90279f790ca3fac3403d93c9444c2f24",
+        "tick": 29,
+        "world_id": "authored_primitive_actor_mp_proof"
+      },
+      {
+        "api_version": "1",
+        "bind": "world",
+        "context": "server",
+        "fields": {
+          "attack": 0.7407407407407407,
+          "ax": 0,
+          "ay": 0,
+          "az": 1.809999942779541,
+          "health": 150,
+          "left_leg_x": 17.081651566688514,
+          "px": -999,
+          "py": -999,
+          "pz": -999,
+          "right_arm_x": -26.88636110053786,
+          "right_leg_x": -17.081651566688514,
+          "tick": 60,
+          "walk": 0.6569865987187891
+        },
+        "kind": "world",
+        "name": "primitive.pose_tick",
+        "path": "scripts/primitive_anim.luau",
+        "producer": "luau_script",
+        "script_id": "primitive_anim",
+        "session_id": 2656888455,
+        "source_hash": "da10db61482361a2458ff1af50bc3eac90279f790ca3fac3403d93c9444c2f24",
+        "tick": 59,
+        "world_id": "authored_primitive_actor_mp_proof"
+      },
+      {
+        "api_version": "1",
+        "bind": "world",
+        "context": "server",
+        "fields": {
+          "attack": 1,
+          "ax": 0,
+          "ay": 0,
+          "az": 1.809999942779541,
+          "health": 150,
+          "left_leg_x": -22.87208975926342,
+          "px": -999,
+          "py": -999,
+          "pz": -999,
+          "right_arm_x": -103.42843887892346,
+          "right_leg_x": 22.87208975926342,
+          "tick": 90,
+          "walk": -0.87969575997167
+        },
+        "kind": "world",
+        "name": "primitive.pose_tick",
+        "path": "scripts/primitive_anim.luau",
+        "producer": "luau_script",
+        "script_id": "primitive_anim",
+        "session_id": 2656888455,
+        "source_hash": "da10db61482361a2458ff1af50bc3eac90279f790ca3fac3403d93c9444c2f24",
+        "tick": 89,
+        "world_id": "authored_primitive_actor_mp_proof"
+      },
+      {
+        "api_version": "1",
+        "bind": "world",
+        "context": "server",
+        "fields": {
+          "attack": 0.7407407407407408,
+          "ax": 0,
+          "ay": 0,
+          "az": 1.809999942779541,
+          "health": 150,
+          "left_leg_x": 25.75579124806663,
+          "px": -999,
+          "py": -999,
+          "pz": -999,
+          "right_arm_x": -14.208772335446781,
+          "right_leg_x": -25.75579124806663,
+          "tick": 120,
+          "walk": 0.9906073556948704
+        },
+        "kind": "world",
+        "name": "primitive.pose_tick",
+        "path": "scripts/primitive_anim.luau",
+        "producer": "luau_script",
+        "script_id": "primitive_anim",
+        "session_id": 2656888455,
+        "source_hash": "da10db61482361a2458ff1af50bc3eac90279f790ca3fac3403d93c9444c2f24",
+        "tick": 119,
+        "world_id": "authored_primitive_actor_mp_proof"
+      },
+      {
+        "api_version": "1",
+        "bind": "world",
+        "context": "server",
+        "fields": {
+          "attack": 0.2592592592592592,
+          "ax": 0,
+          "ay": 0,
+          "az": 1.809999942779541,
+          "health": 150,
+          "left_leg_x": -25.366276142172097,
+          "px": -999,
+          "py": -999,
+          "pz": -999,
+          "right_arm_x": -55.221936355938126,
+          "right_leg_x": 25.366276142172097,
+          "tick": 150,
+          "walk": -0.9756260054681576
+        },
+        "kind": "world",
+        "name": "primitive.pose_tick",
+        "path": "scripts/primitive_anim.luau",
+        "producer": "luau_script",
+        "script_id": "primitive_anim",
+        "session_id": 2656888455,
+        "source_hash": "da10db61482361a2458ff1af50bc3eac90279f790ca3fac3403d93c9444c2f24",
+        "tick": 149,
+        "world_id": "authored_primitive_actor_mp_proof"
+      },
+      {
+        "api_version": "1",
+        "bind": "world",
+        "context": "server",
+        "fields": {
+          "attack": 0,
+          "ax": 0,
+          "ay": 0,
+          "az": 1.809999942779541,
+          "health": 150,
+          "left_leg_x": 21.75304660193746,
+          "px": 0,
+          "py": -10,
+          "pz": 1.7699999809265137,
+          "right_arm_x": 31.79291426437013,
+          "right_leg_x": -21.75304660193746,
+          "tick": 180,
+          "walk": 0.8366556385360561
+        },
+        "kind": "world",
+        "name": "primitive.pose_tick",
+        "path": "scripts/primitive_anim.luau",
+        "producer": "luau_script",
+        "script_id": "primitive_anim",
+        "session_id": 2656888455,
+        "source_hash": "da10db61482361a2458ff1af50bc3eac90279f790ca3fac3403d93c9444c2f24",
+        "tick": 179,
+        "world_id": "authored_primitive_actor_mp_proof"
+      },
+      {
+        "api_version": "1",
+        "bind": "world",
+        "context": "server",
+        "fields": {
+          "attack": 0.25925925925925924,
+          "ax": 0,
+          "ay": 0,
+          "az": 1.809999942779541,
+          "health": 150,
+          "left_leg_x": -15.375295776493234,
+          "px": 8.692777633666992,
+          "py": -10,
+          "pz": 1.809999942779541,
+          "right_arm_x": -40.61973428302288,
+          "right_leg_x": 15.375295776493234,
+          "tick": 210,
+          "walk": -0.5913575298651244
+        },
+        "kind": "world",
+        "name": "primitive.pose_tick",
+        "path": "scripts/primitive_anim.luau",
+        "producer": "luau_script",
+        "script_id": "primitive_anim",
+        "session_id": 2656888455,
+        "source_hash": "da10db61482361a2458ff1af50bc3eac90279f790ca3fac3403d93c9444c2f24",
+        "tick": 209,
+        "world_id": "authored_primitive_actor_mp_proof"
+      },
+      {
+        "api_version": "1",
+        "bind": "world",
+        "context": "server",
+        "fields": {
+          "attack": 0.7407407407407407,
+          "ax": 0,
+          "ay": 0,
+          "az": 1.809999942779541,
+          "health": 150,
+          "left_leg_x": 7.043550496004595,
+          "px": 11.588706016540527,
+          "py": -10,
+          "pz": 1.8099998235702515,
+          "right_arm_x": -41.55743189615282,
+          "right_leg_x": -7.043550496004595,
+          "tick": 240,
+          "walk": 0.27090578830786904
+        },
+        "kind": "world",
+        "name": "primitive.pose_tick",
+        "path": "scripts/primitive_anim.luau",
+        "producer": "luau_script",
+        "script_id": "primitive_anim",
+        "session_id": 2656888455,
+        "source_hash": "da10db61482361a2458ff1af50bc3eac90279f790ca3fac3403d93c9444c2f24",
+        "tick": 239,
+        "world_id": "authored_primitive_actor_mp_proof"
+      },
+      {
+        "api_version": "1",
+        "bind": "world",
+        "context": "server",
+        "fields": {
+          "attack": 1,
+          "ax": 0,
+          "ay": 0,
+          "az": 1.809999942779541,
+          "health": 150,
+          "left_leg_x": 2.1833358479854175,
+          "px": 12.154261589050293,
+          "py": -10,
+          "pz": 1.8099998235702515,
+          "right_arm_x": -66.80897068371362,
+          "right_leg_x": -2.1833358479854175,
+          "tick": 270,
+          "walk": 0.08397445569174683
+        },
+        "kind": "world",
+        "name": "primitive.pose_tick",
+        "path": "scripts/primitive_anim.luau",
+        "producer": "luau_script",
+        "script_id": "primitive_anim",
+        "session_id": 2656888455,
+        "source_hash": "da10db61482361a2458ff1af50bc3eac90279f790ca3fac3403d93c9444c2f24",
+        "tick": 269,
+        "world_id": "authored_primitive_actor_mp_proof"
+      },
+      {
+        "api_version": "1",
+        "bind": "world",
+        "context": "server",
+        "fields": {
+          "attack": 0.7407407407407408,
+          "ax": 0,
+          "ay": 0,
+          "az": 1.809999942779541,
+          "health": 150,
+          "left_leg_x": -11.132749406899926,
+          "px": 12.160821914672852,
+          "py": -10,
+          "pz": 1.809999942779541,
+          "right_arm_x": -68.1227932927056,
+          "right_leg_x": 11.132749406899926,
+          "tick": 300,
+          "walk": -0.428182669496151
+        },
+        "kind": "world",
+        "name": "primitive.pose_tick",
+        "path": "scripts/primitive_anim.luau",
+        "producer": "luau_script",
+        "script_id": "primitive_anim",
+        "session_id": 2656888455,
+        "source_hash": "da10db61482361a2458ff1af50bc3eac90279f790ca3fac3403d93c9444c2f24",
+        "tick": 299,
+        "world_id": "authored_primitive_actor_mp_proof"
+      },
+      {
+        "api_version": "1",
+        "bind": "world",
+        "context": "server",
+        "fields": {
+          "attack": 0.2592592592592592,
+          "ax": 0,
+          "ay": 0,
+          "az": 1.809999942779541,
+          "health": 150,
+          "left_leg_x": 18.667339412062745,
+          "px": 12.160821914672852,
+          "py": -10,
+          "pz": 1.8099998235702515,
+          "right_arm_x": 9.134886377174336,
+          "right_leg_x": -18.667339412062745,
+          "tick": 330,
+          "walk": 0.7179745927716441
+        },
+        "kind": "world",
+        "name": "primitive.pose_tick",
+        "path": "scripts/primitive_anim.luau",
+        "producer": "luau_script",
+        "script_id": "primitive_anim",
+        "session_id": 2656888455,
+        "source_hash": "da10db61482361a2458ff1af50bc3eac90279f790ca3fac3403d93c9444c2f24",
+        "tick": 329,
+        "world_id": "authored_primitive_actor_mp_proof"
+      },
+      {
+        "api_version": "1",
+        "bind": "world",
+        "context": "server",
+        "fields": {
+          "attack": 0,
+          "ax": 0,
+          "ay": 0,
+          "az": 1.809999942779541,
+          "health": 150,
+          "left_leg_x": -23.82956024580648,
+          "px": 12.160821914672852,
+          "py": -10,
+          "pz": 1.809999942779541,
+          "right_arm_x": -34.827818820794086,
+          "right_leg_x": 23.82956024580648,
+          "tick": 360,
+          "walk": -0.9165215479156338
+        },
+        "kind": "world",
+        "name": "primitive.pose_tick",
+        "path": "scripts/primitive_anim.luau",
+        "producer": "luau_script",
+        "script_id": "primitive_anim",
+        "session_id": 2656888455,
+        "source_hash": "da10db61482361a2458ff1af50bc3eac90279f790ca3fac3403d93c9444c2f24",
+        "tick": 359,
+        "world_id": "authored_primitive_actor_mp_proof"
+      },
+      {
+        "api_version": "1",
+        "bind": "world",
+        "context": "server",
+        "fields": {
+          "attack": 0.25925925925925924,
+          "ax": 0,
+          "ay": 0,
+          "az": 1.809999942779541,
+          "health": 150,
+          "left_leg_x": 25.963362682706034,
+          "px": 12.160821914672852,
+          "py": -10,
+          "pz": 1.8099998235702515,
+          "right_arm_x": 19.798305003499127,
+          "right_leg_x": -25.963362682706034,
+          "tick": 390,
+          "walk": 0.9985908724117705
+        },
+        "kind": "world",
+        "name": "primitive.pose_tick",
+        "path": "scripts/primitive_anim.luau",
+        "producer": "luau_script",
+        "script_id": "primitive_anim",
+        "session_id": 2656888455,
+        "source_hash": "da10db61482361a2458ff1af50bc3eac90279f790ca3fac3403d93c9444c2f24",
+        "tick": 389,
+        "world_id": "authored_primitive_actor_mp_proof"
+      },
+      {
+        "api_version": "1",
+        "bind": "world",
+        "context": "server",
+        "fields": {
+          "attack": 0.7407407407407407,
+          "ax": 0,
+          "ay": 0,
+          "az": 1.809999942779541,
+          "health": 150,
+          "left_leg_x": -24.79756897174627,
+          "px": 12.160821914672852,
+          "py": -10,
+          "pz": 1.8099998235702515,
+          "right_arm_x": -88.09445265671178,
+          "right_leg_x": 24.79756897174627,
+          "tick": 420,
+          "walk": -0.9537526527594719
+        },
+        "kind": "world",
+        "name": "primitive.pose_tick",
+        "path": "scripts/primitive_anim.luau",
+        "producer": "luau_script",
+        "script_id": "primitive_anim",
+        "session_id": 2656888455,
+        "source_hash": "da10db61482361a2458ff1af50bc3eac90279f790ca3fac3403d93c9444c2f24",
+        "tick": 419,
+        "world_id": "authored_primitive_actor_mp_proof"
+      },
+      {
+        "api_version": "1",
+        "bind": "world",
+        "context": "server",
+        "fields": {
+          "attack": 1,
+          "ax": 0,
+          "ay": 0,
+          "az": 1.809999942779541,
+          "health": 150,
+          "left_leg_x": 20.480335901587065,
+          "px": 3.9999988079071045,
+          "py": 0,
+          "pz": 1.8099998235702515,
+          "right_arm_x": -40.06720137460351,
+          "right_leg_x": -20.480335901587065,
+          "tick": 450,
+          "walk": 0.7877052269841179
+        },
+        "kind": "world",
+        "name": "primitive.pose_tick",
+        "path": "scripts/primitive_anim.luau",
+        "producer": "luau_script",
+        "script_id": "primitive_anim",
+        "session_id": 2656888455,
+        "source_hash": "da10db61482361a2458ff1af50bc3eac90279f790ca3fac3403d93c9444c2f24",
+        "tick": 449,
+        "world_id": "authored_primitive_actor_mp_proof"
+      },
+      {
+        "api_version": "1",
+        "bind": "world",
+        "context": "server",
+        "fields": {
+          "attack": 0.7407407407407408,
+          "ax": 0,
+          "ay": 0,
+          "az": 1.809999942779541,
+          "health": 150,
+          "left_leg_x": -13.560326054259708,
+          "px": 3.9999988079071045,
+          "py": 0,
+          "pz": 1.809999942779541,
+          "right_arm_x": -71.6707899311545,
+          "right_leg_x": 13.560326054259708,
+          "tick": 480,
+          "walk": -0.5215510020869119
+        },
+        "kind": "world",
+        "name": "primitive.pose_tick",
+        "path": "scripts/primitive_anim.luau",
+        "producer": "luau_script",
+        "script_id": "primitive_anim",
+        "session_id": 2656888455,
+        "source_hash": "da10db61482361a2458ff1af50bc3eac90279f790ca3fac3403d93c9444c2f24",
+        "tick": 479,
+        "world_id": "authored_primitive_actor_mp_proof"
+      },
+      {
+        "api_version": "1",
+        "bind": "world",
+        "context": "server",
+        "fields": {
+          "attack": 0.2592592592592592,
+          "ax": 0,
+          "ay": 0,
+          "az": 1.809999942779541,
+          "health": 150,
+          "left_leg_x": 4.916980129123179,
+          "px": 3.9999988079071045,
+          "py": 0,
+          "pz": 1.809999942779541,
+          "right_arm_x": -10.961792574814265,
+          "right_leg_x": -4.916980129123179,
+          "tick": 510,
+          "walk": 0.18911462035089152
+        },
+        "kind": "world",
+        "name": "primitive.pose_tick",
+        "path": "scripts/primitive_anim.luau",
+        "producer": "luau_script",
+        "script_id": "primitive_anim",
+        "session_id": 2656888455,
+        "source_hash": "da10db61482361a2458ff1af50bc3eac90279f790ca3fac3403d93c9444c2f24",
+        "tick": 509,
+        "world_id": "authored_primitive_actor_mp_proof"
+      },
+      {
+        "api_version": "1",
+        "bind": "world",
+        "context": "server",
+        "fields": {
+          "attack": 0,
+          "ax": 0,
+          "ay": 0,
+          "az": 1.809999942779541,
+          "health": 150,
+          "left_leg_x": 4.35124820787298,
+          "px": 3.9999988079071045,
+          "py": 0,
+          "pz": 1.8099998235702515,
+          "right_arm_x": 6.359516611506662,
+          "right_leg_x": -4.35124820787298,
+          "tick": 540,
+          "walk": 0.16735570030280691
+        },
+        "kind": "world",
+        "name": "primitive.pose_tick",
+        "path": "scripts/primitive_anim.luau",
+        "producer": "luau_script",
+        "script_id": "primitive_anim",
+        "session_id": 2656888455,
+        "source_hash": "da10db61482361a2458ff1af50bc3eac90279f790ca3fac3403d93c9444c2f24",
+        "tick": 539,
+        "world_id": "authored_primitive_actor_mp_proof"
+      },
+      {
+        "api_version": "1",
+        "bind": "world",
+        "context": "server",
+        "fields": {
+          "attack": 0.25925925925925924,
+          "ax": 0,
+          "ay": 0,
+          "az": 1.809999942779541,
+          "health": 150,
+          "left_leg_x": -13.066491093772669,
+          "px": 3.9999988079071045,
+          "py": 0,
+          "pz": 1.8099998235702515,
+          "right_arm_x": -37.24532743904666,
+          "right_leg_x": 13.066491093772669,
+          "tick": 570,
+          "walk": -0.5025573497604873
+        },
+        "kind": "world",
+        "name": "primitive.pose_tick",
+        "path": "scripts/primitive_anim.luau",
+        "producer": "luau_script",
+        "script_id": "primitive_anim",
+        "session_id": 2656888455,
+        "source_hash": "da10db61482361a2458ff1af50bc3eac90279f790ca3fac3403d93c9444c2f24",
+        "tick": 569,
+        "world_id": "authored_primitive_actor_mp_proof"
+      },
+      {
+        "api_version": "1",
+        "bind": "world",
+        "context": "server",
+        "fields": {
+          "attack": 0.7407407407407407,
+          "ax": 0,
+          "ay": 0,
+          "az": 1.809999942779541,
+          "health": 150,
+          "left_leg_x": 20.121157720505117,
+          "px": 3.9999988079071045,
+          "py": 0,
+          "pz": 1.8099998235702515,
+          "right_arm_x": -22.444005952652063,
+          "right_leg_x": -20.121157720505117,
+          "tick": 600,
+          "walk": 0.7738906815578891
+        },
+        "kind": "world",
+        "name": "primitive.pose_tick",
+        "path": "scripts/primitive_anim.luau",
+        "producer": "luau_script",
+        "script_id": "primitive_anim",
+        "session_id": 2656888455,
+        "source_hash": "da10db61482361a2458ff1af50bc3eac90279f790ca3fac3403d93c9444c2f24",
+        "tick": 599,
+        "world_id": "authored_primitive_actor_mp_proof"
+      },
+      {
+        "api_version": "1",
+        "bind": "world",
+        "context": "server",
+        "fields": {
+          "attack": 1,
+          "ax": 0,
+          "ay": 0,
+          "az": 1.809999942779541,
+          "health": 150,
+          "left_leg_x": -24.618694313027035,
+          "px": 3.9999988079071045,
+          "py": 0,
+          "pz": 1.8099998235702515,
+          "right_arm_x": -105.98116861134721,
+          "right_leg_x": 24.618694313027035,
+          "tick": 630,
+          "walk": -0.9468728581933475
+        },
+        "kind": "world",
+        "name": "primitive.pose_tick",
+        "path": "scripts/primitive_anim.luau",
+        "producer": "luau_script",
+        "script_id": "primitive_anim",
+        "session_id": 2656888455,
+        "source_hash": "da10db61482361a2458ff1af50bc3eac90279f790ca3fac3403d93c9444c2f24",
+        "tick": 629,
+        "world_id": "authored_primitive_actor_mp_proof"
+      },
+      {
+        "api_version": "1",
+        "bind": "world",
+        "context": "server",
+        "fields": {
+          "attack": 0.7407407407407408,
+          "ax": 0,
+          "ay": 0,
+          "az": 1.809999942779541,
+          "health": 150,
+          "left_leg_x": 25.987524123099014,
+          "px": 3.9999988079071045,
+          "py": 0,
+          "pz": 1.809999942779541,
+          "right_arm_x": -13.870085825784066,
+          "right_leg_x": -25.987524123099014,
+          "tick": 660,
+          "walk": 0.9995201585807313
+        },
+        "kind": "world",
+        "name": "primitive.pose_tick",
+        "path": "scripts/primitive_anim.luau",
+        "producer": "luau_script",
+        "script_id": "primitive_anim",
+        "session_id": 2656888455,
+        "source_hash": "da10db61482361a2458ff1af50bc3eac90279f790ca3fac3403d93c9444c2f24",
+        "tick": 659,
+        "world_id": "authored_primitive_actor_mp_proof"
+      },
+      {
+        "api_version": "1",
+        "bind": "world",
+        "context": "server",
+        "fields": {
+          "attack": 0.2592592592592592,
+          "ax": 0,
+          "ay": 0,
+          "az": 1.809999942779541,
+          "health": 150,
+          "left_leg_x": -24.05368718938688,
+          "px": 3.9999988079071045,
+          "py": 0,
+          "pz": 1.8099998235702515,
+          "right_arm_x": -53.30353711725205,
+          "right_leg_x": 24.05368718938688,
+          "tick": 690,
+          "walk": -0.9251418149764185
+        },
+        "kind": "world",
+        "name": "primitive.pose_tick",
+        "path": "scripts/primitive_anim.luau",
+        "producer": "luau_script",
+        "script_id": "primitive_anim",
+        "session_id": 2656888455,
+        "source_hash": "da10db61482361a2458ff1af50bc3eac90279f790ca3fac3403d93c9444c2f24",
+        "tick": 689,
+        "world_id": "authored_primitive_actor_mp_proof"
+      },
+      {
+        "api_version": "1",
+        "bind": "world",
+        "context": "server",
+        "fields": {
+          "attack": 0,
+          "ax": 0,
+          "ay": 0,
+          "az": 1.809999942779541,
+          "health": 150,
+          "left_leg_x": 19.062948321905598,
+          "px": 4.521944522857666,
+          "py": -0.05134795606136322,
+          "pz": 1.809999942779541,
+          "right_arm_x": 27.861232162785104,
+          "right_leg_x": -19.062948321905598,
+          "tick": 720,
+          "walk": 0.7331903200732922
+        },
+        "kind": "world",
+        "name": "primitive.pose_tick",
+        "path": "scripts/primitive_anim.luau",
+        "producer": "luau_script",
+        "script_id": "primitive_anim",
+        "session_id": 2656888455,
+        "source_hash": "da10db61482361a2458ff1af50bc3eac90279f790ca3fac3403d93c9444c2f24",
+        "tick": 719,
+        "world_id": "authored_primitive_actor_mp_proof"
+      },
+      {
+        "api_version": "1",
+        "bind": "world",
+        "context": "server",
+        "fields": {
+          "attack": 0.25925925925925924,
+          "ax": 0,
+          "ay": 0,
+          "az": 1.809999942779541,
+          "health": 150,
+          "left_leg_x": -11.649563681667837,
+          "px": 6.8816609382629395,
+          "py": -0.2834923267364502,
+          "pz": 1.8099998235702515,
+          "right_arm_x": -35.17443352904729,
+          "right_leg_x": 11.649563681667837,
+          "tick": 750,
+          "walk": -0.44806014160260915
+        },
+        "kind": "world",
+        "name": "primitive.pose_tick",
+        "path": "scripts/primitive_anim.luau",
+        "producer": "luau_script",
+        "script_id": "primitive_anim",
+        "session_id": 2656888455,
+        "source_hash": "da10db61482361a2458ff1af50bc3eac90279f790ca3fac3403d93c9444c2f24",
+        "tick": 749,
+        "world_id": "authored_primitive_actor_mp_proof"
+      },
+      {
+        "api_version": "1",
+        "bind": "world",
+        "context": "server",
+        "fields": {
+          "attack": 0.7407407407407407,
+          "ax": 0,
+          "ay": 0,
+          "az": 1.809999942779541,
+          "health": 150,
+          "left_leg_x": 2.7556753055300782,
+          "px": 7.246335029602051,
+          "py": -0.3193681836128235,
+          "pz": 1.809999942779541,
+          "right_arm_x": -47.824326405307886,
+          "right_leg_x": -2.7556753055300782,
+          "tick": 780,
+          "walk": 0.10598751175115685
+        },
+        "kind": "world",
+        "name": "primitive.pose_tick",
+        "path": "scripts/primitive_anim.luau",
+        "producer": "luau_script",
+        "script_id": "primitive_anim",
+        "session_id": 2656888455,
+        "source_hash": "da10db61482361a2458ff1af50bc3eac90279f790ca3fac3403d93c9444c2f24",
+        "tick": 779,
+        "world_id": "authored_primitive_actor_mp_proof"
+      },
+      {
+        "api_version": "1",
+        "bind": "world",
+        "context": "server",
+        "fields": {
+          "attack": 1,
+          "ax": 0,
+          "ay": 0,
+          "az": 1.809999942779541,
+          "health": 150,
+          "left_leg_x": 6.488422545936339,
+          "px": 7.246335029602051,
+          "py": -0.3193681836128235,
+          "pz": 1.809999942779541,
+          "right_arm_x": -60.516920894400734,
+          "right_leg_x": -6.488422545936339,
+          "tick": 810,
+          "walk": 0.24955471330524379
+        },
+        "kind": "world",
+        "name": "primitive.pose_tick",
+        "path": "scripts/primitive_anim.luau",
+        "producer": "luau_script",
+        "script_id": "primitive_anim",
+        "session_id": 2656888455,
+        "source_hash": "da10db61482361a2458ff1af50bc3eac90279f790ca3fac3403d93c9444c2f24",
+        "tick": 809,
+        "world_id": "authored_primitive_actor_mp_proof"
+      },
+      {
+        "api_version": "1",
+        "bind": "world",
+        "context": "server",
+        "fields": {
+          "attack": 0.7407407407407408,
+          "ax": 0,
+          "ay": 0,
+          "az": 1.809999942779541,
+          "health": 150,
+          "left_leg_x": -14.907928671750994,
+          "px": 7.246335029602051,
+          "py": -0.3193681836128235,
+          "pz": 1.8099998235702515,
+          "right_arm_x": -73.64036298748792,
+          "right_leg_x": 14.907928671750994,
+          "tick": 840,
+          "walk": -0.5733818719904229
+        },
+        "kind": "world",
+        "name": "primitive.pose_tick",
+        "path": "scripts/primitive_anim.luau",
+        "producer": "luau_script",
+        "script_id": "primitive_anim",
+        "session_id": 2656888455,
+        "source_hash": "da10db61482361a2458ff1af50bc3eac90279f790ca3fac3403d93c9444c2f24",
+        "tick": 839,
+        "world_id": "authored_primitive_actor_mp_proof"
+      },
+      {
+        "api_version": "1",
+        "bind": "world",
+        "context": "server",
+        "fields": {
+          "attack": 0.2592592592592592,
+          "ax": 0,
+          "ay": 0,
+          "az": 1.809999942779541,
+          "health": 150,
+          "left_leg_x": 21.4328364506945,
+          "px": 7.246335029602051,
+          "py": -0.3193681836128235,
+          "pz": 1.8099998235702515,
+          "right_arm_x": 13.176766664405356,
+          "right_leg_x": -21.4328364506945,
+          "tick": 870,
+          "walk": 0.82433986348825
+        },
+        "kind": "world",
+        "name": "primitive.pose_tick",
+        "path": "scripts/primitive_anim.luau",
+        "producer": "luau_script",
+        "script_id": "primitive_anim",
+        "session_id": 2656888455,
+        "source_hash": "da10db61482361a2458ff1af50bc3eac90279f790ca3fac3403d93c9444c2f24",
+        "tick": 869,
+        "world_id": "authored_primitive_actor_mp_proof"
+      },
+      {
+        "api_version": "1",
+        "bind": "world",
+        "context": "server",
+        "fields": {
+          "attack": 0,
+          "ax": 0,
+          "ay": 0,
+          "az": 1.809999942779541,
+          "health": 150,
+          "left_leg_x": -25.233917371974602,
+          "px": 0.3190433084964752,
+          "py": -4.273254871368408,
+          "pz": 1.8099998235702515,
+          "right_arm_x": -36.88034077442442,
+          "right_leg_x": 25.233917371974602,
+          "tick": 900,
+          "walk": -0.9705352835374847
+        },
+        "kind": "world",
+        "name": "primitive.pose_tick",
+        "path": "scripts/primitive_anim.luau",
+        "producer": "luau_script",
+        "script_id": "primitive_anim",
+        "session_id": 2656888455,
+        "source_hash": "da10db61482361a2458ff1af50bc3eac90279f790ca3fac3403d93c9444c2f24",
+        "tick": 899,
+        "world_id": "authored_primitive_actor_mp_proof"
+      },
+      {
+        "api_version": "1",
+        "bind": "world",
+        "context": "server",
+        "fields": {
+          "attack": 0.25925925925925924,
+          "ax": 0,
+          "ay": 0,
+          "az": 1.809999942779541,
+          "health": 150,
+          "left_leg_x": 25.82810488836353,
+          "px": -8.365851402282715,
+          "py": -9.230332374572754,
+          "pz": 1.8099998235702515,
+          "right_arm_x": 19.600620534844705,
+          "right_leg_x": -25.82810488836353,
+          "tick": 930,
+          "walk": 0.9933886495524434
+        },
+        "kind": "world",
+        "name": "primitive.pose_tick",
+        "path": "scripts/primitive_anim.luau",
+        "producer": "luau_script",
+        "script_id": "primitive_anim",
+        "session_id": 2656888455,
+        "source_hash": "da10db61482361a2458ff1af50bc3eac90279f790ca3fac3403d93c9444c2f24",
+        "tick": 929,
+        "world_id": "authored_primitive_actor_mp_proof"
+      },
+      {
+        "api_version": "1",
+        "bind": "world",
+        "context": "server",
+        "fields": {
+          "attack": 0.7407407407407407,
+          "ax": 0,
+          "ay": 0,
+          "az": 1.809999942779541,
+          "health": 150,
+          "left_leg_x": -23.139885713537666,
+          "px": -13.208734512329102,
+          "py": -11.994505882263184,
+          "pz": 1.809999942779541,
+          "right_arm_x": -85.67168481779152,
+          "right_leg_x": 23.139885713537666,
+          "tick": 960,
+          "walk": -0.8899956043668333
+        },
+        "kind": "world",
+        "name": "primitive.pose_tick",
+        "path": "scripts/primitive_anim.luau",
+        "producer": "luau_script",
+        "script_id": "primitive_anim",
+        "session_id": 2656888455,
+        "source_hash": "da10db61482361a2458ff1af50bc3eac90279f790ca3fac3403d93c9444c2f24",
+        "tick": 959,
+        "world_id": "authored_primitive_actor_mp_proof"
+      },
+      {
+        "api_version": "1",
+        "bind": "world",
+        "context": "server",
+        "fields": {
+          "attack": 1,
+          "ax": 0,
+          "ay": 0,
+          "az": 1.809999942779541,
+          "health": 150,
+          "left_leg_x": 17.510896550810685,
+          "px": -14.55617904663086,
+          "py": -12.763586044311523,
+          "pz": 1.809999942779541,
+          "right_arm_x": -44.407151194968996,
+          "right_leg_x": -17.510896550810685,
+          "tick": 990,
+          "walk": 0.6734960211850264
+        },
+        "kind": "world",
+        "name": "primitive.pose_tick",
+        "path": "scripts/primitive_anim.luau",
+        "producer": "luau_script",
+        "script_id": "primitive_anim",
+        "session_id": 2656888455,
+        "source_hash": "da10db61482361a2458ff1af50bc3eac90279f790ca3fac3403d93c9444c2f24",
+        "tick": 989,
+        "world_id": "authored_primitive_actor_mp_proof"
+      },
+      {
+        "api_version": "1",
+        "bind": "world",
+        "context": "server",
+        "fields": {
+          "attack": 0.7407407407407408,
+          "ax": 0,
+          "ay": 0,
+          "az": 1.809999942779541,
+          "health": 150,
+          "left_leg_x": -9.656506637390345,
+          "px": -14.740496635437012,
+          "py": -12.868790626525879,
+          "pz": 1.809999942779541,
+          "right_arm_x": -65.96520770649929,
+          "right_leg_x": 9.656506637390345,
+          "tick": 1020,
+          "walk": -0.3714041014380902
+        },
+        "kind": "world",
+        "name": "primitive.pose_tick",
+        "path": "scripts/primitive_anim.luau",
+        "producer": "luau_script",
+        "script_id": "primitive_anim",
+        "session_id": 2656888455,
+        "source_hash": "da10db61482361a2458ff1af50bc3eac90279f790ca3fac3403d93c9444c2f24",
+        "tick": 1019,
+        "world_id": "authored_primitive_actor_mp_proof"
+      },
+      {
+        "api_version": "1",
+        "bind": "world",
+        "context": "server",
+        "fields": {
+          "attack": 0.2592592592592592,
+          "ax": 0,
+          "ay": 0,
+          "az": 1.809999942779541,
+          "health": 150,
+          "left_leg_x": 0.5749038820936164,
+          "px": -14.740496635437012,
+          "py": -12.868790626525879,
+          "pz": 1.809999942779541,
+          "right_arm_x": -17.307904012780547,
+          "right_leg_x": -0.5749038820936164,
+          "tick": 1050,
+          "walk": 0.0221116877728314
+        },
+        "kind": "world",
+        "name": "primitive.pose_tick",
+        "path": "scripts/primitive_anim.luau",
+        "producer": "luau_script",
+        "script_id": "primitive_anim",
+        "session_id": 2656888455,
+        "source_hash": "da10db61482361a2458ff1af50bc3eac90279f790ca3fac3403d93c9444c2f24",
+        "tick": 1049,
+        "world_id": "authored_primitive_actor_mp_proof"
+      },
+      {
+        "api_version": "1",
+        "bind": "world",
+        "context": "server",
+        "fields": {
+          "attack": 0,
+          "ax": 0,
+          "ay": 0,
+          "az": 1.809999942779541,
+          "health": 150,
+          "left_leg_x": 8.579761467518333,
+          "px": -14.740496635437012,
+          "py": -12.868790626525879,
+          "pz": 1.809999942779541,
+          "right_arm_x": 12.539651375603716,
+          "right_leg_x": -8.579761467518333,
+          "tick": 1080,
+          "walk": 0.329990825673782
+        },
+        "kind": "world",
+        "name": "primitive.pose_tick",
+        "path": "scripts/primitive_anim.luau",
+        "producer": "luau_script",
+        "script_id": "primitive_anim",
+        "session_id": 2656888455,
+        "source_hash": "da10db61482361a2458ff1af50bc3eac90279f790ca3fac3403d93c9444c2f24",
+        "tick": 1079,
+        "world_id": "authored_primitive_actor_mp_proof"
+      },
+      {
+        "api_version": "1",
+        "bind": "world",
+        "context": "server",
+        "fields": {
+          "attack": 0.25925925925925924,
+          "ax": 0,
+          "ay": 0,
+          "az": 1.809999942779541,
+          "health": 150,
+          "left_leg_x": -16.644053885328496,
+          "px": -14.740496635437012,
+          "py": -12.868790626525879,
+          "pz": 1.8099998235702515,
+          "right_arm_x": -42.47407305747441,
+          "right_leg_x": 16.644053885328496,
+          "tick": 1110,
+          "walk": -0.6401559186664806
+        },
+        "kind": "world",
+        "name": "primitive.pose_tick",
+        "path": "scripts/primitive_anim.luau",
+        "producer": "luau_script",
+        "script_id": "primitive_anim",
+        "session_id": 2656888455,
+        "source_hash": "da10db61482361a2458ff1af50bc3eac90279f790ca3fac3403d93c9444c2f24",
+        "tick": 1109,
+        "world_id": "authored_primitive_actor_mp_proof"
+      },
+      {
+        "api_version": "1",
+        "bind": "world",
+        "context": "server",
+        "fields": {
+          "attack": 0.7407407407407407,
+          "ax": 0,
+          "ay": 0,
+          "az": 1.809999942779541,
+          "health": 150,
+          "left_leg_x": 22.59310966157013,
+          "px": -14.740496635437012,
+          "py": -12.868790626525879,
+          "pz": 1.8099998235702515,
+          "right_arm_x": -18.83115311571089,
+          "right_leg_x": -22.59310966157013,
+          "tick": 1140,
+          "walk": 0.8689657562142357
+        },
+        "kind": "world",
+        "name": "primitive.pose_tick",
+        "path": "scripts/primitive_anim.luau",
+        "producer": "luau_script",
+        "script_id": "primitive_anim",
+        "session_id": 2656888455,
+        "source_hash": "da10db61482361a2458ff1af50bc3eac90279f790ca3fac3403d93c9444c2f24",
+        "tick": 1139,
+        "world_id": "authored_primitive_actor_mp_proof"
+      },
+      {
+        "api_version": "1",
+        "bind": "world",
+        "context": "server",
+        "fields": {
+          "attack": 1,
+          "ax": 0,
+          "ay": 0,
+          "az": 1.809999942779541,
+          "health": 150,
+          "left_leg_x": -25.6708833732148,
+          "px": -14.740496635437012,
+          "py": -12.868790626525879,
+          "pz": 1.8099998235702515,
+          "right_arm_x": -107.51898339162163,
+          "right_leg_x": 25.6708833732148,
+          "tick": 1170,
+          "walk": -0.9873416682005692
+        },
+        "kind": "world",
+        "name": "primitive.pose_tick",
+        "path": "scripts/primitive_anim.luau",
+        "producer": "luau_script",
+        "script_id": "primitive_anim",
+        "session_id": 2656888455,
+        "source_hash": "da10db61482361a2458ff1af50bc3eac90279f790ca3fac3403d93c9444c2f24",
+        "tick": 1169,
+        "world_id": "authored_primitive_actor_mp_proof"
+      },
+      {
+        "api_version": "1",
+        "bind": "world",
+        "context": "server",
+        "fields": {
+          "attack": 0.7407407407407408,
+          "ax": 0,
+          "ay": 0,
+          "az": 1.809999942779541,
+          "health": 150,
+          "left_leg_x": 25.4862311454481,
+          "px": -14.740496635437012,
+          "py": -12.868790626525879,
+          "pz": 1.8099998235702515,
+          "right_arm_x": -14.602744793120017,
+          "right_leg_x": -25.4862311454481,
+          "tick": 1200,
+          "walk": 0.9802396594403116
+        },
+        "kind": "world",
+        "name": "primitive.pose_tick",
+        "path": "scripts/primitive_anim.luau",
+        "producer": "luau_script",
+        "script_id": "primitive_anim",
+        "session_id": 2656888455,
+        "source_hash": "da10db61482361a2458ff1af50bc3eac90279f790ca3fac3403d93c9444c2f24",
+        "tick": 1199,
+        "world_id": "authored_primitive_actor_mp_proof"
+      },
+      {
+        "api_version": "1",
+        "bind": "world",
+        "context": "server",
+        "fields": {
+          "attack": 0.2592592592592592,
+          "ax": 0,
+          "ay": 0,
+          "az": 1.809999942779541,
+          "health": 150,
+          "left_leg_x": -22.062619806772894,
+          "px": -14.740496635437012,
+          "py": -12.868790626525879,
+          "pz": 1.8099998235702515,
+          "right_arm_x": -50.393515558046985,
+          "right_leg_x": 22.062619806772894,
+          "tick": 1230,
+          "walk": -0.8485623002604958
+        },
+        "kind": "world",
+        "name": "primitive.pose_tick",
+        "path": "scripts/primitive_anim.luau",
+        "producer": "luau_script",
+        "script_id": "primitive_anim",
+        "session_id": 2656888455,
+        "source_hash": "da10db61482361a2458ff1af50bc3eac90279f790ca3fac3403d93c9444c2f24",
+        "tick": 1229,
+        "world_id": "authored_primitive_actor_mp_proof"
+      },
+      {
+        "api_version": "1",
+        "bind": "world",
+        "context": "server",
+        "fields": {
+          "attack": 0,
+          "ax": 0,
+          "ay": 0,
+          "az": 1.809999942779541,
+          "health": 150,
+          "left_leg_x": 15.835144568965603,
+          "px": -14.740496635437012,
+          "py": -12.868790626525879,
+          "pz": 1.8099998235702515,
+          "right_arm_x": 23.143672831565112,
+          "right_leg_x": -15.835144568965603,
+          "tick": 1260,
+          "walk": 0.6090440218832924
+        },
+        "kind": "world",
+        "name": "primitive.pose_tick",
+        "path": "scripts/primitive_anim.luau",
+        "producer": "luau_script",
+        "script_id": "primitive_anim",
+        "session_id": 2656888455,
+        "source_hash": "da10db61482361a2458ff1af50bc3eac90279f790ca3fac3403d93c9444c2f24",
+        "tick": 1259,
+        "world_id": "authored_primitive_actor_mp_proof"
+      }
+    ],
+    "server_parts": [
+      {
+        "actor_id": "prim_actor",
+        "npc_id": 1073741824,
+        "parts": [
+          {
+            "center": [
+              0.056764036417007446,
+              0.008363481611013412,
+              3.165123701095581
+            ],
+            "half": [
+              0.3400000035762787,
+              0.3400000035762787,
+              0.3400000035762787
+            ],
+            "name": "head"
+          },
+          {
+            "center": [
+              0.0,
+              0.7941086292266846,
+              2.1747541427612305
+            ],
+            "half": [
+              0.18000000715255737,
+              0.18000000715255737,
+              0.5799999833106995
+            ],
+            "name": "leftArm"
+          },
+          {
+            "center": [
+              0.0,
+              0.2552119493484497,
+              0.9328415393829346
+            ],
+            "half": [
+              0.2199999988079071,
+              0.2199999988079071,
+              0.7400000095367432
+            ],
+            "name": "leftLeg"
+          },
+          {
+            "center": [
+              0.0,
+              -1.282228708267212,
+              2.607525587081909
+            ],
+            "half": [
+              0.18000000715255737,
+              0.18000000715255737,
+              0.5799999833106995
+            ],
+            "name": "rightArm"
+          },
+          {
+            "center": [
+              0.0,
+              -0.2552119493484497,
+              0.9328415393829346
+            ],
+            "half": [
+              0.2199999988079071,
+              0.2199999988079071,
+              0.7400000095367432
+            ],
+            "name": "rightLeg"
+          },
+          {
+            "center": [
+              0.0,
+              0.0,
+              2.2100000381469727
+            ],
+            "half": [
+              0.3400000035762787,
+              0.5400000214576721,
+              0.6200000047683716
+            ],
+            "name": "torso"
+          }
+        ],
+        "position": [
+          0.0,
+          0.0,
+          1.809999942779541
+        ],
+        "yaw_deg": 0.0
+      },
+      {
+        "actor_id": "prim_actor",
+        "npc_id": 1073741824,
+        "parts": [
+          {
+            "center": [
+              0.056764036417007446,
+              0.008363481611013412,
+              3.165123701095581
+            ],
+            "half": [
+              0.3400000035762787,
+              0.3400000035762787,
+              0.3400000035762787
+            ],
+            "name": "head"
+          },
+          {
+            "center": [
+              0.0,
+              0.7941086292266846,
+              2.1747541427612305
+            ],
+            "half": [
+              0.18000000715255737,
+              0.18000000715255737,
+              0.5799999833106995
+            ],
+            "name": "leftArm"
+          },
+          {
+            "center": [
+              0.0,
+              0.2552119493484497,
+              0.9328415393829346
+            ],
+            "half": [
+              0.2199999988079071,
+              0.2199999988079071,
+              0.7400000095367432
+            ],
+            "name": "leftLeg"
+          },
+          {
+            "center": [
+              0.0,
+              -1.282228708267212,
+              2.607525587081909
+            ],
+            "half": [
+              0.18000000715255737,
+              0.18000000715255737,
+              0.5799999833106995
+            ],
+            "name": "rightArm"
+          },
+          {
+            "center": [
+              0.0,
+              -0.2552119493484497,
+              0.9328415393829346
+            ],
+            "half": [
+              0.2199999988079071,
+              0.2199999988079071,
+              0.7400000095367432
+            ],
+            "name": "rightLeg"
+          },
+          {
+            "center": [
+              0.0,
+              0.0,
+              2.2100000381469727
+            ],
+            "half": [
+              0.3400000035762787,
+              0.5400000214576721,
+              0.6200000047683716
+            ],
+            "name": "torso"
+          }
+        ],
+        "position": [
+          0.0,
+          0.0,
+          1.809999942779541
+        ],
+        "yaw_deg": 0.0
+      }
+    ],
+    "claim_rejected": [
+      {
+        "actor_id": 1073741824,
+        "actor_kind": "npc",
+        "path": "scripts/primitive_anim.luau",
+        "reason": "unknown rig node: bogusPart",
+        "script_hash": "da10db61482361a2458ff1af50bc3eac90279f790ca3fac3403d93c9444c2f24",
+        "script_id": "primitive_anim",
+        "source_hash": "da10db61482361a2458ff1af50bc3eac90279f790ca3fac3403d93c9444c2f24",
+        "tick": 0,
+        "world_id": "authored_primitive_actor_mp_proof"
+      }
+    ],
+    "pose_rejected": [
+      {
+        "actor_id": 1073741824,
+        "path": "scripts/primitive_anim.luau",
+        "reason": "unknown rig node: bogusPart",
+        "script_hash": "da10db61482361a2458ff1af50bc3eac90279f790ca3fac3403d93c9444c2f24",
+        "script_id": "primitive_anim",
+        "source_hash": "da10db61482361a2458ff1af50bc3eac90279f790ca3fac3403d93c9444c2f24",
+        "tick": 0,
+        "world_id": "authored_primitive_actor_mp_proof"
+      }
+    ],
+    "session_mismatch": 0
+  },
+  "client01": {
+    "primitive_bind": [
+      {
+        "actor_id": 1073741824,
+        "authored_actor_id": "prim_actor",
+        "avatar": "primitive_actor",
+        "model_loaded": true,
+        "part_count": 6
+      }
+    ],
+    "rig_built": [
+      {
+        "actor_id": "prim_actor",
+        "built": true,
+        "error": "",
+        "names": [
+          "head",
+          "leftArm",
+          "leftLeg",
+          "rightArm",
+          "rightLeg",
+          "torso"
+        ],
+        "npc_id": 1073741824,
+        "parts": 6,
+        "rejected": 0,
+        "source": "client_snapshot"
+      },
+      {
+        "actor_id": "prim_actor",
+        "built": true,
+        "error": "",
+        "names": [
+          "head",
+          "leftArm",
+          "leftLeg",
+          "rightArm",
+          "rightLeg",
+          "torso"
+        ],
+        "npc_id": 1073741824,
+        "parts": 6,
+        "rejected": 0,
+        "source": "client_runtime"
+      }
+    ],
+    "avatar_bind_for_prim_actor": [],
+    "pose_analysis": {
+      "sample_count": 517,
+      "parts_seen": [
+        "head",
+        "leftArm",
+        "leftLeg",
+        "rightArm",
+        "rightLeg",
+        "torso"
+      ],
+      "max_angular_step_deg": 56.29765938404648,
+      "max_angular_rate_deg_s": 543.035812166662,
+      "clean_max_angular_step_deg": 14.535883132455476,
+      "clean_max_angular_rate_deg_s": 365.2468665047684,
+      "clean_pairs": 2694,
+      "stall_gaps_ms": [
+        368.0,
+        174.0,
+        201.0,
+        198.0,
+        214.0,
+        213.0
+      ],
+      "max_sample_gap_ms": 368.0,
+      "max_translation_step_m": 0.0,
+      "clean_max_translation_step_m": 0.0,
+      "max_angular_range_deg": 80.81411689981388,
+      "source_tick_min": 79,
+      "source_tick_max": 499,
+      "first_tick": 163,
+      "last_tick": 1267
+    },
+    "pose_sample_count": 517,
+    "last_pose_sample": {
+      "actor": "prim_actor",
+      "part_count": 6,
+      "parts": [
+        {
+          "local_quat": [
+            0.9964075088500977,
+            -0.012431438080966473,
+            0.0837644562125206,
+            -0.0010450670961290598
+          ],
+          "local_translation": [
+            0.0,
+            0.0,
+            1.0199999809265137
+          ],
+          "node": "head",
+          "node_index": 1,
+          "world_quat": [
+            0.9964075088500977,
+            -0.012431438080966473,
+            0.0837644562125206,
+            -0.0010450670961290598
+          ],
+          "world_translation": [
+            0.0,
+            0.0,
+            2.8299999237060547
+          ]
+        },
+        {
+          "local_quat": [
+            0.9979487657546997,
+            0.06401807069778442,
+            0.0,
+            0.0
+          ],
+          "local_translation": [
+            0.0,
+            0.7200000286102295,
+            0.9399999976158142
+          ],
+          "node": "leftArm",
+          "node_index": 2,
+          "world_quat": [
+            0.9979487657546997,
+            0.06401807069778442,
+            0.0,
+            0.0
+          ],
+          "world_translation": [
+            0.0,
+            0.7200000286102295,
+            2.75
+          ]
+        },
+        {
+          "local_quat": [
+            0.9990396499633789,
+            -0.04381778836250305,
+            0.0,
+            0.0
+          ],
+          "local_translation": [
+            0.0,
+            0.3199999928474426,
+            -0.14000000059604645
+          ],
+          "node": "leftLeg",
+          "node_index": 3,
+          "world_quat": [
+            0.9990396499633789,
+            -0.04381778836250305,
+            0.0,
+            0.0
+          ],
+          "world_translation": [
+            0.0,
+            0.3199999928474426,
+            1.6699999570846558
+          ]
+        },
+        {
+          "local_quat": [
+            0.7891911864280701,
+            -0.6141476035118103,
+            0.0,
+            0.0
+          ],
+          "local_translation": [
+            0.0,
+            -0.7200000286102295,
+            0.9399999976158142
+          ],
+          "node": "rightArm",
+          "node_index": 4,
+          "world_quat": [
+            0.7891911864280701,
+            -0.6141476035118103,
+            0.0,
+            0.0
+          ],
+          "world_translation": [
+            0.0,
+            -0.7200000286102295,
+            2.75
+          ]
+        },
+        {
+          "local_quat": [
+            0.9990396499633789,
+            0.04381778836250305,
+            0.0,
+            0.0
+          ],
+          "local_translation": [
+            0.0,
+            -0.3199999928474426,
+            -0.14000000059604645
+          ],
+          "node": "rightLeg",
+          "node_index": 5,
+          "world_quat": [
+            0.9990396499633789,
+            0.04381778836250305,
+            0.0,
+            0.0
+          ],
+          "world_translation": [
+            0.0,
+            -0.3199999928474426,
+            1.6699999570846558
+          ]
+        },
+        {
+          "local_quat": [
+            0.9993610978126526,
+            -0.008424007333815098,
+            0.0002927831083070487,
+            0.03473358601331711
+          ],
+          "local_translation": [
+            0.0,
+            0.0,
+            0.4000000059604645
+          ],
+          "node": "torso",
+          "node_index": 6,
+          "world_quat": [
+            0.9993610978126526,
+            -0.008424007333815098,
+            0.0002927831083070487,
+            0.03473358601331711
+          ],
+          "world_translation": [
+            0.0,
+            0.0,
+            2.2100000381469727
+          ]
+        }
+      ],
+      "source_tick": 499,
+      "tick": 1267
+    },
+    "screenshots": [
+      "C:\\mimita-v9\\logs\\2026-12-31\\20261231_190212\\client-01\\screenshots\\1243-primitive_actor_client01.png",
+      "C:\\mimita-v9\\logs\\2026-12-31\\20261231_190212\\client-01\\screenshots\\1521-primitive_actor_walk_collision.png",
+      "C:\\mimita-v9\\logs\\2026-12-31\\20261231_190212\\client-01\\screenshots\\1726-primitive_actor_client01_late.png",
+      "C:\\mimita-v9\\logs\\2026-12-31\\20261231_190212\\client-01\\screenshots\\2004-primitive_actor_hold.png"
+    ],
+    "session_mismatch": 0
+  },
+  "cross_client_hold": {
+    "client01_source_tick": 499,
+    "client02_source_tick": 499,
+    "parts": [
+      "head",
+      "leftArm",
+      "leftLeg",
+      "rightArm",
+      "rightLeg",
+      "torso"
+    ],
+    "max_quat_diff_deg": 0.0,
+    "max_translation_diff_m": 0.0
+  },
+  "stop": {
+    "run_id": "20261231_190212",
+    "status": "stop_partial",
+    "stopped_pids": [
+      23312,
+      24104
+    ],
+    "failures": [
+      {
+        "pid": 13580,
+        "reason": "process identity does not match run manifest"
+      }
+    ],
+    "run_dir": "C:\\mimita-v9\\logs\\2026-12-31\\20261231_190212"
+  },
+  "stop_fallback": "{\n  \"run_id\": \"20261231_190212\",\n  \"status\": \"stopped\",\n  \"stopped_pids\": [\n    13580\n  ],\n  \"failures\": [],\n  \"run_dir\": \"C:\\\\mimita-v9\\\\logs\\\\2026-12-31\\\\20261231_190212\"\n}\n"
+}

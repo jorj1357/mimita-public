@@ -178,6 +178,7 @@ MovementState movementStateFromPlayer(const Player& player,
     state.groundReturn.charges = player.groundReturn.charges;
     state.groundReturn.rechargeTimerSeconds = player.groundReturn.rechargeTimer;
     state.sprint = player.movementState().sprint;
+    state.ladder = player.movementState().ladder;
     state.contactHistory = player.movementState().movementContactHistory;
     return state;
 }
@@ -249,6 +250,7 @@ void applyMovementStateToPlayer(const MovementState& state, Player& player)
     player.groundReturn.charges = state.groundReturn.charges;
     player.groundReturn.rechargeTimer = state.groundReturn.rechargeTimerSeconds;
     player.movementState().sprint = state.sprint;
+    player.movementState().ladder = state.ladder;
     player.movementState().movementContactHistory = state.contactHistory;
     player.syncLegacyStateToLayers();
 }

@@ -38,6 +38,26 @@ responsibility has moved and which native path is still temporary.
 
 ## Rules
 
+### `R-TDM-LUAU-HOST-01` — Host Public starts the TDM lifecycle
+
+The bundled Team Deathmatch creation has a working `mode.json` seeded from
+the TDM mode definition when absent. Existing creator-authored mode files
+remain untouched. Host Public resolves this file to `tdm`, starts the
+authoritative server and loads the Luau policy. It retains the creation map
+through repeated rounds. A five-second intermission precedes the three-second
+countdown, GO, active play until the time or score limit, and five-second
+results. The next intermission starts another round. The existing roster
+owner fills vacant slots to five actors on each team.
+The HUD receives the score and time limits
+from the same Luau match settings and starts its clock at active play.
+
+Proof: `map-editor.playtest.started` has `public_host=true` and
+`mode_id=tdm`; `gamemode.creation-mode.loaded` and
+`luau.tdm.project_loaded` identify the mode and script. Match commits and
+phase events show intermission, countdown, GO, active, results and the next
+intermission. Roster events show four allied and five opposing NPCs for one
+human. A missing or invalid mode file must be visible in diagnostics.
+
 ### `R-TDM-LUAU-PROJECT-01` — Bundled TDM project and identity
 
 The server loads the editable `scripts/modes/tdm/init.luau` source into a
@@ -51,17 +71,25 @@ contains `mode_id=tdm`, `project_id=tdm-luau`, script path and source hash;
 `luau.script.loaded` names the same script. A bad bundled edit preserves the
 last valid script and does not stop the match.
 
-### `R-TDM-LUAU-MOVEMENT-01` — Authored shared movement policy
+### `R-TDM-LUAU-MOVEMENT-01` — Shared movement preset
 
-The TDM Luau project owns the movement tuning applied to players and NPCs
-through `motion.set_policy`. Values are mode-scoped, server-authored and
-replicated by the existing motion policy owner. Defaults outside TDM are
-unchanged. Removing the policy restores prior movement behavior.
+TDM selects the existing `source` movement preset through the mode's
+`movement_preset` setting. The preset resolves to
+`config/movement/movement-source.json` through `MovementJsonConfig`.
+The TDM script clears its previous motion policy once on startup so its
+former inline movement values cannot override the preset. NPC input remains
+Luau-authored. Other modes retain their settings.
 
-Proof: `motion.policy.activated` carries the revision, source hash and
-movement fields; sampled player/NPC displacement changes after a script edit
-and returns on policy clear. Invalid policy values emit
-`motion.policy.rejected` and keep the last valid revision.
+Proof: server actor movement profile and client
+`client.movement.profile.applied` identify `source`; effective movement
+samples must match the preset on both sides. A missing preset or a surviving
+inline movement policy is a failure. Verify in a TDM run after starting the
+mode with the updated definition.
+
+Decision log — 2026-12-31, context `ctx-79ff0a020728`: select the existing
+source JSON preset for TDM as requested. Rejected copying its numeric values
+into Luau because subsequent JSON edits would diverge. The check is a TDM
+run with source profile events and matching effective movement samples.
 
 ### `R-TDM-LUAU-NPC-01` — Authored NPC targeting and movement decisions
 
@@ -130,6 +158,33 @@ Proof: one complete weapon definition hash is used by server execution and
 client presentation; attack, projectile, collision/damage and visible effect
 events correlate; two clients observe the same authoritative outcome.
 
+### `R-TDM-LUAU-BEAM-01` — TDM beam and five-actor teams
+
+The editable TDM script configures the shared beam tool and equips living
+players when enabled. Holding primary fire uses normal player input and the
+server's existing beam collision and damage owner. NPC loadouts remain under
+the existing TDM policy. The script's team capacities remain five per team.
+The existing roster owner fills each team's vacant human slots with NPCs.
+With one human on RED, RED has four NPCs and BLUE has five NPCs.
+
+Proof: `luau.tool.equipped` and `luau.tool.action` identify the player and
+beam, `luau.tool.beam.sample` identifies an NPC hit with positive
+`damage_applied` and decreased `health_after`. Roster creation events and
+the live actor roster establish four allied and five opposing NPCs. Invalid
+tool configuration or equip must be visible in the script log. A script
+edit can stop auto-equipping without changing the team capacity.
+
+Runtime evidence: isolated run `20261230_055651`, generation 1714, loaded
+source `d2f964dfa667…`. At tick 600 the roster created five team-0 NPCs and
+four team-1 NPCs with one human on team 1. The tick-606 match commit counted
+10 assignments at capacity 5/5. In a separate controlled phase of that run,
+a temporary NPC was placed in the player's beam path. Player input produced
+`luau.tool.beam.sample` and `luau.tool.damage.applied` at tick 27548,
+damage ID `beam:1:27548`, reducing NPC 103 from 100 to 75. The original
+script was restored at tick 27553. The controlled NPC placement does not
+establish unaided aiming at a moving roster NPC. See
+`docs/changelog/2026-12-30/20261230-tdm-beam.md`.
+
 ### `R-TDM-LUAU-LIVE-EDIT-01` — Safe live edits and authority
 
 Saving a valid script activates a new revision at a safe fixed tick. The
@@ -152,6 +207,76 @@ client authority attempts are denied; two clients see the same result.
 - Motion policy: one active policy revision per mode scope. Claims: one owner
   revision per actor; no legacy pose contribution while claimed. NPC input:
   duration-bounded records keyed by actor and decision ID.
+- `game.commit_match` accepts optional `team_capacity = {red=N, blue=N}`
+  (0..32; 0 means legacy config capacity) and `team_assignments =
+  {[actor_id] = 0|1}`. Native validates values and applies them to the live
+  roster, `matchTeams`/`matchActors` and replicated state after roster
+  reconciliation. While Luau controls the match, native roster filling uses the
+  committed capacity instead of the mode JSON capacity.
+- `game.assign_team(actor_id, team)` applies one validated live-actor team
+  assignment and emits `luau.game.team_assignment` (or
+  `luau.game.team_assignment_rejected`). It is the single-op form of the same
+  team owner.
+- Map vote: the server script opens `game.start_map_vote(candidates,
+  duration_seconds)` (1..8 unique map ids, 0.5..300s), polls
+  `game.map_vote_state()` (read-only `{active, expired, candidates, tally,
+  total_votes, remaining_seconds, selected_map, selected_reason, revision}`)
+  and closes with `game.finish_map_vote(selected_map, reason)`. Native owns the
+  authoritative tally, one vote per connected player, expiry timer and
+  reliable snapshot; the script owns when to open/close and the selection
+  policy. Then the script calls `game.request_map(selected_map)`; native
+  applies the pending manual map change before the Luau-controlled early
+  return so the selected map actually loads.
+- Client vote flow: the bundled client-context script
+  (`scripts/modes/tdm/client.luau`, project doc `tdm-client`) reads
+  `game.map_vote_state()` from the replicated snapshot and presents candidate
+  buttons plus digit keys. `game.vote_map(map_id)` sends one bounded
+  `PACKET_LUAU_CLIENT_REQUEST` (kind 1) with the local player id; the server
+  verifies the connection source, active vote and candidate before recording.
+- Replication: `PACKET_LUAU_SNAPSHOT` kind 5 (`map_vote`) carries canonical
+  JSON `{kind, active, expired, candidates, tally, total_votes,
+  remaining_seconds, selected_map, selected_reason, revision}`. Clients apply
+  it read-only and emit `luau.map_vote.received`; `luau.snapshot.sent` labels
+  the kind as `map_vote`.
+- Proof events for the lifecycle ownership slice: `luau.game.match_commit`
+  (including `team_capacity` and `team_assignment_count`),
+  `luau.game.team_assignment`, `luau.game.map_vote_opened`,
+  `luau.game.map_vote_cast`, `luau.game.map_vote_rejected`,
+  `luau.game.map_vote_result`, `luau.game.vote_map_sent`,
+  `luau.map_vote.received`, and `luau.snapshot.sent` (`kind=5`).
+- Weapon definitions (slice 3): the server script calls
+  `weapon.define(weapon_id, definition)` for `revolver`, `shotgun` and
+  `rocket_launcher` (and may call `weapon.clear(weapon_id)`). Native validates
+  the table as an overlay over the documented base definition: model path,
+  viewmodel offsets/scale, fire/reload animation poses, render projectile and
+  explosion effects, sound, damage, headshot multiplier, fire delay, reload
+  time, magazine/reserve ammo, pellet count, spread/square spread, behavior
+  type, hitscan flag, projectile fields and custom params (splash radius,
+  splash damage/exponent, rocket speed/radius, knockback, explode flags).
+  Rejection leaves the previous overlay and emits
+  `luau.weapon.definition_rejected`. Accepted definitions are stored in a
+  `WeaponRegistry` Luau overlay (checked before preset copies) and a
+  `WeaponConfig` viewmodel overlay, and replicated as canonical JSON in
+  `PACKET_LUAU_SNAPSHOT` kind 8 (`weapon_definitions`) with per-weapon
+  `sha256(spec.dump())` hashes. Clients validate every entry and hash before
+  atomically applying the full set, clear removed overlays, and emit
+  `luau.weapon.definition_received`; server execution events carry the same
+  weapon ids and the shared attack/projectile/damage owners execute the
+  resulting values. Proof events: `luau.weapon.define`,
+  `luau.weapon.definition_rejected`, `luau.weapon.clear`,
+  `luau.weapon.definition_received`, `luau.snapshot.sent` (`kind=8`), plus
+  native attack/projectile/damage/explosion rows for the authored weapons.
+- NPC combat decisions (slice 2/3): `npc.set_combat(npc_id,
+  {target_id, fire, duration_seconds})` accepts a living NPC, hostile live
+  target (0 = hold no target) and duration (0, 5] seconds; native rejects dead
+  actors, unknown targets, same-team targets and invalid durations with
+  `luau.world.npc_combat_input.rejected` and keeps the prior decision.
+  Accepted decisions emit `luau.world.npc_combat_input` and native
+  `npc.combat-input.applied`, then expire/replace/clear with
+  `npc.combat-input.outcome`; while active they own NPC target selection and
+  fire intent, while shared native weapon legality, ammo, cooldown, physics,
+  projectile and damage owners execute. `npc.set_loadout` assigns the authored
+  TDM loadout (`revolver, shotgun, rocket_launcher`, starting `revolver`).
 - Any new Luau capability is declared in `config/luau/capabilities.json` with
   server-only authority, failure behavior and emitted events; generated API
   docs/stubs are updated from that registry.
@@ -179,6 +304,130 @@ client authority attempts are denied; two clients see the same result.
 | Weapon definitions and execution | native weapon/system JSON owners | native-only | unchanged | needs Luau-authored model/animation/effect/gameplay definitions plus authoritative projectile/equipment primitives |
 | Live edit | project script watch/reload | working for project script | bundled copy loaded through project store | prove TDM policy/decision/pose changes live at runtime |
 
+## Decision log
+
+- **2026-12-28 — Pose broadcast must run while Luau owns the lifecycle.**
+  Run `20261228_201616` on generation 1701 proved Luau lifecycle commits and
+  scoring but emitted zero `luau.pose.received` rows because
+  `serverGamemodeTick` returned from the `luauMatchControlled` branch before
+  the full-rig pose broadcast. Decision: keep the early branch but run the
+  pose broadcast before it (and before any lifecycle early return). Rejected:
+  duplicating the broadcast inside the branch (two owners, future drift).
+  Falsifiable check: a two-client TDM run on the fixed build emits mode-5
+  six-limb poses for player and NPC actors together with Luau match commits.
+  Proven by run `20261228_203053` on generation 1702; see
+  `docs/evidence/luau-tdm/20261228-lifecycle-pose-two-client.md`.
+- **2026-12-28 — Luau owns team capacity/assignment and map vote policy over
+  native primitives.** Decision: extend `game.commit_match` with validated
+  `team_capacity`/`team_assignments`, add `game.assign_team`, and add a
+  server-authoritative map vote (`start_map_vote`, `map_vote_state`,
+  `finish_map_vote`, client `vote_map` + replicated snapshot kind 5). The
+  script chooses capacity, team balancing, vote timing and plurality selection;
+  native validates, tallies, replicates and applies roster/spawn/map-load
+  primitives. Rejected: a new native TDM-specific vote HUD/policy (would
+  compete with the Luau owner) and client-authoritative selection (would break
+  server authority). Falsifiable check: server emits `luau.game.map_vote_*`
+  and `luau.game.match_commit` with team fields; both clients receive kind-5
+  snapshots and emit `luau.game.map_vote_cast` when voting; the selected map
+  loads in the next round.
+- **2026-12-28 — Pending manual map changes apply on the Luau-controlled
+  path.** Decision: extract the native pending-manual-map application into a
+  shared helper called by both the native lifecycle and the Luau-controlled
+  branch. Rejected: relying on the native path after the early return (the
+  `game.request_map` request would be accepted but never applied while Luau
+  owns TDM). Falsifiable check: a `luau.game.request_map` accepted during a
+  Luau-controlled run is followed by a server map reload event and a client
+  `network.mode.active` for the new map.
+- **2026-12-28 — Luau weapon overlays over the documented base definitions.**
+  Decision: add `weapon.define`/`weapon.clear` server capabilities that parse
+  and validate an overlay into existing `WeaponRegistry`/`WeaponConfig` owners
+  (checked before preset copies), execute through the existing shared
+  attack/projectile/explosion/damage pipeline, and replicate a hash-addressed
+  snapshot kind 8 to clients. Rejected: a parallel Luau weapon simulation
+  (would duplicate authority and damage owners) and server-only overlays
+  (clients would present baseline models/animations/effects). Falsifiable
+  check: server `luau.weapon.define` hashes equal client
+  `luau.weapon.definition_received` hashes and native attack/damage rows use
+  the authored weapon ids.
+- **2026-12-28 — `installApi` binds namespaces by name, not table
+  adjacency.** Generation 1705 run `20261228_214209` quarantined both TDM
+  scripts at `mimita.log.info` because non-contiguous `kApiFunctions` entries
+  added by concurrent work caused `installApi` to create and overwrite the
+  same namespace table. Decision: resolve each namespace table by name while
+  installing the API table so ordering cannot drop bindings. Rejected:
+  manually keeping the table sorted (fragile under concurrent edits).
+  Falsifiable check: TDM server/client scripts load without `attempt to call a
+  nil value` and emit `luau.script.started`, `motion.policy.activated`,
+  `luau.weapon.define`, and map-vote events.
+- **2026-12-28 — Avoid redundant same-map reloads in map voting.** Run
+  `20261228_222450` on generation 1706 proved the vote opened, finished and
+  requested a map, but a zero-vote plurality selected the current map `atdm`
+  and triggered a redundant 22.9s live reload that tripped the launcher health
+  gate. A follow-up in run `20261228_222702` showed `funworld` has no
+  `config/maps/funworld.json`, so native live-swap validation rejected it and
+  the match stayed on `atdm`. Decision: zero-vote votes rotate to the next
+  configured map, tied votes prefer a non-current candidate, `game.request_map`
+  is called only when the selected map differs from the current map, and the
+  vote candidate list contains only maps with authored `config/maps/<id>.json`
+  and `assets/maps/<id>.glb` (`dust2cyberiav4`, `mimita-verticaltdm`,
+  `funworld3`; initial map `atdm` remains valid for startup). Rejected:
+  removing the map-change path (would stop proving rotation), always staying
+  on the current map (no rotation), or offering non-swappable map ids.
+  Falsifiable check: a no-vote intermission selects the next configured map,
+  `luau.game.request_map` accepts it, the map load applies once, and the next
+  round reports the new map on both clients. Follow-up in run
+  `20261228_223131` proved the swap to `dust2cyberiav4` applied on server and
+  client-01, but it occurred during the pre-match intermission before a late
+  second client joined, whose launch map still said the startup map. Decision:
+  keep the startup map during the pre-match intermission (`match.round < 1`)
+  and open the first vote in the intermission after round 1 so joined clients
+  share the map before rotation; late clients joining after a later swap still
+  need a map-aware launch argument.
+- **2026-12-28 — Luau NPC combat decisions via bounded target/fire intent.**
+  Decision: add `npc.set_combat` as a duration-bounded side-table override
+  checked by native target selection and the fire gate; native validates
+  targets/teams and retains weapon/ammo/cooldown/damage authority. Rejected:
+  adding a second NPC weapon/projectile path in Luau (duplicates native
+  damage owners). Falsifiable check: accepted `luau.world.npc_combat_input`
+  rows correlate with `npc.combat-input.applied/outcome` and native fire/damage
+  events while `npc.set_loadout` supplies the authored weapon list.
+- **2026-12-28 — Re-apply the Luau NPC loadout per spawn generation.**
+  Run `20261228_224057` found that native `respawnServerNpc` re-applies the
+  mode default weapon set on each life, so NPCs fell back to
+  `swordsword`/`chainsaw` after respawn despite the initial Luau loadout.
+  Decision: the TDM script tracks `actor.spawn_generation` and calls
+  `npc.set_loadout` again whenever it changes, keeping native respawn
+  ownership of spawn placement while Luau owns loadout policy. Rejected:
+  adding a TDM-specific native respawn loadout branch (competing policy) or
+  letting the script set the loadout only once per NPC (loses it on respawn).
+  Falsifiable check: the follow-up generation 1706 run `20261228_225104`
+  emitted 24 `luau.npc.loadout` rows across 14 `npc.respawn` rows, and all
+  three authored weapons produced native outcomes (168 revolver, 101 shotgun
+  and 68 rocket-launcher shots; 34 shotgun pellet impacts; 68 rocket
+  projectiles; 64 destructible explosions; 14 kills split 9/4/1). See
+  `docs/evidence/luau-tdm/20261228-weapons-npc-mapvote.md`.
+
+- **2026-12-30 — TDM beam and roster proof (`ctx-7eb1d515fcce`).**
+  The user requested a playable beam and five actors per team. Reuse the
+  server tool and existing team-roster filler. A separate Luau damage loop
+  or NPC spawner would duplicate existing authority. Falsifiable check:
+  one connected RED player, four RED NPCs and five BLUE NPCs, with a
+  player-owned beam sample reducing an NPC's health.
+
+- **2026-12-30 — Public TDM lifecycle (`ctx-b980d93a3058`).**
+  The generated TDM creation lacked a working mode file, so Host Public
+  selected the sandbox fallback and disabled generic NPC startup. Seed the
+  existing TDM mode definition when missing and retain the creation map
+  during rounds. Reuse the roster and Luau lifecycle owners. Falsify with
+  a public-host launch that lacks TDM phase transitions or the 5/5 roster.
+
+- **2026-12-30 — Public HUD limits (issue-734b62c71cd1).**
+  The public-host screenshot showed a 99999 goal and clock while Luau ended
+  at 30 kills. Replicate the script limits through the existing match commit
+  and start the clock at active play. Static mode-file limits would drift
+  after live edits. Falsify with a HUD that disagrees with the committed
+  goal or time limit.
+
 ## Slice status
 
 1. **Slice 1 — bundled TDM Luau project, authored movement policy, NPC input,
@@ -193,11 +442,37 @@ client authority attempts are denied; two clients see the same result.
    `docs/evidence/luau-tdm/20261228-slice1-runtime.md` and
    `docs/evidence/luau-tdm/20261228-limb-map-partial.md`.
 2. **Slice 2 — native lifecycle handoff and Luau lifecycle/scoring/map
-   selection.** Phase notifications (`luau.round.phase`) and the read-only
-   `game.mode` plus `game.request_map` capability are implemented and phase
-   dispatch is observed. The Luau script now requests the next map on each
-   intermission; full lifecycle/scoring ownership and map voting remain open.
+   selection/voting.** Phase notifications, `game.mode`, `game.request_map`,
+   `game.commit_match` (phase/score/timer/result/respawn plus team
+   capacity/assignments), `game.assign_team`, the authoritative map vote
+   capabilities (`game.start_map_vote`, `game.map_vote_state`,
+   `game.finish_map_vote`, client `game.vote_map`, replicated
+   `PACKET_LUAU_SNAPSHOT` kind 5) and the bundled client vote UI are
+   implemented. Generation 1702 run `20261228_203053` proved Luau phase/score/
+   timeout commits and two-client pose replication. Generation 1706 run
+   `20261228_224057` proved team capacity/assignments in commits, a vote opened
+   after round 1, selected `dust2cyberiav4`, `request_map` accepted, server map
+   load, `network.mode.start` with `dust2cyberiav4`, and both clients reaching
+   `network.mode.active` on `dust2cyberiav4` (tick 4884) with map-vote
+   snapshots. Remaining native TDM roster/spawn/freeze primitives are retained
+   deliberately as validated primitives. Evidence:
+   `docs/evidence/luau-tdm/20261228-weapons-npc-mapvote.md`.
 3. **Slice 3 — Luau-authored weapon definitions and presentation for revolver,
-   shotgun and rocket launcher.** Not yet implemented.
+   shotgun and rocket launcher.** Implemented in generation 1706:
+   `weapon.define`/`weapon.clear`, validated `WeaponRegistry` + `WeaponConfig`
+   overlays, snapshot kind 8 hash replication, and TDM script definitions for
+   all three weapons with models, viewmodel/fire/reload animations, projectile
+   and explosion effects, sound and gameplay parameters. Generation 1706 runs
+   `20261228_224057` and `20261228_225104` proved matching server/client
+   definition hashes on both clients; run `20261228_225104` additionally proved
+   native execution of all three authored weapons by NPCs with respawn-aware
+   loadouts (revolver 168 shots/41 hits/9 kills, shotgun 101 shots/34 pellet
+   impacts/4 kills, rocket_launcher 68 projectiles/64 destructible explosions/
+   1 kill; 14 total kills, no crash or script failure). Human visual review of
+   the authored models/animations/effects remains open.
 4. **Slice 4 — replicated client presentation for Luau-owned poses, models,
-   effects and full two-client acceptance.** Not yet implemented.
+   effects and full two-client acceptance.** Mode-5 six-limb poses and kind-8
+   weapon definitions are replicated to both clients, and map-vote snapshot
+   kind 5 reaches both clients in the two-client map-swap run. A full-duration
+   two-client run under low host contention, live-edit proof on this slice, and
+   human visual acceptance remain open; `issue-734b62c71cd1` is not complete.

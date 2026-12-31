@@ -1,0 +1,1483 @@
+{
+  "schema_version": 1,
+  "id": "aimtrainer_mp_gui_v1",
+  "proof_grade": true,
+  "description": "R-AIM-MP-01 P01-P03: visible aim trainer client menu. Assert gui.rendered/gui.button.clicked/gui.checkbox.toggled/gui.slider.changed/gui.text_input.changed with real frame/tick, locked-cursor pointer rejection, click-outside no-op, cursor release and restoration, host settings requests accepted through the authoritative revisioned session, and normalized controller/keyboard open and Tab/Enter close.",
+  "launch": {
+    "profile": "rpg-grasslands",
+    "launch_mode": "82",
+    "map": "grasslands",
+    "visibility": "visible",
+    "visible_reason": "The client draws the real Aim Trainer menu button and controls and receives synthetic and human-visible input while paired with the authoritative session state.",
+    "focus_client": true,
+    "run_scope": "isolated",
+    "reuse_matching_run": false
+  },
+  "setup": [
+    {
+      "id": "wait_connected",
+      "wait_for_event": "network.client.join.accepted",
+      "timeout_seconds": 60
+    },
+    {
+      "id": "pin_resolution",
+      "command": "resolution",
+      "args": [
+        "2"
+      ],
+      "delay_ms_after": 1000
+    },
+    {
+      "id": "template",
+      "command": "creator_template",
+      "args": [
+        "aimtrainer_mp_gui_v1",
+        "aimtrainer"
+      ],
+      "delay_ms_after": 5000
+    },
+    {
+      "id": "probe_config",
+      "command": "worldproject",
+      "args": [
+        "script-save",
+        "aimtrainer_mp_gui_v1",
+        "mp_probe",
+        "scripts/mp_probe.luau",
+        "--\\s@bind\\sworld\\n--\\s@capabilities\\slog.error,\\slog.warn,\\sproject.file_write\\nlocal\\sok\\s=\\smimita.project.file_write(\"aim_trainer/mp_config.json\",\\s[==[{\"schema\":2,\"isolation\":\"private\",\"friendly_fire\":false,\"forced_mode\":0,\"default_mode\":2,\"allowed_tools\":[\"beam\",\"rifle\",\"scoped\",\"bow\",\"grapple\"],\"spawn\":{\"separation\":2.0,\"player_y\":-12.0,\"npc_y\":2.0},\"npc\":{\"attacks_enabled\":false,\"aim_error_deg\":0.0,\"attack_rate_hz\":0.5,\"health\":50,\"count\":1,\"loadout\":[\"beam\"],\"movement_profile\":\"left_right\",\"policy\":\"left_right\",\"interval_ticks\":60,\"reaction_ticks\":6,\"speed_scale\":0.0},\"target\":{\"distance_m\":50.0,\"count\":2,\"radius_m\":0.4,\"speed_mps\":0.0,\"axes\":{\"x\":true,\"y\":false,\"z\":true},\"seed\":777,\"sample_ticks\":30,\"bounds\":{\"minX\":-4.0,\"maxX\":4.0,\"minY\":36.0,\"maxY\":37.2,\"minZ\":2.0,\"maxZ\":6.0}},\"metrics\":{\"sample_ticks\":2,\"window_ticks\":60,\"gap_ticks\":12,\"punch_exclusion_ticks\":8,\"target_switch_exclusion_ticks\":6,\"include_raw_samples\":false},\"load_sample_ticks\":120}]==])\\nif\\sok\\sthen\\n\\s\\s\\s\\smimita.log.warn(\"aim.mp.probe.config_written\")\\nelse\\n\\s\\s\\s\\smimita.log.error(\"aim.mp.probe.config_write_failed\")\\nend\\n"
+      ],
+      "delay_ms_after": 1000
+    },
+    {
+      "id": "open",
+      "command": "worldproject",
+      "args": [
+        "open",
+        "aimtrainer_mp_gui_v1"
+      ],
+      "delay_ms_after": 7000
+    },
+    {
+      "id": "play_local",
+      "command": "mapeditor",
+      "args": [
+        "play_local",
+        "aimtrainer_mp_gui_v1"
+      ],
+      "delay_ms_after": 15000
+    },
+    {
+      "id": "await_mp_loaded",
+      "wait_for_event": "luau.script.loaded",
+      "where": {
+        "script_id": "multiplayer"
+      },
+      "timeout_seconds": 35
+    },
+    {
+      "id": "await_menu_loaded",
+      "wait_for_event": "luau.script.loaded",
+      "where": {
+        "script_id": "menu"
+      },
+      "timeout_seconds": 20
+    },
+    {
+      "id": "await_mp_ready",
+      "wait_for_event": "luau.script.event",
+      "where": {
+        "script_id": "multiplayer",
+        "name": "aim.mp.script.ready"
+      },
+      "timeout_seconds": 20
+    },
+    {
+      "id": "await_state_received",
+      "wait_for_event": "luau.session.state.received",
+      "timeout_seconds": 30
+    }
+  ],
+  "steps": [
+    {
+      "id": "await_rendered_button",
+      "wait_for_event": "gui.rendered",
+      "where": {
+        "script_id": "menu",
+        "widget_id": "menu_open"
+      },
+      "timeout_seconds": 20
+    },
+    {
+      "id": "screenshot_locked_before",
+      "command": "screenshot_at_tick",
+      "args": [
+        "now",
+        "aimtrainer_mp_gui_locked_before"
+      ],
+      "delay_ms_after": 400
+    },
+    {
+      "id": "lock_before_negative_key",
+      "command": "luau_gui_key",
+      "args": [
+        "l",
+        "down"
+      ],
+      "delay_ms_after": 250
+    },
+    {
+      "id": "lock_before_negative_key_up",
+      "command": "luau_gui_key",
+      "args": [
+        "l",
+        "up"
+      ],
+      "delay_ms_after": 500
+    },
+    {
+      "id": "locked_click_pointer",
+      "command": "luau_gui_pointer",
+      "args": [
+        "119",
+        "46"
+      ],
+      "delay_ms_after": 200
+    },
+    {
+      "id": "locked_click_down",
+      "command": "luau_gui_mouse",
+      "args": [
+        "down"
+      ],
+      "delay_ms_after": 250
+    },
+    {
+      "id": "locked_click_up",
+      "command": "luau_gui_mouse",
+      "args": [
+        "up"
+      ],
+      "delay_ms_after": 500
+    },
+    {
+      "id": "unlock_cursor_key",
+      "command": "luau_gui_key",
+      "args": [
+        "l",
+        "down"
+      ],
+      "delay_ms_after": 250
+    },
+    {
+      "id": "unlock_cursor_key_up",
+      "command": "luau_gui_key",
+      "args": [
+        "l",
+        "up"
+      ],
+      "delay_ms_after": 500
+    },
+    {
+      "id": "open_pointer",
+      "command": "luau_gui_pointer",
+      "args": [
+        "119",
+        "46"
+      ],
+      "delay_ms_after": 200
+    },
+    {
+      "id": "open_mouse_down",
+      "command": "luau_gui_mouse",
+      "args": [
+        "down"
+      ],
+      "delay_ms_after": 500
+    },
+    {
+      "id": "await_menu_open_clicked",
+      "wait_for_event": "gui.button.clicked",
+      "where": {
+        "script_id": "menu",
+        "widget_id": "menu_open"
+      },
+      "timeout_seconds": 15
+    },
+    {
+      "id": "open_mouse_up",
+      "command": "luau_gui_mouse",
+      "args": [
+        "up"
+      ],
+      "delay_ms_after": 400
+    },
+    {
+      "id": "await_cursor_released",
+      "wait_for_event": "gui.window.cursor_mode",
+      "where": {
+        "script_id": "menu",
+        "cursor_mode": 0
+      },
+      "timeout_seconds": 10
+    },
+    {
+      "id": "await_menu_changed_open",
+      "wait_for_event": "luau.script.event",
+      "where": {
+        "script_id": "menu",
+        "name": "aim.gui.menu_changed"
+      },
+      "timeout_seconds": 10
+    },
+    {
+      "id": "screenshot_menu_open",
+      "command": "screenshot_at_tick",
+      "args": [
+        "now",
+        "aimtrainer_mp_gui_menu_open"
+      ],
+      "delay_ms_after": 500
+    },
+    {
+      "id": "click_outside_pointer",
+      "command": "luau_gui_pointer",
+      "args": [
+        "320",
+        "640"
+      ],
+      "delay_ms_after": 200
+    },
+    {
+      "id": "click_outside_down",
+      "command": "luau_gui_mouse",
+      "args": [
+        "down"
+      ],
+      "delay_ms_after": 200
+    },
+    {
+      "id": "click_outside_up",
+      "command": "luau_gui_mouse",
+      "args": [
+        "up"
+      ],
+      "delay_ms_after": 400
+    },
+    {
+      "id": "checkbox_pointer",
+      "command": "luau_gui_pointer",
+      "args": [
+        "684",
+        "245"
+      ],
+      "delay_ms_after": 200
+    },
+    {
+      "id": "checkbox_down",
+      "command": "luau_gui_mouse",
+      "args": [
+        "down"
+      ],
+      "delay_ms_after": 400
+    },
+    {
+      "id": "await_checkbox_toggled",
+      "wait_for_event": "gui.checkbox.toggled",
+      "where": {
+        "script_id": "menu",
+        "widget_id": "friendly_fire"
+      },
+      "timeout_seconds": 10
+    },
+    {
+      "id": "checkbox_up",
+      "command": "luau_gui_mouse",
+      "args": [
+        "up"
+      ],
+      "delay_ms_after": 300
+    },
+    {
+      "id": "await_friendly_fire_request",
+      "wait_for_event": "luau.session.request.received",
+      "where": {
+        "action": "settings.update"
+      },
+      "timeout_seconds": 10
+    },
+    {
+      "id": "await_friendly_fire_applied",
+      "wait_for_event": "luau.session.request.applied",
+      "where": {
+        "action": "settings.update"
+      },
+      "timeout_seconds": 10
+    },
+    {
+      "id": "await_friendly_fire_state",
+      "wait_for_event": "luau.session.state.received",
+      "timeout_seconds": 10
+    },
+    {
+      "id": "slider_pointer",
+      "command": "luau_gui_pointer",
+      "args": [
+        "900",
+        "252"
+      ],
+      "delay_ms_after": 200
+    },
+    {
+      "id": "slider_down",
+      "command": "luau_gui_mouse",
+      "args": [
+        "down"
+      ],
+      "delay_ms_after": 250
+    },
+    {
+      "id": "slider_drag_mid",
+      "command": "luau_gui_pointer",
+      "args": [
+        "1020",
+        "252"
+      ],
+      "delay_ms_after": 250
+    },
+    {
+      "id": "slider_drag_end",
+      "command": "luau_gui_pointer",
+      "args": [
+        "1080",
+        "252"
+      ],
+      "delay_ms_after": 250
+    },
+    {
+      "id": "slider_up",
+      "command": "luau_gui_mouse",
+      "args": [
+        "up"
+      ],
+      "delay_ms_after": 500
+    },
+    {
+      "id": "await_slider_changed",
+      "wait_for_event": "gui.slider.changed",
+      "where": {
+        "script_id": "menu",
+        "widget_id": "npc_attack_rate"
+      },
+      "timeout_seconds": 10
+    },
+    {
+      "id": "await_slider_applied",
+      "wait_for_event": "luau.session.request.applied",
+      "where": {
+        "action": "settings.update"
+      },
+      "timeout_seconds": 10
+    },
+    {
+      "id": "text_pointer",
+      "command": "luau_gui_pointer",
+      "args": [
+        "700",
+        "389"
+      ],
+      "delay_ms_after": 200
+    },
+    {
+      "id": "text_down",
+      "command": "luau_gui_mouse",
+      "args": [
+        "down"
+      ],
+      "delay_ms_after": 250
+    },
+    {
+      "id": "text_up",
+      "command": "luau_gui_mouse",
+      "args": [
+        "up"
+      ],
+      "delay_ms_after": 300
+    },
+    {
+      "id": "text_end",
+      "command": "luau_gui_key",
+      "args": [
+        "end",
+        "down"
+      ],
+      "delay_ms_after": 20
+    },
+    {
+      "id": "text_end_up",
+      "command": "luau_gui_key",
+      "args": [
+        "end",
+        "up"
+      ],
+      "delay_ms_after": 20
+    },
+    {
+      "id": "text_clear_00",
+      "command": "luau_gui_key",
+      "args": [
+        "backspace",
+        "down"
+      ],
+      "delay_ms_after": 15
+    },
+    {
+      "id": "text_clear_00_up",
+      "command": "luau_gui_key",
+      "args": [
+        "backspace",
+        "up"
+      ],
+      "delay_ms_after": 15
+    },
+    {
+      "id": "text_clear_01",
+      "command": "luau_gui_key",
+      "args": [
+        "backspace",
+        "down"
+      ],
+      "delay_ms_after": 15
+    },
+    {
+      "id": "text_clear_01_up",
+      "command": "luau_gui_key",
+      "args": [
+        "backspace",
+        "up"
+      ],
+      "delay_ms_after": 15
+    },
+    {
+      "id": "text_clear_02",
+      "command": "luau_gui_key",
+      "args": [
+        "backspace",
+        "down"
+      ],
+      "delay_ms_after": 15
+    },
+    {
+      "id": "text_clear_02_up",
+      "command": "luau_gui_key",
+      "args": [
+        "backspace",
+        "up"
+      ],
+      "delay_ms_after": 15
+    },
+    {
+      "id": "text_clear_03",
+      "command": "luau_gui_key",
+      "args": [
+        "backspace",
+        "down"
+      ],
+      "delay_ms_after": 15
+    },
+    {
+      "id": "text_clear_03_up",
+      "command": "luau_gui_key",
+      "args": [
+        "backspace",
+        "up"
+      ],
+      "delay_ms_after": 15
+    },
+    {
+      "id": "text_clear_04",
+      "command": "luau_gui_key",
+      "args": [
+        "backspace",
+        "down"
+      ],
+      "delay_ms_after": 15
+    },
+    {
+      "id": "text_clear_04_up",
+      "command": "luau_gui_key",
+      "args": [
+        "backspace",
+        "up"
+      ],
+      "delay_ms_after": 15
+    },
+    {
+      "id": "text_clear_05",
+      "command": "luau_gui_key",
+      "args": [
+        "backspace",
+        "down"
+      ],
+      "delay_ms_after": 15
+    },
+    {
+      "id": "text_clear_05_up",
+      "command": "luau_gui_key",
+      "args": [
+        "backspace",
+        "up"
+      ],
+      "delay_ms_after": 15
+    },
+    {
+      "id": "text_clear_06",
+      "command": "luau_gui_key",
+      "args": [
+        "backspace",
+        "down"
+      ],
+      "delay_ms_after": 15
+    },
+    {
+      "id": "text_clear_06_up",
+      "command": "luau_gui_key",
+      "args": [
+        "backspace",
+        "up"
+      ],
+      "delay_ms_after": 15
+    },
+    {
+      "id": "text_clear_07",
+      "command": "luau_gui_key",
+      "args": [
+        "backspace",
+        "down"
+      ],
+      "delay_ms_after": 15
+    },
+    {
+      "id": "text_clear_07_up",
+      "command": "luau_gui_key",
+      "args": [
+        "backspace",
+        "up"
+      ],
+      "delay_ms_after": 15
+    },
+    {
+      "id": "text_clear_08",
+      "command": "luau_gui_key",
+      "args": [
+        "backspace",
+        "down"
+      ],
+      "delay_ms_after": 15
+    },
+    {
+      "id": "text_clear_08_up",
+      "command": "luau_gui_key",
+      "args": [
+        "backspace",
+        "up"
+      ],
+      "delay_ms_after": 15
+    },
+    {
+      "id": "text_clear_09",
+      "command": "luau_gui_key",
+      "args": [
+        "backspace",
+        "down"
+      ],
+      "delay_ms_after": 15
+    },
+    {
+      "id": "text_clear_09_up",
+      "command": "luau_gui_key",
+      "args": [
+        "backspace",
+        "up"
+      ],
+      "delay_ms_after": 15
+    },
+    {
+      "id": "text_clear_10",
+      "command": "luau_gui_key",
+      "args": [
+        "backspace",
+        "down"
+      ],
+      "delay_ms_after": 15
+    },
+    {
+      "id": "text_clear_10_up",
+      "command": "luau_gui_key",
+      "args": [
+        "backspace",
+        "up"
+      ],
+      "delay_ms_after": 15
+    },
+    {
+      "id": "text_clear_11",
+      "command": "luau_gui_key",
+      "args": [
+        "backspace",
+        "down"
+      ],
+      "delay_ms_after": 15
+    },
+    {
+      "id": "text_clear_11_up",
+      "command": "luau_gui_key",
+      "args": [
+        "backspace",
+        "up"
+      ],
+      "delay_ms_after": 15
+    },
+    {
+      "id": "text_clear_12",
+      "command": "luau_gui_key",
+      "args": [
+        "backspace",
+        "down"
+      ],
+      "delay_ms_after": 15
+    },
+    {
+      "id": "text_clear_12_up",
+      "command": "luau_gui_key",
+      "args": [
+        "backspace",
+        "up"
+      ],
+      "delay_ms_after": 15
+    },
+    {
+      "id": "text_clear_13",
+      "command": "luau_gui_key",
+      "args": [
+        "backspace",
+        "down"
+      ],
+      "delay_ms_after": 15
+    },
+    {
+      "id": "text_clear_13_up",
+      "command": "luau_gui_key",
+      "args": [
+        "backspace",
+        "up"
+      ],
+      "delay_ms_after": 15
+    },
+    {
+      "id": "text_clear_14",
+      "command": "luau_gui_key",
+      "args": [
+        "backspace",
+        "down"
+      ],
+      "delay_ms_after": 15
+    },
+    {
+      "id": "text_clear_14_up",
+      "command": "luau_gui_key",
+      "args": [
+        "backspace",
+        "up"
+      ],
+      "delay_ms_after": 15
+    },
+    {
+      "id": "text_clear_15",
+      "command": "luau_gui_key",
+      "args": [
+        "backspace",
+        "down"
+      ],
+      "delay_ms_after": 15
+    },
+    {
+      "id": "text_clear_15_up",
+      "command": "luau_gui_key",
+      "args": [
+        "backspace",
+        "up"
+      ],
+      "delay_ms_after": 15
+    },
+    {
+      "id": "text_clear_16",
+      "command": "luau_gui_key",
+      "args": [
+        "backspace",
+        "down"
+      ],
+      "delay_ms_after": 15
+    },
+    {
+      "id": "text_clear_16_up",
+      "command": "luau_gui_key",
+      "args": [
+        "backspace",
+        "up"
+      ],
+      "delay_ms_after": 15
+    },
+    {
+      "id": "text_clear_17",
+      "command": "luau_gui_key",
+      "args": [
+        "backspace",
+        "down"
+      ],
+      "delay_ms_after": 15
+    },
+    {
+      "id": "text_clear_17_up",
+      "command": "luau_gui_key",
+      "args": [
+        "backspace",
+        "up"
+      ],
+      "delay_ms_after": 15
+    },
+    {
+      "id": "text_clear_18",
+      "command": "luau_gui_key",
+      "args": [
+        "backspace",
+        "down"
+      ],
+      "delay_ms_after": 15
+    },
+    {
+      "id": "text_clear_18_up",
+      "command": "luau_gui_key",
+      "args": [
+        "backspace",
+        "up"
+      ],
+      "delay_ms_after": 15
+    },
+    {
+      "id": "text_clear_19",
+      "command": "luau_gui_key",
+      "args": [
+        "backspace",
+        "down"
+      ],
+      "delay_ms_after": 15
+    },
+    {
+      "id": "text_clear_19_up",
+      "command": "luau_gui_key",
+      "args": [
+        "backspace",
+        "up"
+      ],
+      "delay_ms_after": 15
+    },
+    {
+      "id": "text_clear_20",
+      "command": "luau_gui_key",
+      "args": [
+        "backspace",
+        "down"
+      ],
+      "delay_ms_after": 15
+    },
+    {
+      "id": "text_clear_20_up",
+      "command": "luau_gui_key",
+      "args": [
+        "backspace",
+        "up"
+      ],
+      "delay_ms_after": 15
+    },
+    {
+      "id": "text_clear_21",
+      "command": "luau_gui_key",
+      "args": [
+        "backspace",
+        "down"
+      ],
+      "delay_ms_after": 15
+    },
+    {
+      "id": "text_clear_21_up",
+      "command": "luau_gui_key",
+      "args": [
+        "backspace",
+        "up"
+      ],
+      "delay_ms_after": 15
+    },
+    {
+      "id": "text_clear_22",
+      "command": "luau_gui_key",
+      "args": [
+        "backspace",
+        "down"
+      ],
+      "delay_ms_after": 15
+    },
+    {
+      "id": "text_clear_22_up",
+      "command": "luau_gui_key",
+      "args": [
+        "backspace",
+        "up"
+      ],
+      "delay_ms_after": 15
+    },
+    {
+      "id": "text_clear_23",
+      "command": "luau_gui_key",
+      "args": [
+        "backspace",
+        "down"
+      ],
+      "delay_ms_after": 15
+    },
+    {
+      "id": "text_clear_23_up",
+      "command": "luau_gui_key",
+      "args": [
+        "backspace",
+        "up"
+      ],
+      "delay_ms_after": 15
+    },
+    {
+      "id": "text_clear_24",
+      "command": "luau_gui_key",
+      "args": [
+        "backspace",
+        "down"
+      ],
+      "delay_ms_after": 15
+    },
+    {
+      "id": "text_clear_24_up",
+      "command": "luau_gui_key",
+      "args": [
+        "backspace",
+        "up"
+      ],
+      "delay_ms_after": 15
+    },
+    {
+      "id": "text_clear_25",
+      "command": "luau_gui_key",
+      "args": [
+        "backspace",
+        "down"
+      ],
+      "delay_ms_after": 15
+    },
+    {
+      "id": "text_clear_25_up",
+      "command": "luau_gui_key",
+      "args": [
+        "backspace",
+        "up"
+      ],
+      "delay_ms_after": 15
+    },
+    {
+      "id": "text_clear_26",
+      "command": "luau_gui_key",
+      "args": [
+        "backspace",
+        "down"
+      ],
+      "delay_ms_after": 15
+    },
+    {
+      "id": "text_clear_26_up",
+      "command": "luau_gui_key",
+      "args": [
+        "backspace",
+        "up"
+      ],
+      "delay_ms_after": 15
+    },
+    {
+      "id": "text_clear_27",
+      "command": "luau_gui_key",
+      "args": [
+        "backspace",
+        "down"
+      ],
+      "delay_ms_after": 15
+    },
+    {
+      "id": "text_clear_27_up",
+      "command": "luau_gui_key",
+      "args": [
+        "backspace",
+        "up"
+      ],
+      "delay_ms_after": 15
+    },
+    {
+      "id": "text_clear_28",
+      "command": "luau_gui_key",
+      "args": [
+        "backspace",
+        "down"
+      ],
+      "delay_ms_after": 15
+    },
+    {
+      "id": "text_clear_28_up",
+      "command": "luau_gui_key",
+      "args": [
+        "backspace",
+        "up"
+      ],
+      "delay_ms_after": 15
+    },
+    {
+      "id": "text_clear_29",
+      "command": "luau_gui_key",
+      "args": [
+        "backspace",
+        "down"
+      ],
+      "delay_ms_after": 15
+    },
+    {
+      "id": "text_clear_29_up",
+      "command": "luau_gui_key",
+      "args": [
+        "backspace",
+        "up"
+      ],
+      "delay_ms_after": 15
+    },
+    {
+      "id": "text_clear_30",
+      "command": "luau_gui_key",
+      "args": [
+        "backspace",
+        "down"
+      ],
+      "delay_ms_after": 15
+    },
+    {
+      "id": "text_clear_30_up",
+      "command": "luau_gui_key",
+      "args": [
+        "backspace",
+        "up"
+      ],
+      "delay_ms_after": 15
+    },
+    {
+      "id": "text_clear_31",
+      "command": "luau_gui_key",
+      "args": [
+        "backspace",
+        "down"
+      ],
+      "delay_ms_after": 15
+    },
+    {
+      "id": "text_clear_31_up",
+      "command": "luau_gui_key",
+      "args": [
+        "backspace",
+        "up"
+      ],
+      "delay_ms_after": 15
+    },
+    {
+      "id": "text_clear_32",
+      "command": "luau_gui_key",
+      "args": [
+        "backspace",
+        "down"
+      ],
+      "delay_ms_after": 15
+    },
+    {
+      "id": "text_clear_32_up",
+      "command": "luau_gui_key",
+      "args": [
+        "backspace",
+        "up"
+      ],
+      "delay_ms_after": 15
+    },
+    {
+      "id": "text_clear_33",
+      "command": "luau_gui_key",
+      "args": [
+        "backspace",
+        "down"
+      ],
+      "delay_ms_after": 15
+    },
+    {
+      "id": "text_clear_33_up",
+      "command": "luau_gui_key",
+      "args": [
+        "backspace",
+        "up"
+      ],
+      "delay_ms_after": 15
+    },
+    {
+      "id": "text_clear_34",
+      "command": "luau_gui_key",
+      "args": [
+        "backspace",
+        "down"
+      ],
+      "delay_ms_after": 15
+    },
+    {
+      "id": "text_clear_34_up",
+      "command": "luau_gui_key",
+      "args": [
+        "backspace",
+        "up"
+      ],
+      "delay_ms_after": 15
+    },
+    {
+      "id": "text_clear_35",
+      "command": "luau_gui_key",
+      "args": [
+        "backspace",
+        "down"
+      ],
+      "delay_ms_after": 15
+    },
+    {
+      "id": "text_clear_35_up",
+      "command": "luau_gui_key",
+      "args": [
+        "backspace",
+        "up"
+      ],
+      "delay_ms_after": 15
+    },
+    {
+      "id": "text_type_b",
+      "command": "luau_gui_char",
+      "args": [
+        "98"
+      ],
+      "delay_ms_after": 120
+    },
+    {
+      "id": "text_type_e",
+      "command": "luau_gui_char",
+      "args": [
+        "101"
+      ],
+      "delay_ms_after": 120
+    },
+    {
+      "id": "text_type_a",
+      "command": "luau_gui_char",
+      "args": [
+        "97"
+      ],
+      "delay_ms_after": 120
+    },
+    {
+      "id": "text_type_m",
+      "command": "luau_gui_char",
+      "args": [
+        "109"
+      ],
+      "delay_ms_after": 120
+    },
+    {
+      "id": "text_type_comma",
+      "command": "luau_gui_char",
+      "args": [
+        "44"
+      ],
+      "delay_ms_after": 120
+    },
+    {
+      "id": "text_type_b2",
+      "command": "luau_gui_char",
+      "args": [
+        "98"
+      ],
+      "delay_ms_after": 120
+    },
+    {
+      "id": "text_type_o",
+      "command": "luau_gui_char",
+      "args": [
+        "111"
+      ],
+      "delay_ms_after": 120
+    },
+    {
+      "id": "text_type_w",
+      "command": "luau_gui_char",
+      "args": [
+        "119"
+      ],
+      "delay_ms_after": 300
+    },
+    {
+      "id": "await_text_changed",
+      "wait_for_event": "gui.text_input.changed",
+      "where": {
+        "script_id": "menu",
+        "widget_id": "allowed_tools"
+      },
+      "timeout_seconds": 10
+    },
+    {
+      "id": "apply_tools_pointer",
+      "command": "luau_gui_pointer",
+      "args": [
+        "1148",
+        "389"
+      ],
+      "delay_ms_after": 200
+    },
+    {
+      "id": "apply_tools_down",
+      "command": "luau_gui_mouse",
+      "args": [
+        "down"
+      ],
+      "delay_ms_after": 400
+    },
+    {
+      "id": "apply_tools_up",
+      "command": "luau_gui_mouse",
+      "args": [
+        "up"
+      ],
+      "delay_ms_after": 400
+    },
+    {
+      "id": "await_tools_applied",
+      "wait_for_event": "luau.session.request.applied",
+      "where": {
+        "action": "settings.update"
+      },
+      "timeout_seconds": 10
+    },
+    {
+      "id": "screenshot_controls_applied",
+      "command": "screenshot_at_tick",
+      "args": [
+        "now",
+        "aimtrainer_mp_gui_controls_applied"
+      ],
+      "delay_ms_after": 500
+    },
+    {
+      "id": "close_pointer",
+      "command": "luau_gui_pointer",
+      "args": [
+        "1210",
+        "162"
+      ],
+      "delay_ms_after": 200
+    },
+    {
+      "id": "close_down",
+      "command": "luau_gui_mouse",
+      "args": [
+        "down"
+      ],
+      "delay_ms_after": 400
+    },
+    {
+      "id": "close_up",
+      "command": "luau_gui_mouse",
+      "args": [
+        "up"
+      ],
+      "delay_ms_after": 400
+    },
+    {
+      "id": "lock_cursor_key",
+      "command": "luau_gui_key",
+      "args": [
+        "l",
+        "down"
+      ],
+      "delay_ms_after": 250
+    },
+    {
+      "id": "lock_cursor_key_up",
+      "command": "luau_gui_key",
+      "args": [
+        "l",
+        "up"
+      ],
+      "delay_ms_after": 500
+    },
+    {
+      "id": "locked_click_second_pointer",
+      "command": "luau_gui_pointer",
+      "args": [
+        "119",
+        "46"
+      ],
+      "delay_ms_after": 200
+    },
+    {
+      "id": "locked_click_second_down",
+      "command": "luau_gui_mouse",
+      "args": [
+        "down"
+      ],
+      "delay_ms_after": 200
+    },
+    {
+      "id": "locked_click_second_up",
+      "command": "luau_gui_mouse",
+      "args": [
+        "up"
+      ],
+      "delay_ms_after": 400
+    },
+    {
+      "id": "controller_open_down",
+      "command": "luau_gui_key",
+      "args": [
+        "controller_start",
+        "down"
+      ],
+      "delay_ms_after": 300
+    },
+    {
+      "id": "controller_open_up",
+      "command": "luau_gui_key",
+      "args": [
+        "controller_start",
+        "up"
+      ],
+      "delay_ms_after": 500
+    },
+    {
+      "id": "keyboard_tab_close_focus",
+      "command": "luau_gui_key",
+      "args": [
+        "tab",
+        "down"
+      ],
+      "delay_ms_after": 300
+    },
+    {
+      "id": "keyboard_tab_close_focus_up",
+      "command": "luau_gui_key",
+      "args": [
+        "tab",
+        "up"
+      ],
+      "delay_ms_after": 200
+    },
+    {
+      "id": "keyboard_enter_close",
+      "command": "luau_gui_key",
+      "args": [
+        "enter",
+        "down"
+      ],
+      "delay_ms_after": 400
+    },
+    {
+      "id": "keyboard_enter_close_up",
+      "command": "luau_gui_key",
+      "args": [
+        "enter",
+        "up"
+      ],
+      "delay_ms_after": 500
+    },
+    {
+      "id": "screenshot_after_close",
+      "command": "screenshot_at_tick",
+      "args": [
+        "now",
+        "aimtrainer_mp_gui_after_close"
+      ],
+      "delay_ms_after": 500
+    }
+  ],
+  "assertions": [
+    {
+      "id": "A-P01-RENDERED-EDGE",
+      "type": "event_present",
+      "event": "gui.rendered",
+      "where": {
+        "script_id": "menu",
+        "widget_id": "menu_open",
+        "type": "button"
+      }
+    },
+    {
+      "id": "A-P01-OPEN-CLICK",
+      "type": "event_count_at_least",
+      "event": "gui.button.clicked",
+      "where": {
+        "script_id": "menu",
+        "widget_id": "menu_open",
+        "input": "pointer"
+      },
+      "minimum": 1
+    },
+    {
+      "id": "A-P01-MENU-CHANGED",
+      "type": "event_count_at_least",
+      "event": "luau.script.event",
+      "where": {
+        "script_id": "menu",
+        "name": "aim.gui.menu_changed"
+      },
+      "minimum": 2
+    },
+    {
+      "id": "A-P02-CURSOR-RELEASED",
+      "type": "event_present",
+      "event": "gui.window.cursor_mode",
+      "where": {
+        "script_id": "menu",
+        "cursor_mode": 0,
+        "applied": true
+      }
+    },
+    {
+      "id": "A-P02-CURSOR-RESTORED",
+      "type": "event_count_at_least",
+      "event": "gui.window.cursor_mode",
+      "where": {
+        "script_id": "menu",
+        "cursor_mode": 2,
+        "applied": true
+      },
+      "minimum": 1
+    },
+    {
+      "id": "A-P02-INPUT-CONTEXT",
+      "type": "event_count_at_least",
+      "event": "luau.script.event",
+      "where": {
+        "script_id": "menu",
+        "name": "aim.input.context"
+      },
+      "minimum": 2
+    },
+    {
+      "id": "A-P03-CHECKBOX",
+      "type": "event_present",
+      "event": "gui.checkbox.toggled",
+      "where": {
+        "script_id": "menu",
+        "widget_id": "friendly_fire",
+        "checked": true
+      }
+    },
+    {
+      "id": "A-P03-SLIDER",
+      "type": "event_present",
+      "event": "gui.slider.changed",
+      "where": {
+        "script_id": "menu",
+        "widget_id": "npc_attack_rate"
+      }
+    },
+    {
+      "id": "A-P03-TEXT",
+      "type": "event_present",
+      "event": "gui.text_input.changed",
+      "where": {
+        "script_id": "menu",
+        "widget_id": "allowed_tools"
+      }
+    },
+    {
+      "id": "A-P03-TEXT-EXACT",
+      "type": "event_present",
+      "event": "gui.text_input.changed",
+      "where": {
+        "script_id": "menu",
+        "widget_id": "allowed_tools",
+        "text": "beam,bow"
+      }
+    },
+    {
+      "id": "A-P03-REQUESTS",
+      "type": "event_count_at_least",
+      "event": "luau.session.request.received",
+      "where": {
+        "action": "settings.update"
+      },
+      "minimum": 3
+    },
+    {
+      "id": "A-P03-APPLIED",
+      "type": "event_count_at_least",
+      "event": "luau.session.request.applied",
+      "where": {
+        "action": "settings.update"
+      },
+      "minimum": 3
+    },
+    {
+      "id": "A-P03-STATE-RECEIVED",
+      "type": "event_count_at_least",
+      "event": "luau.session.state.received",
+      "minimum": 3
+    },
+    {
+      "id": "A-P04-SERVER-SNAPSHOT",
+      "type": "event_present",
+      "event": "luau.session.state.published"
+    },
+    {
+      "id": "A-P02-KEYBOARD-CLOSE",
+      "type": "event_present",
+      "event": "gui.button.clicked",
+      "where": {
+        "script_id": "menu",
+        "widget_id": "menu_close",
+        "input": "keyboard"
+      }
+    },
+    {
+      "id": "A-NO-SCRIPT-FAIL",
+      "type": "event_count_at_most",
+      "event": "luau.script.failed",
+      "maximum": 0
+    },
+    {
+      "id": "A-NO-CRASH",
+      "type": "event_absent",
+      "event": "process.crash"
+    },
+    {
+      "id": "A-P02-LOCKED-CLICK-REJECTED",
+      "type": "event_count_at_most",
+      "event": "gui.button.clicked",
+      "where": {
+        "script_id": "menu",
+        "widget_id": "menu_open",
+        "input": "pointer"
+      },
+      "maximum": 1
+    }
+  ],
+  "timeout_seconds": 240
+}

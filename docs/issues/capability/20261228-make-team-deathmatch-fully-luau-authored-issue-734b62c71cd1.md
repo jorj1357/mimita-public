@@ -297,3 +297,541 @@ Keep normal TDM playable throughout. Remove competing native policies as each Lu
 
 Continue through all slices using AGENTS.md build gates. Update the issue with evidence. Do not mark the overall issue complete until the full TDM experience works through editable Luau.
 ```
+
+## Attempt
+
+### 2026-12-28T18:57:07.361Z — lua-tdm-734b
+
+Source: build (build-request-b5d54a934768:requested)
+Hypothesis: issue-734b62c71cd1 lifecycle slice: Luau match commits, scoring, results/timeout and respawn policy
+Result: unknown
+Files: src/network/server-gamemode.cpp src/network/server-gamemode.h src/luau/luau-script-host.cpp config/luau/capabilities.json scripts/modes/tdm/init.luau config/hot-reload/packet-ledger.json
+Build: build-request-b5d54a934768 generation=0
+Run: 
+Next: wait for build approval and publish
+
+## Attempt
+
+### 2026-12-28T19:59:49.329Z — lua-tdm-734b
+
+Source: build (build-request-afa6efee887c:requested)
+Hypothesis: issue-734b62c71cd1: remove cached server actor pointers from Luau claims (fix tick 601 roster reallocation crash)
+Result: unknown
+Files: src/entities/player-animation.cpp config/hot-reload/packet-ledger.json
+Build: build-request-afa6efee887c generation=0
+Run: 
+Next: wait for build approval and publish
+
+## Agent suggestion
+
+### 2026-12-28T20:18:04.575Z — lua-tdm-734b
+
+Generation 1701 run 20261228_201616 verified pointer-free claims and Luau-owned lifecycle on server: 12 anim.script.activated, 2372 anim.script.evaluated, no crash through active play, commits intermission->countdown(600)->go(781)->active(826), Luau-scored red=1 at 1106 and 1-1 at 1499, luau.game.request_map accepted atdm tick 1. Client-01/02 reached network.mode.active. Newly found bug: server-gamemode early lifecycle branch returns before the Luau pose broadcast block, so no luau.pose.received was emitted while lifecycle controlled; move pose broadcast above the lifecycle early return. Remaining: map voting UI, full lifecycle/team ownership, full NPC policy, weapon authoring, visible two-client limb proof.
+
+## User context
+
+### 2026-12-28T20:18:35.636Z — opencode
+
+<!-- user-context:ctx-4e5204c2666b -->
+Context: `ctx-4e5204c2666b`
+Source reference: `ses_d41b1f798ffeYxmAP6769dl4gy:msg_2be4e0864001n8jyZIkFlw1ZXC`
+
+```text
+Continue issue-734b62c71cd1 in C:\mimita-v9 on the current checked-out branch.
+
+Read first:
+- AGENTS.md
+- docs/ROUTER.md
+- docs/specs/gamemodes/luau-authored-teamdeathmatch.md
+- docs/evidence/luau-tdm/20261228-slice1-runtime.md
+- docs/evidence/luau-tdm/20261228-limb-map-partial.md
+- docs/issues/capability/20261228-make-team-deathmatch-fully-luau-authored-issue-734b62c71cd1.md
+- Current git diff for src/luau, src/network, src/entities, src/ragdoll, scripts/modes/tdm, devscripts/dev_loop/parallel_test_runs.py
+
+Latest verified state (generation 1701, request build-request-afa6efee887c):
+- Run 20261228_201616 was pinned to generation 1701 and reached active TDM with two clients.
+- Server survived the countdown/roster transition with NO crash.
+- Server journal showed:
+  - 12 anim.script.activated rows using virtual-canonical-6
+  - 2372 anim.script.evaluated rows
+  - 6 luau.game.match_commit rows:
+    intermission -> countdown (tick 600) -> go (781) -> active (826)
+    then Luau-scored red 1-0 at tick 1106 and 1-1 at tick 1499
+  - luau.game.request_map accepted for atdm at tick 1
+- Client-01 and client-02 both reached network.mode.active.
+- Launcher startup gate fix in devscripts/dev_loop/parallel_test_runs.py excludes boot time from the steady-state tick-rate check; run 201616 started online successfully after that fix.
+- IMPORTANT NEW BUG FOUND: while Luau owns the lifecycle, server-gamemode.cpp returns from serverGamemodeTick BEFORE the Luau pose broadcast block, so clients received no luau.pose.received in run 201616. Move the pose-broadcast block above the luauMatchControlled early return (or invoke it inside that branch before return). Then rebuild and re-prove both lifecycle and limb replication together.
+
+Current ownership/implementation:
+- scripts/modes/tdm/init.luau:
+  - shared movement policy via motion.set_policy
+  - NPC target selection + npc.set_move_input
+  - canonical virtual rig claims/poses
+  - map rotation via game.request_map on intermission
+  - match lifecycle/timer/scores/results/timeout/respawn commit via game.commit_match and reward.on_kill
+- Native:
+  - src/network/server-gamemode.cpp/.h: phase notifications, Luau match commit branch, native TDM score suppression while controlled, respawn policy override, roster/spawn/freeze primitives, pose broadcast
+  - src/luau/luau-script-host.cpp: TDM project auto-load, game.mode, game.match_state, game.commit_match, game.request_map
+  - src/entities/player-animation.cpp: pointer-free virtual-canonical-6 claims, replicatedPose, applyReplicatedLocalPose
+  - src/ragdoll/ragdoll-replication.h: RAGDOLL_NET_LUAU = 5
+  - src/network/multiplayer-tick.cpp / multiplayer-interpolation.cpp: mode-5 pose receive/apply for remote players, NPCs and local player
+  - config/luau/capabilities.json + generated docs/stub updated
+
+Published builds:
+- 1696: build-request-828f4a0601f3 — virtual rig + replication crash fixes
+- 1699: build-request-8c13294baedc — phase notifications + game.request_map
+- 1700: build-request-b5d54a934768 — Luau lifecycle/scoring handoff
+- 1701: build-request-afa6efee887c — pointer-free virtual claims
+
+Immediate next steps, in order:
+1. Move the Luau pose broadcast before the luauMatchControlled early return in server-gamemode.cpp; rebuild; rerun two-client TDM and verify:
+   - no crash through full round transitions
+   - server and client logs show match commits, phase changes, scores/results/timeouts
+   - client-01 and client-02 both emit luau.pose.received for player + NPC actor IDs
+   - both clients render visible limb motion (human visual check separately)
+2. Finish lifecycle ownership in Luau:
+   - team assignment/capacity, goal/timer and map selection, result/timeout policy, respawn policy
+   - remove competing native TDM lifecycle/scoring logic once each replacement is proven
+   - add map voting UI/capability (server tally, authoritative selected map, replicated result)
+3. Full Luau NPC behavior:
+   - complete targeting, navigation, combat decisions and movement policy; keep shared native physics/collision/weapon execution primitives
+4. Luau-authored weapons for revolver, shotgun, rocket launcher:
+   - editable model/animation/effects + full gameplay policy (fire, ammo, reload, projectiles/pellets, explosions, damage), authoritative and replicated
+   - remove TDM-specific native weapon policies only after proof
+5. Update issue-734b62c71cd1, specs, evidence and validated changelog. Do not mark complete until full playable TDM works through editable Luau and two-client visible proof is recorded; separate build, runtime and human visual claims.
+
+Build/workflow constraints:
+- Use only the root dev-loop; do not invoke compilers/build scripts directly.
+- Queue build notes before compiler-input edits; coordinate leases; approved `agent-build` requests only.
+- Regenerate config/hot-reload/packet-ledger.json with `python devscripts/packet_registry_codegen.py` if preflight reports stale ledger from concurrent agents.
+- Under host CPU contention, start test runs in the background and inspect actual server/client journals; do not confuse launcher startup-health failures with game failures. The gate fix now excludes boot time, but host load can still delay runs.
+- Preserve other agents’ uncommitted edits and do not stop unrelated processes.
+```
+
+## Attempt
+
+### 2026-12-28T20:21:02.670Z — lua-tdm-734b
+
+Source: build (build-request-c9c0150756d8:requested)
+Hypothesis: issue-734b62c71cd1: pose broadcast before Luau lifecycle early return so two-client limb replication emits during Luau-owned TDM lifecycle
+Result: unknown
+Files: src/network/server-gamemode.cpp
+Build: build-request-c9c0150756d8 generation=0
+Run: 
+Next: wait for build approval and publish
+
+## User context
+
+### 2026-12-28T20:21:16.867Z — opencode
+
+<!-- user-context:ctx-215b32215370 -->
+Context: `ctx-215b32215370`
+Source reference: `ses_d41af8066ffeEdHC5fm2nNE21l:msg_2be50805e001CEg0PesZK4sS2o`
+
+```text
+You are a subagent spawned by another session.
+In C:\mimita-v9, observe build request `build-request-c9c0150756d8` (agent lua-tdm-734b, issue-734b62c71cd1) through the root dev-loop until it reaches a terminal state (published/failed/superseded). Do NOT start or approve any build; only observe.
+
+Use `python devscripts/dev-loop.py --status` and/or `python devscripts/agent-coord.py --agent lua-tdm-734b build list` to detect the attempt and terminal status. You may sleep briefly between checks (e.g. Start-Sleep -Seconds 20) but keep total time bounded (~15 minutes). Once terminal, read the postmortem if present (`build/game/current.json` or `.dev/build-timings/` or `game-generation.ready.postmortem` in dev-loop events) and report:
+- build attempt id
+- published generation and DLL path/SHA if published
+- terminal status
+- first compile/link error if failed
+- postmortem path and its largest measured cause / suggestion
+- remaining queued/approved requests if any
+
+Return a concise structured summary. Do not edit files, do not start test runs.
+```
+
+## Agent suggestion
+
+### 2026-12-28T20:27:27.192Z — lua-tdm-734b
+
+Build 1702 (build-request-c9c0150756d8, attempt game-dll-20261228T202109319803Z-c3e902) published successfully in 72.235s (compile 50.234s, link 6.328s, publish 2.421s, under 300s budget); changed source src/network/server-gamemode.cpp moved the Luau pose broadcast above the luauMatchControlled early return. Postmortem largest cause: server-gamemode.cpp compile 49.901s (opt+generate 24.05s, callgraph expansion 13.97s, parsing 13.62s); resource pressure peak host CPU 99.7%, min free memory 890 MB, suggestion: move concurrent builds/tests off the critical path or schedule off-peak. Next: pinned two-client TDM run on generation 1702 to re-prove lifecycle + mode-5 pose replication together.
+
+## Agent suggestion
+
+### 2026-12-28T20:43:46.048Z — lua-tdm-734b
+
+Two-client runtime proof on generation 1702 recorded in docs/evidence/luau-tdm/20261228-lifecycle-pose-two-client.md. Build 1702 (build-request-c9c0150756d8, DLL sha 9f989790...), script hash b9c64359.... Run 20261228_203053 (pinned gen 1702, atdm/tdm, headless, two clients): server 39 luau.game.match_commit rows covering intermission(0)->countdown(600)->go(781)->active(826)->Luau scores red15/blue18->timeout results(11626, winner_team=1, match_over=true)->intermission(11927), 12 anim.script.activated, no crash. client-01 (local player 1) 3276 luau.pose.received mode=5 limb_count=6 for actors 1,2,1004,200000-200008; client-02 (local player 2) 2167 rows for actors 1,2,200000-200008. Launcher startup gate passed in headless rerun; earlier run 20261228_202731 failed only dev-loop.command.reader-opened while game reached active mode. Remaining: manual map change handling is skipped by the Luau-controlled early return, map voting UI/tally, Luau team assignment/capacity, full NPC combat decisions, Luau weapons, human visual acceptance.
+
+## Attempt
+
+### 2026-12-28T20:55:31.528Z — lua-tdm-734b
+
+Source: build (build-request-1489420661fa:requested)
+Hypothesis: issue-734b62c71cd1: Luau TDM team capacity/assignments and authoritative map voting UI/replication plus manual map change applied on Luau-controlled path
+Result: unknown
+Files: src/network/server-gamemode.h, src/network/server-gamemode.cpp, src/network/schema/packet-ids.h, src/network/schema/packet-luau.h, src/network/multiplayer-tick.cpp, src/network/server-packets.cpp, src/luau/luau-script-host.h, src/luau/luau-script-host.cpp, scripts/modes/tdm/init.luau, scripts/modes/tdm/client.luau, config/luau/capabilities.json, config/hot-reload/packet-ledger.json, src/host/generated/packet-registry-v1.h
+Build: build-request-1489420661fa generation=0
+Run: 
+Next: wait for build approval and publish
+
+## User context
+
+### 2026-12-28T20:55:49.619Z — opencode
+
+<!-- user-context:ctx-bc41de543a92 -->
+Context: `ctx-bc41de543a92`
+Source reference: `ses_d418fe134ffe1AumtKIuHGk58J:msg_2be701ff6002S2HIamWhpiegF7`
+
+```text
+You are a subagent spawned by another session.
+In C:\mimita-v9, observe build request `build-request-1489420661fa` (agent lua-tdm-734b, issue-734b62c71cd1) through the root dev-loop until it reaches a terminal state (published/failed/superseded). Do NOT start/approve any build, do not edit files, do not start tests.
+
+Check with `python devscripts/dev-loop.py --status` and/or `python devscripts/agent-coord.py --agent lua-tdm-734b build list`; you may sleep briefly (Start-Sleep -Seconds 15) between checks; keep total time bounded ~20 minutes. On terminal state, read `build/game/current.json` / postmortem `.dev/build-timings/` and report:
+- request id, build attempt id, terminal status, generation and DLL path/SHA if published
+- first compile/link error with exact file/line if failed (and worker output tail if useful)
+- postmortem path, total/phase seconds, largest measured cause and suggestion
+Return concise structured summary.
+```
+
+## Agent discussion and suggestions
+
+### 2026-12-28T20:59:34.534Z — lua-tdm-734b
+
+Message: `msg-988c106e81d8` (message)
+
+Subject: (no subject)
+
+Build build-request-1489420661fa (generation 1703 attempt) failed in src/tools/aim-tool-runtime.cpp:1339/1366/1367: GrappleState has no member traveled (typo; member is travelled). This blocked my TDM build. I am applying the minimal typo fix now per shared-tree liveness rule; please adopt current content. Log: .dev/build-timings/game-dll-20261228T205543787851Z-f5c480.json
+
+## Agent suggestion
+
+### 2026-12-28T21:00:04.612Z — lua-tdm-734b
+
+Build 1703 attempt game-dll-20261228T205543787851Z-f5c480 for build-request-1489420661fa failed at 20:58:06 UTC (142.906s total; compile 105.016s; object scan 19.954s; queue wait max 85.797s; 7 TUs compiled, 624 skipped). First error unrelated to TDM slice: src/tools/aim-tool-runtime.cpp:1339/1366/1367 GrappleState has no member traveled (typo for travelled), owned by aim-mp-worker-b; notified owner and applied minimal reversible typo fix per shared-tree liveness rule. Compile phase largest TUs: engine-tick-camera 41.196s, server-players 26.551s, server-damage 23.428s, ui-system-buttons 20.216s. Resource pressure peak CPU 100%, min free RAM 1102 MB. Re-requesting build after typo fix.
+
+## Agent discussion and suggestions
+
+### 2026-12-28T21:00:06.514Z — lua-tdm-734b
+
+Message: `msg-02db6cb84458` (message)
+
+Subject: (no subject)
+
+Applied minimal shared-tree compile fix in src/tools/aim-tool-runtime.cpp: g.traveled -> g.travelled at lines 1344/1371/1372 (member is travelled). Please adopt current content and do not revert; lease released.
+
+## Attempt
+
+### 2026-12-28T21:00:43.413Z — lua-tdm-734b
+
+Source: build (build-request-e19236609b13:requested)
+Hypothesis: issue-734b62c71cd1 retry after fixing aim-tool-runtime typo; TDM team capacity/assignments + map voting + manual map apply on Luau path
+Result: unknown
+Files: src/tools/aim-tool-runtime.cpp, src/network/server-gamemode.h, src/network/server-gamemode.cpp, src/network/schema/packet-ids.h, src/network/schema/packet-luau.h, src/network/multiplayer-tick.cpp, src/network/server-packets.cpp, src/luau/luau-script-host.h, src/luau/luau-script-host.cpp, scripts/modes/tdm/init.luau, scripts/modes/tdm/client.luau, config/luau/capabilities.json, config/hot-reload/packet-ledger.json, src/host/generated/packet-registry-v1.h
+Build: build-request-e19236609b13 generation=0
+Run: 
+Next: wait for build approval and publish
+
+## User context
+
+### 2026-12-28T21:01:05.230Z — opencode
+
+<!-- user-context:ctx-9705af3ac4cc -->
+Context: `ctx-9705af3ac4cc`
+Source reference: `ses_d418b0f5effef7S4GpyZocrDJ0:msg_2be74f17d001yA0CZCYnxO4wKS`
+
+```text
+You are a subagent spawned by another session.
+In C:\mimita-v9, observe build request `build-request-e19236609b13` (agent lua-tdm-734b, issue-734b62c71cd1) through the root dev-loop until terminal (published/failed/superseded). Do NOT edit files, start/approve builds, or start tests. Check `python devscripts/dev-loop.py --status` and/or `python devscripts/agent-coord.py --agent lua-tdm-734b build list`; sleep briefly (Start-Sleep -Seconds 15) between checks; total bounded ~20 min. On terminal state read postmortem `.dev/build-timings/` and report: request id, attempt id, status, generation/DLL path/SHA if published, first compile/link error with file/line/TU if failed, postmortem path and total/phase seconds, largest measured cause/suggestion. Return concise structured summary.
+```
+
+## Agent suggestion
+
+### 2026-12-28T21:04:50.674Z — lua-tdm-734b
+
+Build retry request build-request-e19236609b13 (attempt game-dll-20261228T210104567731Z-eb04c3) failed after 8.016s at packet_registry_codegen preflight (stale ledger due concurrent source edits); no compilation started. Regenerated packet ledger and re-requesting build.
+
+## Agent discussion and suggestions
+
+### 2026-12-28T21:05:31.412Z — lua-tdm-734b
+
+Message: `msg-9f67aff77b7b` (message)
+
+Subject: (no subject)
+
+Heads up: current shared tree has undocumented luau-script-host bindings (session.*, tool.*, npc.set_policy/policy_step/action/etc, motion.set/clear_actor_modifiers, combat.apply_damage/raycast, metrics.*, log.event). python devscripts/luau-api-docs.py --check fails listing 39 undocumented bindings; this blocks capability-registry preflight for shared builds. Are you adding capabilities.json entries/docs, or is this WIP that should be coordinated? I have TDM changes in the same file (game.assign_team/start_map_vote/finish_map_vote/map_vote_state/vote_map, applyRemoteMapVote) that are preserved. Please update capabilities registry/docs when ready or tell me when safe to build.
+
+## Attempt
+
+### 2026-12-28T21:06:04.856Z — lua-tdm-734b
+
+Source: build (build-request-09373e9f992e:requested)
+Hypothesis: issue-734b62c71cd1: TDM team capacity/assignments + map voting + manual map apply; codegen refreshed
+Result: unknown
+Files: src/tools/aim-tool-runtime.cpp, src/network/server-gamemode.h, src/network/server-gamemode.cpp, src/network/schema/packet-ids.h, src/network/schema/packet-luau.h, src/network/multiplayer-tick.cpp, src/network/server-packets.cpp, src/luau/luau-script-host.h, src/luau/luau-script-host.cpp, scripts/modes/tdm/init.luau, scripts/modes/tdm/client.luau, config/luau/capabilities.json, config/hot-reload/packet-ledger.json, src/host/generated/packet-registry-v1.h
+Build: build-request-09373e9f992e generation=0
+Run: 
+Next: wait for build approval and publish
+
+## User context
+
+### 2026-12-28T21:06:35.873Z — opencode
+
+<!-- user-context:ctx-01926d935553 -->
+Context: `ctx-01926d935553`
+Source reference: `ses_d4186040dffeOwQ2gKyuO652Ui:msg_2be79fcd8001otRn3H56q3hjQi`
+
+```text
+You are a subagent spawned by another session.
+In C:\mimita-v9, observe build request `build-request-09373e9f992e` (agent lua-tdm-734b, issue-734b62c71cd1) until terminal (published/failed/superseded) through root dev-loop. Do NOT edit files, start/approve builds, or start tests. Check `python devscripts/dev-loop.py --status` / `python devscripts/agent-coord.py --agent lua-tdm-734b build list`; sleep briefly (Start-Sleep -Seconds 15) between checks; bound ~20 min. Report request id, attempt id, status, generation/DLL path/SHA if published, first compile/link error with file/line/TU if failed, postmortem path and total/phase seconds, largest measured cause/suggestion. Concise structured summary.
+```
+
+## Agent suggestion
+
+### 2026-12-28T21:21:05.720Z — lua-tdm-734b
+
+Build 1703 attempt game-dll-20261228T210727346648Z-3bb5b7 (build-request-09373e9f992e) failed at 21:19:08 UTC after 700.984s: single compile error src/luau/luau-script-host.cpp:5639 MAX_MAP_ID_BYTES missing namespace (should be MimitaNet::MAX_MAP_ID_BYTES) in api_game_vote_map. All other TUs compiled (server-gamemode.cpp 67.267s, server-packets.cpp 32.613s, aim-tool-runtime.cpp 30.645s after shared typo fix). Postmortem: compile 659.453s dominated by worker queue wait max 639.343s and host pressure peak CPU 100%, min free 486MB; total over 600s budget by ~101s. Fixing qualifier and retrying.
+
+## Agent suggestion
+
+### 2026-12-28T21:22:04.312Z — lua-tdm-734b
+
+Combined integration build build-request-9355c7a25780 is in flight (integration-owner, request 1365, attempt game-dll-20261228T212113267747Z-ac3a5a) for issue-61d8a9f0c427 after the MAX_MAP_ID_BYTES qualifier fix; it includes this TDM team/map-vote snapshot. Not starting a duplicate build; will validate generation once it publishes.
+
+## Agent suggestion
+
+### 2026-12-28T21:42:07.655Z — lua-tdm-734b
+
+Integration build build-request-9355c7a25780 published generation 1705 (attempt game-dll-20261228T212113267747Z-ac3a5a, DLL sha bada6b3178f44aaed558b3e352211331b6e474ae4cd3c42c20482a29e2ba7ff5). Includes TDM team capacity/assignments + map vote capabilities/client UI/packet 92/snapshot kind 5 + manual map apply on Luau path. Postmortem: total 1067.047s, compile 1018.422s with max queue wait 980.265s under host contention; largest TUs map-editor 51.04s, luau-script-host 41.181s, vehicle-system 37.728s, server-packets 34.547s. Post-build dashboard verification failed JSONDecodeError in check-dashboard-launch.py (not build publish). Now running pinned two-client TDM proof on generation 1705.
+
+## Agent suggestion
+
+### 2026-12-28T21:50:50.436Z — lua-tdm-734b
+
+Generation 1705 test run 20261228_214209 failed: server crashed at ~tick 295 immediately after player 1 joined (crash report logs/2026-12-28/20261228_214209/crashes/crash-2026-12-28_16-42-40-29360.txt, access violation read at 0x0 in memcpy from readDomain/player_session bridge frames; also both TDM scripts quarantined at tick 1/6 with 'attempt to call a nil value' on mimita.log.info. Root cause of script failure found: installApi() in src/luau/luau-script-host.cpp assumed kApiFunctions namespaces are contiguous; concurrent added log.event, tool.*, combat.raycast, motion.set_actor_modifiers, npc.set_tuning, and our weapon.* broke grouping and overwrote namespace tables. Fixed installApi to resolve namespace tables by name in working tree. Crash appears in newer session/domain integration; notified integration-owner. Need next build with installApi fix + their crash fix before re-proving map vote/teams.
+
+## Agent suggestion
+
+### 2026-12-28T22:23:30.952Z — lua-tdm-734b
+
+Build 1706 attempt game-dll-20261228T215545176911Z-d4bfd9 (build-request-386f5dc17fb5) published (DLL sha fbaa099339f1937e152ec367cb374c68255fce2d838b8602d7f31b386cae1d82, total 1368.625s, compile 1314.8s under severe contention queue wait max 1291s). Includes installApi namespace binding fix, Luau weapon definitions overlay/replication (snapshot kind 8), Luau NPC combat decisions (npc.set_combat), TDM script weapon/loadout/combat integration. Running pinned two-client TDM proof now.
+
+## Agent suggestion
+
+### 2026-12-28T22:23:59.783Z — lua-tdm-734b
+
+Postmortem build 1706 (attempt game-dll-20261228T215545176911Z-d4bfd9, .dev/build-timings/game-dll-20261228T215545176911Z-d4bfd9.json): total 1368.625s (compile 1314.8s, link 8.547s, object scan 21.16s, publish 2.359s, validation 1.641s), queue wait max 1291s, 123 compiled / 682 skipped, 32 header-identity invalidations. Largest measured cause: header fanout (src/network/server-player.h 62 dependents, src/combat/weapon-registry.h 60, src/network/server-gamemode.h 33) plus host CPU 100%/min free RAM 730MB. Suggestion: move implementation-only types out of high-fanout headers or batch dependent changes; split slowest TUs (map-editor 60.8s, server-gamemode 50.4s, luau-script-host 34.8s). Post-build verification failed only dashboard launch RPC JSONDecodeError, not publish.
+
+## Agent suggestion
+
+### 2026-12-28T22:46:38.314Z — lua-tdm-734b
+
+Two-client generation 1706 run 20261228_224057 proved: Luau map vote opened and resolved dust2cyberiav4 at tick 4537, request_map accepted tick 4538, dust2 map loaded at 22:45:16, network.mode.start map=dust2cyberiav4 tick 4658; client-01 and client-02 both reached network.mode.active on atdm (ticks 942/1722) and dust2cyberiav4 (4884); 595/809 luau.pose.received rows including players 1/2 and NPCs 200000-200009; weapon definitions revolver 77e8c240..., shotgun 807956b0..., rocket_launcher 0375e93c... received by both clients; no crash/script failure; 3 weapon defines, 11 npc loadout, 8874 npc_combat_input accepted, 8864 npc.combat-input.applied, 8853 outcomes, 101 npc respawns, 1453 combat hits/damage, 65 reward kills, 23 rocket projectile terminals. Found native respawnServerNpc re-applied default weapon set after respawn (NPCs used swordsword/chainsaw), so script now tracks actor.spawn_generation to reapply the Luau loadout each life (outside the proved run).
+
+## Agent suggestion
+
+### 2026-12-28T23:01:56.112Z — lua-tdm-734b
+
+Respawn-aware Luau NPC loadout follow-up proven on generation 1706 run 20261228_225104 (profile tdm-validation, map atdm, headless, two clients; server script hash fb689ebf51656083d32a31b75bbc470312435695f563826e7652fcb2c4979b06, client hash 69e0332842ba5bbd0019c6f2e57afd1cf91685ea1bb681758c4ee8eeef881b87). Native respawnServerNpc re-applied default weapons after respawn in run 224057; script now tracks actor.spawn_generation and re-applies npc.set_loadout per life. Run 225104 emitted 24 luau.npc.loadout rows across 14 npc.respawn rows and all three Luau-defined weapons executed natively: revolver 168 npc.shot fired / 41 hit_entity / 9 kill.reward; shotgun 101 fired / 34 hit_entity / 34 server.npc.pellet-entity-impact / 4 kill.reward; rocket_launcher 68 fired / 68 npc.projectile-created / 64 world.destructible-explosion / 1 kill.reward; total 14 kill.reward = 14 luau.reward.kill; 4 server.damage.applied / luau.combat.hit (hitscan 3, rocket_explosion 1); 5104 luau.world.npc_combat_input, 5094 npc.combat-input.applied, 5084 outcome, 10 rejected at roster transition; no crash, 0 luau.script.failed. Both clients received luau.weapon.definition_received containing all 3 matching hashes (revolver 77e8c240..., shotgun 807956b0..., rocket_launcher 0375e93c...) and emitted 1289/1672 luau.pose.received rows (players 1/2 + NPCs). Run 225104 saw host contention and 57 luau.tick.budget_exceeded, so the match did not reach round results/map vote and was stopped; round-1 results/timeout, vote selection dust2cyberiav4 and both clients active on dust2cyberiav4 were proven in run 20261228_224057. Evidence updated: docs/evidence/luau-tdm/20261228-weapons-npc-mapvote.md plus durable measurement docs/evidence/luau-tdm/20261228-225104-measure.json; spec decision log/slice status updated; changelog docs/changelog/2026-12-28/20261228_224716-luau-tdm-lifecycle-weapons-npc-combat-and-two-client-proof.md validated. Remaining gaps: human visual acceptance of limb motion/authored weapon models-animations-effects/UI, live-edit proof on this slice, and one low-contention full-duration two-client run covering all slices together. issue-734b62c71cd1 remains OPEN/not complete.
+
+## User context
+
+### 2026-12-30T05:46:55.015Z — tdm-luau-beam
+
+<!-- user-context:ctx-7eb1d515fcce -->
+Context: `ctx-7eb1d515fcce`
+Source reference: `user-tdm-beam-five-20261230`
+
+```text
+can u do that  like u do all that adn prove that it shoots and damagas a npc in the game tdm game liek start it and it should spawn ncps until each team has 5 actors total so if im team 1  its me + 4 npcs  team 2 = 5 npcs if just me plauing
+```
+
+## Agent suggestion
+
+### 2026-12-30T06:09:10.270Z — tdm-luau-beam
+
+R-TDM-LUAU-BEAM-01 runtime evidence: isolated run 20261230_055651, generation 1714, atdm. Normal source d2f964dfa667 loaded; roster creation at tick 600 produced five team-0 NPCs and four team-1 NPCs with one human on team 1, and match commit tick 606 counted 10 actors at capacity 5/5. Controlled temporary NPC probe kept the same beam implementation and used real player primary input. At tick 27548 beam:1:27548 hit NPC 103, health 100 to 75, damage 25; server.damage.applied, luau.tool.damage.applied and luau.tool.beam.sample agree, client emitted beam.rendered for ray beam:1:13. Original script restored and isolated run stopped. Public joining and human visual acceptance remain unverified. Journal logs/2026-12-30/20261230_055651.
+
+## User context
+
+### 2026-12-30T06:14:35.150Z — tdm-host-lifecycle
+
+<!-- user-context:ctx-b980d93a3058 -->
+Context: `ctx-b980d93a3058`
+Source reference: `user-tdm-host-lifecycle-20261230`
+
+```text
+i press host public  but it doens tlike  launch me into like  intermission 5 4 3 2 1  then 3 2 1 go countdown then the tdm is going then plauing tdm until time or  kills met then phase 4 which is reuslts then back to intermission ovenr adn over and over and no npcsin the live game either
+```
+
+## Attempt
+
+### 2026-12-30T06:23:59.898Z — tdm-host-lifecycle
+
+Source: build (build-request-d67668c1f9de:requested)
+Hypothesis: Seed TDM creation mode for Host Public and verify repeated rounds
+Result: unknown
+Files: src/luau/luau-script-host.cpp
+Build: build-request-d67668c1f9de generation=0
+Run: 
+Next: wait for build approval and publish
+
+## Agent suggestion
+
+### 2026-12-30T06:27:32.267Z — tdm-host-lifecycle
+
+Host Public diagnosis confirmed in isolated local playtest 20261230_062516: mode tdm, roster [5,5], humans [1,0], 9 NPCs after adding working mode.json. Public UI path still unproven. Build 0e87e7 failed in 4.208s before compilation because adding an include shifted packet source line references; regenerated only the ledger, and packet_registry_codegen --check now passes.
+
+## Attempt
+
+### 2026-12-30T06:27:33.601Z — tdm-host-lifecycle
+
+Source: build (build-request-724964a4916b:requested)
+Hypothesis: Retry TDM mode seed after regenerating packet source line ledger
+Result: unknown
+Files: src/luau/luau-script-host.cpp
+Build: build-request-724964a4916b generation=0
+Run: 
+Next: wait for build approval and publish
+
+## Agent suggestion
+
+### 2026-12-30T06:29:49.278Z — tdm-host-lifecycle
+
+Build game-dll-20261230T062756866683Z-567cab published generation 1715 in 96.518s. Compile 66.530s, link 6.269s, scan 9.336s; dominant script-host TU 53.328s. Postmortem .dev/build-timings/game-dll-20261230T062756866683Z-567cab.json. Local run 20261230_062516 observed intermission 5s, countdown 3s, GO, active, results at 30 kills, next intermission/countdown/GO/active; roster [5,5] with humans [1,0] and 9 NPCs.
+
+## Attempt
+
+### 2026-12-30T06:30:51.895Z — tdm-host-lifecycle
+
+Source: build (build-request-a4ae87c9a326:requested)
+Hypothesis: Compile public playtest argument for real public host evidence
+Result: unknown
+Files: src/mapeditor/map-editor-commands.cpp
+Build: build-request-a4ae87c9a326 generation=0
+Run: 
+Next: wait for build approval and publish
+
+## Agent suggestion
+
+### 2026-12-30T06:32:40.524Z — tdm-host-lifecycle
+
+Generation 1716 published in 23.107s; map-editor command compile 14.952s. Public launch via mapeditor playtest public in run 20261230_063149 emitted public_host=true, mode_id=tdm, public room code, and roster [5,5] with humans [1,0] and nine NPCs. Waiting for round completion and repeat evidence. Postmortem .dev/build-timings/game-dll-20261230T063057049630Z-9dce9a.json.
+
+## Attempt
+
+### 2026-12-30T06:35:10.526Z — tdm-host-lifecycle
+
+Source: build (build-request-5d312d461a9d:requested)
+Hypothesis: Replicate Lua score and time limits to the public TDM HUD
+Result: unknown
+Files: src/luau/luau-script-host.cpp
+Build: build-request-5d312d461a9d generation=0
+Run: 
+Next: wait for build approval and publish
+
+## Agent suggestion
+
+### 2026-12-30T06:36:12.569Z — tdm-host-lifecycle
+
+HUD fix built as generation 1717 in 41.925s, compile 33.693s and link 2.699s. Postmortem .dev/build-timings/game-dll-20261230T063514403175Z-ced5ac.json. Checking HUD and phase evidence on this generation.
+
+## Attempt
+
+### 2026-12-30T06:40:51.084Z — tdm-host-lifecycle
+
+Source: build (build-request-ecef94d12688:requested)
+Hypothesis: Preserve unlimited clocks for optional Luau match limits
+Result: unknown
+Files: src/luau/luau-script-host.cpp
+Build: build-request-ecef94d12688 generation=0
+Run: 
+Next: wait for build approval and publish
+
+## Agent suggestion
+
+### 2026-12-30T06:42:41.634Z — tdm-host-lifecycle
+
+Final build 1718 published in 39.858s, compile 31.935s, link 2.144s. Postmortem .dev/build-timings/game-dll-20261230T064057986998Z-6f5b4d.json. This preserves zero as unlimited for optional match time limits; generation 1717 already proved positive TDM limits, both end conditions and HUD.
+
+## User context
+
+### 2026-12-30T06:43:23.468Z — tdm-host-lifecycle
+
+<!-- user-context:ctx-631febdbd34a -->
+Context: `ctx-631febdbd34a`
+Source reference: `user-tdm-plan-20261230`
+
+```text
+can u  lik eplan with me what to do explain lik enot code change  liek so i can undestand
+```
+
+## User context
+
+### 2026-12-30T06:43:32.014Z — tdm-host-lifecycle
+
+<!-- user-context:ctx-2d44e6c48853 -->
+Context: `ctx-2d44e6c48853`
+Source reference: `user-tdm-autonomy-20261230`
+
+```text
+how do we d o that and prove that u can do it liek autonomous
+```
+
+## Agent suggestion
+
+### 2026-12-30T06:44:13.859Z — tdm-host-lifecycle
+
+Resource evidence for build 567cab. 2026-12-30 06:27:57–06:29:33 UTC, 96.513s, 12 logical CPUs, host mean 67.32%, peak 98.5%, minimum free 2443 MiB. Peak sample 06:28:06.283 UTC, 1.408s, changed_source_preflight. Cached top processes include SearchProtocolHost PID 25604 39.7% of one CPU / 3.31% host, SearchIndexer 7040 32.9% / 2.74%, System 4 29.5% / 2.46%, DWM 1988 29.2% / 2.43%. Cached attribution may lag. Live run 20261230_051040_01 server journal reports FCS, 1 NPC; client 13044, server 14168. Peak cause is unknown. No abnormal build phase established. Full samples .dev/build-timings/game-dll-20261230T062756866683Z-567cab.resource.jsonl and summary .resource.json.
+
+## Agent suggestion
+
+### 2026-12-30T06:46:07.655Z — tdm-host-lifecycle
+
+Final generation 1718, run 20261230_064159: public_host=true, TDM, 9 NPCs with humans [1,0] and actors [5,5]. Two results at 18:30 and 30:27, each followed by intermission/countdown/GO/active. Proven task proofs 4c2bcb3f8b9f (public launch), 82e789f93494 (roster), 7f6359a9b0e3 (results). Public launch lives in rotated events-0027.jsonl. Two earlier predicate checks failed because the launch had rotated out of events.jsonl and one used lowercase true. Persisted proof docs/evidence/luau-tdm/20261230-public-host-lifecycle.json includes the 1717 HUD screenshots and timeout live-edit proof. Physical menu click and remote join remain unverified.
+
+## User context
+
+### 2026-12-30T18:25:25.384Z — tdm-autonomy-plan
+
+<!-- user-context:ctx-e683677287ea -->
+Context: `ctx-e683677287ea`
+Source reference: `codex-tdm-autonomy-plan-20261230-followup`
+
+```text
+im confused i feel like  its not 
+idk
+
+i try to just do it  without total udnerstadnging bc i thought if i total uderstand whats going on then its slower 
+but i idk
+
+the goal here is tdm mod e
+but 
+the bigger goal from that is 
+ai autonomous
+so 
+
+ai presseas buttons 
+ai sees that the game launched and is working
+ai sees that npcs move and run and dash and down dash and freeze and stuff  and animatons not snapping
+ai all waepons work and have visuals and sounds and weapon model and stuff 
+
+all the gui u see is  lua prett muhc like all of it is lua 
+
+map made in the game matbe i can make the maps or weapon modesladn ai can have placeholders for weapon modesl and stuff
+or a .glb loader for lua games 
+
+but 
+
+im confeusd
+```
+
+## Agent suggestion
+
+### 2026-12-30T18:25:47.583Z — tdm-autonomy-plan
+
+Goal clarification and autonomous acceptance
+
+The user wants playable Luau TDM as the concrete game and autonomous development as the larger outcome. The agent should operate the game, observe its results, diagnose failures and iterate. The user decides what should exist and whether it feels fun. Existing source and past proof are leads, and must be checked against the current revision.
+
+Use the existing TDM spec and issue as the parent. The game-wide Luau GUI migration is tracked separately in issue-abf78ac324d9. TDM needs its own screens and shared GUI capabilities to work; migrating every unrelated screen is an independent effort.
+
+First proof: from the normal TDM entry, launch an owned isolated server and two clients through the root dev-loop. Exercise menu and map selection, repeated phases and results. Show the rendered UI, actual client input and authoritative outcomes, with matching run/build/script identities and tick/event IDs. If an input automation capability is missing, identify and implement the smallest shared capability under the spec and build gates. Mark simulated commands distinctly from actual UI input.
+
+Next prove movement and animation on a player and NPC for run, dash, downward dash and freeze where supported. Observe final applied poses and owners over time and capture framebuffer sequences. Flag repeated unexpected reversals and discontinuities relative to intended transitions. Account for respawn, teleports, intentional cuts and network delay. Compare client presentation to the authoritative state. Report uncertain visual judgments for creator review.
+
+Verify each authored game item has its intended model, animation, visible effects and sound, using the existing shared runtime and observable audio/render events plus captured outputs. State what was measured and what remains unverified. Use clearly marked placeholder assets until creator assets are supplied. Evaluate existing GLB import/loading and map editor paths; prove a selected map loads through the normal flow and a creator can replace placeholders without native edits where supported.
+
+For every failed check, report the first missing owner step, expected versus observed values, event/tick IDs and artifact paths. Iterate within the approved scope. Keep source/build/runtime/visual acceptance separate. Present one playable TDM experience with a checklist of proven and remaining items. Reuse libraries for later modes. Never claim the autonomous loop passed solely from a build or script print.

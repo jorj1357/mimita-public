@@ -301,3 +301,9 @@ Implemented and verified R-DEVLOOP-JOB-01 / R-DASHBOARD-JOB-01: root dev-loop Jo
 ### 2026-12-20T22:35:10.364Z — dev-loop-jobs
 
 Final evidence R-DEVLOOP-JOB-01/R-DASHBOARD-JOB-01: report docs/evidence/dev-loop/20261220-script-jobs-verification.json all_passed=true (nested chain job-20261220T222603-3c5ec298 root/child/grandchild gw=0, all in Job Object and dead after stop job-20261220T222607-4409f082, exit-code job-20261220T222612-f8bfc073 failed/7, human CLI stdout/stderr/7 preserved, launcher proof job-20261220T222617-933bb7f3 prove_launcher_local all_passed=true 23 mock events, zero new console windows). Launcher build-request-3a10a09cb059 approved auto:peers_idle, artifact .dev/launcher-builds/2026-12-20T22-19-13.397Z/MimitaLauncher.exe sha256 447787b0dc4a64c99363f6e9cedfac3bc01e7208be8fb677bcf3c5732eebc8af. Changelog validated. Dashboard 19580, watcher 34780, daemon 30928 hash cbf405...; current unrelated build left running.
+
+## Agent suggestion
+
+### 2026-12-31T18:13:39.117Z — autonomy-research
+
+Read-only evidence strip added beside Client windows and proven in run 20261231_180945 (logs/2026-12-31/20261231_180945/evidence/viewer-live.png): selected client hosted plus current action, stages, recent verdicts, screenshot and Open run/image/clip. Gap observed: run 20261231_180749 was hosted while the operator opened a new editor project; the client process exited before the first screenshot and the operator stopped at visible. Completed-run clients host normally. Needs hosted-lifetime reproduction/fix and liveness indicator before claiming uninterrupted live viewing through editor transitions.

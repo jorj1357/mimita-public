@@ -31,6 +31,7 @@ const char* navCapabilityName(NavCapability capability)
         case NavCapability::Fly:      return "fly";
         case NavCapability::Roll:     return "roll";
         case NavCapability::Teleport: return "teleport";
+        case NavCapability::Ladder:   return "ladder";
     }
     return "walk";
 }

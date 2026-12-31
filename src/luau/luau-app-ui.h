@@ -64,6 +64,7 @@ struct WidgetResult {
     bool dragging = false;
     bool resized = false;
     bool checked = false;
+    bool userChanged = false;
     float value = 0.0f;
     float x = 0.0f;
     float y = 0.0f;
@@ -82,9 +83,19 @@ void forgetScript(const std::string& scriptId);
 void clearAll();
 void render(GLFWwindow* window);
 
+// Evidence correlation context supplied by the Luau client host before GUI
+// rendering/input so emitted GUI events carry a real frame/tick/session/player
+// instead of tick 0.
+void setEvidenceContext(std::uint64_t tick, std::uint32_t sessionId,
+                        std::uint32_t playerId);
+nlohmann::json evidenceFields();
+std::uint64_t evidenceTick();
+int currentFrame();
+
 void beginScriptFrame(const std::string& scriptId, const std::string& appId);
 void submitWidget(const std::string& scriptId, const Widget& widget);
 WidgetResult result(const std::string& scriptId, const std::string& widgetId);
+WidgetResult takeResult(const std::string& scriptId, const std::string& widgetId);
 void setFocus(const std::string& scriptId, const std::string& widgetId);
 
 bool registerApp(const std::string& scriptId, const std::string& appId,

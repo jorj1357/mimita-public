@@ -1,0 +1,383 @@
+{
+  "schema_version": 1,
+  "id": "authored_ladder_climb_v1",
+  "description": "Play Test ladder runtime: walk into authored ladder, climb, top exit, bottom exit, jump-off, and removal mid-climb with ladder events and pose snapshots.",
+  "launch": {
+    "profile": "rpg-grasslands",
+    "launch_mode": "82",
+    "map": "grasslands",
+    "visibility": "visible",
+    "run_scope": "isolated",
+    "reuse_matching_run": false
+  },
+  "setup": [
+    {
+      "id": "pin_resolution",
+      "command": "resolution",
+      "args": [
+        "2"
+      ],
+      "delay_ms_after": 1200
+    },
+    {
+      "id": "template",
+      "command": "creator_template",
+      "args": [
+        "game_authoring_ladder_climb_q",
+        "gizmo-playground"
+      ],
+      "delay_ms_after": 0
+    },
+    {
+      "id": "wait_editor",
+      "wait_for_event": "map-editor.create.applied",
+      "where": {
+        "result": "applied"
+      },
+      "timeout_seconds": 25
+    }
+  ],
+  "steps": [
+    {
+      "id": "create_ladder",
+      "command": "editor",
+      "args": [
+        "{\"op\":\"world.create\",\"id\":\"ladder_climb\",\"shape\":\"ladder\",\"position\":[6,0,1.75],\"size\":[1.2,0.3,2.5],\"anchored\":true,\"density\":700,\"name\":\"LadderClimb\"}"
+      ],
+      "delay_ms_after": 300
+    },
+    {
+      "id": "save_project",
+      "command": "editor",
+      "args": [
+        "{\"op\":\"project.save\",\"title\":\"Ladder climb proof\"}"
+      ],
+      "delay_ms_after": 0
+    },
+    {
+      "id": "wait_saved",
+      "wait_for_event": "editor.project.saved",
+      "where": {
+        "project_id": "game_authoring_ladder_climb_q"
+      },
+      "timeout_seconds": 20
+    },
+    {
+      "id": "reopen_project",
+      "command": "mapeditor",
+      "args": [
+        "open",
+        "game_authoring_ladder_climb_q"
+      ],
+      "delay_ms_after": 0
+    },
+    {
+      "id": "wait_reopened",
+      "wait_for_event": "creator.project.action.applied",
+      "where": {
+        "project_id": "game_authoring_ladder_climb_q",
+        "result": "applied"
+      },
+      "timeout_seconds": 30
+    },
+    {
+      "id": "playtest",
+      "command": "mapeditor",
+      "args": [
+        "playtest"
+      ],
+      "delay_ms_after": 0
+    },
+    {
+      "id": "wait_playtest",
+      "wait_for_event": "map-editor.playtest.started",
+      "where": {
+        "project_id": "game_authoring_ladder_climb_q"
+      },
+      "timeout_seconds": 30
+    },
+    {
+      "id": "wait_runtime",
+      "wait_for_event": "editor.runtime.spawned",
+      "where": {
+        "constraint_count": 0
+      },
+      "timeout_seconds": 30
+    },
+    {
+      "id": "teleport_top",
+      "command": "teleport",
+      "args": [
+        "6",
+        "-3",
+        "0.8"
+      ],
+      "delay_ms_after": 1000
+    },
+    {
+      "id": "aim_top",
+      "command": "agent.aim",
+      "args": [
+        "6",
+        "0",
+        "2.0"
+      ],
+      "delay_ms_after": 500
+    },
+    {
+      "id": "teleport_top_2",
+      "command": "teleport",
+      "args": [
+        "6",
+        "-3",
+        "0.8"
+      ],
+      "delay_ms_after": 1000
+    },
+    {
+      "id": "aim_top_2",
+      "command": "agent.aim",
+      "args": [
+        "6",
+        "0",
+        "2.0"
+      ],
+      "delay_ms_after": 500
+    },
+    {
+      "id": "climb_to_top",
+      "command": "agent.move",
+      "args": [
+        "1",
+        "0",
+        "110"
+      ],
+      "delay_ms_after": 2300
+    },
+    {
+      "id": "snapshot_top_exit",
+      "command": "agent.snapshot",
+      "args": [
+        "ladder_top_exit"
+      ],
+      "delay_ms_after": 300
+    },
+    {
+      "id": "teleport_bottom",
+      "command": "teleport",
+      "args": [
+        "6",
+        "-3",
+        "0.8"
+      ],
+      "delay_ms_after": 1000
+    },
+    {
+      "id": "aim_bottom",
+      "command": "agent.aim",
+      "args": [
+        "6",
+        "0",
+        "2.0"
+      ],
+      "delay_ms_after": 500
+    },
+    {
+      "id": "climb_for_bottom",
+      "command": "agent.move",
+      "args": [
+        "1",
+        "0",
+        "35"
+      ],
+      "delay_ms_after": 900
+    },
+    {
+      "id": "climb_down_exit",
+      "command": "agent.move",
+      "args": [
+        "-1",
+        "0",
+        "50"
+      ],
+      "delay_ms_after": 1200
+    },
+    {
+      "id": "snapshot_bottom_exit",
+      "command": "agent.snapshot",
+      "args": [
+        "ladder_bottom_exit"
+      ],
+      "delay_ms_after": 300
+    },
+    {
+      "id": "teleport_remove",
+      "command": "teleport",
+      "args": [
+        "6",
+        "-3",
+        "0.8"
+      ],
+      "delay_ms_after": 1000
+    },
+    {
+      "id": "aim_remove",
+      "command": "agent.aim",
+      "args": [
+        "6",
+        "0",
+        "2.0"
+      ],
+      "delay_ms_after": 500
+    },
+    {
+      "id": "climb_for_remove",
+      "command": "agent.move",
+      "args": [
+        "1",
+        "0",
+        "35"
+      ],
+      "delay_ms_after": 900
+    },
+    {
+      "id": "screenshot_mid_climb",
+      "command": "screenshot_at_tick",
+      "args": [
+        "now",
+        "authored_ladder_climb_mid"
+      ],
+      "delay_ms_after": 200
+    },
+    {
+      "id": "remove_ladder_mid_climb",
+      "command": "editor",
+      "args": [
+        "{\"op\":\"world.delete\",\"id\":\"ladder_climb\"}"
+      ],
+      "delay_ms_after": 1000
+    },
+    {
+      "id": "snapshot_removed",
+      "command": "agent.snapshot",
+      "args": [
+        "ladder_removed"
+      ],
+      "delay_ms_after": 300
+    },
+    {
+      "id": "return",
+      "command": "mapeditor",
+      "args": [
+        "return"
+      ],
+      "delay_ms_after": 1000
+    }
+  ],
+  "assertions": [
+    {
+      "id": "A-LADDER-CREATED",
+      "type": "event_present",
+      "event": "editor.request.completed",
+      "where": {
+        "op": "world.create",
+        "ok": true,
+        "id": "ladder_climb",
+        "shape": "ladder"
+      }
+    },
+    {
+      "id": "A-LADDER-SAVED",
+      "type": "event_present",
+      "event": "editor.project.saved",
+      "where": {
+        "project_id": "game_authoring_ladder_climb_q"
+      }
+    },
+    {
+      "id": "A-LADDER-REOPENED",
+      "type": "event_present",
+      "event": "creator.project.action.applied",
+      "where": {
+        "project_id": "game_authoring_ladder_climb_q",
+        "result": "applied"
+      }
+    },
+    {
+      "id": "A-PLAYTEST",
+      "type": "event_present",
+      "event": "map-editor.playtest.started",
+      "where": {
+        "project_id": "game_authoring_ladder_climb_q"
+      }
+    },
+    {
+      "id": "A-LADDER-ATTACH",
+      "type": "event_present",
+      "event": "ladder.attach",
+      "where": {
+        "ladder": "ladder_climb"
+      }
+    },
+    {
+      "id": "A-LADDER-CLIMB-SAMPLES",
+      "type": "event_count_at_least",
+      "event": "ladder.climb",
+      "where": {
+        "ladder": "ladder_climb"
+      },
+      "minimum": 5
+    },
+    {
+      "id": "A-LADDER-TOP-EXIT",
+      "type": "event_present",
+      "event": "ladder.detach",
+      "where": {
+        "ladder": "ladder_climb",
+        "reason": "top"
+      }
+    },
+    {
+      "id": "A-LADDER-BOTTOM-EXIT",
+      "type": "event_present",
+      "event": "ladder.detach",
+      "where": {
+        "ladder": "ladder_climb",
+        "reason": "bottom"
+      }
+    },
+    {
+      "id": "A-LADDER-REMOVED",
+      "type": "event_present",
+      "event": "ladder.detach",
+      "where": {
+        "ladder": "ladder_climb",
+        "reason": "removed"
+      }
+    },
+    {
+      "id": "A-REMOVE-DELETE",
+      "type": "event_present",
+      "event": "editor.request.completed",
+      "where": {
+        "op": "world.delete",
+        "ok": true,
+        "id": "ladder_climb"
+      }
+    },
+    {
+      "id": "A-RETURNED",
+      "type": "event_present",
+      "event": "map-editor.returned",
+      "where": {
+        "editor_active": true
+      }
+    },
+    {
+      "id": "A-NO-CRASH",
+      "type": "event_absent",
+      "event": "process.crash"
+    }
+  ],
+  "timeout_seconds": 240
+}

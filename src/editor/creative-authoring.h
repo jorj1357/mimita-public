@@ -20,5 +20,8 @@ std::string invokeEditorRequest(const std::string& requestJson);
 // Called from the authoritative server gamemode tick. Spawns/refreshes dynamic
 // authored blocks and rope constraints and emits bounded physics samples.
 void tickAuthoredPhysicsRuntime(std::uint32_t tick);
+// Runtime objects cleared (play test/listen-server/map switch): forget tracked
+// authored body/constraint ids so the next sync respawns them at authored pose.
+void resetAuthoredPhysicsRuntime(const char* reason);
 
 } // namespace MimitaEditor

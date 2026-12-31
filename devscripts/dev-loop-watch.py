@@ -50,6 +50,7 @@ from process_identity import (  # noqa: E402
     terminate_verified_dev_loop,
 )
 from dev_loop.watcher_behavior import allow_restart_while_game_running
+from dev_loop.control_transport import receive_control_message
 from dev_loop.incident_evidence import incident_evidence, with_crash_artifact
 from dev_loop.process import hidden_creationflags, hidden_startupinfo
 
@@ -716,13 +717,8 @@ def probe_daemon_health(current: dict,
                        "request_id": f"health-{uuid.uuid4().hex[:8]}"}
             connection.sendall((json.dumps(payload) + "\n").encode("utf-8"))
             phase = "receive"
-            raw = connection.recv(65536)
-            result["response_bytes"] = len(raw or b"")
-            if not raw:
-                result["error"] = "empty health response"
-                return result
+            response = receive_control_message(connection, result)
             phase = "decode"
-            response = json.loads(raw.decode("utf-8"))
         if not isinstance(response, dict) or not response.get("accepted"):
             phase = "auth"
             result["error"] = (
@@ -1118,7 +1114,7 @@ def request_stop(port: int, token: str, preserve_clients: bool = False) -> None:
                        "request_id": f"watch-{uuid.uuid4().hex[:8]}",
                        "preserve_clients": preserve_clients}
             connection.sendall((json.dumps(payload) + "\n").encode("utf-8"))
-            connection.recv(65536)
+            receive_control_message(connection)
     except (OSError, ValueError, json.JSONDecodeError) as error:
         log(f"stop request not delivered ({error}); will clear lock if PID is dead")
 

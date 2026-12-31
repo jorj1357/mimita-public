@@ -318,9 +318,19 @@ void engineTickNet(Engine& engine, float dt)
         mpInput.flyUp = cmd.getState("freeze").held;
         mpInput.flyDown = cmd.getState("down_dash").held;
         mpInput.flyFast = cmd.getState("dash").held;
-        mpInput.attackPressed = InputCommandSystem::instance().isKeyboardEnabled() &&
-            mimita::game::hostCursorMode() == 2 &&
-            InputRouter::mouseDown(GLFW_MOUSE_BUTTON_LEFT);
+        const bool gameplayMouseAllowed =
+            InputCommandSystem::instance().isKeyboardEnabled() &&
+            mimita::game::hostCursorMode() == 2;
+        const bool scheduledPrimary = scheduledGameplayMouseButton(
+            engine.window(), GLFW_MOUSE_BUTTON_LEFT);
+        const bool scheduledSecondary = scheduledGameplayMouseButton(
+            engine.window(), GLFW_MOUSE_BUTTON_RIGHT);
+        mpInput.attackPressed = scheduledPrimary ||
+            (gameplayMouseAllowed &&
+             effectiveGameplayMouseButton(engine.window(), GLFW_MOUSE_BUTTON_LEFT));
+        mpInput.secondaryHeld = scheduledSecondary ||
+            (gameplayMouseAllowed &&
+             effectiveGameplayMouseButton(engine.window(), GLFW_MOUSE_BUTTON_RIGHT));
         {
             const MimitaNet::CommunityMatchClient& match =
                 MimitaNet::CommunityMatchClient::instance();
@@ -336,6 +346,7 @@ void engineTickNet(Engine& engine, float dt)
                 mpInput.crouchHeld = false;
                 mpInput.interactHeld = false;
                 mpInput.attackPressed = false;
+                mpInput.secondaryHeld = false;
             }
         }
         mpInput.equippedSlot = player.equippedSlot;
@@ -373,6 +384,7 @@ void engineTickNet(Engine& engine, float dt)
             mpInput.crouchHeld = recorded->crouchHeld;
             mpInput.interactHeld = recorded->interactHeld;
             mpInput.attackPressed = recorded->primaryHeld;
+            mpInput.secondaryHeld = recorded->secondaryHeld;
             mpInput.wishX = recorded->wishSide;
             mpInput.wishY = recorded->wishForward;
             mpInput.yaw = recorded->lookYaw;
@@ -395,6 +407,7 @@ void engineTickNet(Engine& engine, float dt)
         mpInput.crouchHeld = ai.crouchHeld;
         mpInput.interactHeld = ai.interactHeld;
         mpInput.attackPressed = ai.primaryHeld;
+        mpInput.secondaryHeld = ai.secondaryHeld;
         mpInput.wishX = ai.wishSide;
         mpInput.wishY = ai.wishForward;
         mpInput.yaw = ai.lookYaw;

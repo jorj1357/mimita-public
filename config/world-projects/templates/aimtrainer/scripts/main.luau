@@ -1,5 +1,5 @@
 -- @bind world
--- @capabilities actor.get_state, entity.remove_part, entity.spawn_part, environment.set, interaction.add, interaction.on_activate, log.error, log.warn, on_attack, part.apply_force, part.get_state, player.input, player.weapon_state, project.file_read, project.file_write, ui.announce, world.find_actors, world.get_time, world.raycast, world.return_to_spawn, world.set_spawn
+-- @capabilities actor.get_state, entity.remove_part, entity.spawn_part, environment.set, interaction.add, interaction.on_activate, log.error, log.warn, on_attack, part.apply_force, part.get_state, player.input, player.weapon_state, project.file_read, project.file_write, session.state, ui.announce, world.find_actors, world.get_time, world.raycast, world.return_to_spawn, world.set_spawn
 -- Luau-authored Aim Trainer creation. Server-authoritative shared arena: targets
 -- are physical parts, movement is Luau force control, hits come from the shared
 -- camera-origin world.raycast, and every player owns an individual score record.
@@ -1153,6 +1153,27 @@ end)
 mimita.on_tick(function()
     tickCount = tickCount + 1
     session.tick = tickCount
+    -- Multiplayer controller guard: scripts/multiplayer.luau owns the shared
+    -- four-mode arena policy when its schema-2 state is published. Yield the
+    -- legacy five-scenario loop and release legacy targets so both controllers
+    -- never simulate or replicate competing target sets.
+    local mpStateActive = false
+    if mimita.session ~= nil and type(mimita.session.state) == "function" then
+        local okState, stateDoc = pcall(mimita.session.state)
+        if okState and type(stateDoc) == "table" and type(stateDoc.state) == "table"
+            and stateDoc.state.schema == 2 and stateDoc.state.controller == "aimtrainer_mp" then
+            mpStateActive = true
+        end
+    end
+    if mpStateActive then
+        if next(activeTargets) ~= nil or session.active or session.results then
+            session.active = false
+            session.results = false
+            removeAllTargets()
+            logWarn("aim.session.cleaned reason=multiplayer_controller_active")
+        end
+        return
+    end
     updatePlayersList()
 
     if pendingSavePreset then

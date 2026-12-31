@@ -26,6 +26,7 @@ enum class TraversalType : uint8_t
     Dash,
     DashJump,
     RocketJump,
+    Ladder,
 };
 
 const char* traversalTypeName(TraversalType type);

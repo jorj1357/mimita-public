@@ -68,6 +68,11 @@ struct SnapshotEntity
     float godballVx = 0.0f;
     float godballVy = 0.0f;
     float godballVz = 0.0f;
+    // R-LADDER-01: authored ladder state so a client joining mid-climb gets
+    // the attached state. ladderState bit0 = attached, bits1..3 = detach reason.
+    uint32_t ladderIdHash = 0;
+    uint8_t ladderSerial = 0;
+    uint8_t ladderState = 0;
 };
 
 struct SnapshotPacket
@@ -146,9 +151,14 @@ struct CompactEntityData
     int16_t godballVelX = 0;   // raw * 0.1
     int16_t godballVelY = 0;
     int16_t godballVelZ = 0;
+    // R-LADDER-01: replicated ladder identity/attachment state (6 bytes keeps
+    // the 6-entity chunk at 1190 bytes < 1200-byte datagram budget).
+    uint32_t ladderIdHash = 0;
+    uint8_t ladderSerial = 0;
+    uint8_t ladderState = 0;
 };
 
-static_assert(sizeof(CompactEntityData) == 187, "CompactEntityData unexpected size");
+static_assert(sizeof(CompactEntityData) == 193, "CompactEntityData unexpected size");
 
 struct SnapshotChunkPacket
 {
@@ -158,12 +168,12 @@ struct SnapshotChunkPacket
     uint16_t chunkCount = 1;
     uint16_t entityCount = 0;
     uint16_t payloadBytes = 0;
-    CompactEntityData entities[6]; // 6 * 187 + header(32) = 1154 < 1200
+    CompactEntityData entities[6]; // 6 * 193 + header(32) = 1190 < 1200
 };
 
 static_assert(sizeof(SnapshotChunkPacket) < MAX_GAME_DATAGRAM_BYTES,
               "SnapshotChunkPacket exceeds safe datagram limit");
-static_assert(sizeof(SnapshotChunkPacket) == 1154, "SnapshotChunkPacket wire size changed");
+static_assert(sizeof(SnapshotChunkPacket) == 1190, "SnapshotChunkPacket wire size changed");
 
 #pragma pack(pop)
 

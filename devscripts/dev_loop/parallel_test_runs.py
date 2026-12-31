@@ -655,6 +655,7 @@ def _wait_mode_active(client_journal: Path, server_journal: Path,
         "over_100ms_percent": 0.0,
     }
     started = time.monotonic()
+    first_tick_time = None
     while time.monotonic() - started < timeout:
         try:
             with client_journal.open("rb") as stream:
@@ -687,9 +688,14 @@ def _wait_mode_active(client_journal: Path, server_journal: Path,
             server_journal, server_offset, health)
         if health["initial_tick"] == 0 and health["latest_tick"] > 0:
             health["initial_tick"] = health["latest_tick"]
-        elapsed = time.monotonic() - started
+            first_tick_time = time.monotonic()
+            # Startup boot/model loads precede the first simulation tick and
+            # must not be charged against steady-state simulation rate.
+            health["max_stall_ms"] = 0.0
+            health["over_100ms_percent"] = 0.0
+        elapsed = time.monotonic() - (first_tick_time or started)
         advanced = max(0, health["latest_tick"] - health["initial_tick"])
-        if elapsed > 30.0 and advanced > 0:
+        if first_tick_time is not None and elapsed > 30.0 and advanced > 0:
             tick_rate = advanced / elapsed
             if tick_rate < 15.0 or health["max_stall_ms"] > stall_budget_ms:
                 raise RuntimeError(

@@ -93,6 +93,7 @@ bool parseNpcNavigationSettings(const nlohmann::json& j, NpcNavigationSettings& 
     if (!readBool(j, "repath_when_blocked", next.repathWhenBlocked, error)) return false;
     if (!readBool(j, "allow_navigation_jumps", next.allowNavigationJumps, error)) return false;
     if (!readBool(j, "allow_wall_jump", next.allowWallJump, error)) return false;
+    if (!readBool(j, "allow_ladders", next.allowLadders, error)) return false;
 
     // search_radius is the rolling local planner's half-extent. The navigator
     // clamps its own window to [6,20] (see npc-navigator.cpp halfExtent), so 20
@@ -135,6 +136,7 @@ bool npcNavigationSettingsSelfTest(std::string& report)
         if (s.maxWalkableSlopeDot != 0.0f) fail("default slope dot should be unset (0)");
         if (!s.allowNavigationJumps) fail("navigation jumps default on");
         if (s.allowWallJump) fail("wall jump default off");
+        if (s.allowLadders) fail("ladders default off");
         if (s.blockedBehavior != "turn_then_repath") fail("default blocked behavior");
     }
 

@@ -158,3 +158,23 @@ struct NpcScriptMoveInputRequest
 bool npcSetScriptMoveInput(NpcSystem& system, std::uint32_t npcId,
                            const NpcScriptMoveInputRequest& request);
 void npcClearScriptMoveInput(NpcSystem& system, std::uint32_t npcId);
+
+// R-TDM-LUAU-NPC-01: bounded script combat decision (target + fire intent).
+// While active it owns NPC target selection and the fire-intent decision;
+// native shared weapon legality/cooldown/ammo/damage still execute.
+struct NpcScriptCombatRequest
+{
+    std::uint64_t decisionId = 0;
+    std::string scriptId;
+    std::string sourceHash;
+    std::uint32_t requestTick = 0;
+    std::uint32_t targetId = 0;
+    bool fire = false;
+    int ticks = 1;
+};
+
+bool npcSetScriptCombatInput(NpcSystem& system, std::uint32_t npcId,
+                             const NpcScriptCombatRequest& request);
+void npcClearScriptCombatInput(NpcSystem& system, std::uint32_t npcId);
+bool npcScriptCombatInputActive(std::uint32_t npcId, std::uint32_t tick,
+                                std::uint32_t& targetId, bool& fire);

@@ -1,0 +1,467 @@
+{
+  "arena": {
+    "ball": {
+      "spawn": [
+        30.0,
+        30.0,
+        2.0
+      ]
+    },
+    "goals": [],
+    "kickoffs": []
+  },
+  "attachments": [
+    {
+      "id": "prim_actor_ActorObject",
+      "name": "ActorObject",
+      "type": "ActorObject",
+      "parent_kind": "authored_actor",
+      "parent_id": "prim_actor",
+      "child_kind": "",
+      "child_id": "",
+      "local_position": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "local_rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "local_scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "value": "{\"health\": {\"maxhp\": 150, \"starting_hp\": 150, \"heal_delay_ticks\": 0, \"heal_amount\": 0, \"heal_interval_ticks\": 0}}",
+      "anchored": true,
+      "mass": 1.0,
+      "density": 700.0,
+      "material_strength": 100.0
+    },
+    {
+      "id": "prim_actor_inventory_1",
+      "name": "revolver",
+      "type": "InventoryEntry",
+      "parent_kind": "attachment",
+      "parent_id": "prim_actor_ActorObject",
+      "child_kind": "",
+      "child_id": "",
+      "local_position": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "local_rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "local_scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "value": "{\"weapon_id\": \"revolver\", \"count\": 1, \"slot\": 1}",
+      "anchored": true,
+      "mass": 1.0,
+      "density": 700.0,
+      "material_strength": 100.0
+    },
+    {
+      "id": "prim_actor_torso",
+      "name": "torso",
+      "type": "ActorPart",
+      "parent_kind": "authored_actor",
+      "parent_id": "prim_actor",
+      "child_kind": "",
+      "child_id": "",
+      "local_position": [
+        0.0,
+        0.0,
+        0.4
+      ],
+      "local_rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "local_scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "value": "{\"primitive\": true, \"shape\": \"box\", \"size\": [0.68, 1.08, 1.24], \"offset\": [0.0, 0.0, 0.0], \"color\": [0.2, 0.45, 0.9, 1.0], \"visible\": true, \"collision\": true, \"part_name\": \"torso\", \"role\": \"torso\"}",
+      "anchored": true,
+      "mass": 1.0,
+      "density": 700.0,
+      "material_strength": 100.0
+    },
+    {
+      "id": "prim_actor_head",
+      "name": "head",
+      "type": "ActorPart",
+      "parent_kind": "authored_actor",
+      "parent_id": "prim_actor",
+      "child_kind": "",
+      "child_id": "",
+      "local_position": [
+        0.0,
+        0.0,
+        1.02
+      ],
+      "local_rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "local_scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "value": "{\"primitive\": true, \"shape\": \"box\", \"size\": [0.68, 0.68, 0.68], \"offset\": [0.0, 0.0, 0.34], \"color\": [0.95, 0.8, 0.65, 1.0], \"visible\": true, \"collision\": true, \"part_name\": \"head\", \"role\": \"head\"}",
+      "anchored": true,
+      "mass": 1.0,
+      "density": 700.0,
+      "material_strength": 100.0
+    },
+    {
+      "id": "prim_actor_leftArm",
+      "name": "leftArm",
+      "type": "ActorPart",
+      "parent_kind": "authored_actor",
+      "parent_id": "prim_actor",
+      "child_kind": "",
+      "child_id": "",
+      "local_position": [
+        0.0,
+        0.72,
+        0.94
+      ],
+      "local_rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "local_scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "value": "{\"primitive\": true, \"shape\": \"box\", \"size\": [0.36, 0.36, 1.16], \"offset\": [0.0, 0.0, -0.58], \"color\": [0.2, 0.45, 0.9, 1.0], \"visible\": true, \"collision\": true, \"part_name\": \"leftArm\", \"role\": \"leftArm\"}",
+      "anchored": true,
+      "mass": 1.0,
+      "density": 700.0,
+      "material_strength": 100.0
+    },
+    {
+      "id": "prim_actor_rightArm",
+      "name": "rightArm",
+      "type": "ActorPart",
+      "parent_kind": "authored_actor",
+      "parent_id": "prim_actor",
+      "child_kind": "",
+      "child_id": "",
+      "local_position": [
+        0.0,
+        -0.72,
+        0.94
+      ],
+      "local_rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "local_scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "value": "{\"primitive\": true, \"shape\": \"box\", \"size\": [0.36, 0.36, 1.16], \"offset\": [0.0, 0.0, -0.58], \"color\": [0.2, 0.45, 0.9, 1.0], \"visible\": true, \"collision\": true, \"part_name\": \"rightArm\", \"role\": \"rightArm\"}",
+      "anchored": true,
+      "mass": 1.0,
+      "density": 700.0,
+      "material_strength": 100.0
+    },
+    {
+      "id": "prim_actor_leftLeg",
+      "name": "leftLeg",
+      "type": "ActorPart",
+      "parent_kind": "authored_actor",
+      "parent_id": "prim_actor",
+      "child_kind": "",
+      "child_id": "",
+      "local_position": [
+        0.0,
+        0.32,
+        -0.14
+      ],
+      "local_rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "local_scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "value": "{\"primitive\": true, \"shape\": \"box\", \"size\": [0.44, 0.44, 1.48], \"offset\": [0.0, 0.0, -0.74], \"color\": [0.15, 0.2, 0.35, 1.0], \"visible\": true, \"collision\": true, \"part_name\": \"leftLeg\", \"role\": \"leftLeg\"}",
+      "anchored": true,
+      "mass": 1.0,
+      "density": 700.0,
+      "material_strength": 100.0
+    },
+    {
+      "id": "prim_actor_rightLeg",
+      "name": "rightLeg",
+      "type": "ActorPart",
+      "parent_kind": "authored_actor",
+      "parent_id": "prim_actor",
+      "child_kind": "",
+      "child_id": "",
+      "local_position": [
+        0.0,
+        -0.32,
+        -0.14
+      ],
+      "local_rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "local_scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "value": "{\"primitive\": true, \"shape\": \"box\", \"size\": [0.44, 0.44, 1.48], \"offset\": [0.0, 0.0, -0.74], \"color\": [0.15, 0.2, 0.35, 1.0], \"visible\": true, \"collision\": true, \"part_name\": \"rightLeg\", \"role\": \"rightLeg\"}",
+      "anchored": true,
+      "mass": 1.0,
+      "density": 700.0,
+      "material_strength": 100.0
+    }
+  ],
+  "authored_actors": [
+    {
+      "id": "prim_actor",
+      "name": "prim_actor",
+      "preset_id": "",
+      "behavior_profile": "idle",
+      "avatar": "",
+      "position": [
+        0.0,
+        0.0,
+        1.75
+      ],
+      "yaw": 0.0,
+      "enabled": true
+    }
+  ],
+  "blocks": [
+    {
+      "anchored": true,
+      "collision": true,
+      "color": [
+        0.45,
+        0.62,
+        0.35,
+        1.0
+      ],
+      "density": 1000.0,
+      "enabled": true,
+      "face_uv_scale": [
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "faces": [
+        "",
+        "",
+        "",
+        "",
+        "",
+        ""
+      ],
+      "friction": 0.6,
+      "id": "floor_main",
+      "mass": -1.0,
+      "material": "grass",
+      "material_preset": "",
+      "name": "Primitive Actor Floor",
+      "opacity": 1.0,
+      "position": [
+        0.0,
+        0.0,
+        -0.25
+      ],
+      "restitution": 0.0,
+      "rotationEuler": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "shape": "box",
+      "size": [
+        80.0,
+        80.0,
+        0.5
+      ],
+      "tags": [],
+      "uv_scale": [
+        1.0,
+        1.0
+      ],
+      "visible": true
+    }
+  ],
+  "bomb": {
+    "defuse_seconds": 5.0,
+    "explosion_seconds": 40.0,
+    "plant_seconds": 3.0
+  },
+  "bomb_sites": [],
+  "boolean_parts": [],
+  "boost_pads": [],
+  "chunks": [],
+  "constraints": [],
+  "creation_base_map": "arena1",
+  "entities": [
+    {
+      "activationRadius": 0.0,
+      "bossId": "",
+      "checkpointRequirement": 0,
+      "damage": 0,
+      "damageIntervalTicks": 60,
+      "damageType": "generic",
+      "enabled": true,
+      "healthMultiplier": 1.0,
+      "id": "spawn_player",
+      "interactionId": "",
+      "maxAlive": 1,
+      "monsterPool": "default",
+      "name": "Player Spawn",
+      "oneShot": false,
+      "order": 0,
+      "pickupId": "",
+      "position": [
+        0.0,
+        -10.0,
+        1.0
+      ],
+      "presetId": "",
+      "radius": 1.0,
+      "required": false,
+      "rewardGold": 0,
+      "rewardXp": 0,
+      "size": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "spawnCooldownTicks": 60,
+      "spawnCount": 1,
+      "tag": "player_spawn",
+      "type": "spawnpoint",
+      "visible": true,
+      "yaw": 0.0
+    }
+  ],
+  "environment": {
+    "ambient_color": [
+      1.0,
+      1.0,
+      1.0
+    ],
+    "ambient_intensity": 1.0,
+    "cycle_seconds": 240.0,
+    "day_intensity": 1.0,
+    "daynight_enabled": false,
+    "fog_color": [
+      0.699999988079071,
+      0.800000011920929,
+      1.0
+    ],
+    "fog_density": 0.0020000000949949026,
+    "fog_density_mode": false,
+    "fog_enabled": false,
+    "fog_end_m": 600.0,
+    "fog_start_m": 80.0,
+    "night_intensity": 0.25,
+    "present": true,
+    "rain_enabled": false,
+    "rain_intensity": 1.0,
+    "rain_speed": 1.0,
+    "rain_streak_length": 0.8999999761581421,
+    "rain_wind_x": 0.0,
+    "rain_wind_y": 0.0,
+    "skybox_enabled": true,
+    "skybox_folder": "blue",
+    "skybox_offset_x": 0.0,
+    "skybox_offset_y": 0.0,
+    "skybox_rainbow_speed": 0.10000000149011612,
+    "skybox_rotation_speed": 1.0,
+    "skybox_scale_x": 1.0,
+    "skybox_scale_y": 1.0,
+    "start_hour": 12.0
+  },
+  "generate_whole_world": false,
+  "generation_zones": [],
+  "glb_objects": [],
+  "interactions": [],
+  "npc_presets": [],
+  "object_groups": [],
+  "payload": {
+    "cart_origin": {
+      "position": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "yaw": 0.0
+    },
+    "cart_size": [
+      2.0,
+      1.5,
+      1.0
+    ],
+    "facing_mode": "route",
+    "interaction_box": {
+      "offset": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "rotationEuler": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "size": [
+        3.0,
+        2.25,
+        1.5
+      ]
+    },
+    "route": []
+  },
+  "ropes": [],
+  "spawn_manifest": {
+    "complete": false,
+    "entries": []
+  },
+  "vehicles": [],
+  "weapon_overrides": [],
+  "world_mode": "static"
+}

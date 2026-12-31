@@ -80,11 +80,54 @@ an unselected client is shown, or closing the dashboard terminates a client.
 Acceptance requires Windows runtime proof of input, rendering, focus,
 selection, resize and detach. Source tests alone cannot prove OpenGL hosting.
 
+2026-12-30, RPG spawner live review. Compare the dashboard row's process start
+time using the existing millisecond identity contract when attaching a client.
+Run `20261230_070742` exposed a raw microsecond/millisecond mismatch. A changed
+PID or start millisecond must still reject hosting. Proof requires the selected
+client to render inside Client windows with `dashboard.host.attached`.
+
 Decision log, 2026-12-19, context `dashboard-themes-host-user-20261219`.
 The user requests the original colors as default, a second selectable preset,
 larger text and interactive AI windows inside the dashboard. Use the existing
 dashboard and process identities, with a native child window for the selected
 client. Preserve separate human launches and existing headless policy.
+
+### R-AGENT-EVIDENCE-01 - Read-only action evidence beside the live client
+
+The Client windows view also shows a compact, read-only evidence panel for
+the selected AI client's run. It reads the existing run manifest, journal and
+screenshot sidecars through `devscripts/dev_loop/evidence_packet.py`; it does
+not send input, change focus, start or stop a process, or rewrite artifacts.
+Selecting a client is observation, not interaction. Opening the run or image
+is an explicit user button action. If bounded framebuffer frame samples have
+been assembled under `<run>/evidence/clips`, an Open clip button opens the
+newest MP4; a clip is sampled evidence, not a continuous desktop recording.
+
+The panel names the current agent action and reports each stage separately:
+requested, delivered, consumed, state changed, visible, persisted. A stage is
+`unchecked` when no expectation exists; it is never displayed as passed.
+Missing evidence names the first missing stage and the reason (for example
+target missing). Screenshots are labeled as frame samples, not proof of a
+specific visual claim or human acceptance. The raw journal remains the source.
+
+Evidence packets are written under `<run>/evidence/packet.json` and
+`packet.md` with the run/build/instance identity, compact event references
+(file, line, event id, tick), screenshot path and a failed stage. Raw journals
+and images are preserved. A viewer refresh is bounded to a journal tail and
+must not scan unbounded history every poll.
+
+Good events: packet created for a real click with requested, delivered and
+consumed references; missing-widget case names delivered/target_missing; live
+panel updates without new focus or input events. Bad events: command success
+shown as completed proof, `unchecked` shown as passed, viewer traffic adding
+game input, or raw files modified.
+
+Decision log, 2026-12-31, context `ctx-3300da7344fb`,
+`issue-82831e7535e5` / `issue-e69e3db5d882`. Reuse the dashboard client view
+and framebuffer screenshots instead of a second viewer. Keep the evidence
+strip read-only so watching cannot perturb the operator. A bounded journal
+tail plus on-demand packet is chosen over continuous full-journal parsing to
+avoid dashboard CPU growth.
 
 ### R-DASHBOARD-ICON-01 - Dashboard identity and game window visibility
 
@@ -1285,3 +1328,24 @@ up to two of this worker's active compiler processes per sample while keeping
 one running. Interrupted translation units are retried after admission and
 partial outputs are removed. The limit never exceeds ten. Other processes
 remain outside the worker's control.
+
+### R-DASHBOARD-ICON-01 startup clarification
+
+Decision 2026-12-29, dashboard shortcut investigation. Windowless Python may have no standard streams. Dashboard startup must tolerate missing console streams. A fresh windowless launch should emit dashboard.session.started and show a titled window.
+
+The dashboard startup regression check launches the real dashboard with
+windowless Python and absent standard streams. It requires a new session event
+and a visible window owned by the launched PID. It fails on early exit or
+timeout and preserves diagnostic evidence. When a dashboard already exists,
+the check reports that a fresh launch was not tested and leaves it alone.
+The check closes only its own dashboard process. This check covers dashboard
+startup; the separate dashboard launch check covers launching the game.
+Run `python devscripts/check-dashboard-startup.py` for the Windows live check
+when no dashboard is open. Windows CI runs
+`python -m unittest discover -s devscripts/quality -p test_dashboard_startup.py`
+to guard the missing-stream failure on every pull request and mainline push.
+
+Decision 2026-12-29, dashboard startup regression follow-up. The user requests
+coverage to prevent recurrence. Use the existing session event and window
+identity to verify startup. A terminal helper unit test alone cannot establish
+that Tk appeared. Check that a missing-stream exception fails the live check.

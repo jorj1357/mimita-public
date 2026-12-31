@@ -415,7 +415,9 @@ void buildSphere(const AuthoredBlock& block,
 {
     const int axis = std::clamp(block.profileAxis, 0, 2);
     const glm::vec3 centre = localPoint(axis, 0.0f, 0.0f, 0.0f);
-    const float radius = glm::max(0.01f, glm::abs(block.size.x));
+    const glm::vec3 radii(glm::max(0.01f, glm::abs(block.size.x)),
+                          glm::max(0.01f, glm::abs(block.size.y)),
+                          glm::max(0.01f, glm::abs(block.size.z)));
     const int segments = std::clamp(block.segments, 4, 64);
     const int rings = glm::max(2, segments / 2);
     const bool flip = !block.convex;
@@ -424,7 +426,7 @@ void buildSphere(const AuthoredBlock& block,
         const float theta = glm::two_pi<float>() * seg / segments;
         const glm::vec3 n(std::sin(phi) * std::cos(theta),
                           std::sin(phi) * std::sin(theta), std::cos(phi));
-        glm::vec3 local = n * radius;
+        glm::vec3 local = n * radii;
         if (axis == 0) return centre + glm::vec3(local.z, local.x, local.y);
         if (axis == 1) return centre + glm::vec3(local.x, local.z, local.y);
         return centre + local;
@@ -2070,15 +2072,23 @@ bool applyAuthoredMapGeometryHeadless(MimitaNet::HeadlessWorld& world,
             MimitaNet::HeadlessWorld shape;
             if (!shape_geometry::buildShapeTriangles(block, shape.triangles))
                 continue;
+            const size_t firstTriangle = world.triangles.size();
             MimitaNet::appendHeadlessWorldInstance(
                 world, shape, blockPlacement(block), false);
+            if (!block.collision)
+                for (size_t i = firstTriangle; i < world.solidIds.size(); ++i)
+                    world.solidIds[i] = kRemovedCollisionSolidId;
             ++added;
             continue;
         }
         MimitaNet::HeadlessWorld cube;
         buildBoxCollisionTriangles(cube.triangles, glm::vec3(0.0f), block.size * 0.5f);
+        const size_t firstTriangle = world.triangles.size();
         MimitaNet::appendHeadlessWorldInstance(world, cube, blockPlacement(block),
                                                false);
+        if (!block.collision)
+            for (size_t i = firstTriangle; i < world.solidIds.size(); ++i)
+                world.solidIds[i] = kRemovedCollisionSolidId;
         ++added;
     }
     gHeadlessBlockTailCount = world.triangles.size() - gHeadlessBlockTailFirst;

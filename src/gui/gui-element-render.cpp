@@ -254,7 +254,8 @@ UIButtonState drawGuiElement(GLFWwindow* win, const GuiElement& elem,
         if (state.maxVal <= state.minVal) { state.maxVal = state.minVal + 1.0f; }
         UIRect designRect = {rx, ry, rw, rh};
         bool changed = uiSlider(win, elem.text.c_str(), designRect,
-                                 &state.value, state.minVal, state.maxVal);
+                                 &state.value, state.minVal, state.maxVal,
+                                 elem.id.c_str());
         UIButtonState s;
         s.clicked = changed;
         return s;
@@ -350,6 +351,7 @@ UIButtonState drawGuiElement(GLFWwindow* win, const GuiElement& elem,
         // Render the reusable text input
         bool stillFocused = uiTextInputRender(win, elem.id.c_str(), designRect, tiState, tiOpts);
         (void)stillFocused;
+        uiTrackWidget(elem.id.c_str(), designRect);
 
         // Sync text state → binding (always, so external code sees changes)
         if (!elem.binding.empty() && tiState.value != rawText)

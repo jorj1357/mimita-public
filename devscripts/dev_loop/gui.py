@@ -2679,7 +2679,148 @@ def run(status_provider: Callable[[], dict],
     host_message.grid(row=1, column=0, sticky="ew", pady=3)
     host_frame = tk.Frame(client_view, bg=BLACK, bd=0, highlightthickness=0)
     host_frame.grid(row=2, column=0, sticky="nsew")
+    evidence_state = {"signature": None, "packet": None, "image": "", "photo": None,
+                      "run_dir": "", "clip": ""}
+    evidence_strip = tk.Frame(client_view, bg=BLACK, highlightbackground=BORDER,
+                              highlightthickness=1)
+    evidence_strip.grid(row=3, column=0, sticky="ew", pady=(5, 0))
+    evidence_strip.grid_columnconfigure(0, weight=1)
+    evidence_text = tk.Text(evidence_strip, bg=BLACK, fg=WHITE, insertbackground=WHITE,
+                            font=(family, _scaled_size(9)), height=9, wrap="word",
+                            state="disabled", borderwidth=0, highlightthickness=0)
+    evidence_text.grid(row=0, column=0, sticky="nsew", padx=4, pady=4)
+    evidence_side = tk.Frame(evidence_strip, bg=BLACK)
+    evidence_side.grid(row=0, column=1, sticky="ne", padx=4, pady=4)
+    evidence_image = tk.Label(evidence_side, bg=BLACK, fg=RED, text="No screenshot",
+                              font=(family, _scaled_size(8)), width=34, height=11,
+                              compound="center")
+    evidence_image.grid(row=0, column=0)
+    evidence_buttons = tk.Frame(evidence_side, bg=BLACK)
+    evidence_buttons.grid(row=1, column=0, sticky="ew", pady=(3, 0))
+
+    def open_evidence_path(which: str) -> None:
+        path = evidence_state["run_dir"] if which == "run" else evidence_state[which]
+        if not path:
+            return
+        try:
+            os.startfile(path)
+        except OSError as error:
+            action_status.configure(text=f"Could not open evidence: {error}")
+
+    button(evidence_buttons, "Open run", lambda: open_evidence_path("run")).pack(side="left")
+    button(evidence_buttons, "Open image", lambda: open_evidence_path("image")).pack(side="left", padx=(4, 0))
+    button(evidence_buttons, "Open clip", lambda: open_evidence_path("clip")).pack(side="left", padx=(4, 0))
+    label(client_view, "Evidence panel is read-only. It never sends input or activates the game.",
+          size=8).grid(row=4, column=0, sticky="w")
     client_view.grid_remove()
+
+    def evidence_run_dir(row: dict) -> Path:
+        for key in ("run_dir",):
+            if row.get(key):
+                return Path(str(row[key]))
+        journal = str(row.get("journal_path") or "")
+        if journal:
+            return Path(journal).parent.parent
+        run_id = str(row.get("run_id") or "")
+        if run_id:
+            matches = sorted(Path("logs").glob(f"*/{run_id}"))
+            if matches:
+                return matches[-1]
+        return Path("")
+
+    def refresh_evidence_panel(force: bool = False) -> None:
+        if not host_state["open"]:
+            return
+        row = host_state["choices"].get(host_choice.get()) or {}
+        run_dir = evidence_run_dir(row)
+        if not str(run_dir) or not (run_dir / "run.json").is_file():
+            evidence_text.configure(state="normal")
+            evidence_text.delete("1.0", "end")
+            evidence_text.insert("end", "No run journal yet for the selected client.\n"
+                                 "Start an isolated agent run to see its action evidence here.")
+            evidence_text.configure(state="disabled")
+            return
+        operator_path = run_dir / "evidence" / "operator.json"
+        try:
+            signature = (str(run_dir), operator_path.stat().st_mtime_ns if operator_path.is_file() else 0) + tuple(
+                (str(path), path.stat().st_size)
+                for path in sorted(run_dir.glob("*/events.jsonl"))
+            ) + (len(list(run_dir.glob("*/screenshots/*.png"))),
+                 len(list((run_dir / "evidence" / "clips").glob("*.mp4"))))
+        except OSError:
+            signature = (str(run_dir), "unavailable")
+        if not force and signature == evidence_state["signature"]:
+            return
+        evidence_state["signature"] = signature
+        evidence_state["run_dir"] = str(run_dir)
+        from devscripts.dev_loop.evidence_packet import STAGES, build_packet, tail_events
+        try:
+            if operator_path.is_file():
+                report = json.loads(operator_path.read_text(encoding="utf-8"))
+                packet = report.get("packet") or build_packet(run_dir, events=tail_events(run_dir, 900))
+                packet["operator_status"] = report.get("status", "")
+            else:
+                packet = build_packet(run_dir, events=tail_events(run_dir, 900))
+        except (OSError, ValueError) as error:
+            evidence_text.configure(state="normal")
+            evidence_text.delete("1.0", "end")
+            evidence_text.insert("end", f"Evidence unavailable: {error}")
+            evidence_text.configure(state="disabled")
+            return
+        evidence_state["packet"] = packet
+        steps = packet["steps"]
+        shots = sorted(run_dir.glob("*/screenshots/*.png"), key=lambda p: p.stat().st_mtime)
+        latest_image = str(shots[-1]) if shots else ""
+        evidence_state["image"] = latest_image
+        clips = sorted((run_dir / "evidence" / "clips").glob("*.mp4"),
+                       key=lambda p: p.stat().st_mtime) if (run_dir / "evidence" / "clips").is_dir() else []
+        evidence_state["clip"] = str(clips[-1]) if clips else ""
+        lines = [
+            f"RUN {packet['run_id']} · {packet.get('run_status') or 'unknown'} · "
+            f"generation {packet['build'].get('game_generation') or 'unknown'}",
+        ]
+        if not steps:
+            lines.append("No agent actions in the current journal window yet.")
+        else:
+            last = steps[-1]
+            lines.append(f"CURRENT {last['id']} · {last['command']}")
+            marks = []
+            for name in STAGES:
+                status = last["stages"][name]["status"]
+                mark = "ok" if status == "present" else ("--" if status == "unchecked" else "MISSING")
+                marks.append(f"{name}={mark}")
+            lines.append("STAGES " + " · ".join(marks))
+            if last["first_missing_stage"]:
+                lines.append(f"FIRST MISSING {last['first_missing_stage']} ({last['failure_reason']})")
+            else:
+                lines.append("RESULT required stages evidenced; unchecked stages are not claimed")
+            recent = [f"{s['id']}:{s['verdict']}" for s in steps[-5:]]
+            lines.append("RECENT " + " | ".join(recent))
+            lines.append(f"RAW {run_dir / 'client-01' / 'events.jsonl'}")
+        evidence_text.configure(state="normal")
+        evidence_text.delete("1.0", "end")
+        evidence_text.insert("end", "\n".join(lines))
+        evidence_text.configure(state="disabled")
+        if latest_image:
+            try:
+                from PIL import Image, ImageTk
+                image = Image.open(latest_image).convert("RGB")
+                image.thumbnail((270, 160), Image.Resampling.LANCZOS)
+                evidence_state["photo"] = ImageTk.PhotoImage(image)
+                evidence_image.configure(image=evidence_state["photo"], text="")
+            except Exception:
+                evidence_image.configure(image="", text="Screenshot available")
+        else:
+            evidence_image.configure(image="", text="No screenshot yet")
+
+    def poll_evidence_panel() -> None:
+        try:
+            if host_state["open"]:
+                refresh_evidence_panel()
+        finally:
+            root.after(1500, poll_evidence_panel)
+
+    root.after(1500, poll_evidence_panel)
 
     server_view = tk.Frame(content, bg=BLACK)
     server_view.grid(row=2, column=0, columnspan=2, sticky="nsew")
@@ -2811,7 +2952,9 @@ def run(status_provider: Callable[[], dict],
     def select_host(value):
         host_choice.set(value)
         host_state["failed"] = ""
+        evidence_state["signature"] = None
         root.after_idle(sync_client_host)
+        root.after_idle(lambda: refresh_evidence_panel(force=True))
 
     def retry_host():
         host_state["failed"] = ""

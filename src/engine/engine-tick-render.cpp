@@ -840,12 +840,53 @@ void engineTickRender(Engine& engine, float dt, bool& worldPassRan)
                 if (kv.second.dead) continue;
                 const AuthoredActor* authoredActor =
                     authoredActorForReplica(kv.second);
+                const bool primitiveActor = authoredActor &&
+                    ActorParts::actorHasPrimitiveParts(
+                        actorMapConfig.attachments, authoredActor->id);
                 ActorParts::TransformStats actorPartStats;
                 std::vector<ActorParts::TransformBackup> actorPartBackups;
-                if (authoredActor) {
+                if (authoredActor && !primitiveActor) {
                     actorPartBackups = ActorParts::applyTransforms(
                         kv.second, *authoredActor, actorMapConfig.attachments,
                         false, actorPartStats);
+                } else if (primitiveActor) {
+                    const std::string rigSignature = "primitive/" +
+                        authoredActor->id + "/" +
+                        std::to_string(MapConfigRegistry::instance().revision());
+                    if (kv.second.renderModelKey() != rigSignature ||
+                        !kv.second.modelLoaded ||
+                        !ActorParts::isPrimitiveRig(kv.second)) {
+                        ActorParts::PrimitiveRigStats rigStats;
+                        const bool built = ActorParts::buildPrimitiveRig(
+                            kv.second, *authoredActor,
+                            actorMapConfig.attachments, rigSignature,
+                            &rigStats);
+                        kv.second.username = authoredActor->name.empty()
+                            ? authoredActor->id : authoredActor->name;
+                        static std::unordered_set<std::string> loggedClientRigs;
+                        const std::string key = authoredActor->id + ":" +
+                            rigSignature;
+                        if (loggedClientRigs.insert(key).second) {
+                            StructuredLogger::instance().writeEvent(
+                                StructuredCategory::Rendering,
+                                StructuredLevel::Important,
+                                "map-editor.actor.primitive.rig.built",
+                                authoredActor->id,
+                                built ? "client runtime primitive actor rig built"
+                                      : "client runtime primitive actor rig rejected",
+                                0,
+                                nlohmann::json{
+                                    {"actor_id", authoredActor->id},
+                                    {"npc_id", kv.first},
+                                    {"built", built},
+                                    {"parts", rigStats.parts},
+                                    {"rejected", rigStats.rejected},
+                                    {"error", rigStats.error},
+                                    {"names", rigStats.names},
+                                    {"source", "client_runtime"}},
+                                __FILE__, __LINE__, __FUNCTION__);
+                        }
+                    }
                 }
                 struct AuthoredPartRenderGuard
                 {
@@ -878,7 +919,7 @@ void engineTickRender(Engine& engine, float dt, bool& worldPassRan)
                                 {"source", "client_runtime"}},
                             __FILE__, __LINE__, __FUNCTION__);
                     }
-                } else if (authoredActor) {
+                } else if (authoredActor && !primitiveActor) {
                     static std::unordered_set<std::string> loggedUnresolvedParts;
                     if (loggedUnresolvedParts.insert(authoredActor->id).second) {
                         std::string firstSourceModel;

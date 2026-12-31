@@ -19,9 +19,16 @@
 namespace {
 
 constexpr float kEpsilon = 1.0e-6f;
-constexpr int kIterations = 8;
-constexpr float kPositionBeta = 0.2f;
-constexpr float kMaxBiasSpeed = 4.0f;
+// R-MAP-EDITOR-CONSTRAINT-01: offset-anchor joints (point/hinge/weld) couple
+// translation and rotation; 24 iterations converge the residual velocity so a
+// hanging body does not keep solver micro-jitter above the proof tolerance.
+constexpr int kIterations = 24;
+// R-MAP-EDITOR-CONSTRAINT-01: the map gravity step is large (about 1.17 m/s
+// at 60 Hz), so a 0.2 Baumgarte factor leaves a steady anchor error of several
+// centimetres on hanging joints. Project most of the one-step position error
+// while keeping the bias speed bounded.
+constexpr float kPositionBeta = 1.0f;
+constexpr float kMaxBiasSpeed = 10.0f;
 // R-EDITOR-AGENT-03: a taut rope corrects faster than a loose point joint so
 // a heavy hanging body stays within its authored maximum separation.
 constexpr float kRopePositionBeta = 0.35f;
@@ -123,7 +130,8 @@ void makeTangents(const glm::vec3& axis, glm::vec3& t1, glm::vec3& t2)
 }
 
 void correctPoint(
-    Constraint& constraint, PhysicalEntity* a, PhysicalEntity* b, float dt)
+    Constraint& constraint, PhysicalEntity* a, PhysicalEntity* b, float dt,
+    float biasScale = 1.0f)
 {
     const glm::vec3 anchorA =
         anchorWorld(a, constraint.localAnchorA);
@@ -145,19 +153,113 @@ void correctPoint(
     if (effectiveMass <= kEpsilon)
         return;
 
-    const float bias = std::clamp(
-        kPositionBeta * errorLength / dt, -kMaxBiasSpeed, kMaxBiasSpeed);
+    const float bias = biasScale > 0.0f
+        ? biasScale * std::clamp(kPositionBeta * errorLength / dt,
+                                 -kMaxBiasSpeed, kMaxBiasSpeed)
+        : 0.0f;
     const float normalSpeed = glm::dot(relativeVelocity, normal);
     const float lambda = (bias - normalSpeed) / effectiveMass;
     applyLinearImpulse(a, normal * lambda, anchorA);
     applyLinearImpulse(b, -normal * lambda, anchorB);
 }
 
+// R-MAP-EDITOR-CONSTRAINT-01: velocity-only solve plus a direct translational
+// projection. Baumgarte velocity bias on a hanging offset joint either leaves
+// a gravity-step position error or injects velocity every tick; projecting the
+// remaining anchor error after the velocity solve removes it without adding
+// kinetic energy.
+void projectPointTranslation(Constraint& constraint, PhysicalEntity* a,
+                             PhysicalEntity* b)
+{
+    const glm::vec3 anchorA = anchorWorld(a, constraint.localAnchorA);
+    const glm::vec3 anchorB = anchorWorld(b, constraint.localAnchorB);
+    const glm::vec3 error = anchorB - anchorA;
+    const float inverseSum = inverseMassOf(a) + inverseMassOf(b);
+    if (inverseSum <= kEpsilon) return;
+    const glm::vec3 correction = error / inverseSum;
+    if (isDynamic(a))
+    {
+        const glm::vec3 delta = correction * inverseMassOf(a);
+        a->transform[3] += glm::vec4(delta, 0.0f);
+        a->previousTransform[3] += glm::vec4(delta, 0.0f);
+    }
+    if (isDynamic(b))
+    {
+        const glm::vec3 delta = -correction * inverseMassOf(b);
+        b->transform[3] += glm::vec4(delta, 0.0f);
+        b->previousTransform[3] += glm::vec4(delta, 0.0f);
+    }
+}
+
+void applyPositionRotation(PhysicalEntity* e, const glm::vec3& rotation)
+{
+    if (!isDynamic(e)) return;
+    const float angle = glm::length(rotation);
+    if (angle <= kEpsilon) return;
+    const glm::quat delta =
+        glm::angleAxis(angle, rotation / angle);
+    e->orientation = glm::normalize(delta * e->orientation);
+}
+
+// Free ball joints can tumble, so a translation-only projection cannot keep an
+// offset anchor on the pivot. Distribute the positional correction through the
+// same inverse mass/inertia as the impulse solver, without changing velocity.
+void projectPointFull(Constraint& constraint, PhysicalEntity* a,
+                      PhysicalEntity* b)
+{
+    for (int iteration = 0; iteration < 8; ++iteration)
+    {
+        const glm::vec3 anchorA = anchorWorld(a, constraint.localAnchorA);
+        const glm::vec3 anchorB = anchorWorld(b, constraint.localAnchorB);
+        const glm::vec3 error = anchorB - anchorA;
+        const float errorLength = glm::length(error);
+        if (errorLength <= 1.0e-5f) return;
+        const glm::vec3 normal = error / errorLength;
+        const glm::vec3 rA = anchorA - centerWorld(a);
+        const glm::vec3 rB = anchorB - centerWorld(b);
+        const glm::vec3 rnA = glm::cross(rA, normal);
+        const glm::vec3 rnB = glm::cross(rB, normal);
+        const float inverseMass =
+            inverseMassOf(a) + inverseMassOf(b) +
+            glm::dot(rnA, inverseInertiaOf(a, rnA)) +
+            glm::dot(rnB, inverseInertiaOf(b, rnB));
+        if (inverseMass <= kEpsilon) return;
+        const float lambda = errorLength / inverseMass;
+        const glm::vec3 pushA = normal * lambda;
+        const glm::vec3 pushB = -normal * lambda;
+        if (isDynamic(a))
+        {
+            const glm::vec3 delta = pushA * inverseMassOf(a);
+            a->transform[3] += glm::vec4(delta, 0.0f);
+            a->previousTransform[3] += glm::vec4(delta, 0.0f);
+            applyPositionRotation(
+                a, inverseInertiaOf(a, glm::cross(rA, pushA)));
+        }
+        if (isDynamic(b))
+        {
+            const glm::vec3 delta = pushB * inverseMassOf(b);
+            b->transform[3] += glm::vec4(delta, 0.0f);
+            b->previousTransform[3] += glm::vec4(delta, 0.0f);
+            applyPositionRotation(
+                b, inverseInertiaOf(b, glm::cross(rB, pushB)));
+        }
+    }
+}
+
 void solvePoint(Constraint& constraint, PhysicalEntity* a, PhysicalEntity* b,
                 float dt)
 {
     for (int i = 0; i < kIterations; ++i)
-        correctPoint(constraint, a, b, dt);
+        correctPoint(constraint, a, b, dt, 0.0f);
+    projectPointFull(constraint, a, b);
+}
+
+void solveHingePoint(Constraint& constraint, PhysicalEntity* a,
+                     PhysicalEntity* b, float dt)
+{
+    for (int i = 0; i < kIterations; ++i)
+        correctPoint(constraint, a, b, dt, 0.0f);
+    projectPointTranslation(constraint, a, b);
 }
 
 void correctRope(Constraint& constraint, PhysicalEntity* a,
@@ -199,6 +301,97 @@ void solveRope(Constraint& constraint, PhysicalEntity* a, PhysicalEntity* b,
 {
     for (int i = 0; i < kIterations; ++i)
         correctRope(constraint, a, b, dt);
+}
+
+// R-MAP-EDITOR-CONSTRAINT-01: rigid two-sided distance. Positive error pushes
+// the anchors together; negative error pushes them apart.
+void correctRod(Constraint& constraint, PhysicalEntity* a, PhysicalEntity* b,
+                float dt)
+{
+    const float target = constraint.restLength > 0.0f
+        ? constraint.restLength : constraint.ropeLength;
+    if (!(target > kEpsilon)) return;
+    const glm::vec3 anchorA = anchorWorld(a, constraint.localAnchorA);
+    const glm::vec3 anchorB = anchorWorld(b, constraint.localAnchorB);
+    const glm::vec3 delta = anchorB - anchorA;
+    const float length = glm::length(delta);
+    if (length <= kEpsilon) return;
+
+    const glm::vec3 normal = delta / length;
+    const float error = length - target;
+    if (std::fabs(error) <= 1.0e-4f) return;
+    const glm::vec3 rA = anchorA - centerWorld(a);
+    const glm::vec3 rB = anchorB - centerWorld(b);
+    const float effectiveMass =
+        effectiveMassAlong(a, rA, normal) +
+        effectiveMassAlong(b, rB, normal);
+    if (effectiveMass <= kEpsilon) return;
+
+    const glm::vec3 relativeVelocity =
+        pointVelocity(a, anchorA) - pointVelocity(b, anchorB);
+    const float bias = std::clamp(kRopePositionBeta * error / dt,
+                                  -kRopeMaxBiasSpeed, kRopeMaxBiasSpeed);
+    const float lambda =
+        (bias - glm::dot(relativeVelocity, normal)) / effectiveMass;
+    applyLinearImpulse(a, normal * lambda, anchorA);
+    applyLinearImpulse(b, -normal * lambda, anchorB);
+}
+
+void solveRod(Constraint& constraint, PhysicalEntity* a, PhysicalEntity* b,
+              float dt)
+{
+    for (int i = 0; i < kIterations; ++i)
+        correctRod(constraint, a, b, dt);
+}
+
+glm::quat referenceOrientation(const PhysicalEntity* e, const glm::quat& ref)
+{
+    if (!isDynamic(e)) return glm::normalize(ref);
+    return glm::normalize(e->orientation * ref);
+}
+
+void solveFixedOrientationIteration(Constraint& constraint, PhysicalEntity* a,
+                                    PhysicalEntity* b, float dt)
+{
+    const glm::quat frameA =
+        referenceOrientation(a, constraint.refOrientationA);
+    const glm::quat frameB =
+        referenceOrientation(b, constraint.refOrientationB);
+    glm::quat error = glm::normalize(frameB * glm::inverse(frameA));
+    if (error.w < 0.0f) error = -error;
+    const glm::vec3 imag(error.x, error.y, error.z);
+    const float sinHalf = glm::length(imag);
+    if (sinHalf <= kEpsilon) return;
+    const float angle = 2.0f * std::atan2(sinHalf, error.w);
+    const glm::vec3 rotationError = imag / sinHalf * angle;
+
+    for (int axisIndex = 0; axisIndex < 3; ++axisIndex) {
+        glm::vec3 axis(0.0f);
+        axis[axisIndex] = 1.0f;
+        const float effectiveMass =
+            effectiveAngularMass(a, axis) + effectiveAngularMass(b, axis);
+        if (effectiveMass <= kEpsilon) continue;
+        glm::vec3 angularA(0.0f), angularB(0.0f);
+        if (isDynamic(a)) angularA = a->angularVelocity;
+        if (isDynamic(b)) angularB = b->angularVelocity;
+        const float relativeSpeed =
+            glm::dot(angularA - angularB, axis);
+        const float bias = std::clamp(
+            kPositionBeta * glm::dot(rotationError, axis) / dt,
+            -kMaxBiasSpeed, kMaxBiasSpeed);
+        const float lambda = (bias - relativeSpeed) / effectiveMass;
+        applyAngularImpulse(a, axis * lambda);
+        applyAngularImpulse(b, -axis * lambda);
+    }
+}
+
+void solveFixed(Constraint& constraint, PhysicalEntity* a, PhysicalEntity* b,
+                float dt)
+{
+    for (int i = 0; i < kIterations; ++i) {
+        correctPoint(constraint, a, b, dt);
+        solveFixedOrientationIteration(constraint, a, b, dt);
+    }
 }
 
 void alignAxes(Constraint& constraint, PhysicalEntity* a, PhysicalEntity* b,
@@ -451,7 +644,7 @@ void ConstraintSystem::solve(float dt)
                 solvePoint(constraint, a, b, dt);
                 break;
             case ConstraintType::Hinge:
-                solvePoint(constraint, a, b, dt);
+                solveHingePoint(constraint, a, b, dt);
                 alignAxes(constraint, a, b, dt);
                 solveHingeMotor(constraint, a, b, dt);
                 break;
@@ -463,6 +656,12 @@ void ConstraintSystem::solve(float dt)
                 break;
             case ConstraintType::Rope:
                 solveRope(constraint, a, b, dt);
+                break;
+            case ConstraintType::Rod:
+                solveRod(constraint, a, b, dt);
+                break;
+            case ConstraintType::Fixed:
+                solveFixed(constraint, a, b, dt);
                 break;
         }
 

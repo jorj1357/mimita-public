@@ -1042,3 +1042,91 @@ matching events.jsonl evidence.
 
 Keep issue-d93a6284563b open until the live tests pass.
 ```
+
+## User context
+
+### 2026-12-30T19:02:26.990Z — social-integration-plan
+
+<!-- user-context:ctx-bf59c405bbac -->
+Context: `ctx-bf59c405bbac`
+Source reference: `codex-01a2c852-cbf0-7c01-90ad-d3c59a35dcf6:user-1`
+
+```text
+how is like our socialness and discord intergration and content integration etc working
+
+mimita posts a short = discord notifacirton?
+short to tiktok/insta/uouutbe = discord ping?
+mimtia posts a stream = ping?
+we can expand it to have other  craetors get pings too? 
+
+Ingame, 
+mimita on = i ahve status of mimtia plauing in some mode
+freinds in discord can click "join" and its 
+if u have mimita opens mimita and joins that room
+if u dont it leads to downlaod page?
+
+mimtia friedns themselves like
+alice on mimita in tdm mode 
+bob turns on  mimita 
+alice gets notif or sees main menu like there ar 2 ppl total online
+alice and bob
+and if both friedns then u can just message direct and its like 
+messages are sent thru server to server?
+like peer to peer?
+or mimita servr stores them?
+both ppl can have copies of the messages to have like histroy but should say liek this isnt backced up or cloud preserverd an stuff 
+
+and 
+total new perrson 
+auto updater works too
+
+nwe person goes to mimita.fun 
+downlaods
+gets 1 installer
+just spam "ok" on all the queestions
+puts a drsktopshortcut
+probably disable start on startup? laeve an option if the want it
+
+mmiita startup = check for udates
+default = check unstable branch
+ez settings change to switch to stable relese cehcking only 
+
+if latest = u are on latest updaet of (buidl name/id)
+if not latest = u are (buidls) behind
+new update will autoo install in 15 sec Or if u press this button
+or if u press X/no/dont then it wont do it  and u can disable auto updats in the settings 
+
+auto update = 
+ideally the .exe not closing 
+
+its like
+
+user profile/program files? or x86? or app data or local idk?/mimita/core (has like reused things like  so u arent just re downloading exe over and over)
+
+or
+
+then /versions/old , one ur on right now
+not clled old its the previous build number
+new = new buidl nubmer 
+installs it from github in background
+and then 
+is it an installer as well?
+we'd put a .exe installer on github and then it just auto runs ? the mimtia .exe auto runs the installer exe adn then it auto closes and opesn?
+or would benefit from having mimtialauncher again?
+if we have that then it would maek it so u can launch mimita.exe
+
+or even the dev loop dahsboard thats 
+
+i think taht would be cooler bc thats what i use 
+just needs to be prettier  but it would be cool 
+
+or idk
+
+lets plan this out  can u inspect code and see if this is what its like now and can do this  whatts missing
+```
+
+## Agent suggestion
+
+### 2026-12-30T19:04:01.315Z — social-integration-plan
+
+Context ctx-bf59c405bbac: Review existing presence and join proof with two real accounts, including cold launch and download fallback. Proposed friend DMs should reuse website messages with authenticated server mediation; decide retention and local caching explicitly. In-game messaging is not established by current website endpoints. Treat this as a proposal pending design review.

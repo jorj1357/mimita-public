@@ -1,0 +1,49 @@
+{
+  "schema_version": 1,
+  "id": "authored_ladder_authoring_v1",
+  "description": "Ladder authoring first slice: real Add Object Create Ladder and editor.request world.create shape ladder, anchored non-solid marker, save/reopen and screenshot.",
+  "launch": {
+    "profile": "rpg-grasslands",
+    "launch_mode": "82",
+    "map": "grasslands",
+    "visibility": "visible",
+    "run_scope": "isolated",
+    "reuse_matching_run": false
+  },
+  "setup": [
+    {"id": "pin_resolution", "command": "resolution", "args": ["2"], "delay_ms_after": 1200},
+    {"id": "template", "command": "creator_template", "args": ["game_authoring_ladder_proof_b", "gizmo-playground"], "delay_ms_after": 0},
+    {"id": "wait_editor", "wait_for_event": "map-editor.create.applied", "where": {"result": "applied"}, "timeout_seconds": 25}
+  ],
+  "steps": [
+    {"id": "open_root_ctx", "command": "agent.mouse_click", "args": ["950", "700", "right"], "delay_ms_after": 700},
+    {"id": "scan_ctx", "command": "agent.gui_scan", "delay_ms_after": 300},
+    {"id": "click_ctx_add", "command": "agent.gui_button", "args": ["mapeditor_context_add_object", "click"], "delay_ms_after": 700},
+    {"id": "scan_submenu", "command": "agent.gui_scan", "delay_ms_after": 300},
+    {"id": "click_add_ladder", "command": "agent.gui_button", "args": ["mapeditor_add_object_Ladder", "click"], "delay_ms_after": 800},
+    {"id": "screenshot_ladder_editor", "command": "screenshot_at_tick", "args": ["now", "authored_ladder_editor"], "delay_ms_after": 500},
+    {"id": "inspect_ladder_ui", "command": "editor", "args": ["{\"op\":\"world.inspect\",\"id\":\"ladder1\"}"], "delay_ms_after": 200},
+    {"id": "ladder_request_create", "command": "editor", "args": ["{\"op\":\"world.create\",\"id\":\"ladder_api\",\"shape\":\"ladder\",\"position\":[10,0,5],\"size\":[1.2,0.3,4.5],\"anchored\":false,\"density\":700,\"name\":\"Ladder_API\"}"], "delay_ms_after": 300},
+    {"id": "save_project", "command": "editor", "args": ["{\"op\":\"project.save\",\"title\":\"Ladder authoring slice\"}"], "delay_ms_after": 0},
+    {"id": "wait_saved", "wait_for_event": "editor.project.saved", "where": {"project_id": "game_authoring_ladder_proof_b"}, "timeout_seconds": 20},
+    {"id": "reopen_project", "command": "mapeditor", "args": ["open", "game_authoring_ladder_proof_b"], "delay_ms_after": 0},
+    {"id": "wait_reopened", "wait_for_event": "creator.project.action.applied", "where": {"project_id": "game_authoring_ladder_proof_b", "result": "applied"}, "timeout_seconds": 30},
+    {"id": "inspect_ladder_ui_reopen", "command": "editor", "args": ["{\"op\":\"world.inspect\",\"id\":\"ladder1\"}"], "delay_ms_after": 200},
+    {"id": "inspect_ladder_api_reopen", "command": "editor", "args": ["{\"op\":\"world.inspect\",\"id\":\"ladder_api\"}"], "delay_ms_after": 200},
+    {"id": "select_ladder_ui", "command": "editor", "args": ["{\"op\":\"world.select\",\"id\":\"ladder1\"}"], "delay_ms_after": 300},
+    {"id": "focus_ladder_ui", "command": "mapeditor", "args": ["focus"], "delay_ms_after": 600},
+    {"id": "screenshot_ladder_reopen", "command": "screenshot_at_tick", "args": ["now", "authored_ladder_reopen"], "delay_ms_after": 500}
+  ],
+  "assertions": [
+    {"id": "A-LADDER-UI-CLICK", "type": "event_present", "event": "agent.gui.button", "where": {"element_id": "mapeditor_add_object_Ladder"}},
+    {"id": "A-LADDER-UI-CREATED", "type": "event_present", "event": "map-editor.block.created", "where": {"block_id": "ladder1", "shape": "ladder", "anchored": true}},
+    {"id": "A-LADDER-UI-INSPECT", "type": "event_present", "event": "editor.request.completed", "where": {"op": "world.inspect", "ok": true, "id": "ladder1", "shape": "ladder", "anchored": true, "collision": false}},
+    {"id": "A-LADDER-REQUEST", "type": "event_present", "event": "editor.request.completed", "where": {"op": "world.create", "ok": true, "id": "ladder_api", "shape": "ladder", "anchored": true}},
+    {"id": "A-LADDER-SAVED", "type": "event_present", "event": "editor.project.saved", "where": {"project_id": "game_authoring_ladder_proof_b"}},
+    {"id": "A-LADDER-REOPENED", "type": "event_present", "event": "creator.project.action.applied", "where": {"project_id": "game_authoring_ladder_proof_b", "result": "applied"}},
+    {"id": "A-LADDER-UI-REOPEN", "type": "event_present", "event": "editor.request.completed", "where": {"op": "world.inspect", "ok": true, "id": "ladder1", "shape": "ladder", "collision": false}},
+    {"id": "A-LADDER-API-REOPEN", "type": "event_present", "event": "editor.request.completed", "where": {"op": "world.inspect", "ok": true, "id": "ladder_api", "shape": "ladder", "collision": false}},
+    {"id": "A-NO-CRASH", "type": "event_absent", "event": "process.crash"}
+  ],
+  "timeout_seconds": 180
+}

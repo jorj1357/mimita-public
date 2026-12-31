@@ -251,7 +251,7 @@
   "blood_enabled": null,
   "roles": {},
   "actor_preset": "",
-  "movement_preset": "",
+  "movement_preset": "source",
   "vehicle_profile": "",
   "npc_behavior_profile": "tdm_ultra",
   "npc_targeting": {

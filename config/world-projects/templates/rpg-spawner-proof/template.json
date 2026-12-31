@@ -1,0 +1,9 @@
+{
+  "template_id": "rpg-spawner-proof",
+  "version": 1,
+  "title": "RPG Spawner Proof",
+  "description": "RPG part-bound goblin spawner and visible 30 m radius.",
+  "map": "map.json",
+  "mode": "mode.json",
+  "scripts": []
+}

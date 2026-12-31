@@ -1,0 +1,247 @@
+{
+  "schema_version": 1,
+  "id": "authored_ladder_jump_v1",
+  "description": "Play Test ladder jump-off from mid climb with ladder.jump_off and snapshot.",
+  "launch": {
+    "profile": "rpg-grasslands",
+    "launch_mode": "82",
+    "map": "grasslands",
+    "visibility": "visible",
+    "run_scope": "isolated",
+    "reuse_matching_run": false
+  },
+  "setup": [
+    {
+      "id": "pin_resolution",
+      "command": "resolution",
+      "args": [
+        "2"
+      ],
+      "delay_ms_after": 1200
+    },
+    {
+      "id": "template",
+      "command": "creator_template",
+      "args": [
+        "game_authoring_ladder_jump_d",
+        "gizmo-playground"
+      ],
+      "delay_ms_after": 0
+    },
+    {
+      "id": "wait_editor",
+      "wait_for_event": "map-editor.create.applied",
+      "where": {
+        "result": "applied"
+      },
+      "timeout_seconds": 25
+    }
+  ],
+  "steps": [
+    {
+      "id": "create_ladder",
+      "command": "editor",
+      "args": [
+        "{\"op\":\"world.create\",\"id\":\"ladder_jump\",\"shape\":\"ladder\",\"position\":[6,0,1.75],\"size\":[1.2,0.3,2.5],\"anchored\":true,\"density\":700,\"name\":\"LadderJump\"}"
+      ],
+      "delay_ms_after": 300
+    },
+    {
+      "id": "save_project",
+      "command": "editor",
+      "args": [
+        "{\"op\":\"project.save\",\"title\":\"Ladder jump proof\"}"
+      ],
+      "delay_ms_after": 0
+    },
+    {
+      "id": "wait_saved",
+      "wait_for_event": "editor.project.saved",
+      "where": {
+        "project_id": "game_authoring_ladder_jump_d"
+      },
+      "timeout_seconds": 20
+    },
+    {
+      "id": "reopen_project",
+      "command": "mapeditor",
+      "args": [
+        "open",
+        "game_authoring_ladder_jump_d"
+      ],
+      "delay_ms_after": 0
+    },
+    {
+      "id": "wait_reopened",
+      "wait_for_event": "creator.project.action.applied",
+      "where": {
+        "project_id": "game_authoring_ladder_jump_d",
+        "result": "applied"
+      },
+      "timeout_seconds": 30
+    },
+    {
+      "id": "playtest",
+      "command": "mapeditor",
+      "args": [
+        "playtest"
+      ],
+      "delay_ms_after": 0
+    },
+    {
+      "id": "wait_playtest",
+      "wait_for_event": "map-editor.playtest.started",
+      "where": {
+        "project_id": "game_authoring_ladder_jump_d"
+      },
+      "timeout_seconds": 30
+    },
+    {
+      "id": "wait_runtime",
+      "wait_for_event": "editor.runtime.spawned",
+      "where": {
+        "constraint_count": 0
+      },
+      "timeout_seconds": 30
+    },
+    {
+      "id": "wait_spawn",
+      "wait_seconds": 2.0
+    },
+    {
+      "id": "teleport",
+      "command": "teleport",
+      "args": [
+        "6",
+        "-3",
+        "0.8"
+      ],
+      "delay_ms_after": 1000
+    },
+    {
+      "id": "aim",
+      "command": "agent.aim",
+      "args": [
+        "6",
+        "0",
+        "2.0"
+      ],
+      "delay_ms_after": 500
+    },
+    {
+      "id": "teleport_2",
+      "command": "teleport",
+      "args": [
+        "6",
+        "-3",
+        "0.8"
+      ],
+      "delay_ms_after": 1000
+    },
+    {
+      "id": "aim_2",
+      "command": "agent.aim",
+      "args": [
+        "6",
+        "0",
+        "2.0"
+      ],
+      "delay_ms_after": 500
+    },
+    {
+      "id": "climb",
+      "command": "agent.move",
+      "args": [
+        "1",
+        "0",
+        "35"
+      ],
+      "delay_ms_after": 900
+    },
+    {
+      "id": "screenshot_mid_climb",
+      "command": "screenshot_at_tick",
+      "args": [
+        "now",
+        "authored_ladder_jump_mid"
+      ],
+      "delay_ms_after": 200
+    },
+    {
+      "id": "jump_off",
+      "command": "agent.input",
+      "args": [
+        "key",
+        "SPACE",
+        "tap"
+      ],
+      "delay_ms_after": 800
+    },
+    {
+      "id": "snapshot_jump",
+      "command": "agent.snapshot",
+      "args": [
+        "ladder_jump_off"
+      ],
+      "delay_ms_after": 300
+    },
+    {
+      "id": "return",
+      "command": "mapeditor",
+      "args": [
+        "return"
+      ],
+      "delay_ms_after": 1000
+    }
+  ],
+  "assertions": [
+    {
+      "id": "A-ATTACH",
+      "type": "event_present",
+      "event": "ladder.attach",
+      "where": {
+        "ladder": "ladder_jump"
+      }
+    },
+    {
+      "id": "A-CLIMB",
+      "type": "event_count_at_least",
+      "event": "ladder.climb",
+      "where": {
+        "ladder": "ladder_jump"
+      },
+      "minimum": 2
+    },
+    {
+      "id": "A-DETACH-JUMP",
+      "type": "event_present",
+      "event": "ladder.detach",
+      "where": {
+        "ladder": "ladder_jump",
+        "reason": "jump"
+      }
+    },
+    {
+      "id": "A-JUMP-OFF",
+      "type": "event_present",
+      "event": "ladder.jump_off",
+      "where": {
+        "ladder": "ladder_jump"
+      }
+    },
+    {
+      "id": "A-RETURNED",
+      "type": "event_present",
+      "event": "map-editor.returned",
+      "where": {
+        "editor_active": true
+      }
+    },
+    {
+      "id": "A-NO-CRASH",
+      "type": "event_absent",
+      "event": "process.crash"
+    }
+  ],
+  "timeout_seconds": 180
+}

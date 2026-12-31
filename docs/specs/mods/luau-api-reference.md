@@ -14,6 +14,8 @@ claim runtime proof.
 | `log.warn` | log | lua | server+client | `log.warn` | no | `luau.script.log`, `creative.capability.called`, `luau.api.call` |
 | `log.error` | log | lua | server+client | `log.error` | no | `luau.script.log`, `creative.capability.called`, `luau.api.call` |
 | `world.get_time` | world | lua | server+client | `world.get_time` | yes | `luau.api.call`, `creative.capability.called` |
+| `world.get_block` | world | lua | server | `world.get_block` | no | `luau.block.read`, `creative.capability.called`, `luau.api.call` |
+| `world.set_block` | world | lua | server | `world.set_block` | no | `luau.block.updated`, `luau.block.update_rejected`, `luau.block.overlay_released`, `creative.capability.called`, `luau.api.call` |
 | `world.find_actors` | world | lua | server | `world.find_actors` | no | `luau.api.call`, `creative.capability.called` |
 | `player.input` | player | lua | server | `player.input` | no | `luau.api.call`, `creative.capability.called` |
 | `entity.spawn_part` | entity | lua | server | `entity.spawn_part` | no | `luau.world.part_spawned`, `creative.capability.called`, `luau.api.call` |
@@ -36,6 +38,16 @@ claim runtime proof.
 | `sound.play` | sound | lua | client | `sound.play` | no | `luau.client.presentation`, `creative.capability.called`, `luau.api.call` |
 | `game.mode` | game | lua | server | `game.mode` | no | `creative.capability.called`, `luau.api.call` |
 | `game.request_map` | game | lua | server | `game.request_map` | no | `luau.game.request_map`, `creative.capability.called`, `luau.api.call` |
+| `game.match_state` | game | lua | server | `game.match_state` | no | `creative.capability.called`, `luau.api.call` |
+| `game.commit_match` | game | lua | server | `game.commit_match` | no | `luau.game.match_commit`, `creative.capability.called`, `luau.api.call` |
+| `game.assign_team` | game | lua | server | `game.assign_team` | no | `luau.game.team_assignment`, `luau.game.team_assignment_rejected`, `creative.capability.called`, `luau.api.call` |
+| `game.start_map_vote` | game | lua | server | `game.start_map_vote` | no | `luau.game.map_vote_opened`, `luau.game.map_vote_rejected`, `luau.snapshot.sent`, `creative.capability.called`, `luau.api.call` |
+| `game.finish_map_vote` | game | lua | server | `game.finish_map_vote` | no | `luau.game.map_vote_result`, `luau.game.map_vote_rejected`, `luau.snapshot.sent`, `creative.capability.called`, `luau.api.call` |
+| `game.map_vote_state` | game | lua | server+client | `game.map_vote_state` | no | `luau.map_vote.received`, `creative.capability.called`, `luau.api.call` |
+| `game.vote_map` | game | lua | client | `game.vote_map` | no | `luau.game.vote_map_sent`, `luau.game.map_vote_cast`, `luau.game.map_vote_rejected`, `luau.snapshot.sent`, `creative.capability.called`, `luau.api.call` |
+| `weapon.define` | weapon | lua | server | `weapon.define` | no | `luau.weapon.define`, `luau.weapon.definition_rejected`, `luau.snapshot.sent`, `creative.capability.called`, `luau.api.call` |
+| `weapon.clear` | weapon | lua | server | `weapon.clear` | no | `luau.weapon.clear`, `luau.weapon.definition_received`, `luau.snapshot.sent`, `creative.capability.called`, `luau.api.call` |
+| `npc.set_combat` | npc | lua | server | `npc.set_combat` | no | `luau.world.npc_combat_input`, `luau.world.npc_combat_input.rejected`, `npc.combat-input.applied`, `npc.combat-input.outcome`, `creative.capability.called`, `luau.api.call` |
 | `game.round` | game | lua | server | `game.round` | yes | `luau.round.phase`, `creative.capability.called`, `luau.api.call` |
 | `game.on_round_phase` | game | lua | server | `game.on_round_phase` | no | `luau.round.phase.dispatch`, `creative.capability.called`, `luau.api.call` |
 | `on_tick` | root | lua | server+client | `on_tick` | no | `luau.script.started` |
@@ -69,7 +81,7 @@ claim runtime proof.
 | `npc.set_loadout` | npc | lua | server | `npc.set_loadout` | no | `luau.npc.loadout`, `creative.capability.called`, `luau.api.call` |
 | `interaction.add` | interaction | lua | server | `interaction.add` | no | `luau.interaction.add`, `creative.capability.called`, `luau.api.call` |
 | `interaction.on_activate` | interaction | lua | server | `interaction.on_activate` | no | `luau.interaction.activate`, `creative.capability.called`, `luau.api.call` |
-| `trigger.add` | trigger | lua | server | `trigger.add` | no | `luau.trigger.add`, `creative.capability.called`, `luau.api.call` |
+| `trigger.add` | trigger | lua | server | `trigger.add` | no | `luau.trigger.add`, `luau.trigger.removed`, `luau.trigger.binding.rejected`, `luau.trigger.binding.updated`, `luau.trigger.binding.missing`, `luau.trigger.binding.restored`, `creative.capability.called`, `luau.api.call` |
 | `trigger.on_touch` | trigger | lua | server | `trigger.on_touch` | no | `luau.trigger.touch`, `creative.capability.called`, `luau.api.call` |
 | `trigger.on_leave` | trigger | lua | server | `trigger.on_leave` | no | `luau.trigger.leave`, `creative.capability.called`, `luau.api.call` |
 | `environment.set` | environment | lua | server | `environment.set` | no | `luau.environment.set`, `creative.capability.called`, `luau.api.call` |
@@ -193,6 +205,48 @@ claim runtime proof.
 | `update.set_preferences` | update | lua | client+editor | `update.set_preferences` | no | `luau.api.call`, `creative.capability.called` |
 | `update.request` | update | lua | client+editor | `update.request` | no | `luau.api.call`, `creative.capability.called` |
 | `update.ui_report` | update | lua | client+editor | `update.ui_report` | no | `distribution.ui.reported`, `luau.api.call`, `creative.capability.called` |
+| `session.players` | session | lua | server | `session.players` | no | `luau.session.joined`, `creative.capability.called`, `creative.capability.denied`, `luau.api.call` |
+| `session.player` | session | lua | server | `session.player` | no | `luau.session.joined`, `creative.capability.called`, `creative.capability.denied`, `luau.api.call` |
+| `session.publish` | session | lua | server | `session.publish` | no | `luau.session.state.published`, `creative.capability.called`, `creative.capability.denied`, `luau.api.call` |
+| `session.state` | session | lua | server+client | `session.state` | no | `luau.session.state.received`, `creative.capability.called`, `creative.capability.denied`, `luau.api.call` |
+| `session.request` | session | lua | client | `session.request` | no | `luau.session.request.received`, `creative.capability.called`, `creative.capability.denied`, `luau.api.call` |
+| `session.on_request` | session | lua | server | `session.on_request` | no | `luau.session.request.received`, `creative.capability.called`, `creative.capability.denied`, `luau.api.call` |
+| `session.respond` | session | lua | server | `session.respond` | no | `luau.session.request.applied`, `creative.capability.called`, `creative.capability.denied`, `luau.api.call` |
+| `session.on_response` | session | lua | client | `session.on_response` | no | `luau.session.response.received`, `creative.capability.called`, `creative.capability.denied`, `luau.api.call` |
+| `session.on_state` | session | lua | client | `session.on_state` | no | `luau.session.state.received`, `creative.capability.called`, `creative.capability.denied`, `luau.api.call` |
+| `session.open_vote` | session | lua | server | `session.open_vote` | no | `luau.session.vote.opened`, `creative.capability.called`, `creative.capability.denied`, `luau.api.call` |
+| `session.vote` | session | lua | client | `session.vote` | no | `luau.session.vote.cast`, `creative.capability.called`, `creative.capability.denied`, `luau.api.call` |
+| `session.on_vote_resolved` | session | lua | server | `session.on_vote_resolved` | no | `luau.session.vote.resolved`, `creative.capability.called`, `creative.capability.denied`, `luau.api.call` |
+| `session.role` | session | lua | server | `session.role` | no | `luau.session.role_changed`, `creative.capability.called`, `creative.capability.denied`, `luau.api.call` |
+| `session.visibility` | session | lua | server | `session.visibility` | no | `luau.session.request.received`, `creative.capability.called`, `creative.capability.denied`, `luau.api.call` |
+| `session.visibility_clear` | session | lua | server | `session.visibility_clear` | no | `luau.session.request.received`, `creative.capability.called`, `creative.capability.denied`, `luau.api.call` |
+| `session.set_player_spawn` | session | lua | server | `session.set_player_spawn` | no | `luau.session.spawn_assigned`, `creative.capability.called`, `creative.capability.denied`, `luau.api.call` |
+| `log.event` | log | lua | server+client | `log.event` | no | `luau.script.event`, `creative.capability.called`, `creative.capability.denied`, `luau.api.call` |
+| `tool.configure` | tool | lua | server | `tool.configure` | no | `luau.tool.configured`, `creative.capability.called`, `creative.capability.denied`, `luau.api.call` |
+| `tool.equip` | tool | lua | server | `tool.equip` | no | `luau.tool.equipped`, `creative.capability.called`, `creative.capability.denied`, `luau.api.call` |
+| `tool.unequip` | tool | lua | server | `tool.unequip` | no | `luau.tool.unequipped`, `creative.capability.called`, `creative.capability.denied`, `luau.api.call` |
+| `tool.state` | tool | lua | server | `tool.state` | no | `luau.tool.action`, `creative.capability.called`, `creative.capability.denied`, `luau.api.call` |
+| `tool.set_action` | tool | lua | server | `tool.set_action` | no | `luau.tool.action`, `creative.capability.called`, `creative.capability.denied`, `luau.api.call` |
+| `tool.on_event` | tool | lua | server | `tool.on_event` | no | `luau.tool.action`, `creative.capability.called`, `creative.capability.denied`, `luau.api.call` |
+| `tool.cleanup` | tool | lua | server | `tool.cleanup` | no | `luau.tool.cleaned`, `creative.capability.called`, `creative.capability.denied`, `luau.api.call` |
+| `tool.visuals` | tool | lua | client | `tool.visuals` | no | `luau.tool.visuals.received`, `creative.capability.called`, `creative.capability.denied`, `luau.api.call` |
+| `combat.raycast` | combat | lua | server | `combat.raycast` | no | `luau.tool.action`, `creative.capability.called`, `creative.capability.denied`, `luau.api.call` |
+| `combat.apply_damage` | combat | lua | server | `combat.apply_damage` | no | `server.damage.applied`, `creative.capability.called`, `creative.capability.denied`, `luau.api.call` |
+| `motion.set_actor_modifiers` | motion | lua | server | `motion.set_actor_modifiers` | no | `luau.tool.modifiers`, `creative.capability.called`, `creative.capability.denied`, `luau.api.call` |
+| `motion.clear_actor_modifiers` | motion | lua | server | `motion.clear_actor_modifiers` | no | `luau.tool.modifiers`, `creative.capability.called`, `creative.capability.denied`, `luau.api.call` |
+| `metrics.configure` | metrics | lua | server | `metrics.configure` | no | `luau.metrics.window`, `creative.capability.called`, `creative.capability.denied`, `luau.api.call` |
+| `metrics.report` | metrics | lua | server | `metrics.report` | no | `luau.metrics.window`, `creative.capability.called`, `creative.capability.denied`, `luau.api.call` |
+| `metrics.note_target_switch` | metrics | lua | server | `metrics.note_target_switch` | no | `luau.metrics.window`, `creative.capability.called`, `creative.capability.denied`, `luau.api.call` |
+| `metrics.feedback_share` | metrics | lua | server | `metrics.feedback_share` | no | `luau.metrics.feedback.shared`, `creative.capability.called`, `creative.capability.denied`, `luau.api.call` |
+| `metrics.feedback_revoke` | metrics | lua | server | `metrics.feedback_revoke` | no | `luau.metrics.feedback.revoked`, `creative.capability.called`, `creative.capability.denied`, `luau.api.call` |
+| `metrics.feedback_get` | metrics | lua | server | `metrics.feedback_get` | no | `luau.metrics.feedback.received`, `creative.capability.called`, `creative.capability.denied`, `luau.api.call` |
+| `metrics.load_window` | metrics | lua | server | `metrics.load_window` | no | `luau.metrics.load.window`, `creative.capability.called`, `creative.capability.denied`, `luau.api.call` |
+| `npc.set_tuning` | npc | lua | server | `npc.set_tuning` | no | `luau.tool.action`, `creative.capability.called`, `creative.capability.denied`, `luau.api.call` |
+| `npc.set_policy` | npc | lua | server | `npc.set_policy` | no | `luau.tool.action`, `creative.capability.called`, `creative.capability.denied`, `luau.api.call` |
+| `npc.policy_step` | npc | lua | server | `npc.policy_step` | no | `luau.tool.action`, `creative.capability.called`, `creative.capability.denied`, `luau.api.call` |
+| `npc.action` | npc | lua | server | `npc.action` | no | `luau.tool.action`, `creative.capability.called`, `creative.capability.denied`, `luau.api.call` |
+| `npc.clear_actor` | npc | lua | server | `npc.clear_actor` | no | `luau.tool.action`, `creative.capability.called`, `creative.capability.denied`, `luau.api.call` |
+| `metrics.load_context` | metrics | lua | server | `metrics.load_context` | no | `luau.metrics.load.window`, `creative.capability.called`, `creative.capability.denied`, `luau.api.call` |
 
 ## Descriptions and signatures
 
@@ -287,6 +341,55 @@ Read the current script runtime time in seconds.
 - Emitted events: `luau.api.call`, `creative.capability.called`
 - Example: `mimita.world.get_time()`
 - Failure: returns 0 before a tick
+
+### `world.get_block` (v1)
+
+Read an authored block's runtime transform, color, opacity, material, visibility and collision state by stable id.
+
+`world.get_block(id: string) -> table block state or nil`
+
+- Namespace: `world`
+- Kind: lua
+- Context: server
+- Source: `src/luau/luau-script-host.cpp`
+- Owner: `src/luau/luau-script-host.cpp -> MapConfigRegistry::findBlock`
+- Permission: `world.get_block`
+- Remote-safe: no
+- Side effects: emits luau.block.read
+- Reversibility: read-only
+- Persistent state: no
+- Emitted events: `luau.block.read`, `creative.capability.called`, `luau.api.call`
+- Example: `local block = mimita.world.get_block('block_31a13dd57faa4b6188d3a7cc776d3329')`
+- Failure: returns nil when the block id does not exist
+
+| Arg | Type | Required | Default | Description |
+|---|---|---|---|---|
+| `id` | `string` | yes | `` | Stable authored block id |
+
+### `world.set_block` (v1)
+
+Update an authored block's runtime color, opacity, visibility, material, collision or transform by stable id. Changes replicate through the existing authoritative map config snapshot; the authored base is restored when the script stops, reloads, fails or is removed.
+
+`world.set_block(id: string, changes: table {color?, opacity?, visible?, enabled?, collision?, material?, position?, size?, rotation?}) -> ok: boolean, err?: string`
+
+- Namespace: `world`
+- Kind: lua
+- Context: server
+- Source: `src/luau/luau-script-host.cpp`
+- Owner: `src/luau/luau-script-host.cpp -> MapConfigRegistry + serverBroadcastMapConfigSnapshot`
+- Permission: `world.set_block`
+- Remote-safe: no
+- Side effects: mutates authored block runtime state and triggers existing map config replication
+- Reversibility: reversible by restoring authored values or by script reload/stop/removal
+- Persistent state: no
+- Emitted events: `luau.block.updated`, `luau.block.update_rejected`, `luau.block.overlay_released`, `creative.capability.called`, `luau.api.call`
+- Example: `local ok, err = mimita.world.set_block('spawn_region', {color={1,0,0}, opacity=0.5})`
+- Failure: returns false and a reason without partial changes; emits luau.block.update_rejected
+
+| Arg | Type | Required | Default | Description |
+|---|---|---|---|---|
+| `id` | `string` | yes | `` | Stable authored block id |
+| `changes` | `table {color?, opacity?, visible?, enabled?, collision?, material?, position?, size?, rotation?}` | yes | `` | Validated runtime authored-block property changes |
 
 ### `world.find_actors` (v1)
 
@@ -828,6 +931,243 @@ Request an authoritative map change to a known authored map id.
 | Arg | Type | Required | Default | Description |
 |---|---|---|---|---|
 | `map_id` | `string` | yes | `` | Map id under config/maps/<map_id>.json |
+
+### `game.match_state` (v1)
+
+Read the authoritative match phase, timer, team score, round, map and Luau ownership flag.
+
+`game.match_state() -> table {mode, phase, red_score, blue_score, round, phase_timer_seconds, winner_team, match_over, map, luau_controlled}`
+
+- Namespace: `game`
+- Kind: lua
+- Context: server
+- Source: `src/luau/luau-script-host.cpp`
+- Owner: `src/luau/luau-script-host.cpp -> ServerGamemodeState`
+- Permission: `game.match_state`
+- Remote-safe: no
+- Side effects: none (read-only)
+- Reversibility: read-only
+- Persistent state: no
+- Emitted events: `creative.capability.called`, `luau.api.call`
+- Example: `mimita.game.match_state()`
+- Failure: returns the current default state before the first match transition
+
+### `game.commit_match` (v1)
+
+Commit Luau-owned match lifecycle, team capacity/assignments, team score, timer, result and respawn policy; native code validates and applies spawn/freeze/replication primitives.
+
+`game.commit_match(state: table {phase, red_score?, blue_score?, round?, phase_timer_seconds?, winner_team?, match_over?, respawn_seconds?, goal_value?, time_limit_seconds?, team_capacity?={red,blue}, team_assignments?={[actor_id]=team}}) -> bool`
+
+- Namespace: `game`
+- Kind: lua
+- Context: server
+- Source: `src/luau/luau-script-host.cpp`
+- Owner: `src/luau/luau-script-host.cpp -> ServerGamemodeState; src/network/server-gamemode.cpp applies physical transitions`
+- Permission: `game.commit_match`
+- Remote-safe: no
+- Side effects: applies native roster/spawn/freeze transitions and queues authoritative state replication
+- Reversibility: reversible by the next valid commit or mode shutdown
+- Persistent state: no
+- Emitted events: `luau.game.match_commit`, `creative.capability.called`, `luau.api.call`
+- Example: `mimita.game.commit_match({phase='active', red_score=0, blue_score=0, phase_timer_seconds=180, round=1, team_capacity={red=5,blue=5}})`
+- Failure: returns false without changing state for an invalid phase or malformed table
+
+| Arg | Type | Required | Default | Description |
+|---|---|---|---|---|
+| `state` | `table {phase, red_score?, blue_score?, round?, phase_timer_seconds?, winner_team?, match_over?, respawn_seconds?, goal_value?, time_limit_seconds?, team_capacity?={red,blue}, team_assignments?={[actor_id]=team}}` | yes | `` | Authoritative match state committed by the mode script, including optional Luau-owned team capacity and actor team assignments. |
+
+### `game.assign_team` (v1)
+
+Assign a live actor to an authoritative match team while Luau owns the match.
+
+`game.assign_team(actor_id: integer, team: integer|string) -> bool`
+
+- Namespace: `game`
+- Kind: lua
+- Context: server
+- Source: `src/luau/luau-script-host.cpp`
+- Owner: `src/luau/luau-script-host.cpp -> ServerGamemodeState.matchTeams/matchActors`
+- Permission: `game.assign_team`
+- Remote-safe: no
+- Side effects: updates team membership and queues authoritative state replication
+- Reversibility: reversible by another valid assignment
+- Persistent state: no
+- Emitted events: `luau.game.team_assignment`, `luau.game.team_assignment_rejected`, `creative.capability.called`, `luau.api.call`
+- Example: `mimita.game.assign_team(1, 0)`
+- Failure: returns false and emits luau.game.team_assignment_rejected for unknown actors or invalid teams
+
+| Arg | Type | Required | Default | Description |
+|---|---|---|---|---|
+| `actor_id` | `integer` | yes | `` | Live server player or NPC actor id |
+| `team` | `integer|string` | yes | `` | 0/1 or red/blue team id |
+
+### `game.start_map_vote` (v1)
+
+Open a server-authoritative map vote with validated candidate maps; native tallies votes and replicates state to clients.
+
+`game.start_map_vote(candidates: array<string>, duration_seconds: number? = 8.0) -> bool`
+
+- Namespace: `game`
+- Kind: lua
+- Context: server
+- Source: `src/luau/luau-script-host.cpp`
+- Owner: `src/luau/luau-script-host.cpp -> serverGamemodeStartMapVote; ServerGamemodeState.luauMapVote*`
+- Permission: `game.start_map_vote`
+- Remote-safe: no
+- Side effects: resets the active vote tally and sends a map_vote snapshot to clients
+- Reversibility: reversible by finish_map_vote or opening a new vote
+- Persistent state: no
+- Emitted events: `luau.game.map_vote_opened`, `luau.game.map_vote_rejected`, `luau.snapshot.sent`, `creative.capability.called`, `luau.api.call`
+- Example: `mimita.game.start_map_vote({'atdm','funworld'}, 8.0)`
+- Failure: returns false and emits luau.game.map_vote_rejected on invalid candidates or duration
+
+| Arg | Type | Required | Default | Description |
+|---|---|---|---|---|
+| `candidates` | `array<string>` | yes | `` | 1..8 candidate map ids |
+| `duration_seconds` | `number` | no | `8.0` | Vote duration in seconds (0.5..300) |
+
+### `game.finish_map_vote` (v1)
+
+Close the active Luau-owned map vote with the selected authoritative map and replicate the result.
+
+`game.finish_map_vote(selected_map: string, reason: string? = script) -> bool`
+
+- Namespace: `game`
+- Kind: lua
+- Context: server
+- Source: `src/luau/luau-script-host.cpp`
+- Owner: `src/luau/luau-script-host.cpp -> serverGamemodeFinishMapVote; ServerGamemodeState.luauMapVote*`
+- Permission: `game.finish_map_vote`
+- Remote-safe: no
+- Side effects: freezes the result and sends a map_vote snapshot to clients
+- Reversibility: reversible by opening a new vote
+- Persistent state: no
+- Emitted events: `luau.game.map_vote_result`, `luau.game.map_vote_rejected`, `luau.snapshot.sent`, `creative.capability.called`, `luau.api.call`
+- Example: `mimita.game.finish_map_vote('atdm', 'plurality')`
+- Failure: returns false and emits luau.game.map_vote_rejected when no vote is active or the map is not a candidate
+
+| Arg | Type | Required | Default | Description |
+|---|---|---|---|---|
+| `selected_map` | `string` | yes | `` | Authoritative selected map id; must be an active vote candidate |
+| `reason` | `string` | no | `script` | Bounded selection reason (for example plurality or admin) |
+
+### `game.map_vote_state` (v1)
+
+Read the authoritative map vote state (server script) or the replicated authoritative snapshot (client script).
+
+`game.map_vote_state() -> table {active, expired, candidates, tally, total_votes, remaining_seconds, selected_map, selected_reason, revision}`
+
+- Namespace: `game`
+- Kind: lua
+- Context: server+client
+- Source: `src/luau/luau-script-host.cpp`
+- Owner: `src/luau/luau-script-host.cpp -> ServerGamemodeState (server) / replicated LUAU_SNAPSHOT_KIND_MAP_VOTE (client)`
+- Permission: `game.map_vote_state`
+- Remote-safe: no
+- Side effects: none (read-only)
+- Reversibility: read-only
+- Persistent state: no
+- Emitted events: `luau.map_vote.received`, `creative.capability.called`, `luau.api.call`
+- Example: `local state = mimita.game.map_vote_state()`
+- Failure: returns inactive defaults before the first vote snapshot
+
+### `game.vote_map` (v1)
+
+Send one bounded client map-vote request; the server validates the sender connection, active vote and candidate before recording.
+
+`game.vote_map(map_id: string) -> bool`
+
+- Namespace: `game`
+- Kind: lua
+- Context: client
+- Source: `src/luau/luau-script-host.cpp`
+- Owner: `src/luau/luau-script-host.cpp -> PACKET_LUAU_CLIENT_REQUEST; src/network/server-packets.cpp -> serverGamemodeRecordMapVote`
+- Permission: `game.vote_map`
+- Remote-safe: no
+- Side effects: sends one request packet; server may update its authoritative tally
+- Reversibility: reversible by voting for another candidate while the vote is active
+- Persistent state: no
+- Emitted events: `luau.game.vote_map_sent`, `luau.game.map_vote_cast`, `luau.game.map_vote_rejected`, `luau.snapshot.sent`, `creative.capability.called`, `luau.api.call`
+- Example: `mimita.game.vote_map('atdm')`
+- Failure: returns false when disconnected or the map id is invalid; server emits luau.game.map_vote_rejected for rejected requests
+
+| Arg | Type | Required | Default | Description |
+|---|---|---|---|---|
+| `map_id` | `string` | yes | `` | Candidate map id to vote for |
+
+### `weapon.define` (v1)
+
+Validate and apply an editable Luau weapon definition over the documented base weapon, and replicate its hash to clients.
+
+`weapon.define(weapon_id: string, definition: table) -> bool`
+
+- Namespace: `weapon`
+- Kind: lua
+- Context: server
+- Source: `src/luau/luau-script-host.cpp`
+- Owner: `src/luau/luau-script-host.cpp -> WeaponData::applyLuauWeaponDefinition (WeaponRegistry + WeaponConfig overlay); snapshot kind 8`
+- Permission: `weapon.define`
+- Remote-safe: no
+- Side effects: overlays the weapon definition/viewmodel on server and queues a weapon_definitions snapshot to clients
+- Reversibility: reversible with weapon.clear or a valid redefinition
+- Persistent state: no
+- Emitted events: `luau.weapon.define`, `luau.weapon.definition_rejected`, `luau.snapshot.sent`, `creative.capability.called`, `luau.api.call`
+- Example: `mimita.weapon.define('revolver', {damage=18, fire_delay=0.12, magazine_size=6, model={path='assets/objects/weapons/mimita-revolver-v1.glb'}})`
+- Failure: returns false and emits luau.weapon.definition_rejected, keeping the previous valid definition
+
+| Arg | Type | Required | Default | Description |
+|---|---|---|---|---|
+| `weapon_id` | `string` | yes | `` | Known weapon id (revolver, shotgun, rocket_launcher, ...) |
+| `definition` | `table` | yes | `` | Editable weapon definition overlay: model, viewmodel, animations, render effects, sound, spread, fire delay, ammo, reload, projectiles and effects fields |
+
+### `weapon.clear` (v1)
+
+Remove a Luau-authored weapon definition overlay and restore the documented baseline on server and clients.
+
+`weapon.clear(weapon_id: string) -> bool`
+
+- Namespace: `weapon`
+- Kind: lua
+- Context: server
+- Source: `src/luau/luau-script-host.cpp`
+- Owner: `src/luau/luau-script-host.cpp -> WeaponData::clearLuauWeaponDefinition`
+- Permission: `weapon.clear`
+- Remote-safe: no
+- Side effects: clears the overlay and queues a weapon_definitions snapshot to clients
+- Reversibility: reversible by weapon.define
+- Persistent state: no
+- Emitted events: `luau.weapon.clear`, `luau.weapon.definition_received`, `luau.snapshot.sent`, `creative.capability.called`, `luau.api.call`
+- Example: `mimita.weapon.clear('revolver')`
+- Failure: returns false when no overlay exists; baseline remains
+
+| Arg | Type | Required | Default | Description |
+|---|---|---|---|---|
+| `weapon_id` | `string` | yes | `` | Weapon id whose Luau overlay is removed |
+
+### `npc.set_combat` (v1)
+
+Submit a bounded Luau NPC combat decision (target and fire intent); native validates the target/teams and still executes shared weapon legality, ammo, cooldown and damage.
+
+`npc.set_combat(npc_id: integer, decision: table {target_id?: integer, fire?: bool, duration_seconds?: number}) -> bool`
+
+- Namespace: `npc`
+- Kind: lua
+- Context: server
+- Source: `src/luau/luau-script-host.cpp`
+- Owner: `src/luau/luau-script-host.cpp -> npcSetScriptCombatInput; src/network/server-npcs.cpp target selection; src/npc/npc.cpp fire gate`
+- Permission: `npc.set_combat`
+- Remote-safe: no
+- Side effects: overrides NPC target selection and fire intent until expiry/clear
+- Reversibility: reversible by another valid decision, clear, or expiry
+- Persistent state: no
+- Emitted events: `luau.world.npc_combat_input`, `luau.world.npc_combat_input.rejected`, `npc.combat-input.applied`, `npc.combat-input.outcome`, `creative.capability.called`, `luau.api.call`
+- Example: `mimita.npc.set_combat(npc, {target_id=1, fire=true, duration_seconds=0.35})`
+- Failure: returns false and emits luau.world.npc_combat_input.rejected; previous decision expires or is replaced
+
+| Arg | Type | Required | Default | Description |
+|---|---|---|---|---|
+| `npc_id` | `integer` | yes | `` | Living server NPC actor id |
+| `decision` | `table {target_id?: integer, fire?: bool, duration_seconds?: number}` | yes | `` | Bounded script combat decision: hostile target actor id (0 = hold no target), fire intent, expiry duration 0..5s |
 
 ### `game.round` (v1)
 
@@ -1625,27 +1965,27 @@ Register a callback for activation of script-owned interaction targets.
 
 ### `trigger.add` (v1)
 
-Add a script-owned fixed-tick trigger volume.
+Add a script-owned fixed-tick trigger volume. A block/block_id binding tracks the authored block's position, size and orientation from the map owner, survives block move/resize, deactivates on deletion with an explicit diagnostic, and is removed on script reload/removal/failure.
 
-`trigger.add(spec: table {position|{x,y,z}, radius, half_size, tag}) -> integer trigger id`
+`trigger.add(spec: table {position|{x,y,z}, radius, half_size, tag, block?, block_id?, offset?|{x,y,z}}) -> integer trigger id (0 when the bound block is missing)`
 
 - Namespace: `trigger`
 - Kind: lua
 - Context: server
 - Source: `src/luau/luau-script-host.cpp`
-- Owner: `src/luau/luau-script-host.cpp script-owned trigger volume`
+- Owner: `src/luau/luau-script-host.cpp script-owned trigger volume bound to MapConfigRegistry block owner`
 - Permission: `trigger.add`
 - Remote-safe: no
-- Side effects: creates a trigger volume
-- Reversibility: reversible by script cleanup
+- Side effects: creates a script-owned trigger volume; emits luau.trigger.add
+- Reversibility: removed automatically on script reload/stop/removal; emits luau.trigger.removed
 - Persistent state: no
-- Emitted events: `luau.trigger.add`, `creative.capability.called`, `luau.api.call`
-- Example: `mimita.trigger.add(spec)`
-- Failure: invalid volume is contained to a 1 m default box
+- Emitted events: `luau.trigger.add`, `luau.trigger.removed`, `luau.trigger.binding.rejected`, `luau.trigger.binding.updated`, `luau.trigger.binding.missing`, `luau.trigger.binding.restored`, `creative.capability.called`, `luau.api.call`
+- Example: `mimita.trigger.add({block='spawn_region', tag='spawn'})`
+- Failure: missing bound block emits luau.trigger.binding.rejected and returns 0; deleted block emits luau.trigger.binding.missing and stops touches
 
 | Arg | Type | Required | Default | Description |
 |---|---|---|---|---|
-| `spec` | `table {position|{x,y,z}, radius, half_size, tag}` | yes | `` |  |
+| `spec` | `table {position|{x,y,z}, radius, half_size, tag, block?, block_id?, offset?|{x,y,z}}` | yes | `` | When block or block_id is set, bounds, position and orientation follow that authored block; offset is block-local metres. |
 
 ### `trigger.on_touch` (v1)
 
@@ -4345,4 +4685,1031 @@ Report that the live Luau updater UI rendered a phase so the native fallback can
 |---|---|---|---|---|
 | `phase` | `string` | yes | `` | Bounded presentation phase such as banner_shown, settings_opened or closed. |
 | `detail` | `string` | no | `` | Short non-secret UI summary. |
+
+### `session.players` (v1)
+
+List connected session players with server-derived host/player roles.
+
+`session.players() -> array<{id,name,role,connected,joined_tick,protected}>`
+
+- Namespace: `session`
+- Kind: lua
+- Context: server
+- Source: `src/luau/luau-script-host.cpp`
+- Owner: `src/luau/luau-script-host.cpp -> session/GUI/tool/metrics/npc owner`
+- Permission: `session.players`
+- Remote-safe: no
+- Side effects: none (read-only)
+- Reversibility: read-only
+- Persistent state: no
+- Emitted events: `luau.session.joined`, `creative.capability.called`, `creative.capability.denied`, `luau.api.call`
+- Example: `mimita.session.players()`
+- Failure: returns an empty array when no server player map is active
+
+### `session.player` (v1)
+
+Return one session player record or nil.
+
+`session.player(player_id: integer) -> table|nil`
+
+- Namespace: `session`
+- Kind: lua
+- Context: server
+- Source: `src/luau/luau-script-host.cpp`
+- Owner: `src/luau/luau-script-host.cpp -> session/GUI/tool/metrics/npc owner`
+- Permission: `session.player`
+- Remote-safe: no
+- Side effects: none (read-only)
+- Reversibility: read-only
+- Persistent state: no
+- Emitted events: `luau.session.joined`, `creative.capability.called`, `creative.capability.denied`, `luau.api.call`
+- Example: `mimita.session.player(1)`
+- Failure: returns nil for unknown players
+
+| Arg | Type | Required | Default | Description |
+|---|---|---|---|---|
+| `player_id` | `integer` | yes | `` |  |
+
+### `session.publish` (v1)
+
+Replace the authoritative shared session state and increment revision.
+
+`session.publish(state: table) -> integer`
+
+- Namespace: `session`
+- Kind: lua
+- Context: server
+- Source: `src/luau/luau-script-host.cpp`
+- Owner: `src/luau/luau-script-host.cpp -> session/GUI/tool/metrics/npc owner`
+- Permission: `session.publish`
+- Remote-safe: no
+- Side effects: increments revision and queues snapshot kind 7 to clients
+- Reversibility: reversible
+- Persistent state: no
+- Emitted events: `luau.session.state.published`, `creative.capability.called`, `creative.capability.denied`, `luau.api.call`
+- Example: `mimita.session.publish({settings={friendly_fire=false}})`
+- Failure: returns 0 and emits rejection for non-table or oversized state
+
+| Arg | Type | Required | Default | Description |
+|---|---|---|---|---|
+| `state` | `table` | yes | `` |  |
+
+### `session.state` (v1)
+
+Read the accepted authoritative state revision and payload.
+
+`session.state() -> table {revision,state}`
+
+- Namespace: `session`
+- Kind: lua
+- Context: server+client
+- Source: `src/luau/luau-script-host.cpp`
+- Owner: `src/luau/luau-script-host.cpp -> session/GUI/tool/metrics/npc owner`
+- Permission: `session.state`
+- Remote-safe: no
+- Side effects: none (read-only)
+- Reversibility: read-only
+- Persistent state: no
+- Emitted events: `luau.session.state.received`, `creative.capability.called`, `creative.capability.denied`, `luau.api.call`
+- Example: `mimita.session.state()`
+- Failure: client reads are local replica only
+
+### `session.request` (v1)
+
+Queue one bounded client request to the server session owner.
+
+`session.request(action: string, payload: table?) -> integer`
+
+- Namespace: `session`
+- Kind: lua
+- Context: client
+- Source: `src/luau/luau-script-host.cpp`
+- Owner: `src/luau/luau-script-host.cpp -> session/GUI/tool/metrics/npc owner`
+- Permission: `session.request`
+- Remote-safe: no
+- Side effects: queues retried request chunks; server may apply or reject
+- Reversibility: reversible
+- Persistent state: no
+- Emitted events: `luau.session.request.received`, `creative.capability.called`, `creative.capability.denied`, `luau.api.call`
+- Example: `mimita.session.request("settings.update", {field="friendly_fire", value=true})`
+- Failure: returns 0 on invalid action, oversized payload, rate limit or queue full
+
+| Arg | Type | Required | Default | Description |
+|---|---|---|---|---|
+| `action` | `string` | yes | `` |  |
+| `payload` | `table` | no | `` | bounded JSON payload <=2 KiB |
+
+### `session.on_request` (v1)
+
+Register server callback receiving session request records.
+
+`session.on_request(fn: function) -> boolean`
+
+- Namespace: `session`
+- Kind: lua
+- Context: server
+- Source: `src/luau/luau-script-host.cpp`
+- Owner: `src/luau/luau-script-host.cpp -> session/GUI/tool/metrics/npc owner`
+- Permission: `session.on_request`
+- Remote-safe: no
+- Side effects: callback invoked on next server tick per request
+- Reversibility: reversible
+- Persistent state: no
+- Emitted events: `luau.session.request.received`, `creative.capability.called`, `creative.capability.denied`, `luau.api.call`
+- Example: `mimita.session.on_request(function(req) end)`
+- Failure: returns false for non-functions
+
+| Arg | Type | Required | Default | Description |
+|---|---|---|---|---|
+| `fn` | `function` | yes | `` |  |
+
+### `session.respond` (v1)
+
+Queue the accepted/rejected result for a session request.
+
+`session.respond(request_id: integer, accepted: boolean, reason: string? = , result: table?, player_id: integer? = 0) -> boolean`
+
+- Namespace: `session`
+- Kind: lua
+- Context: server
+- Source: `src/luau/luau-script-host.cpp`
+- Owner: `src/luau/luau-script-host.cpp -> session/GUI/tool/metrics/npc owner`
+- Permission: `session.respond`
+- Remote-safe: no
+- Side effects: queues reliable result and applies emit rules
+- Reversibility: reversible
+- Persistent state: no
+- Emitted events: `luau.session.request.applied`, `creative.capability.called`, `creative.capability.denied`, `luau.api.call`
+- Example: `mimita.session.respond(req.request_id, true, "", {ok=true})`
+- Failure: returns false for unknown request ids; oversized result rejects
+
+| Arg | Type | Required | Default | Description |
+|---|---|---|---|---|
+| `request_id` | `integer` | yes | `` |  |
+| `accepted` | `boolean` | yes | `` |  |
+| `reason` | `string` | no | `` |  |
+| `result` | `table` | no | `` | bounded JSON <=960 bytes |
+| `player_id` | `integer` | no | `0` | optional disambiguation hint |
+
+### `session.on_response` (v1)
+
+Register client callback for accepted/rejected session responses.
+
+`session.on_response(fn: function) -> boolean`
+
+- Namespace: `session`
+- Kind: lua
+- Context: client
+- Source: `src/luau/luau-script-host.cpp`
+- Owner: `src/luau/luau-script-host.cpp -> session/GUI/tool/metrics/npc owner`
+- Permission: `session.on_response`
+- Remote-safe: no
+- Side effects: callback invoked when a response arrives
+- Reversibility: reversible
+- Persistent state: no
+- Emitted events: `luau.session.response.received`, `creative.capability.called`, `creative.capability.denied`, `luau.api.call`
+- Example: `mimita.session.on_response(function(resp) end)`
+- Failure: returns false for non-functions
+
+| Arg | Type | Required | Default | Description |
+|---|---|---|---|---|
+| `fn` | `function` | yes | `` |  |
+
+### `session.on_state` (v1)
+
+Register client callback when a new accepted session state revision arrives.
+
+`session.on_state(fn: function) -> boolean`
+
+- Namespace: `session`
+- Kind: lua
+- Context: client
+- Source: `src/luau/luau-script-host.cpp`
+- Owner: `src/luau/luau-script-host.cpp -> session/GUI/tool/metrics/npc owner`
+- Permission: `session.on_state`
+- Remote-safe: no
+- Side effects: callback invoked on revision change
+- Reversibility: reversible
+- Persistent state: no
+- Emitted events: `luau.session.state.received`, `creative.capability.called`, `creative.capability.denied`, `luau.api.call`
+- Example: `mimita.session.on_state(function(snapshot) end)`
+- Failure: returns false for non-functions
+
+| Arg | Type | Required | Default | Description |
+|---|---|---|---|---|
+| `fn` | `function` | yes | `` |  |
+
+### `session.open_vote` (v1)
+
+Open a host-override vote for eligible connected non-host players.
+
+`session.open_vote(proposal: string, payload: table?, seconds: number? = 15.0) -> integer`
+
+- Namespace: `session`
+- Kind: lua
+- Context: server
+- Source: `src/luau/luau-script-host.cpp`
+- Owner: `src/luau/luau-script-host.cpp -> session/GUI/tool/metrics/npc owner`
+- Permission: `session.open_vote`
+- Remote-safe: no
+- Side effects: records vote deadline on server ticks and emits opened
+- Reversibility: reversible
+- Persistent state: no
+- Emitted events: `luau.session.vote.opened`, `creative.capability.called`, `creative.capability.denied`, `luau.api.call`
+- Example: `mimita.session.open_vote("force_mode", {mode="shared"}, 15)`
+- Failure: returns 0 when host departed or proposal invalid
+
+| Arg | Type | Required | Default | Description |
+|---|---|---|---|---|
+| `proposal` | `string` | yes | `` |  |
+| `payload` | `table` | no | `` |  |
+| `seconds` | `number` | no | `15.0` |  |
+
+### `session.vote` (v1)
+
+Send one vote choice for an open proposal to the server.
+
+`session.vote(proposal_id: integer, choice: string) -> boolean`
+
+- Namespace: `session`
+- Kind: lua
+- Context: client
+- Source: `src/luau/luau-script-host.cpp`
+- Owner: `src/luau/luau-script-host.cpp -> session/GUI/tool/metrics/npc owner`
+- Permission: `session.vote`
+- Remote-safe: no
+- Side effects: queues bounded vote request through the session request channel
+- Reversibility: reversible
+- Persistent state: no
+- Emitted events: `luau.session.vote.cast`, `creative.capability.called`, `creative.capability.denied`, `luau.api.call`
+- Example: `mimita.session.vote(1, "no")`
+- Failure: returns false for invalid/local denial
+
+| Arg | Type | Required | Default | Description |
+|---|---|---|---|---|
+| `proposal_id` | `integer` | yes | `` |  |
+| `choice` | `string` | yes | `` | yes|no |
+
+### `session.on_vote_resolved` (v1)
+
+Register server callback invoked when a vote resolves.
+
+`session.on_vote_resolved(fn: function) -> boolean`
+
+- Namespace: `session`
+- Kind: lua
+- Context: server
+- Source: `src/luau/luau-script-host.cpp`
+- Owner: `src/luau/luau-script-host.cpp -> session/GUI/tool/metrics/npc owner`
+- Permission: `session.on_vote_resolved`
+- Remote-safe: no
+- Side effects: callback invoked with resolved vote record
+- Reversibility: reversible
+- Persistent state: no
+- Emitted events: `luau.session.vote.resolved`, `creative.capability.called`, `creative.capability.denied`, `luau.api.call`
+- Example: `mimita.session.on_vote_resolved(function(result) end)`
+- Failure: returns false for non-functions
+
+| Arg | Type | Required | Default | Description |
+|---|---|---|---|---|
+| `fn` | `function` | yes | `` |  |
+
+### `session.role` (v1)
+
+Return host, player or none for a player id.
+
+`session.role(player_id: integer) -> string`
+
+- Namespace: `session`
+- Kind: lua
+- Context: server
+- Source: `src/luau/luau-script-host.cpp`
+- Owner: `src/luau/luau-script-host.cpp -> session/GUI/tool/metrics/npc owner`
+- Permission: `session.role`
+- Remote-safe: no
+- Side effects: none (read-only)
+- Reversibility: read-only
+- Persistent state: no
+- Emitted events: `luau.session.role_changed`, `creative.capability.called`, `creative.capability.denied`, `luau.api.call`
+- Example: `mimita.session.role(1)`
+- Failure: unknown/departed host yields none
+
+| Arg | Type | Required | Default | Description |
+|---|---|---|---|---|
+| `player_id` | `integer` | yes | `` |  |
+
+### `session.visibility` (v1)
+
+Define a per-player visibility scope for parts and actor/NPC snapshots.
+
+`session.visibility(scope_id: string, player_ids: array<integer>, members: table?) -> boolean`
+
+- Namespace: `session`
+- Kind: lua
+- Context: server
+- Source: `src/luau/luau-script-host.cpp`
+- Owner: `src/luau/luau-script-host.cpp -> session/GUI/tool/metrics/npc owner`
+- Permission: `session.visibility`
+- Remote-safe: no
+- Side effects: filters physical entity replication and actor snapshot chunks; default unscoped visibility unchanged
+- Reversibility: reversible
+- Persistent state: no
+- Emitted events: `luau.session.request.received`, `creative.capability.called`, `creative.capability.denied`, `luau.api.call`
+- Example: `mimita.session.visibility("private-1", {1}, {parts={10},actors={20}})`
+- Failure: invalid scope id or empty members clear/no-op
+
+| Arg | Type | Required | Default | Description |
+|---|---|---|---|---|
+| `scope_id` | `string` | yes | `` |  |
+| `player_ids` | `array<integer>` | yes | `` |  |
+| `members` | `table` | no | `` | {parts={ids},actors={ids}} |
+
+### `session.visibility_clear` (v1)
+
+Remove one visibility scope.
+
+`session.visibility_clear(scope_id: string) -> boolean`
+
+- Namespace: `session`
+- Kind: lua
+- Context: server
+- Source: `src/luau/luau-script-host.cpp`
+- Owner: `src/luau/luau-script-host.cpp -> session/GUI/tool/metrics/npc owner`
+- Permission: `session.visibility_clear`
+- Remote-safe: no
+- Side effects: restores default visibility for entities only in that scope
+- Reversibility: reversible
+- Persistent state: no
+- Emitted events: `luau.session.request.received`, `creative.capability.called`, `creative.capability.denied`, `luau.api.call`
+- Example: `mimita.session.visibility_clear("private-1")`
+- Failure: unknown scope is a safe no-op
+
+| Arg | Type | Required | Default | Description |
+|---|---|---|---|---|
+| `scope_id` | `string` | yes | `` |  |
+
+### `session.set_player_spawn` (v1)
+
+Assign one player authoritative respawn pose without changing global spawn.
+
+`session.set_player_spawn(player_id: integer, pose: table) -> boolean,string`
+
+- Namespace: `session`
+- Kind: lua
+- Context: server
+- Source: `src/luau/luau-script-host.cpp`
+- Owner: `src/luau/luau-script-host.cpp -> session/GUI/tool/metrics/npc owner`
+- Permission: `session.set_player_spawn`
+- Remote-safe: no
+- Side effects: sets that player duel/respawn pose fields
+- Reversibility: reversible
+- Persistent state: no
+- Emitted events: `luau.session.spawn_assigned`, `creative.capability.called`, `creative.capability.denied`, `luau.api.call`
+- Example: `mimita.session.set_player_spawn(1, {x=0,y=-12,z=2,yaw=0})`
+- Failure: returns false,err for missing player or malformed pose
+
+| Arg | Type | Required | Default | Description |
+|---|---|---|---|---|
+| `player_id` | `integer` | yes | `` |  |
+| `pose` | `table` | yes | `` | {x,y,z,yaw} |
+
+### `log.event` (v1)
+
+Emit bounded script-owned telemetry as luau.script.event.
+
+`log.event(name: string, fields: table?) -> boolean`
+
+- Namespace: `log`
+- Kind: lua
+- Context: server+client
+- Source: `src/luau/luau-script-host.cpp`
+- Owner: `src/luau/luau-script-host.cpp -> session/GUI/tool/metrics/npc owner`
+- Permission: `log.event`
+- Remote-safe: no
+- Side effects: writes luau.script.event with producer=luau_script
+- Reversibility: reversible
+- Persistent state: no
+- Emitted events: `luau.script.event`, `creative.capability.called`, `creative.capability.denied`, `luau.api.call`
+- Example: `mimita.log.event("aim.mode.started", {mode=1})`
+- Failure: returns false and emits luau.script.event.rejected for reserved prefix/invalid name/oversize
+
+| Arg | Type | Required | Default | Description |
+|---|---|---|---|---|
+| `name` | `string` | yes | `` |  |
+| `fields` | `table` | no | `` | bounded <=1 KiB |
+
+### `tool.configure` (v1)
+
+Configure a reusable aim tool definition (beam/scoped/bow/grapple).
+
+`tool.configure(tool_id: string, spec: table) -> boolean,string`
+
+- Namespace: `tool`
+- Kind: lua
+- Context: server
+- Source: `src/luau/luau-script-host.cpp`
+- Owner: `src/luau/luau-script-host.cpp -> session/GUI/tool/metrics/npc owner`
+- Permission: `tool.configure`
+- Remote-safe: no
+- Side effects: updates tool config revision and emits luau.tool.configured
+- Reversibility: reversible
+- Persistent state: no
+- Emitted events: `luau.tool.configured`, `creative.capability.called`, `creative.capability.denied`, `luau.api.call`
+- Example: `mimita.tool.configure("beam", {range=200, damage_per_tick=1})`
+- Failure: returns false,err and emits luau.tool.rejected
+
+| Arg | Type | Required | Default | Description |
+|---|---|---|---|---|
+| `tool_id` | `string` | yes | `` |  |
+| `spec` | `table` | yes | `` |  |
+
+### `tool.equip` (v1)
+
+Equip a configured tool on a player or NPC actor.
+
+`tool.equip(actor_id: integer, tool_id: string) -> boolean,string`
+
+- Namespace: `tool`
+- Kind: lua
+- Context: server
+- Source: `src/luau/luau-script-host.cpp`
+- Owner: `src/luau/luau-script-host.cpp -> session/GUI/tool/metrics/npc owner`
+- Permission: `tool.equip`
+- Remote-safe: no
+- Side effects: initializes ammo and cancels previous tool effects
+- Reversibility: reversible
+- Persistent state: no
+- Emitted events: `luau.tool.equipped`, `creative.capability.called`, `creative.capability.denied`, `luau.api.call`
+- Example: `mimita.tool.equip(1, "scoped")`
+- Failure: returns false,err for unknown actor/tool
+
+| Arg | Type | Required | Default | Description |
+|---|---|---|---|---|
+| `actor_id` | `integer` | yes | `` |  |
+| `tool_id` | `string` | yes | `` |  |
+
+### `tool.unequip` (v1)
+
+Unequip the current tool and cancel its effects.
+
+`tool.unequip(actor_id: integer, reason: string? = unequip) -> boolean,string`
+
+- Namespace: `tool`
+- Kind: lua
+- Context: server
+- Source: `src/luau/luau-script-host.cpp`
+- Owner: `src/luau/luau-script-host.cpp -> session/GUI/tool/metrics/npc owner`
+- Permission: `tool.unequip`
+- Remote-safe: no
+- Side effects: cleans charge/beam/grapple and restores modifiers
+- Reversibility: reversible
+- Persistent state: no
+- Emitted events: `luau.tool.unequipped`, `creative.capability.called`, `creative.capability.denied`, `luau.api.call`
+- Example: `mimita.tool.unequip(1, "switch")`
+- Failure: returns false,err for unknown actor/tool
+
+| Arg | Type | Required | Default | Description |
+|---|---|---|---|---|
+| `actor_id` | `integer` | yes | `` |  |
+| `reason` | `string` | no | `unequip` |  |
+
+### `tool.state` (v1)
+
+Read an actor tool state (equipped, ammo, charge, scales, grapple).
+
+`tool.state(actor_id: integer) -> table`
+
+- Namespace: `tool`
+- Kind: lua
+- Context: server
+- Source: `src/luau/luau-script-host.cpp`
+- Owner: `src/luau/luau-script-host.cpp -> session/GUI/tool/metrics/npc owner`
+- Permission: `tool.state`
+- Remote-safe: no
+- Side effects: none (read-only)
+- Reversibility: read-only
+- Persistent state: no
+- Emitted events: `luau.tool.action`, `creative.capability.called`, `creative.capability.denied`, `luau.api.call`
+- Example: `mimita.tool.state(1)`
+- Failure: returns equipped=false for unknown actor
+
+| Arg | Type | Required | Default | Description |
+|---|---|---|---|---|
+| `actor_id` | `integer` | yes | `` |  |
+
+### `tool.set_action` (v1)
+
+Submit normalized tool action edges for a player or NPC actor.
+
+`tool.set_action(actor_id: integer, action: table) -> boolean,string`
+
+- Namespace: `tool`
+- Kind: lua
+- Context: server
+- Source: `src/luau/luau-script-host.cpp`
+- Owner: `src/luau/luau-script-host.cpp -> session/GUI/tool/metrics/npc owner`
+- Permission: `tool.set_action`
+- Remote-safe: no
+- Side effects: queues edges for next authoritative tool tick
+- Reversibility: reversible
+- Persistent state: no
+- Emitted events: `luau.tool.action`, `creative.capability.called`, `creative.capability.denied`, `luau.api.call`
+- Example: `mimita.tool.set_action(1, {fire_held=true, scope_held=true})`
+- Failure: returns false,err for invalid actor or action
+
+| Arg | Type | Required | Default | Description |
+|---|---|---|---|---|
+| `actor_id` | `integer` | yes | `` |  |
+| `action` | `table` | yes | `` | held/pressed/released edges, duration_ticks, action_id |
+
+### `tool.on_event` (v1)
+
+Register server callback receiving native tool event records.
+
+`tool.on_event(fn: function) -> boolean`
+
+- Namespace: `tool`
+- Kind: lua
+- Context: server
+- Source: `src/luau/luau-script-host.cpp`
+- Owner: `src/luau/luau-script-host.cpp -> session/GUI/tool/metrics/npc owner`
+- Permission: `tool.on_event`
+- Remote-safe: no
+- Side effects: callback invoked for drained luau.tool.* records
+- Reversibility: reversible
+- Persistent state: no
+- Emitted events: `luau.tool.action`, `creative.capability.called`, `creative.capability.denied`, `luau.api.call`
+- Example: `mimita.tool.on_event(function(record) end)`
+- Failure: returns false for non-functions
+
+| Arg | Type | Required | Default | Description |
+|---|---|---|---|---|
+| `fn` | `function` | yes | `` |  |
+
+### `tool.cleanup` (v1)
+
+Cancel tool state, visuals and modifiers for one actor or all.
+
+`tool.cleanup(actor_id: integer? = 0, reason: string? = cleanup) -> boolean`
+
+- Namespace: `tool`
+- Kind: lua
+- Context: server
+- Source: `src/luau/luau-script-host.cpp`
+- Owner: `src/luau/luau-script-host.cpp -> session/GUI/tool/metrics/npc owner`
+- Permission: `tool.cleanup`
+- Remote-safe: no
+- Side effects: removes beam/projectile/grapple visuals and restores modifiers
+- Reversibility: reversible
+- Persistent state: no
+- Emitted events: `luau.tool.cleaned`, `creative.capability.called`, `creative.capability.denied`, `luau.api.call`
+- Example: `mimita.tool.cleanup(1, "mode_change")`
+- Failure: missing actor is a safe no-op
+
+| Arg | Type | Required | Default | Description |
+|---|---|---|---|---|
+| `actor_id` | `integer` | no | `0` | 0 clears all actors |
+| `reason` | `string` | no | `cleanup` |  |
+
+### `tool.visuals` (v1)
+
+Read the last replicated presentation-only tool visuals.
+
+`tool.visuals() -> array<table>`
+
+- Namespace: `tool`
+- Kind: lua
+- Context: client
+- Source: `src/luau/luau-script-host.cpp`
+- Owner: `src/luau/luau-script-host.cpp -> session/GUI/tool/metrics/npc owner`
+- Permission: `tool.visuals`
+- Remote-safe: no
+- Side effects: none (read-only)
+- Reversibility: read-only
+- Persistent state: no
+- Emitted events: `luau.tool.visuals.received`, `creative.capability.called`, `creative.capability.denied`, `luau.api.call`
+- Example: `mimita.tool.visuals()`
+- Failure: returns an empty array before any snapshot
+
+### `combat.raycast` (v1)
+
+Camera-accurate server ray query with ordered body-region actor hits and world obstruction.
+
+`combat.raycast(actor_id: integer, max_distance: number? = 200.0, opts: table?) -> table,nil|err`
+
+- Namespace: `combat`
+- Kind: lua
+- Context: server
+- Source: `src/luau/luau-script-host.cpp`
+- Owner: `src/luau/luau-script-host.cpp -> session/GUI/tool/metrics/npc owner`
+- Permission: `combat.raycast`
+- Remote-safe: no
+- Side effects: none (read-only query)
+- Reversibility: read-only
+- Persistent state: no
+- Emitted events: `luau.tool.action`, `creative.capability.called`, `creative.capability.denied`, `luau.api.call`
+- Example: `mimita.combat.raycast(1, 200)`
+- Failure: returns nil,err for unknown actor
+
+| Arg | Type | Required | Default | Description |
+|---|---|---|---|---|
+| `actor_id` | `integer` | yes | `` |  |
+| `max_distance` | `number` | no | `200.0` |  |
+| `opts` | `table` | no | `` | optional origin/forward |
+
+### `combat.apply_damage` (v1)
+
+Apply attributed actor damage through the shared damage owner with damage-id dedupe.
+
+`combat.apply_damage(spec: table) -> table,nil|err`
+
+- Namespace: `combat`
+- Kind: lua
+- Context: server
+- Source: `src/luau/luau-script-host.cpp`
+- Owner: `src/luau/luau-script-host.cpp -> session/GUI/tool/metrics/npc owner`
+- Permission: `combat.apply_damage`
+- Remote-safe: no
+- Side effects: applies damage once and emits native damage/tool events
+- Reversibility: reversible
+- Persistent state: no
+- Emitted events: `server.damage.applied`, `creative.capability.called`, `creative.capability.denied`, `luau.api.call`
+- Example: `mimita.combat.apply_damage({attacker_id=1, victim_id=2, amount=15, body_part="torso", damage_id="d1", tool="scoped"})`
+- Failure: returns nil,err for invalid spec; duplicate ids reject without second damage
+
+| Arg | Type | Required | Default | Description |
+|---|---|---|---|---|
+| `spec` | `table` | yes | `` | attacker/victim/amount/body_part/damage_id/tool |
+
+### `motion.set_actor_modifiers` (v1)
+
+Set per-actor presentation/movement scale modifiers.
+
+`motion.set_actor_modifiers(actor_id: integer, modifiers: table) -> boolean,string`
+
+- Namespace: `motion`
+- Kind: lua
+- Context: server
+- Source: `src/luau/luau-script-host.cpp`
+- Owner: `src/luau/luau-script-host.cpp -> session/GUI/tool/metrics/npc owner`
+- Permission: `motion.set_actor_modifiers`
+- Remote-safe: no
+- Side effects: applies server movement and client FOV/sensitivity scales for that actor only
+- Reversibility: reversible
+- Persistent state: no
+- Emitted events: `luau.tool.modifiers`, `creative.capability.called`, `creative.capability.denied`, `luau.api.call`
+- Example: `mimita.motion.set_actor_modifiers(1, {speed_scale=0.5, fov_scale=0.5, sensitivity_scale=0.5, reason="scope"})`
+- Failure: returns false,err for unknown actor
+
+| Arg | Type | Required | Default | Description |
+|---|---|---|---|---|
+| `actor_id` | `integer` | yes | `` |  |
+| `modifiers` | `table` | yes | `` | {speed_scale,fov_scale,sensitivity_scale,reason} |
+
+### `motion.clear_actor_modifiers` (v1)
+
+Clear explicit per-actor modifiers.
+
+`motion.clear_actor_modifiers(actor_id: integer, reason: string? = clear) -> boolean,string`
+
+- Namespace: `motion`
+- Kind: lua
+- Context: server
+- Source: `src/luau/luau-script-host.cpp`
+- Owner: `src/luau/luau-script-host.cpp -> session/GUI/tool/metrics/npc owner`
+- Permission: `motion.clear_actor_modifiers`
+- Remote-safe: no
+- Side effects: restores that actor scales
+- Reversibility: reversible
+- Persistent state: no
+- Emitted events: `luau.tool.modifiers`, `creative.capability.called`, `creative.capability.denied`, `luau.api.call`
+- Example: `mimita.motion.clear_actor_modifiers(1, "unscope")`
+- Failure: returns false,err for unknown actor
+
+| Arg | Type | Required | Default | Description |
+|---|---|---|---|---|
+| `actor_id` | `integer` | yes | `` |  |
+| `reason` | `string` | no | `clear` |  |
+
+### `metrics.configure` (v1)
+
+Configure fixed-tick view sampling windows and gap thresholds.
+
+`metrics.configure(spec: table) -> boolean,string`
+
+- Namespace: `metrics`
+- Kind: lua
+- Context: server
+- Source: `src/luau/luau-script-host.cpp`
+- Owner: `src/luau/luau-script-host.cpp -> session/GUI/tool/metrics/npc owner`
+- Permission: `metrics.configure`
+- Remote-safe: no
+- Side effects: updates metrics aggregation config
+- Reversibility: reversible
+- Persistent state: no
+- Emitted events: `luau.metrics.window`, `creative.capability.called`, `creative.capability.denied`, `luau.api.call`
+- Example: `mimita.metrics.configure({sample_ticks=2, window_ticks=120})`
+- Failure: returns false,err on invalid ranges
+
+| Arg | Type | Required | Default | Description |
+|---|---|---|---|---|
+| `spec` | `table` | yes | `` |  |
+
+### `metrics.report` (v1)
+
+Publish per-player accuracy/tracking/damage stats for the next metrics window.
+
+`metrics.report(player_id: integer, stats: table) -> boolean,string`
+
+- Namespace: `metrics`
+- Kind: lua
+- Context: server
+- Source: `src/luau/luau-script-host.cpp`
+- Owner: `src/luau/luau-script-host.cpp -> session/GUI/tool/metrics/npc owner`
+- Permission: `metrics.report`
+- Remote-safe: no
+- Side effects: updates metrics aggregation stats
+- Reversibility: reversible
+- Persistent state: no
+- Emitted events: `luau.metrics.window`, `creative.capability.called`, `creative.capability.denied`, `luau.api.call`
+- Example: `mimita.metrics.report(1, {shots=10, hits=7, accuracy=0.7})`
+- Failure: returns false,err for missing player id/table
+
+| Arg | Type | Required | Default | Description |
+|---|---|---|---|---|
+| `player_id` | `integer` | yes | `` |  |
+| `stats` | `table` | yes | `` |  |
+
+### `metrics.note_target_switch` (v1)
+
+Mark a deliberate target switch for smoothness exclusion.
+
+`metrics.note_target_switch(player_id: integer) -> boolean`
+
+- Namespace: `metrics`
+- Kind: lua
+- Context: server
+- Source: `src/luau/luau-script-host.cpp`
+- Owner: `src/luau/luau-script-host.cpp -> session/GUI/tool/metrics/npc owner`
+- Permission: `metrics.note_target_switch`
+- Remote-safe: no
+- Side effects: records switch exclusion span
+- Reversibility: reversible
+- Persistent state: no
+- Emitted events: `luau.metrics.window`, `creative.capability.called`, `creative.capability.denied`, `luau.api.call`
+- Example: `mimita.metrics.note_target_switch(1)`
+- Failure: returns false for missing player id
+
+| Arg | Type | Required | Default | Description |
+|---|---|---|---|---|
+| `player_id` | `integer` | yes | `` |  |
+
+### `metrics.feedback_share` (v1)
+
+Share one personal feedback window with chosen recipients.
+
+`metrics.feedback_share(owner_id: integer, window_id: integer, target_ids: array<integer>, include_raw: boolean? = False) -> boolean,string`
+
+- Namespace: `metrics`
+- Kind: lua
+- Context: server
+- Source: `src/luau/luau-script-host.cpp`
+- Owner: `src/luau/luau-script-host.cpp -> session/GUI/tool/metrics/npc owner`
+- Permission: `metrics.feedback_share`
+- Remote-safe: no
+- Side effects: marks window shared and emits feedback events
+- Reversibility: reversible
+- Persistent state: no
+- Emitted events: `luau.metrics.feedback.shared`, `creative.capability.called`, `creative.capability.denied`, `luau.api.call`
+- Example: `mimita.metrics.feedback_share(1, 1, {2}, false)`
+- Failure: returns false,reason for unknown/not-owner window
+
+| Arg | Type | Required | Default | Description |
+|---|---|---|---|---|
+| `owner_id` | `integer` | yes | `` |  |
+| `window_id` | `integer` | yes | `` |  |
+| `target_ids` | `array<integer>` | yes | `` |  |
+| `include_raw` | `boolean` | no | `False` |  |
+
+### `metrics.feedback_revoke` (v1)
+
+Revoke sharing for one personal feedback window.
+
+`metrics.feedback_revoke(owner_id: integer, window_id: integer) -> boolean,string`
+
+- Namespace: `metrics`
+- Kind: lua
+- Context: server
+- Source: `src/luau/luau-script-host.cpp`
+- Owner: `src/luau/luau-script-host.cpp -> session/GUI/tool/metrics/npc owner`
+- Permission: `metrics.feedback_revoke`
+- Remote-safe: no
+- Side effects: marks window revoked immediately
+- Reversibility: reversible
+- Persistent state: no
+- Emitted events: `luau.metrics.feedback.revoked`, `creative.capability.called`, `creative.capability.denied`, `luau.api.call`
+- Example: `mimita.metrics.feedback_revoke(1, 1)`
+- Failure: returns false,reason for unknown/not-owner window
+
+| Arg | Type | Required | Default | Description |
+|---|---|---|---|---|
+| `owner_id` | `integer` | yes | `` |  |
+| `window_id` | `integer` | yes | `` |  |
+
+### `metrics.feedback_get` (v1)
+
+Read a feedback window when requester is owner or permitted recipient.
+
+`metrics.feedback_get(requester_id: integer, window_id: integer) -> table|nil,string`
+
+- Namespace: `metrics`
+- Kind: lua
+- Context: server
+- Source: `src/luau/luau-script-host.cpp`
+- Owner: `src/luau/luau-script-host.cpp -> session/GUI/tool/metrics/npc owner`
+- Permission: `metrics.feedback_get`
+- Remote-safe: no
+- Side effects: none (read-only)
+- Reversibility: read-only
+- Persistent state: no
+- Emitted events: `luau.metrics.feedback.received`, `creative.capability.called`, `creative.capability.denied`, `luau.api.call`
+- Example: `mimita.metrics.feedback_get(2, 1)`
+- Failure: returns nil,reason when access denied
+
+| Arg | Type | Required | Default | Description |
+|---|---|---|---|---|
+| `requester_id` | `integer` | yes | `` |  |
+| `window_id` | `integer` | yes | `` |  |
+
+### `metrics.load_window` (v1)
+
+Emit a measured participant load window record.
+
+`metrics.load_window(spec: table) -> boolean`
+
+- Namespace: `metrics`
+- Kind: lua
+- Context: server
+- Source: `src/luau/luau-script-host.cpp`
+- Owner: `src/luau/luau-script-host.cpp -> session/GUI/tool/metrics/npc owner`
+- Permission: `metrics.load_window`
+- Remote-safe: no
+- Side effects: writes luau.metrics.load.window
+- Reversibility: reversible
+- Persistent state: no
+- Emitted events: `luau.metrics.load.window`, `creative.capability.called`, `creative.capability.denied`, `luau.api.call`
+- Example: `mimita.metrics.load_window({participants=10, tick_p50_ms=1.0, tick_p95_ms=2.0, tick_p99_ms=3.0})`
+- Failure: returns false for non-table input
+
+| Arg | Type | Required | Default | Description |
+|---|---|---|---|---|
+| `spec` | `table` | yes | `` |  |
+
+### `npc.set_tuning` (v1)
+
+Set validated NPC aim error, attack frequency, health, loadout/tool policy and movement profile.
+
+`npc.set_tuning(actor_id: integer, tuning: table) -> boolean,string`
+
+- Namespace: `npc`
+- Kind: lua
+- Context: server
+- Source: `src/luau/luau-script-host.cpp`
+- Owner: `src/luau/luau-script-host.cpp -> session/GUI/tool/metrics/npc owner`
+- Permission: `npc.set_tuning`
+- Remote-safe: no
+- Side effects: stores tuning for that NPC actor
+- Reversibility: reversible
+- Persistent state: no
+- Emitted events: `luau.tool.action`, `creative.capability.called`, `creative.capability.denied`, `luau.api.call`
+- Example: `mimita.npc.set_tuning(2, {aim_error_deg=2, attack_rate_hz=1, attacks_enabled=true})`
+- Failure: returns false,err for invalid values
+
+| Arg | Type | Required | Default | Description |
+|---|---|---|---|---|
+| `actor_id` | `integer` | yes | `` |  |
+| `tuning` | `table` | yes | `` |  |
+
+### `npc.set_policy` (v1)
+
+Set NPC strafe policy (left_right, mirror, anti_mirror).
+
+`npc.set_policy(actor_id: integer, policy: table) -> boolean,string`
+
+- Namespace: `npc`
+- Kind: lua
+- Context: server
+- Source: `src/luau/luau-script-host.cpp`
+- Owner: `src/luau/luau-script-host.cpp -> session/GUI/tool/metrics/npc owner`
+- Permission: `npc.set_policy`
+- Remote-safe: no
+- Side effects: stores policy for that NPC actor
+- Reversibility: reversible
+- Persistent state: no
+- Emitted events: `luau.tool.action`, `creative.capability.called`, `creative.capability.denied`, `luau.api.call`
+- Example: `mimita.npc.set_policy(2, {kind="mirror", interval_ticks=60, reaction_ticks=6})`
+- Failure: returns false,err for invalid kind/timings
+
+| Arg | Type | Required | Default | Description |
+|---|---|---|---|---|
+| `actor_id` | `integer` | yes | `` |  |
+| `policy` | `table` | yes | `` |  |
+
+### `npc.policy_step` (v1)
+
+Compute one deterministic NPC movement/aim/cadence decision from an observation.
+
+`npc.policy_step(actor_id: integer, observation: table) -> table,nil|err`
+
+- Namespace: `npc`
+- Kind: lua
+- Context: server
+- Source: `src/luau/luau-script-host.cpp`
+- Owner: `src/luau/luau-script-host.cpp -> session/GUI/tool/metrics/npc owner`
+- Permission: `npc.policy_step`
+- Remote-safe: no
+- Side effects: advances policy state
+- Reversibility: reversible
+- Persistent state: no
+- Emitted events: `luau.tool.action`, `creative.capability.called`, `creative.capability.denied`, `luau.api.call`
+- Example: `mimita.npc.policy_step(2, {npc_x=0, player_x=4, tick=60})`
+- Failure: returns nil,err for malformed observation
+
+| Arg | Type | Required | Default | Description |
+|---|---|---|---|---|
+| `actor_id` | `integer` | yes | `` |  |
+| `observation` | `table` | yes | `` |  |
+
+### `npc.action` (v1)
+
+Validate and normalize scripted NPC tool action edges (no forwarding).
+
+`npc.action(actor_id: integer, action: table) -> table,nil|err`
+
+- Namespace: `npc`
+- Kind: lua
+- Context: server
+- Source: `src/luau/luau-script-host.cpp`
+- Owner: `src/luau/luau-script-host.cpp -> session/GUI/tool/metrics/npc owner`
+- Permission: `npc.action`
+- Remote-safe: no
+- Side effects: updates per-actor edge memory
+- Reversibility: reversible
+- Persistent state: no
+- Emitted events: `luau.tool.action`, `creative.capability.called`, `creative.capability.denied`, `luau.api.call`
+- Example: `mimita.npc.action(2, {tool_id="beam", fire_held=true})`
+- Failure: returns nil,err for invalid action
+
+| Arg | Type | Required | Default | Description |
+|---|---|---|---|---|
+| `actor_id` | `integer` | yes | `` |  |
+| `action` | `table` | yes | `` |  |
+
+### `npc.clear_actor` (v1)
+
+Remove NPC tuning, policy and action edge state for one actor or all.
+
+`npc.clear_actor(actor_id: integer? = 0) -> boolean`
+
+- Namespace: `npc`
+- Kind: lua
+- Context: server
+- Source: `src/luau/luau-script-host.cpp`
+- Owner: `src/luau/luau-script-host.cpp -> session/GUI/tool/metrics/npc owner`
+- Permission: `npc.clear_actor`
+- Remote-safe: no
+- Side effects: clears per-actor policy/action state
+- Reversibility: reversible
+- Persistent state: no
+- Emitted events: `luau.tool.action`, `creative.capability.called`, `creative.capability.denied`, `luau.api.call`
+- Example: `mimita.npc.clear_actor(2)`
+- Failure: unknown actor is a safe no-op
+
+| Arg | Type | Required | Default | Description |
+|---|---|---|---|---|
+| `actor_id` | `integer` | no | `0` |  |
+
+### `metrics.load_context` (v1)
+
+Configure a measured participant load stage; host records per-tick timings and emits luau.metrics.load.window on the interval.
+
+`metrics.load_context(context: table) -> boolean,string`
+
+- Namespace: `metrics`
+- Kind: lua
+- Context: server
+- Source: `src/luau/luau-script-host.cpp`
+- Owner: `src/luau/luau-script-host.cpp -> session/GUI/tool/metrics/npc owner`
+- Permission: `metrics.load_context`
+- Remote-safe: no
+- Side effects: resets load tick sample window and emits measured load window at interval
+- Reversibility: reversible
+- Persistent state: no
+- Emitted events: `luau.metrics.load.window`, `creative.capability.called`, `creative.capability.denied`, `luau.api.call`
+- Example: `mimita.metrics.load_context({participants=10, interval_ticks=120, hardware="host"})`
+- Failure: returns false,error for invalid table/ranges
+
+| Arg | Type | Required | Default | Description |
+|---|---|---|---|---|
+| `context` | `table` | yes | `` | participants, mode_mix, bandwidth_kb_s, memory_mb, errors, dropped_samples, hardware, interval_ticks |
 

@@ -5,17 +5,24 @@ Spec [Multiplayer Luau Aim Trainer](../specs/gamemodes/aim-trainer-multiplayer.m
 This is a research and implementation planning handoff. No new runtime proof
 has been collected in this activation.
 
-## Prompt for the next agent
+## Copy-ready prompt for the agent expanding the issue
 
 Own the research and readiness of issue `issue-61d8a9f0c427`. Read the original
-user context, the spec, AGENTS.md, the router and all selected owner specs.
+user context and decisions `ctx-6cb8d6fd1bfa`, the spec, the
+[proof contract](../specs/gamemodes/aim-trainer-multiplayer-proof.md),
+AGENTS.md, the router and all selected owner specs. Expand the issue with
+evidence for every proof row. Complete research and produce a cold, executable
+implementation plan before claiming readiness.
 Trace each requirement from creator authoring through client input, server
 validation, simulation, replication and visible result. Classify each as
 available, partial, missing or unverified with exact functions and evidence.
 Inspect existing issues and reuse their owners. Identify the smallest generic
 Luau bindings needed for any gaps. Produce an ordered task list with
 dependencies, acceptance events, negative cases and pinned runtime scenarios.
-Record decisions and unresolved questions in the issue. Do not mark a behavior
+Record decisions and unresolved questions in the issue. For each row, identify
+the actual event owner and source location, needed new events, run scenario,
+expected values, failure path, and artifact/journal location. Trace GUI clicks
+through the real visible control and server response. Do not mark a behavior
 proven from source inspection or a build. Obtain decisions for material
 ambiguities before implementing their dependent behavior. Follow the shared
 dev-loop build authority and preserve other agents' processes and edits.
@@ -85,19 +92,16 @@ private input. Negative tests must show rejection and unchanged state.
 Build success, source inspection, live behavior and human acceptance are
 separate evidence. Keep missing evidence open on the issue.
 
-## Decisions to ask the creator
+## Confirmed creator decisions
 
-- Should each player have a private practice arena, or should all 100 share
-  targets and NPCs? Can the host choose both?
-- Should host settings apply to everyone immediately, or can players choose
-  personal difficulty and mode? What happens when the host leaves?
-- Does the beam consume ammo on every held tick even on a miss? Is it allowed
-  to pass through targets? The draft assumes one first contact.
-- Does unscoped sniper fire work? Does unscoping reset charge? Should scope
-  scale the actual FOV angle or use an optical zoom factor?
-- Does the hook bounce until an eligible contact or attach on its first
-  contact? How is it released, and can it attach to moving actors?
-- Does bow release fire, and should a cancelled charge consume ammo? Is the
-  stuck visual lifetime 60 client ticks or 60 server ticks?
-- Should smoothness be shown privately as a trend or shared as a score?
-  Which movement and reaction presets should be available to non-hosts?
+Context `ctx-6cb8d6fd1bfa` confirms host-selectable shared, private and mixed
+spaces. Players choose modes individually and can vote against a host's forced
+mode. The beam affects one NPC. Unscoped sniper fire uses minimum charge.
+The grapple attaches on first contact. Smoothness is personal feedback that
+can be shared later.
+
+## Remaining decisions
+
+Ask about vote quorum, timing and ties, host departure, beam ammo on misses,
+scope reset on unscoping, bow cancellation and stuck visual lifetime, and
+sharing consent. Keep these separate from the confirmed decisions.

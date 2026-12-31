@@ -1,0 +1,471 @@
+{
+  "run_dir": "logs\\2026-12-31\\20261231_032251",
+  "journal": "logs\\2026-12-31\\20261231_032251\\client-01\\events.jsonl",
+  "runtime": [
+    {
+      "tick": 0,
+      "constraint_count": 0,
+      "rope_count": 0,
+      "runtime_generation": 1
+    },
+    {
+      "tick": 0,
+      "constraint_count": 0,
+      "rope_count": 0,
+      "runtime_generation": 2
+    },
+    {
+      "tick": 0,
+      "constraint_count": 0,
+      "rope_count": 0,
+      "runtime_generation": 3
+    },
+    {
+      "tick": 0,
+      "constraint_count": 0,
+      "rope_count": 0,
+      "runtime_generation": 4
+    },
+    {
+      "tick": 0,
+      "constraint_count": 0,
+      "rope_count": 0,
+      "runtime_generation": 5
+    },
+    {
+      "tick": 0,
+      "constraint_count": 0,
+      "rope_count": 0,
+      "runtime_generation": 6
+    },
+    {
+      "tick": 0,
+      "constraint_count": 0,
+      "rope_count": 0,
+      "runtime_generation": 7
+    },
+    {
+      "tick": 0,
+      "constraint_count": 0,
+      "rope_count": 0,
+      "runtime_generation": 8
+    },
+    {
+      "tick": 0,
+      "constraint_count": 0,
+      "rope_count": 0,
+      "runtime_generation": 9
+    },
+    {
+      "tick": 0,
+      "constraint_count": 0,
+      "rope_count": 0,
+      "runtime_generation": 10
+    },
+    {
+      "tick": 0,
+      "constraint_count": 0,
+      "rope_count": 0,
+      "runtime_generation": 11
+    },
+    {
+      "tick": 0,
+      "constraint_count": 0,
+      "rope_count": 0,
+      "runtime_generation": 12
+    },
+    {
+      "tick": 0,
+      "constraint_count": 0,
+      "rope_count": 0,
+      "runtime_generation": 13
+    },
+    {
+      "tick": 0,
+      "constraint_count": 0,
+      "rope_count": 0,
+      "runtime_generation": 14
+    },
+    {
+      "tick": 0,
+      "constraint_count": 0,
+      "rope_count": 0,
+      "runtime_generation": 15
+    },
+    {
+      "tick": 0,
+      "constraint_count": 0,
+      "rope_count": 0,
+      "runtime_generation": 16
+    },
+    {
+      "tick": 0,
+      "constraint_count": 0,
+      "rope_count": 0,
+      "runtime_generation": 17
+    },
+    {
+      "tick": 0,
+      "constraint_count": 0,
+      "rope_count": 0,
+      "runtime_generation": 18
+    },
+    {
+      "tick": 0,
+      "constraint_count": 0,
+      "rope_count": 0,
+      "runtime_generation": 19
+    },
+    {
+      "tick": 0,
+      "constraint_count": 0,
+      "rope_count": 0,
+      "runtime_generation": 20
+    },
+    {
+      "tick": 0,
+      "constraint_count": 0,
+      "rope_count": 0,
+      "runtime_generation": 21
+    },
+    {
+      "tick": 0,
+      "constraint_count": 0,
+      "rope_count": 0,
+      "runtime_generation": 22
+    },
+    {
+      "tick": 0,
+      "constraint_count": 0,
+      "rope_count": 0,
+      "runtime_generation": 23
+    },
+    {
+      "tick": 0,
+      "constraint_count": 1,
+      "rope_count": 0,
+      "runtime_generation": 24
+    },
+    {
+      "tick": 0,
+      "constraint_count": 1,
+      "rope_count": 0,
+      "runtime_generation": 25
+    },
+    {
+      "tick": 0,
+      "constraint_count": 1,
+      "rope_count": 0,
+      "runtime_generation": 26
+    },
+    {
+      "tick": 0,
+      "constraint_count": 2,
+      "rope_count": 0,
+      "runtime_generation": 27
+    },
+    {
+      "tick": 0,
+      "constraint_count": 1,
+      "rope_count": 0,
+      "runtime_generation": 28
+    },
+    {
+      "tick": 0,
+      "constraint_count": 2,
+      "rope_count": 0,
+      "runtime_generation": 29
+    },
+    {
+      "tick": 0,
+      "constraint_count": 3,
+      "rope_count": 0,
+      "runtime_generation": 30
+    },
+    {
+      "tick": 0,
+      "constraint_count": 4,
+      "rope_count": 0,
+      "runtime_generation": 31
+    },
+    {
+      "tick": 0,
+      "constraint_count": 5,
+      "rope_count": 0,
+      "runtime_generation": 32
+    },
+    {
+      "tick": 0,
+      "constraint_count": 6,
+      "rope_count": 0,
+      "runtime_generation": 33
+    },
+    {
+      "tick": 0,
+      "constraint_count": 7,
+      "rope_count": 1,
+      "runtime_generation": 34
+    },
+    {
+      "tick": 0,
+      "constraint_count": 8,
+      "rope_count": 1,
+      "runtime_generation": 35
+    },
+    {
+      "tick": 0,
+      "constraint_count": 8,
+      "rope_count": 1,
+      "runtime_generation": 36
+    },
+    {
+      "tick": 0,
+      "constraint_count": 7,
+      "rope_count": 1,
+      "runtime_generation": 37
+    },
+    {
+      "tick": 0,
+      "constraint_count": 7,
+      "rope_count": 1,
+      "runtime_generation": 38
+    },
+    {
+      "tick": 0,
+      "constraint_count": 7,
+      "rope_count": 1,
+      "runtime_generation": 39
+    },
+    {
+      "tick": 0,
+      "constraint_count": 7,
+      "rope_count": 1,
+      "runtime_generation": 40
+    },
+    {
+      "tick": 0,
+      "constraint_count": 7,
+      "rope_count": 1,
+      "runtime_generation": 41
+    }
+  ],
+  "constraints": {
+    "hinge1": {
+      "kind": "hinge",
+      "sample_count": 143,
+      "ticks": [
+        0,
+        852
+      ],
+      "distance_min_m": 0.0,
+      "distance_max_m": 0.0,
+      "distance_range_m": 0.0,
+      "distance_error_abs_max_m": 0.0,
+      "anchor_error_max_m": 0.0,
+      "axis_error_max_deg": 0.11191,
+      "orientation_error_max_deg": 0.0,
+      "dynamic_direction_reversals": 0,
+      "dynamic_motion_extent_m": 1.97575,
+      "late_speed_max_mps": 4.91642,
+      "late_distance_range_m": 0.0,
+      "late_anchor_error_max_m": 0.0,
+      "late_axis_error_max_deg": 0.0,
+      "late_orientation_error_max_deg": 0.0,
+      "angular_speed_min_radps": -9.3727,
+      "angular_speed_max_radps": 0.65342,
+      "late_angular_speed_mean_radps": -0.12866,
+      "target_angular_speed_radps": 0.0,
+      "nonfinite_count": 0,
+      "late_anchor_error_m_limit": 0.02,
+      "late_anchor_error_m_ok": true,
+      "late_axis_error_deg_limit": 1.0,
+      "late_axis_error_deg_ok": true
+    },
+    "motor1": {
+      "kind": "motor",
+      "sample_count": 143,
+      "ticks": [
+        0,
+        852
+      ],
+      "distance_min_m": 0.0,
+      "distance_max_m": 0.0,
+      "distance_range_m": 0.0,
+      "distance_error_abs_max_m": 0.0,
+      "anchor_error_max_m": 0.0,
+      "axis_error_max_deg": 0.0,
+      "orientation_error_max_deg": 0.0,
+      "dynamic_direction_reversals": 0,
+      "dynamic_motion_extent_m": 2.0,
+      "late_speed_max_mps": 5.43317,
+      "late_distance_range_m": 0.0,
+      "late_anchor_error_max_m": 0.0,
+      "late_axis_error_max_deg": 0.0,
+      "late_orientation_error_max_deg": 0.0,
+      "angular_speed_min_radps": 0.0,
+      "angular_speed_max_radps": 2.0,
+      "late_angular_speed_mean_radps": 2.0,
+      "target_angular_speed_radps": 2.0,
+      "nonfinite_count": 0,
+      "late_anchor_error_m_limit": 0.02,
+      "late_anchor_error_m_ok": true,
+      "late_axis_error_deg_limit": 1.0,
+      "late_axis_error_deg_ok": true,
+      "target_speed_ok": true
+    },
+    "point1": {
+      "kind": "point",
+      "sample_count": 143,
+      "ticks": [
+        0,
+        852
+      ],
+      "distance_min_m": 0.0,
+      "distance_max_m": 0.64431,
+      "distance_range_m": 0.64431,
+      "distance_error_abs_max_m": 0.64431,
+      "anchor_error_max_m": 0.64431,
+      "axis_error_max_deg": 162.53903,
+      "orientation_error_max_deg": 0.0,
+      "dynamic_direction_reversals": 7,
+      "dynamic_motion_extent_m": 1.93863,
+      "late_speed_max_mps": 6.86463,
+      "late_distance_range_m": 0.0,
+      "late_anchor_error_max_m": 0.0,
+      "late_axis_error_max_deg": 158.01624,
+      "late_orientation_error_max_deg": 0.0,
+      "angular_speed_min_radps": -1.62575,
+      "angular_speed_max_radps": 1.9705,
+      "late_angular_speed_mean_radps": 0.19986,
+      "target_angular_speed_radps": 0.0,
+      "nonfinite_count": 0,
+      "late_anchor_error_m_limit": 0.02,
+      "late_anchor_error_m_ok": true,
+      "anchor_error_m_limit": 0.05,
+      "anchor_error_m_ok": false
+    },
+    "rod1": {
+      "kind": "rod",
+      "sample_count": 143,
+      "ticks": [
+        0,
+        852
+      ],
+      "distance_min_m": 5.0,
+      "distance_max_m": 5.03283,
+      "distance_range_m": 0.03283,
+      "distance_error_abs_max_m": 0.03283,
+      "anchor_error_max_m": 0.0,
+      "axis_error_max_deg": 22.3803,
+      "orientation_error_max_deg": 0.0,
+      "dynamic_direction_reversals": 63,
+      "dynamic_motion_extent_m": 9.99425,
+      "late_speed_max_mps": 11.22697,
+      "late_distance_range_m": 0.00501,
+      "late_anchor_error_max_m": 0.0,
+      "late_axis_error_max_deg": 22.3803,
+      "late_orientation_error_max_deg": 0.0,
+      "angular_speed_min_radps": 0.0,
+      "angular_speed_max_radps": 0.0,
+      "late_angular_speed_mean_radps": 0.0,
+      "target_angular_speed_radps": 0.0,
+      "nonfinite_count": 0,
+      "distance_error_abs_m_limit": 0.05,
+      "distance_error_abs_m_ok": true
+    },
+    "rope1": {
+      "kind": "rope",
+      "sample_count": 143,
+      "ticks": [
+        0,
+        852
+      ],
+      "distance_min_m": 15.0,
+      "distance_max_m": 20.09424,
+      "distance_range_m": 5.09424,
+      "distance_error_abs_max_m": 5.0,
+      "anchor_error_max_m": 0.0,
+      "axis_error_max_deg": 0.0,
+      "orientation_error_max_deg": 0.0,
+      "dynamic_direction_reversals": 51,
+      "dynamic_motion_extent_m": 5.09424,
+      "late_speed_max_mps": 0.59344,
+      "late_distance_range_m": 0.00024,
+      "late_anchor_error_max_m": 0.0,
+      "late_axis_error_max_deg": 0.0,
+      "late_orientation_error_max_deg": 0.0,
+      "angular_speed_min_radps": 0.0,
+      "angular_speed_max_radps": 0.0,
+      "late_angular_speed_mean_radps": 0.0,
+      "target_angular_speed_radps": 0.0,
+      "nonfinite_count": 0,
+      "endpoint_distance_max_m_limit": 20.25,
+      "endpoint_distance_max_m_ok": true
+    },
+    "spring1": {
+      "kind": "spring",
+      "sample_count": 143,
+      "ticks": [
+        0,
+        852
+      ],
+      "distance_min_m": 7.0,
+      "distance_max_m": 9.38437,
+      "distance_range_m": 2.38437,
+      "distance_error_abs_max_m": 4.38437,
+      "anchor_error_max_m": 0.0,
+      "axis_error_max_deg": 0.0,
+      "orientation_error_max_deg": 0.0,
+      "dynamic_direction_reversals": 57,
+      "dynamic_motion_extent_m": 2.38437,
+      "late_speed_max_mps": 0.62892,
+      "late_distance_range_m": 0.01642,
+      "late_anchor_error_max_m": 0.0,
+      "late_axis_error_max_deg": 0.0,
+      "late_orientation_error_max_deg": 0.0,
+      "angular_speed_min_radps": 0.0,
+      "angular_speed_max_radps": 0.0,
+      "late_angular_speed_mean_radps": 0.0,
+      "target_angular_speed_radps": 0.0,
+      "nonfinite_count": 0,
+      "late_distance_range_m_limit": 0.05,
+      "oscillation_ok": true,
+      "settled_position_ok": true
+    },
+    "weld1": {
+      "kind": "weld",
+      "sample_count": 143,
+      "ticks": [
+        0,
+        852
+      ],
+      "distance_min_m": 0.0,
+      "distance_max_m": 0.04688,
+      "distance_range_m": 0.04688,
+      "distance_error_abs_max_m": 0.04688,
+      "anchor_error_max_m": 0.04688,
+      "axis_error_max_deg": 0.29674,
+      "orientation_error_max_deg": 0.29871,
+      "dynamic_direction_reversals": 23,
+      "dynamic_motion_extent_m": 8.00552,
+      "late_speed_max_mps": 0.00145,
+      "late_distance_range_m": 7e-05,
+      "late_anchor_error_max_m": 7e-05,
+      "late_axis_error_max_deg": 0.0,
+      "late_orientation_error_max_deg": 0.0,
+      "angular_speed_min_radps": -0.29106,
+      "angular_speed_max_radps": 0.06429,
+      "late_angular_speed_mean_radps": -0.0003,
+      "target_angular_speed_radps": 0.0,
+      "nonfinite_count": 0,
+      "late_anchor_error_m_limit": 0.02,
+      "late_anchor_error_m_ok": true,
+      "late_orientation_error_deg_limit": 0.5,
+      "late_orientation_error_deg_ok": true,
+      "anchor_error_m_limit": 0.1,
+      "anchor_error_m_ok": true,
+      "orientation_error_deg_limit": 5.0,
+      "orientation_error_deg_ok": true
+    }
+  }
+}

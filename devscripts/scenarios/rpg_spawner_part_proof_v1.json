@@ -1,0 +1,170 @@
+{
+  "schema_version": 1,
+  "proof_grade": true,
+  "id": "rpg_spawner_part_proof_v1",
+  "description": "Visible RPG playtest of a part-bound goblin spawner. Teleport outside and inside the marked radius, observe ten living actors and stop spawning.",
+  "launch": {
+    "profile": "rpg-grasslands",
+    "launch_mode": "82",
+    "map": "grasslands",
+    "visibility": "visible",
+    "run_scope": "isolated",
+    "reuse_matching_run": false
+  },
+  "steps": [
+    {
+      "id": "connected",
+      "wait_for_event": "network.client.join.accepted",
+      "timeout_seconds": 60
+    },
+    {
+      "id": "create",
+      "command": "creator_template",
+      "args": [
+        "rpg-spawner-proof-live4",
+        "rpg-spawner-proof"
+      ],
+      "delay_ms_after": 5000
+    },
+    {
+      "id": "play",
+      "command": "mapeditor",
+      "args": [
+        "play_local",
+        "rpg-spawner-proof-live4"
+      ],
+      "timeout_seconds": 75,
+      "delay_ms_after": 8000
+    },
+    {
+      "id": "outside",
+      "command": "teleport",
+      "args": [
+        "0",
+        "-40",
+        "2"
+      ],
+      "delay_ms_after": 1500
+    },
+    {
+      "id": "outside_status",
+      "wait_for_event": "luau.script.event",
+      "where": {
+        "name": "monster-spawner.status",
+        "fields.status": "outside"
+      },
+      "timeout_seconds": 15
+    },
+    {
+      "id": "inside",
+      "command": "teleport",
+      "args": [
+        "0",
+        "-10",
+        "2"
+      ],
+      "delay_ms_after": 1500
+    },
+    {
+      "id": "active",
+      "wait_for_event": "luau.script.event",
+      "where": {
+        "name": "monster-spawner.status",
+        "fields.status": "active"
+      },
+      "timeout_seconds": 20
+    },
+    {
+      "id": "cap",
+      "wait_for_event": "luau.script.event",
+      "where": {
+        "name": "monster-spawner.status",
+        "fields.status": "at_limit"
+      },
+      "timeout_seconds": 65
+    },
+    {
+      "id": "reload",
+      "command": "luau_reload",
+      "delay_ms_after": 5000
+    },
+    {
+      "id": "leave",
+      "command": "teleport",
+      "args": [
+        "0",
+        "-40",
+        "2"
+      ],
+      "delay_ms_after": 1500
+    },
+    {
+      "id": "return",
+      "command": "teleport",
+      "args": [
+        "0",
+        "-10",
+        "2"
+      ],
+      "delay_ms_after": 1500
+    }
+  ],
+  "assertions": [
+    {
+      "id": "parent",
+      "type": "event_present",
+      "event": "map-editor.script.attachment.loaded",
+      "where": {
+        "parent_id": "goblin-spawner"
+      }
+    },
+    {
+      "id": "outside",
+      "type": "event_present",
+      "event": "luau.script.event",
+      "where": {
+        "name": "monster-spawner.status",
+        "fields.status": "outside"
+      }
+    },
+    {
+      "id": "active",
+      "type": "event_present",
+      "event": "luau.script.event",
+      "where": {
+        "name": "monster-spawner.status",
+        "fields.status": "active"
+      }
+    },
+    {
+      "id": "cap",
+      "type": "event_present",
+      "event": "luau.script.event",
+      "where": {
+        "name": "monster-spawner.status",
+        "fields.status": "at_limit",
+        "fields.living": 10
+      }
+    },
+    {
+      "id": "spawns",
+      "type": "event_count_at_least",
+      "event": "luau.actor.spawn",
+      "where": {
+        "role": "goblin"
+      },
+      "minimum": 10
+    },
+    {
+      "id": "no_failure",
+      "type": "event_absent",
+      "event": "luau.script.failed"
+    },
+    {
+      "id": "no_rejections",
+      "type": "event_absent",
+      "event": "luau.actor.spawn.rejected"
+    }
+  ],
+  "timeout_seconds": 200
+}

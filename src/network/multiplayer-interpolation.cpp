@@ -42,6 +42,9 @@
 #include "debug/jitter-probe.h"
 #include "terminal/terminal-state.h"
 #include "network/movement-validation-types.h"
+#include "physics/movement/movement-types.h"
+#include "physics/movement/player-movement-state.h"
+#include "gamemode/map-config.h"
 #include "world/world.h"
 #include "world/world-collision.h"
 #include "physics/movement/physics-collision.h"
@@ -112,7 +115,36 @@ SnapshotTransform transformFromEntity(const SnapshotEntity& entity)
     transform.godballActive = (entity.stateFlags & NET_STATE_GODBALL_ACTIVE) != 0;
     transform.godballPosition = {entity.godballX, entity.godballY, entity.godballZ};
     transform.godballVelocity = {entity.godballVx, entity.godballVy, entity.godballVz};
+    transform.ladderIdHash = entity.ladderIdHash;
+    transform.ladderSerial = entity.ladderSerial;
+    transform.ladderState = entity.ladderState;
     return transform;
+}
+
+// Resolve the replicated ladder hash against the client's authoritative authored
+// map blocks. Returns nullptr when the ladder was removed or is unknown.
+const AuthoredBlock* resolveReplicatedLadder(uint32_t idHash)
+{
+    if (idHash == 0)
+        return nullptr;
+    for (const AuthoredBlock& block : MapConfigRegistry::instance().blocks()) {
+        if (block.shape == "ladder" && block.enabled &&
+            movementLadderIdHash(block.id.c_str()) == idHash)
+            return &block;
+    }
+    return nullptr;
+}
+
+const char* ladderDetachReasonName(uint8_t reason)
+{
+    switch (reason) {
+    case 1: return "removed";
+    case 2: return "top";
+    case 3: return "bottom";
+    case 4: return "jump";
+    case 5: return "left_volume";
+    default: return "none";
+    }
 }
 
 // Shortest-path angular interpolation (yaw is in radians).
@@ -1766,6 +1798,101 @@ void updateRenderedReplica(
     player.godballActive = render.godballActive;
     player.godballPosition = render.godballPosition;
     player.godballVelocity = render.godballVelocity;
+
+    // R-LADDER-01: apply the replicated authored-ladder attachment state so a
+    // late-joining client presents the remote actor as attached mid-climb.
+    {
+        const bool ladderAttached = render.ladderAttached();
+        const uint8_t ladderDetachReason = render.ladderDetachReason();
+        MovementLadderState& ladder = player.movementState().ladder;
+        const bool firstObservation = !interpolation.ladderStateObserved;
+        const bool wasAttached =
+            interpolation.ladderStateObserved && interpolation.lastLadderAttached;
+        const bool serialChanged = !interpolation.ladderStateObserved ||
+            render.ladderSerial != interpolation.lastLadderSerial ||
+            render.ladderIdHash != interpolation.lastLadderIdHash;
+        const AuthoredBlock* ladderBlock =
+            render.ladderIdHash != 0 ? resolveReplicatedLadder(render.ladderIdHash) : nullptr;
+        ladder.attached = ladderAttached;
+        ladder.ladderSerial = render.ladderIdHash;
+        ladder.attachSerial = render.ladderSerial;
+        ladder.detachReason = ladderDetachReason;
+        ladder.climbVelocityZ = ladderAttached ? render.velocity.z : 0.0f;
+        ladder.climbSpeed = 4.0f;
+        ladder.ladderId.fill('\0');
+        if (ladderBlock) {
+            const size_t count = std::min(
+                ladderBlock->id.size(), ladder.ladderId.size() - 1);
+            std::copy_n(ladderBlock->id.begin(), count,
+                        ladder.ladderId.begin());
+            const float yaw = glm::radians(ladderBlock->rotationEuler.z);
+            const float c = std::cos(yaw);
+            const float s = std::sin(yaw);
+            const glm::vec2 delta(player.pos.x - ladderBlock->position.x,
+                                  player.pos.y - ladderBlock->position.y);
+            const float localX = delta.x * c + delta.y * s;
+            const float localY = -delta.x * s + delta.y * c;
+            ladder.center = ladderBlock->position;
+            ladder.yawDegrees = ladderBlock->rotationEuler.z;
+            ladder.width = std::max(0.1f, ladderBlock->size.x);
+            ladder.thickness = std::max(0.05f, ladderBlock->size.y);
+            ladder.bottomZ = ladderBlock->position.z -
+                std::max(0.1f, ladderBlock->size.z) * 0.5f;
+            ladder.topZ = ladderBlock->position.z +
+                std::max(0.1f, ladderBlock->size.z) * 0.5f;
+            ladder.localX = std::clamp(
+                localX, -ladder.width * 0.5f, ladder.width * 0.5f);
+            ladder.sideSign = localY >= 0.0f ? 1.0f : -1.0f;
+            if (std::fabs(localY) < 0.05f) ladder.sideSign = -1.0f;
+            const glm::vec2 outLocal(0.0f, ladder.sideSign);
+            ladder.outward = glm::vec3(
+                outLocal.x * c - outLocal.y * s,
+                outLocal.x * s + outLocal.y * c, 0.0f);
+        }
+        if (ladderAttached) {
+            player.ground.onGround = false;
+            player.ground.stableOnGround = false;
+            player.ground.wasOnGround = false;
+            player.ground.hasWorldContact = false;
+            player.ground.realWorldContactThisFrame = false;
+        }
+        if (ladderAttached && (!wasAttached || serialChanged)) {
+            const std::string ladderName = ladderBlock
+                ? ladderBlock->id : std::string("<unknown>");
+            StructuredLogger::instance().writeEvent(
+                StructuredCategory::Physics, StructuredLevel::Important,
+                "ladder.client.attach", std::to_string(entityId),
+                "client presented replicated ladder attachment", render.serverTick,
+                {{"actor_id", entityId}, {"ladder", ladderName},
+                 {"ladder_id_hash", render.ladderIdHash},
+                 {"attach_serial", render.ladderSerial},
+                 {"tick", render.serverTick},
+                 {"climb_velocity_z", render.velocity.z},
+                 {"joined_mid_climb", firstObservation},
+                 {"source", firstObservation ? "late_join_snapshot" : "snapshot"},
+                 {"position", {player.pos.x, player.pos.y, player.pos.z}}},
+                __FILE__, __LINE__, __FUNCTION__);
+        } else if (!ladderAttached && wasAttached) {
+            const std::string ladderName = ladderBlock
+                ? ladderBlock->id : std::string("<unknown>");
+            StructuredLogger::instance().writeEvent(
+                StructuredCategory::Physics, StructuredLevel::Important,
+                "ladder.client.detach", std::to_string(entityId),
+                "client presented replicated ladder detach", render.serverTick,
+                {{"actor_id", entityId}, {"ladder", ladderName},
+                 {"ladder_id_hash", render.ladderIdHash},
+                 {"attach_serial", render.ladderSerial},
+                 {"tick", render.serverTick},
+                 {"reason", ladderDetachReasonName(ladderDetachReason)},
+                 {"position", {player.pos.x, player.pos.y, player.pos.z}}},
+                __FILE__, __LINE__, __FUNCTION__);
+        }
+        interpolation.ladderStateObserved = true;
+        interpolation.lastLadderAttached = ladderAttached;
+        interpolation.lastLadderIdHash = render.ladderIdHash;
+        interpolation.lastLadderSerial = render.ladderSerial;
+        interpolation.lastLadderDetachReason = ladderDetachReason;
+    }
     {
         const std::string* desiredId = nullptr;
         if (player.equippedSlot >= 1) {
@@ -2524,7 +2651,54 @@ void mpUpdateRemoteEntities(MultiplayerContext& ctx, float dt)
             }
 
             RagdollReplicationPose pose;
-            if (kv.second.sample(nowRecvMs, kRagdollPresentationDelaySeconds, pose))
+            bool sampled = false;
+            if (kv.second.target.mode == RAGDOLL_NET_LUAU)
+            {
+                // Server-authored Luau poses are updated at 30 Hz and must
+                // render behind the newest packet. RagdollReplicationState::
+                // sample returns target when the delayed sample time is older
+                // than prevMs, which turns the 100 ms render delay into an
+                // immediate 30 Hz step. Hold/interpolate prev -> target here
+                // for mode 5 only; the shared ragdoll path is unchanged.
+                const RagdollReplicationState& rs = kv.second;
+                if (rs.hasData && rs.active)
+                {
+                    // Two packets only cover one packet interval. Sampling at
+                    // (now - interval) walks smoothly from prev to target over
+                    // the interval and hands off continuously at the next
+                    // packet; a fixed 100 ms delay would always fall before
+                    // prevMs and step at packet arrival. Clamp the interval to
+                    // the 15 Hz packet cadence so a late/batched delivery does
+                    // not compress the whole pose delta into a few ms.
+                    const double rawInterval = rs.targetMs - rs.prevMs;
+                    if (rawInterval <= 0.001)
+                    {
+                        pose = rs.target;
+                    }
+                    else
+                    {
+                        const double interval =
+                            std::clamp(rawInterval, 60.0, 120.0);
+                        const double t = nowRecvMs - interval;
+                        if (t <= rs.prevMs)
+                            pose = rs.prev;
+                        else if (t >= rs.targetMs)
+                            pose = rs.target;
+                        else
+                            pose = interpolateReplicatedPose(
+                                rs.prev, rs.target,
+                                static_cast<float>((t - rs.prevMs) / interval));
+                    }
+                    pose.active = true;
+                    sampled = true;
+                }
+            }
+            else
+            {
+                sampled = kv.second.sample(
+                    nowRecvMs, kRagdollPresentationDelaySeconds, pose);
+            }
+            if (sampled)
             {
                 if (pose.mode == RAGDOLL_NET_LUAU)
                     LuauAnim::applyReplicatedLocalPose(*target, pose);

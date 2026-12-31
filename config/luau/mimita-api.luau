@@ -8,6 +8,8 @@ function mimita.log.warn(text) end
 function mimita.log.error(text) end
 mimita.world = mimita.world or {}
 function mimita.world.get_time() end
+function mimita.world.get_block(id) end
+function mimita.world.set_block(id, changes) end
 function mimita.world.find_actors(filter) end
 mimita.player = mimita.player or {}
 function mimita.player.input(player_id) end
@@ -37,6 +39,18 @@ function mimita.sound.play(name, volume) end
 mimita.game = mimita.game or {}
 function mimita.game.mode() end
 function mimita.game.request_map(map_id) end
+function mimita.game.match_state() end
+function mimita.game.commit_match(state) end
+function mimita.game.assign_team(actor_id, team) end
+function mimita.game.start_map_vote(candidates, duration_seconds) end
+function mimita.game.finish_map_vote(selected_map, reason) end
+function mimita.game.map_vote_state() end
+function mimita.game.vote_map(map_id) end
+mimita.weapon = mimita.weapon or {}
+function mimita.weapon.define(weapon_id, definition) end
+function mimita.weapon.clear(weapon_id) end
+mimita.npc = mimita.npc or {}
+function mimita.npc.set_combat(npc_id, decision) end
 function mimita.game.round() end
 function mimita.game.on_round_phase(fn) end
 function mimita.on_tick(fn) end
@@ -46,7 +60,6 @@ function mimita.world.get_aim_point(player_id) end
 function mimita.world.raycast(player_id, max_distance_m) end
 mimita.objective = mimita.objective or {}
 function mimita.objective.get_state() end
-mimita.npc = mimita.npc or {}
 function mimita.npc.request_goal(actor_id, goal) end
 function mimita.npc.clear_goal(actor_id) end
 function mimita.npc.set_move_input(actor_id, input) end
@@ -231,3 +244,48 @@ function mimita.update.get_snapshot() end
 function mimita.update.set_preferences(preferences) end
 function mimita.update.request(action) end
 function mimita.update.ui_report(phase, detail) end
+mimita.session = mimita.session or {}
+function mimita.session.players() end
+function mimita.session.player(player_id) end
+function mimita.session.publish(state) end
+function mimita.session.state() end
+function mimita.session.request(action, payload) end
+function mimita.session.on_request(fn) end
+function mimita.session.respond(request_id, accepted, reason, result, player_id) end
+function mimita.session.on_response(fn) end
+function mimita.session.on_state(fn) end
+function mimita.session.open_vote(proposal, payload, seconds) end
+function mimita.session.vote(proposal_id, choice) end
+function mimita.session.on_vote_resolved(fn) end
+function mimita.session.role(player_id) end
+function mimita.session.visibility(scope_id, player_ids, members) end
+function mimita.session.visibility_clear(scope_id) end
+function mimita.session.set_player_spawn(player_id, pose) end
+function mimita.log.event(name, fields) end
+mimita.tool = mimita.tool or {}
+function mimita.tool.configure(tool_id, spec) end
+function mimita.tool.equip(actor_id, tool_id) end
+function mimita.tool.unequip(actor_id, reason) end
+function mimita.tool.state(actor_id) end
+function mimita.tool.set_action(actor_id, action) end
+function mimita.tool.on_event(fn) end
+function mimita.tool.cleanup(actor_id, reason) end
+function mimita.tool.visuals() end
+function mimita.combat.raycast(actor_id, max_distance, opts) end
+function mimita.combat.apply_damage(spec) end
+function mimita.motion.set_actor_modifiers(actor_id, modifiers) end
+function mimita.motion.clear_actor_modifiers(actor_id, reason) end
+mimita.metrics = mimita.metrics or {}
+function mimita.metrics.configure(spec) end
+function mimita.metrics.report(player_id, stats) end
+function mimita.metrics.note_target_switch(player_id) end
+function mimita.metrics.feedback_share(owner_id, window_id, target_ids, include_raw) end
+function mimita.metrics.feedback_revoke(owner_id, window_id) end
+function mimita.metrics.feedback_get(requester_id, window_id) end
+function mimita.metrics.load_window(spec) end
+function mimita.npc.set_tuning(actor_id, tuning) end
+function mimita.npc.set_policy(actor_id, policy) end
+function mimita.npc.policy_step(actor_id, observation) end
+function mimita.npc.action(actor_id, action) end
+function mimita.npc.clear_actor(actor_id) end
+function mimita.metrics.load_context(context) end

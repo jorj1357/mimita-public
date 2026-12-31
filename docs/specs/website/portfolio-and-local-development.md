@@ -121,6 +121,24 @@ action and offer a mute/stop control. Illustrations are conceptual and responsiv
 
 ## Open gaps
 
+### 2026-12-30 — MiMITA code examples
+
+Decision: Add optional, readable C++ excerpts to the MiMITA project. Explain
+the problem, the implementation decision and its limits beside each excerpt.
+Pin excerpts and source links to a repository revision so readers can inspect
+the surrounding code. Identify AI assistance in the existing project description.
+Keep untested work labeled as in progress.
+
+Rationale: The portfolio already shows footage and describes systems. Readers
+also need a short path to inspect actual implementation details. Full files
+would be too long for the project overview.
+
+Check: Each displayed excerpt matches its pinned source, each disclosure works
+with a keyboard, and the production frontend build succeeds. Source links
+identify the revision; runtime behavior requires separate evidence.
+
+Context: user request 2026-12-30, `ctx-b6eaefd6b261`.
+
 SSH access requires a configured destination and authentication. Real audio output
 and visual preference require human review.
 

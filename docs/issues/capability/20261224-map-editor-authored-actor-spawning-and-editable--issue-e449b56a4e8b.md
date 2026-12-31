@@ -512,3 +512,180 @@ Source reference: `codex-actor-parts-plan-20261224`
 ```text
 aactor limbs cuz the bodies are from glb we need like a converter from like actor glb to like ingame parts cuz all the parts ahve the same position and stuff and all are named actorlimb but wanted them to be like head leftarmrigarm etc
 ```
+
+## User context
+
+### 2026-12-30T19:44:51.346Z — actor-hierarchy-research
+
+<!-- user-context:ctx-9a630e642960 -->
+Context: `ctx-9a630e642960`
+Source reference: `codex-actor-hierarchy-research-20261230-followup`
+
+```text
+reserach total before implementation bc measure twice implement once, external can total change decisiosn when apropriatae, issue has also tracking like how much time spent on it 
+
+i want to mkae an issue so tha we get the actor object and stuff all total good but does that sutf make snese 
+liek when i sa  that ,u know itmeans like
+the hierarhcy
+have i repeeated this beofre
+```
+
+## Agent suggestion
+
+### 2026-12-30T19:45:29.991Z — actor-hierarchy-research
+
+Actor hierarchy research and implementation handoff, 2026-12-30
+
+Goal
+A creator can make and edit an actor as a Model in the shared Object Explorer, expand its actual named limb Parts and ActorObject, edit supported properties through Luau/commands first, and use the same operations in the GUI. Save, reopen, undo and playtest the same authored object. TDM is a consumer of this foundation. Research before implementing; measure twice and implement once.
+
+Existing work and evidence
+- issue-e449b56a4e8b already covers authored actor placement and properties. Its spec records map_editor_actor_model_v1, run 20261224_185513, generation 1555, 20/20 for that slice. This historical result does not prove every hierarchy, runtime limb, or new primitive actor requirement.
+- issue-0ab11baa2e13 covers shared object operations and reparenting; reuse its ownership. issue-95ed539d592d tracks runtime limb scale, collider, skinning and visibility. Coordinate dependencies instead of duplicating them. issue-d021422a7e40 covers Explorer expansion.
+- src/gamemode/map-config.h:151 AuthoredActor stores placement and preset references. At :504 MapAttachment stores stable IDs, parentKind/parentId and local transforms. MapObjectGroup stores organizational membership separately. src/gamemode/map-config.cpp:2044 findAuthoredActorObject resolves the child through the attachment list. Inspect current implementation and consumers before changing schema.
+- src/mapeditor/map-editor.cpp:1083 has authored actor parent traversal; map-editor-commands.cpp:1223 and :1261 cover actor child edits/parent matching. Verify selection, undo, drag/drop and save paths end to end. src/luau/luau-script-host.cpp:2339 exposes actor.get_state. Audit actual mutation APIs and dispatch, not just registry descriptions.
+- docs/specs/entity-editor/entity-editor.md:2159 defines the existing actor hierarchy and authored/live separation. Source audit is not current runtime proof.
+
+External comparison
+- Roblox Creator Hub Models https://create.roblox.com/docs/parts/models and Humanoid https://create.roblox.com/docs/reference/engine/classes/Humanoid describe a model containing character behavior and connected parts. https://create.roblox.com/docs/reference/engine/classes/HumanoidRigDescription describes explicit rig joint mapping. Accessed 2026-12-30. These are documentation references, not a pinned source implementation.
+- Reuse the concepts of a model hierarchy, explicit rig mapping and separate behavior state. MiMITA already has AuthoredActor, MapAttachment, MapObjectGroup, avatar and animation owners. Compare their contracts before choosing an adapter. Roblox engine source is not being proposed as a dependency. Check a pinned public library and license only if a concrete unmet capability warrants one. Bullet is relevant to physical simulation and the existing RocketSim work, with separate scope in issue-e5a086b0a441. It does not supply the editor object hierarchy.
+- Options to evaluate before edits: extend the shared existing hierarchy; adapt existing actor/rig records to shared operations; or a replacement only if evidence disproves reuse. Record measured reasons and any changed decision.
+
+Ordered work
+1. Audit live and authored actors, primitive parts, model membership, parent transforms and rig ownership. Map every operation to its code, Luau/terminal, GUI, persistence and runtime consumer. Mark working, partial, missing or unknown with evidence. Check related issues and current leases.
+2. Update the spec before cross-system changes. Define stable IDs, hierarchy, rig role mapping, local/world transforms, permissible parenting, validation, save/load migration, runtime ownership and script permissions. Keep live health and inventory separate from saved starting settings. Resolve whether a creator-built primitive rig can bind to the existing pose and movement owners without a GLB. Record open decisions and the evidence for each.
+3. Prove creation through existing commands/Luau first, then wire GUI to the same operations. Create/select a Model with named Parts and ActorObject, edit properties, group/reparent preserving the chosen transform policy, undo/redo, save/reopen. Test invalid IDs, cycles and unsupported operations with no partial mutation.
+4. Playtest a primitive actor with a Luau procedural pose, inspect final applied limb transforms and visible frames. Verify actor setup, starting health and inventory bind to existing runtime owners. Verify live actors remain read-only where specified. Check player/NPC and two-client presentation where relevant.
+5. Link remaining runtime scale/collision/material or shared parenting work to existing issues. Recheck prior scenario map_editor_actor_model_v1 and map_editor_actor_glb_parts_v1 against the current build. Record exact pass/fail, journal paths, build/generation, source revision and screenshots. Historical proof does not establish current status.
+
+Acceptance
+- Explorer shows the same stable IDs and parent paths as the shared object operations. Selecting a limb selects the matching object in the viewport and inspector.
+- Valid edits through commands and GUI produce the same stored value; save/reopen and undo/redo preserve the expected values. Cycles, invalid transforms and unknown references reject without mutation.
+- A primitive actor can be built and animated using Luau and observed in the running game. The applied pose and visible result match the intended state. Where unsupported, record the first missing owner and link the relevant issue.
+- Runtime health/inventory uses the existing authoritative owners. No live transient state is written into the authored map.
+- Use root dev-loop and approved build gates. Record current runtime proof separately from build success and human visual acceptance.
+
+Time and next action
+The coordinator's issue time report currently shows 143.212 attributed hours, 2 activations, 8 builds, 0 recorded runs/proofs, Level 1 pending. One session dominates the attribution (513715337 ms). Treat this as ledger attribution requiring verification, not 143 hours of confirmed hands-on work. Check the session boundaries and missing runtime/proof links before using it for estimates. Track active and wait time, build/run IDs and attempts for each slice.
+Next check: inspect the shared parent traversal and run the existing actor model and GLB part scenarios on a current pinned build through the approved dev-loop. Identify the first failing or unobserved requirement before implementing. Keep the existing issue open until current evidence covers the agreed scope.
+
+## Attempt
+
+### 2026-12-31T17:45:41.210Z — game-authoring
+
+Source: build (build-request-8d8e65c2ee82:requested)
+Hypothesis: Primitive-part actor MVP build for Play Test and two-client proof
+Result: unknown
+Files: src/entities/actor-part-transforms.h,src/entities/actor-part-transforms.cpp,src/entities/luau-animation-authoring.h,src/entities/player-animation.cpp,src/entities/player-render.cpp,src/mapeditor/map-editor.h,src/mapeditor/map-editor.cpp,src/mapeditor/map-editor-commands.cpp,src/network/server-npcs.cpp,src/engine/engine-tick-render.cpp,src/network/multiplayer-tick.cpp
+Build: build-request-8d8e65c2ee82 generation=0
+Run: 
+Next: wait for build approval and publish
+
+## Attempt
+
+### 2026-12-31T17:50:35.437Z — game-authoring
+
+Source: build (build-request-24de056bd57d:requested)
+Hypothesis: Primitive-part actor MVP retry after canonical packet ledger regeneration
+Result: unknown
+Files: src/entities/actor-part-transforms.h,src/entities/actor-part-transforms.cpp,src/entities/luau-animation-authoring.h,src/entities/player-animation.cpp,src/entities/player-render.cpp,src/mapeditor/map-editor.h,src/mapeditor/map-editor.cpp,src/mapeditor/map-editor-commands.cpp,src/network/server-npcs.cpp,src/engine/engine-tick-render.cpp,src/network/multiplayer-tick.cpp,config/hot-reload/packet-ledger.json,src/host/generated/packet-registry-v1.h
+Build: build-request-24de056bd57d generation=0
+Run: 
+Next: wait for build approval and publish
+
+## Attempt
+
+### 2026-12-31T18:03:22.036Z — game-authoring
+
+Source: build (build-request-d9d6cabe3457:requested)
+Hypothesis: Primitive actor Play Test behavioral fix (runtime-owned behavior profile) and scenario placement
+Result: unknown
+Files: src/network/server-npcs.cpp
+Build: build-request-d9d6cabe3457 generation=0
+Run: 
+Next: wait for build approval and publish
+
+## Attempt
+
+### 2026-12-31T18:06:20.443Z — game-authoring
+
+Source: build (build-request-5355e74f7a41:requested)
+Hypothesis: Primitive actor centered geometry and focus framing for Play Test proof
+Result: unknown
+Files: src/mapeditor/map-editor.cpp
+Build: build-request-5355e74f7a41 generation=0
+Run: 
+Next: wait for build approval and publish
+
+## Attempt
+
+### 2026-12-31T18:20:59.900Z — game-authoring
+
+Source: build (build-request-adb5b494da76:requested)
+Hypothesis: Zero primitive actor spawn impulse for stable authored Play Test pose and collision proof
+Result: unknown
+Files: src/network/server-npcs.cpp
+Build: build-request-adb5b494da76 generation=0
+Run: 
+Next: wait for build approval and publish
+
+## Attempt
+
+### 2026-12-31T18:24:57.743Z — game-authoring
+
+Source: build (build-request-c66c5f47057f:requested)
+Hypothesis: Primitive actor colour rendering fix for visible screenshots
+Result: unknown
+Files: src/entities/player-render.cpp
+Build: build-request-c66c5f47057f generation=0
+Run: 
+Next: wait for build approval and publish
+
+## Attempt
+
+### 2026-12-31T18:46:41.039Z — game-authoring
+
+Source: build (build-request-4c96f8cf5a6b:requested)
+Hypothesis: Mode-5 primitive Luau pose interpolation continuity fix
+Result: unknown
+Files: src/network/multiplayer-interpolation.cpp
+Build: build-request-4c96f8cf5a6b generation=0
+Run: 
+Next: wait for build approval and publish
+
+## Attempt
+
+### 2026-12-31T18:52:23.129Z — game-authoring
+
+Source: build (build-request-e0a76bf693f0:requested)
+Hypothesis: 30 Hz primitive pose continuity sampling
+Result: unknown
+Files: src/entities/player-animation.cpp
+Build: build-request-e0a76bf693f0 generation=0
+Run: 
+Next: wait for build approval and publish
+
+## Attempt
+
+### 2026-12-31T18:57:34.082Z — game-authoring
+
+Source: build (build-request-dfde849d9741:requested)
+Hypothesis: Clamp mode-5 pose interpolation interval for continuity
+Result: unknown
+Files: src/network/multiplayer-interpolation.cpp
+Build: build-request-dfde849d9741 generation=0
+Run: 
+Next: wait for build approval and publish
+
+## Agent suggestion
+
+### 2026-12-31T19:05:30.009Z — game-authoring
+
+Primitive-part actor MVP proof recorded on generation 1760 (DLL SHA-256 16e07918b87f108a6974c96b518eac5a6dbe5e158931d8bfc5d67ebf6e7a8dc8, EXE artifact 2026-12-31T07-40-12.041170Z).
+
+- Single-client Play Test run 20261231_190242 (scenario map_editor_actor_primitive_v1, project game_authoring_primitive_actor_u): PASS 27/27, no crash. Spawn 6 parts, valid field edits size_x/color_r/size_z, rejects size_y invalid_size / color_g invalid_color / shape unsupported_shape, undo/redo, preview built/rendered 6 primitive parts, pick torso matched prim_actor_torso at 2.100763 with 6 pick bounds, save map hash b7032b1cc7345ea0127a639e9bc72b054cc042b29dd84105c3f8edad665910de and reopen revision 15. Play Test spawn primitive=true part_count=6; server rig 6 parts; Luau rig_info nodes head,leftArm,leftLeg,rightArm,rightLeg,torso hash 0183bd70f8d31821; claim rev 1 negative_rejected 1 negative_rev 0; pose negative_rejected 1; anim activated/pose applied; raycast hits torso 1.47968 m and head 1.68119 m (head_flag 1), miss 0; player walk deflected around actor at min_planar_dist 1.4020 m, max_lateral 5.2161 m, blocked=1. Screenshots: 1622-primitive_actor_playtest.png, 2266-primitive_actor_collision.png, 2372-primitive_actor_editor_ready.png, 3429-primitive_actor_reopen_ready.png.
+- Two-client run 20261231_190212: errors=[]. Both clients bind primitive actor (part_count=6), build 6-part rig, no avatar GLB bind for the actor; server script raycast torso/head 1.66 m each, miss 0; claim/pose rejected counts 1/1; session mismatches 0. 30 Hz applied samples steady-state (stalls >150 ms plus 350 ms catch-up grace excluded): client-01 2694 clean pairs max step 14.54 deg / max rate 365.25 deg/s; client-02 1410 clean pairs max step 13.79 deg / max rate 372.58 deg/s (script analytic peak ~336 deg/s). Raw spikes occur only across measured client main-thread stalls (client-02 had a 4.38 s stall, snapshot interarrival 4628 ms, snapshots_missed 248). Scripted hold ticks 1000-1120: both clients converge to source_tick=499 with max quat diff 0.0 deg and translation diff 0.0 m. Screenshots client-01 1243-primitive_actor_client01.png, 1521-primitive_actor_walk_collision.png, 1726-primitive_actor_client01_late.png, 2004-primitive_actor_hold.png; client-02 830-primitive_actor_client02.png, 845-primitive_actor_client02_late.png, 1107-primitive_actor_hold.png.
+- Evidence doc: docs/evidence/primitive-actor/20261231-primitive-actor-playtest-and-two-client.md (plus 20261231_190212-metrics.json and 20261231_190212-two-client-result.json). Specs updated: docs/specs/entity-editor/entity-editor.md and docs/specs/animations/animations.md.
+- Build/postmortem summary (queued notes, approved requests, root dev-loop only): gen1753 attempt game-dll-20261231T175047074985Z-35ab31 request build-request-24de056bd57d 435.6 s (map-editor.cpp 105.2 s; queue wait 380.1 s, peak CPU 100%, min free 465 MB; suggestions: reduce includes/PCH fanout/split TU, move concurrent work off critical path, worker pool contended); gen1754 0e4395 56.8 s (server-npcs.cpp 37.5 s); gen1755 5c08fd 49.5 s (map-editor.cpp 41.2 s); gen1756 788e9b 42.9 s (server-npcs.cpp 28.2 s); gen1757 428854 17.8 s (player-render.cpp 9.5 s); gen1758 9f2723 28.9 s (multiplayer-interpolation.cpp 11.9 s; object_scan 8.3 s suggestion check cache freshness/stat prewarm); gen1759 c0810e 24.9 s (player-animation.cpp 17.1 s); gen1760 839950 29.5 s (multiplayer-interpolation.cpp 17.5 s; peak CPU 86.4%, min free 4994 MB). Failed pre-compile request build-request-8d8e65c2ee82 was a stale packet ledger/header; fixed by canonical packet_registry_codegen.py (check ok packets=92). Postmortem files: .dev/build-timings/<attempt>.json.
+- Decisions/fixes recorded: primitive metadata in MapAttachment.value, synthetic rig on Player geometry/skeleton/PhysicalBodyPart, six-slot mode-5 replication, solid authored colour rendering (uUseColor=1), zero spawn impulse for authored primitive Play Test actors and runtime-owned guard, mode-5 interpolation one clamped packet interval (60-120 ms) behind newest packet with 30 Hz bounded samples; shared RagdollReplicationState fixed-delay fallback left unchanged and filed as issue-c3e55bcb26e8 (161-source header fanout).
+- Remaining gaps/limits: primitive collision=false runtime consumption deferred; >6 primitive parts reject claim; shared ragdoll fallback bug separate; human visual acceptance not claimed. Local projects h..u and fixture project preserved; unrelated shared-tree edits/processes (including operator run 20261231_180945) untouched.

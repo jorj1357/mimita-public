@@ -81,7 +81,7 @@ class DevLoopWatchTests(unittest.TestCase):
         response = {"accepted": True, "state": {"daemon_pid": 123}}
         connection = mock.MagicMock()
         connection.__enter__.return_value = connection
-        connection.recv.return_value = json.dumps(response).encode()
+        connection.recv.return_value = (json.dumps(response) + "\n").encode()
         with mock.patch.object(self.watch.socket, "create_connection",
                                return_value=connection) as connect:
             self.assertTrue(self.watch._status_matches_pid(

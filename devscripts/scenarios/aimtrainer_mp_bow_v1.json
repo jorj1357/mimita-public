@@ -1,0 +1,379 @@
+{
+  "schema_version": 1,
+  "proof_grade": true,
+  "launch": {
+    "profile": "rpg-grasslands",
+    "launch_mode": "82",
+    "map": "grasslands",
+    "visibility": "visible",
+    "run_scope": "isolated",
+    "reuse_matching_run": false
+  },
+  "timeout_seconds": 180,
+  "id": "aimtrainer_mp_bow_v1",
+  "description": "P23-P25: bow hold/release charges 1 tick=10 m/s min and 60 ticks=50 m/s full, gravity projectile uses same visible/collision sphere radius, first contact sticks, single damage event, gravity world shot near-miss above NPC, 60-tick stuck visual expiry, clip 999/reserve 9999, cancel on unequip.",
+  "setup": [
+    {
+      "id": "wait_connected",
+      "wait_for_event": "network.client.join.accepted",
+      "timeout_seconds": 60
+    },
+    {
+      "id": "pin_resolution",
+      "command": "resolution",
+      "args": [
+        "2"
+      ],
+      "delay_ms_after": 1000
+    },
+    {
+      "id": "template",
+      "command": "creator_template",
+      "args": [
+        "aimtrainer_mp_bow",
+        "aimtrainer"
+      ],
+      "delay_ms_after": 5000
+    },
+    {
+      "id": "scenario_config",
+      "command": "aimtool",
+      "args": [
+        "scenario",
+        "aimtrainer_mp_bow",
+        "bow"
+      ],
+      "delay_ms_after": 1000
+    },
+    {
+      "id": "open",
+      "command": "worldproject",
+      "args": [
+        "open",
+        "aimtrainer_mp_bow"
+      ],
+      "delay_ms_after": 6500
+    },
+    {
+      "id": "play_local",
+      "command": "mapeditor",
+      "args": [
+        "play_local",
+        "aimtrainer_mp_bow"
+      ],
+      "delay_ms_after": 12000
+    },
+    {
+      "id": "await_mode",
+      "wait_for_event": "luau.script.event",
+      "where": {
+        "name": "aim.mode.started"
+      },
+      "timeout_seconds": 40
+    },
+    {
+      "id": "await_bow_equipped",
+      "wait_for_event": "luau.tool.equipped",
+      "where": {
+        "tool": "bow",
+        "actor_kind": "player"
+      },
+      "timeout_seconds": 30
+    },
+    {
+      "id": "settle",
+      "wait_seconds": 2.0
+    }
+  ],
+  "steps": [
+    {
+      "id": "aim_torso_lead",
+      "command": "agent.aim",
+      "args": [
+        "0",
+        "2",
+        "2.4"
+      ],
+      "delay_ms_after": 1000
+    },
+    {
+      "id": "min_charge_shot",
+      "command": "aimtool",
+      "args": [
+        "hold",
+        "host",
+        "fire",
+        "1"
+      ],
+      "delay_ms_after": 1200
+    },
+    {
+      "id": "aim_again",
+      "command": "agent.aim",
+      "args": [
+        "0",
+        "2",
+        "2.4"
+      ],
+      "delay_ms_after": 600
+    },
+    {
+      "id": "full_charge_shot",
+      "command": "aimtool",
+      "args": [
+        "hold",
+        "host",
+        "fire",
+        "60"
+      ],
+      "delay_ms_after": 3200
+    },
+    {
+      "id": "aim_gravity",
+      "command": "agent.aim",
+      "args": [
+        "0",
+        "2",
+        "4.2"
+      ],
+      "delay_ms_after": 600
+    },
+    {
+      "id": "gravity_world_shot",
+      "command": "aimtool",
+      "args": [
+        "hold",
+        "host",
+        "fire",
+        "60"
+      ],
+      "delay_ms_after": 3600
+    },
+    {
+      "id": "cancel_charge_start",
+      "command": "aimtool",
+      "args": [
+        "press",
+        "host",
+        "fire"
+      ],
+      "delay_ms_after": 150
+    },
+    {
+      "id": "cancel_charge_unequip",
+      "command": "aimtool",
+      "args": [
+        "unequip",
+        "host",
+        "bow"
+      ],
+      "delay_ms_after": 400
+    },
+    {
+      "id": "screenshot",
+      "command": "screenshot_at_tick",
+      "args": [
+        "now",
+        "aimtrainer_mp_bow"
+      ],
+      "delay_ms_after": 400
+    }
+  ],
+  "assertions": [
+    {
+      "id": "A-EQUIPPED",
+      "type": "event_present",
+      "event": "luau.tool.equipped",
+      "where": {
+        "tool": "bow",
+        "actor_kind": "player"
+      }
+    },
+    {
+      "id": "A-CHARGED-1",
+      "type": "event_present",
+      "event": "luau.tool.bow.charged",
+      "where": {
+        "tool": "bow",
+        "ticks": 1
+      }
+    },
+    {
+      "id": "A-CHARGED-60",
+      "type": "event_present",
+      "event": "luau.tool.bow.charged",
+      "where": {
+        "tool": "bow",
+        "ticks": 60
+      }
+    },
+    {
+      "id": "A-FIRED-10",
+      "type": "event_field_equals",
+      "event": "luau.tool.bow.fired",
+      "field": "speed_mps",
+      "equals": 10,
+      "where": {
+        "tool": "bow",
+        "ticks": 1
+      }
+    },
+    {
+      "id": "A-FIRED-50",
+      "type": "event_field_equals",
+      "event": "luau.tool.bow.fired",
+      "field": "speed_mps",
+      "equals": 50,
+      "where": {
+        "tool": "bow",
+        "ticks": 60
+      }
+    },
+    {
+      "id": "A-CREATED-RADIUS",
+      "type": "event_field_approx_equals",
+      "event": "luau.tool.projectile.created",
+      "field": "visible_radius",
+      "where": {
+        "tool": "bow"
+      },
+      "tolerance": 0.0001,
+      "value": 0.15
+    },
+    {
+      "id": "A-CREATED-COLLISION",
+      "type": "event_field_approx_equals",
+      "event": "luau.tool.projectile.created",
+      "field": "collision_radius",
+      "where": {
+        "tool": "bow"
+      },
+      "tolerance": 0.0001,
+      "value": 0.15
+    },
+    {
+      "id": "A-CONTACT",
+      "type": "event_present",
+      "event": "luau.tool.projectile.contact",
+      "where": {
+        "tool": "bow",
+        "target_kind": "npc"
+      }
+    },
+    {
+      "id": "A-CONTACT-WORLD",
+      "type": "event_present",
+      "event": "luau.tool.projectile.contact",
+      "where": {
+        "tool": "bow",
+        "target_kind": "world"
+      }
+    },
+    {
+      "id": "A-RESOLVED-WORLD",
+      "type": "event_present",
+      "event": "luau.tool.projectile.resolved",
+      "where": {
+        "tool": "bow",
+        "hit_kind": "world",
+        "applied": false
+      }
+    },
+    {
+      "id": "A-RESOLVED",
+      "type": "event_present",
+      "event": "luau.tool.projectile.resolved",
+      "where": {
+        "tool": "bow",
+        "hit_kind": "actor",
+        "applied": true
+      }
+    },
+    {
+      "id": "A-DAMAGE-OWNER",
+      "type": "event_present",
+      "event": "server.damage.applied",
+      "where": {
+        "tool_id": "bow"
+      }
+    },
+    {
+      "id": "A-EXPIRED",
+      "type": "event_present",
+      "event": "luau.tool.projectile.expired",
+      "where": {
+        "tool": "bow",
+        "reason": "stuck_visual_expired"
+      }
+    },
+    {
+      "id": "A-RENDERED",
+      "type": "event_present",
+      "event": "luau.tool.projectile.rendered",
+      "where": {
+        "tool": "bow"
+      }
+    },
+    {
+      "id": "A-CANCEL",
+      "type": "event_present",
+      "event": "luau.tool.bow.cancelled",
+      "where": {
+        "tool": "bow"
+      }
+    },
+    {
+      "id": "A-CLIP-999",
+      "type": "event_field_equals",
+      "event": "luau.tool.equipped",
+      "field": "clip",
+      "equals": 999,
+      "where": {
+        "tool": "bow"
+      }
+    },
+    {
+      "id": "A-BOW-MODIFIERS",
+      "type": "event_present",
+      "event": "luau.tool.modifiers",
+      "where": {
+        "tool": "bow",
+        "speed_scale": 0.5,
+        "fov_scale": 1.0,
+        "sensitivity_scale": 1.0,
+        "reason": "bow_charging"
+      }
+    },
+    {
+      "id": "A-BOW-RESERVE",
+      "type": "event_field_equals",
+      "event": "luau.tool.equipped",
+      "field": "reserve",
+      "equals": 9999,
+      "where": {
+        "tool": "bow",
+        "actor_kind": "player"
+      }
+    },
+    {
+      "id": "A-NO-DUP",
+      "type": "event_absent",
+      "event": "luau.tool.projectile.duplicate_damage"
+    },
+    {
+      "id": "A-NO-MISMATCH",
+      "type": "event_absent",
+      "event": "luau.tool.projectile.visual_mismatch"
+    },
+    {
+      "id": "A-NO-TUNNEL",
+      "type": "event_absent",
+      "event": "luau.tool.projectile.tunnel"
+    },
+    {
+      "id": "A-NO-CRASH",
+      "type": "event_absent",
+      "event": "process.crash"
+    }
+  ]
+}

@@ -10,6 +10,7 @@
 
 #include "weapon-registry.h"
 #include <cstdio>
+#include <utility>
 
 WeaponRegistry& WeaponRegistry::instance() {
     static WeaponRegistry registry;
@@ -34,6 +35,9 @@ void WeaponRegistry::registerWeapon(const WeaponDefinition& def) {
 }
 
 const WeaponDefinition* WeaponRegistry::get(const std::string& id) const {
+    auto luau = mLuauWeapons.find(id);
+    if (luau != mLuauWeapons.end())
+        return &luau->second;
     auto active = mActiveWeapons.find(id);
     if (active != mActiveWeapons.end())
         return &active->second;
@@ -84,6 +88,34 @@ void WeaponRegistry::restoreBaseModelPath(const std::string& id)
     if (it == mActiveWeapons.end()) return;
     it->second.modelPath = base->second.modelPath;
     ++mRevision;
+}
+
+void WeaponRegistry::setLuauDefinition(const WeaponDefinition& def)
+{
+    WeaponDefinition normalized = def;
+    normalized.executionType =
+        weaponExecutionTypeForBehavior(normalized.behaviorType);
+    mLuauWeapons[normalized.id] = std::move(normalized);
+    ++mRevision;
+}
+
+bool WeaponRegistry::clearLuauDefinition(const std::string& id)
+{
+    const bool erased = mLuauWeapons.erase(id) > 0;
+    if (erased) ++mRevision;
+    return erased;
+}
+
+void WeaponRegistry::clearLuauDefinitions()
+{
+    if (mLuauWeapons.empty()) return;
+    mLuauWeapons.clear();
+    ++mRevision;
+}
+
+bool WeaponRegistry::hasLuauDefinition(const std::string& id) const
+{
+    return mLuauWeapons.find(id) != mLuauWeapons.end();
 }
 
 std::vector<std::string> WeaponRegistry::getAllIds() const {

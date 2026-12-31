@@ -30,6 +30,7 @@
 #include <map>
 #include <string>
 #include <unordered_map>
+#include <unordered_set>
 #include <utility>
 #include <vector>
 
@@ -68,6 +69,11 @@ struct ScriptUi {
     std::unordered_map<std::string, bool> hoverPrev;
     std::unordered_map<std::string, float> scrollPrev;
     std::map<std::string, WidgetRectKey> dropTargets;
+    // Bounded gui.rendered edge cache: key changes only when a visible widget
+    // appears, changes geometry/appearance, or disappears.
+    std::unordered_map<std::string, std::string> renderedKeys;
+    std::unordered_set<std::string> renderedSeen;
+    std::unordered_map<std::string, int> buttonStates;
 };
 
 struct State {
@@ -75,6 +81,13 @@ struct State {
     std::vector<DropEvent> pendingDrops;
     std::string focusScript;
     std::string focusWidget;
+    bool keyboardFocusDirty = false;
+    std::unordered_map<std::string, int> pendingActivations;
+    std::unordered_map<std::string, float> pendingSliderDelta;
+    uint64_t evidenceTick = 0;
+    uint32_t sessionId = 0;
+    uint32_t playerId = 0;
+    int frame = 0;
     struct DragWindow {
         bool active = false;
         bool resize = false;
@@ -113,13 +126,45 @@ void emit(const char* event, const std::string& scriptId,
           const char* reason, const nlohmann::json& extra)
 {
     nlohmann::json fields = extra.is_object() ? extra : nlohmann::json::object();
+    const State& s = state();
     fields["script_id"] = scriptId;
     fields["app_id"] = appId;
     if (!widgetId.empty())
         fields["widget_id"] = widgetId;
+    fields["frame"] = s.frame;
+    fields["tick"] = s.evidenceTick;
+    fields["session_id"] = s.sessionId;
+    fields["player_id"] = s.playerId;
     StructuredLogger::instance().writeEvent(
         StructuredCategory::Gui, StructuredLevel::Important, event, scriptId,
-        reason, 0, fields, __FILE__, __LINE__, __func__);
+        reason, static_cast<uint32_t>(s.evidenceTick), fields, __FILE__,
+        __LINE__, __func__);
+}
+
+bool pointerInteractive()
+{
+    return mimita::game::hostCursorMode() != 2;
+}
+
+std::string widgetRenderKey(const std::string& appId, const Widget& w)
+{
+    std::string key = appId;
+    key.push_back('\x1f');
+    key += w.type;
+    key += w.enabled ? "|1|" : "|0|";
+    key += w.text;
+    key.push_back('|');
+    key += std::to_string(static_cast<int>(std::lround(w.x * 10.0f)));
+    key.push_back(',');
+    key += std::to_string(static_cast<int>(std::lround(w.y * 10.0f)));
+    key.push_back(',');
+    key += std::to_string(static_cast<int>(std::lround(w.w * 10.0f)));
+    key.push_back(',');
+    key += std::to_string(static_cast<int>(std::lround(w.h * 10.0f)));
+    key.push_back('|');
+    key += std::to_string(static_cast<int>(std::lround(w.value * 100.0f)));
+    key.push_back(w.checked ? '1' : '0');
+    return key;
 }
 
 glm::vec4 colorOf(const Widget& w, bool text)
@@ -166,6 +211,21 @@ int keyFromName(const std::string& name)
     if (lowered == "shift") return GLFW_KEY_LEFT_SHIFT;
     if (lowered == "ctrl") return GLFW_KEY_LEFT_CONTROL;
     if (lowered == "alt") return GLFW_KEY_LEFT_ALT;
+    // Normalized controller/gamepad aliases for keyboard-focus activation.
+    if (lowered == "controller_a" || lowered == "gamepad_a" ||
+        lowered == "controller_accept") return GLFW_KEY_ENTER;
+    if (lowered == "controller_b" || lowered == "gamepad_b" ||
+        lowered == "controller_cancel") return GLFW_KEY_ESCAPE;
+    if (lowered == "controller_start" || lowered == "gamepad_start" ||
+        lowered == "controller_select") return GLFW_KEY_TAB;
+    if (lowered == "controller_dpad_left" || lowered == "gamepad_dpad_left")
+        return GLFW_KEY_LEFT;
+    if (lowered == "controller_dpad_right" || lowered == "gamepad_dpad_right")
+        return GLFW_KEY_RIGHT;
+    if (lowered == "controller_dpad_up" || lowered == "gamepad_dpad_up")
+        return GLFW_KEY_UP;
+    if (lowered == "controller_dpad_down" || lowered == "gamepad_dpad_down")
+        return GLFW_KEY_DOWN;
     if (lowered.size() >= 2 && lowered[0] == 'f')
     {
         const int n = std::atoi(lowered.c_str() + 1);
@@ -460,6 +520,11 @@ void forgetScript(const std::string& scriptId)
     state().scripts.erase(scriptId);
     if (state().drag.active && state().drag.scriptId == scriptId)
         state().drag.active = false;
+    if (state().focusScript == scriptId)
+    {
+        state().focusScript.clear();
+        state().focusWidget.clear();
+    }
 }
 
 void clearAll()
@@ -469,8 +534,39 @@ void clearAll()
     s.pendingDrops.clear();
     s.focusScript.clear();
     s.focusWidget.clear();
+    s.pendingActivations.clear();
+    s.pendingSliderDelta.clear();
+    s.keyboardFocusDirty = false;
     s.drag = {};
     s.prevMouseDown = false;
+}
+
+void setEvidenceContext(std::uint64_t tick, std::uint32_t sessionId,
+                        std::uint32_t playerId)
+{
+    State& s = state();
+    s.evidenceTick = tick;
+    s.sessionId = sessionId;
+    s.playerId = playerId;
+}
+
+nlohmann::json evidenceFields()
+{
+    const State& s = state();
+    return nlohmann::json{{"frame", s.frame},
+                          {"tick", s.evidenceTick},
+                          {"session_id", s.sessionId},
+                          {"player_id", s.playerId}};
+}
+
+std::uint64_t evidenceTick()
+{
+    return state().evidenceTick;
+}
+
+int currentFrame()
+{
+    return state().frame;
 }
 
 void beginScriptFrame(const std::string& scriptId, const std::string& appId)
@@ -521,6 +617,20 @@ WidgetResult result(const std::string& scriptId, const std::string& widgetId)
     if (slot == found->second.resultById.end())
         return {};
     return slot->second;
+}
+
+WidgetResult takeResult(const std::string& scriptId,
+                        const std::string& widgetId)
+{
+    auto found = state().scripts.find(scriptId);
+    if (found == state().scripts.end())
+        return {};
+    auto slot = found->second.resultById.find(widgetId);
+    if (slot == found->second.resultById.end())
+        return {};
+    WidgetResult out = slot->second;
+    slot->second.userChanged = false;
+    return out;
 }
 
 void setFocus(const std::string& scriptId, const std::string& widgetId)
@@ -681,6 +791,12 @@ bool handleChar(unsigned int codepoint)
     return handled;
 }
 
+std::string keyboardFocusKey(const std::string& scriptId,
+                             const std::string& widgetId)
+{
+    return scriptId + "\x1f" + widgetId;
+}
+
 bool handleKey(int key, int action, int mods)
 {
     bool handled = false;
@@ -698,7 +814,108 @@ bool handleKey(int key, int action, int mods)
             handled = true;
         }
     }
-    return handled;
+    if (handled)
+        return true;
+    State& s = state();
+    if (action != GLFW_PRESS && action != GLFW_REPEAT)
+        return false;
+    // Normalized keyboard/controller navigation maps to Tab/arrows/Enter/Space.
+    // Locked gameplay cursor (mode 2) owns input; UI cannot activate.
+    if (!pointerInteractive())
+        return false;
+    const bool navKey = key == GLFW_KEY_TAB || key == GLFW_KEY_LEFT ||
+                        key == GLFW_KEY_RIGHT || key == GLFW_KEY_UP ||
+                        key == GLFW_KEY_DOWN || key == GLFW_KEY_ENTER ||
+                        key == GLFW_KEY_KP_ENTER || key == GLFW_KEY_SPACE;
+    if (!navKey)
+        return false;
+    struct FocusEntry { std::string scriptId; std::string widgetId; std::string type; };
+    std::vector<FocusEntry> entries;
+    for (const auto& scriptEntry : s.scripts)
+    {
+        if (scriptEntry.first == "__map_authored_gui__")
+            continue;
+        const ScriptUi& script = scriptEntry.second;
+        if (script.widgets.empty())
+            continue;
+        for (const Widget& w : script.widgets)
+        {
+            if (!w.appId.empty() && w.appId != script.activeApp)
+                continue;
+            if (!w.visible || !w.enabled || w.id.empty())
+                continue;
+            if (w.type != "button" && w.type != "checkbox" &&
+                w.type != "slider" && w.type != "text_input")
+                continue;
+            entries.push_back(FocusEntry{scriptEntry.first, w.id, w.type});
+        }
+    }
+    if (entries.empty())
+        return false;
+    int current = -1;
+    for (int i = 0; i < static_cast<int>(entries.size()); ++i)
+    {
+        if (entries[i].scriptId == s.focusScript &&
+            entries[i].widgetId == s.focusWidget)
+        {
+            current = i;
+            break;
+        }
+    }
+    auto focusEntry = [&](int index) {
+        if (index < 0 || index >= static_cast<int>(entries.size()))
+            return;
+        s.focusScript = entries[index].scriptId;
+        s.focusWidget = entries[index].widgetId;
+        s.keyboardFocusDirty = true;
+    };
+    if (key == GLFW_KEY_TAB)
+    {
+        const int step = (mods & GLFW_MOD_SHIFT) ? -1 : 1;
+        int next = current < 0 ? (step > 0 ? 0 : static_cast<int>(entries.size()) - 1)
+                               : (current + step + static_cast<int>(entries.size())) %
+                                     static_cast<int>(entries.size());
+        focusEntry(next);
+        return true;
+    }
+    const bool activateKey = key == GLFW_KEY_ENTER ||
+                             key == GLFW_KEY_KP_ENTER || key == GLFW_KEY_SPACE;
+    if (activateKey)
+    {
+        if (current < 0)
+            return false;
+        const FocusEntry& entry = entries[current];
+        if (entry.type == "button" || entry.type == "checkbox")
+        {
+            s.pendingActivations[keyboardFocusKey(entry.scriptId,
+                                                  entry.widgetId)] = key;
+            s.keyboardFocusDirty = false;
+            return true;
+        }
+        return false;
+    }
+    // Arrow keys: focused slider adjusts; otherwise move focus.
+    if (current >= 0 && entries[current].type == "slider" &&
+        (key == GLFW_KEY_LEFT || key == GLFW_KEY_RIGHT ||
+         key == GLFW_KEY_UP || key == GLFW_KEY_DOWN))
+    {
+        const float delta = (key == GLFW_KEY_LEFT || key == GLFW_KEY_DOWN)
+                                ? -0.05f : 0.05f;
+        s.pendingSliderDelta[keyboardFocusKey(entries[current].scriptId,
+                                              entries[current].widgetId)] += delta;
+        return true;
+    }
+    if (key == GLFW_KEY_LEFT || key == GLFW_KEY_UP || key == GLFW_KEY_RIGHT ||
+        key == GLFW_KEY_DOWN)
+    {
+        const int step = (key == GLFW_KEY_LEFT || key == GLFW_KEY_UP) ? -1 : 1;
+        int next = current < 0 ? 0
+                               : (current + step + static_cast<int>(entries.size())) %
+                                     static_cast<int>(entries.size());
+        focusEntry(next);
+        return true;
+    }
+    return false;
 }
 
 void simulateScroll(float delta)
@@ -811,7 +1028,9 @@ void render(GLFWwindow* window)
         return;
     populateAuthoredMapGui();
     State& s = state();
-    const bool down = InputRouter::mouseDown(0);
+    s.frame = UISys::gFrame > 0 ? UISys::gFrame : s.frame + 1;
+    const bool interactive = pointerInteractive();
+    const bool down = interactive && InputRouter::mouseDown(0);
     const bool downEdge = down && !s.prevMouseDown;
     float pointerX = 0.0f, pointerY = 0.0f;
     cursorDesign(window, pointerX, pointerY);
@@ -823,7 +1042,11 @@ void render(GLFWwindow* window)
         const std::string scriptId = scriptEntry.first;
         ScriptUi& script = scriptEntry.second;
         if (script.widgets.empty())
+        {
+            script.renderedKeys.clear();
+            script.renderedSeen.clear();
             continue;
+        }
         for (Widget& widget : script.widgets)
             applySharedWidgetLayout(widget);
         // Only the active app's widgets are presented.
@@ -832,6 +1055,10 @@ void render(GLFWwindow* window)
         for (const Widget& widget : script.widgets)
             if (widget.appId.empty() || widget.appId == script.activeApp)
                 list.push_back(&widget);
+        int visibleCount = 0;
+        for (const Widget* item : list)
+            if (item->visible) ++visibleCount;
+        script.renderedSeen.clear();
 
         std::vector<Widget> scrollStackWidget;
         struct OpenScroll {
@@ -857,10 +1084,44 @@ void render(GLFWwindow* window)
             rslot.value = w.value;
             rslot.checked = w.checked;
             rslot.text = w.text;
+            if (w.visible && !w.id.empty() && scriptId != "__map_authored_gui__")
+            {
+                const bool renderType = w.type == "window" || w.type == "panel" ||
+                    w.type == "label" || w.type == "button" || w.type == "checkbox" ||
+                    w.type == "slider" || w.type == "text_input" || w.type == "image" ||
+                    w.type == "draw_rect" || w.type == "draw_text";
+                if (renderType)
+                {
+                    const std::string key = widgetRenderKey(appId, w);
+                    auto prev = script.renderedKeys.find(w.id);
+                    if (prev == script.renderedKeys.end() || prev->second != key)
+                    {
+                        script.renderedKeys[w.id] = key;
+                        emit("gui.rendered", scriptId, appId, w.id, "rendered",
+                             {{"type", w.type},
+                              {"x", w.x}, {"y", w.y}, {"w", w.w}, {"h", w.h},
+                              {"rect", {{"x", w.x}, {"y", w.y},
+                                        {"w", w.w}, {"h", w.h}}},
+                              {"enabled", w.enabled},
+                              {"visible_count", visibleCount}});
+                    }
+                    script.renderedSeen.insert(w.id);
+                }
+            }
             if (!w.visible)
             {
                 resultSlot(script, w.id) = rslot;
                 continue;
+            }
+            if (s.keyboardFocusDirty && interactive &&
+                s.focusScript == scriptId && s.focusWidget == w.id &&
+                (w.type == "button" || w.type == "checkbox" ||
+                 w.type == "slider" || w.type == "text_input"))
+            {
+                s.keyboardFocusDirty = false;
+                rslot.focused = true;
+                emit("gui.widget.focus", scriptId, appId, w.id, "focus",
+                     {{"focused", true}, {"input", "keyboard"}});
             }
             if (w.type == "window")
             {
@@ -985,8 +1246,9 @@ void render(GLFWwindow* window)
                 // Panels are also interactive hit targets so Lua-authored
                 // timelines can implement drag/click with cursor input while
                 // reusing the same widget list/order as native controls.
-                const bool hovered = pointerX >= w.x && pointerX <= w.x + w.w &&
-                    pointerY >= w.y && pointerY <= w.y + w.h;
+                const bool hovered = interactive && pointerX >= w.x &&
+                    pointerX <= w.x + w.w && pointerY >= w.y &&
+                    pointerY <= w.y + w.h;
                 rslot.hovered = hovered;
                 rslot.pressed = hovered && down;
                 rslot.clicked = hovered && downEdge;
@@ -1061,7 +1323,7 @@ void render(GLFWwindow* window)
             {
                 if (scriptId == "__map_authored_gui__")
                 {
-                    const bool hovered = pointerX >= w.x &&
+                    const bool hovered = interactive && pointerX >= w.x &&
                         pointerX <= w.x + w.w && pointerY >= w.y &&
                         pointerY <= w.y + w.h;
                     rslot.hovered = hovered;
@@ -1119,16 +1381,45 @@ void render(GLFWwindow* window)
                     resultSlot(script, w.id) = rslot;
                     continue;
                 }
-                const std::string qualified =
-                    keyJoin(keyJoin(scriptId, appId), w.id);
+                const std::string trackId =
+                    scriptId + ":" + appId + ":" + w.id;
                 const UIButtonState clicked = uiButton(
                     window, w.text.c_str(), {w.x, w.y, w.w, w.h},
-                    colorOf(w, false), qualified.c_str(), nullptr, nullptr,
+                    colorOf(w, false), trackId.c_str(), nullptr, nullptr,
                     nullptr, nullptr, widgetTextScale(w, w.fontSize));
+                const std::string activationKey =
+                    keyboardFocusKey(scriptId, w.id);
+                auto pendingActivation =
+                    s.pendingActivations.find(activationKey);
+                const bool keyboardActivated =
+                    pendingActivation != s.pendingActivations.end();
+                if (keyboardActivated)
+                    s.pendingActivations.erase(pendingActivation);
                 rslot.hovered = clicked.hovered;
                 rslot.pressed = clicked.pressed;
-                rslot.clicked = clicked.clicked;
+                rslot.clicked = clicked.clicked || keyboardActivated;
                 resultSlot(script, w.id) = rslot;
+                if (scriptId != "__map_authored_gui__")
+                {
+                    const bool onScreen = w.x < screenWidth() &&
+                        w.y < screenHeight() && w.x + w.w > 0 &&
+                        w.y + w.h > 0 && w.w > 0 && w.h > 0;
+                    const int flags = (onScreen ? 1 : 0) |
+                        (clicked.hovered ? 2 : 0) | (clicked.pressed ? 4 : 0) |
+                        (rslot.clicked ? 8 : 0);
+                    const auto previous = script.buttonStates.find(w.id);
+                    if (previous == script.buttonStates.end() ||
+                        previous->second != flags)
+                    {
+                        script.buttonStates[w.id] = flags;
+                        emit("gui.button.state", scriptId, appId, w.id,
+                             "state_changed",
+                             {{"visible", w.visible}, {"on_screen", onScreen},
+                              {"hovered", clicked.hovered},
+                              {"pressed", clicked.pressed},
+                              {"clicked", rslot.clicked}});
+                    }
+                }
                 const std::string hoverKey = keyJoin(appId, w.id);
                 const bool wasHovered = script.hoverPrev[hoverKey];
                 if (clicked.hovered != wasHovered)
@@ -1142,31 +1433,44 @@ void render(GLFWwindow* window)
                         StructuredLogger::instance().writeEvent(
                             StructuredCategory::Gui, StructuredLevel::Important,
                             "map-editor.gui.hover", w.id,
-                            "persistent authored GUI object hover changed", 0,
+                            "persistent authored GUI object hover changed",
+                            static_cast<uint32_t>(s.evidenceTick),
                             nlohmann::json{{"id", w.id},
                                            {"event", clicked.hovered
                                                ? "hover" : "leave"},
-                                           {"type", w.type}},
+                                           {"type", w.type},
+                                           {"frame", s.frame},
+                                           {"tick", s.evidenceTick}},
                             __FILE__, __LINE__, __func__);
                         LuauScriptHost::notifyAuthoredGuiObjectEvent(
                             w.id, clicked.hovered ? "hover" : "leave");
                     }
                 }
-                if (clicked.clicked)
+                if (keyboardActivated)
+                {
+                    s.focusScript = scriptId;
+                    s.focusWidget = w.id;
+                }
+                if (rslot.clicked)
                 {
                     emit("gui.button.clicked", scriptId, appId, w.id, "clicked",
                          {{"text", w.text}, {"x", w.x}, {"y", w.y},
-                          {"w", w.w}, {"h", w.h}});
+                          {"w", w.w}, {"h", w.h},
+                          {"input", keyboardActivated ? "keyboard" : "pointer"}});
                     emit("gui.widget.focus", scriptId, appId, w.id, "focus",
-                         {{"focused", true}});
+                         {{"focused", true},
+                          {"input", keyboardActivated ? "keyboard" : "pointer"}});
                     if (scriptId == "__map_authored_gui__") {
                         StructuredLogger::instance().writeEvent(
                             StructuredCategory::Gui, StructuredLevel::Important,
                             "map-editor.gui.button.clicked", w.id,
-                            "persistent authored GUI button clicked", 0,
+                            "persistent authored GUI button clicked",
+                            static_cast<uint32_t>(s.evidenceTick),
                             nlohmann::json{{"id", w.id}, {"text", w.text},
                                            {"x", w.x}, {"y", w.y},
-                                           {"w", w.w}, {"h", w.h}},
+                                           {"w", w.w}, {"h", w.h},
+                                           {"frame", s.frame},
+                                           {"tick", s.evidenceTick}},
                             __FILE__, __LINE__, __func__);
                         LuauScriptHost::notifyAuthoredGuiObjectEvent(w.id,
                                                                      "click");
@@ -1176,28 +1480,64 @@ void render(GLFWwindow* window)
             }
             if (w.type == "checkbox")
             {
+                const std::string activationKey =
+                    keyboardFocusKey(scriptId, w.id);
+                auto pendingActivation =
+                    s.pendingActivations.find(activationKey);
+                const bool keyboardActivated =
+                    pendingActivation != s.pendingActivations.end();
+                if (keyboardActivated)
+                    s.pendingActivations.erase(pendingActivation);
                 bool value = w.checked;
                 UIRect rect{w.x, w.y, w.w, w.h};
-                uiCheckbox(window, w.text.c_str(), rect, &value);
+                const std::string trackId =
+                    scriptId + ":" + appId + ":" + w.id;
+                uiCheckbox(window, w.text.c_str(), rect, &value,
+                           trackId.c_str());
+                const bool pointerToggled = value != w.checked;
+                if (keyboardActivated)
+                    value = !w.checked;
                 rslot.checked = value;
+                rslot.userChanged = value != w.checked;
                 rslot.value = value ? 1.0f : 0.0f;
                 if (value != w.checked)
                     emit("gui.checkbox.toggled", scriptId, appId, w.id,
-                         "toggled", {{"checked", value}});
+                         "toggled", {{"checked", value},
+                                     {"input", keyboardActivated
+                                         ? "keyboard" : "pointer"}});
+                (void)pointerToggled;
                 resultSlot(script, w.id) = rslot;
                 continue;
             }
             if (w.type == "slider")
             {
+                const std::string activationKey =
+                    keyboardFocusKey(scriptId, w.id);
+                auto deltaIt = s.pendingSliderDelta.find(activationKey);
+                const bool keyboardAdjusted =
+                    deltaIt != s.pendingSliderDelta.end();
                 float value = w.value;
+                if (keyboardAdjusted)
+                {
+                    const float span = w.maxValue - w.minValue;
+                    value = std::clamp(value + deltaIt->second * span,
+                                       w.minValue, w.maxValue);
+                    s.pendingSliderDelta.erase(deltaIt);
+                }
                 UIRect rect{w.x, w.y, w.w, w.h};
+                const std::string trackId =
+                    scriptId + ":" + appId + ":" + w.id;
                 uiSlider(window, w.text.c_str(), rect, &value, w.minValue,
-                         w.maxValue);
+                         w.maxValue, trackId.c_str());
                 rslot.value = value;
+                rslot.userChanged =
+                    std::fabs(value - w.value) > 0.0001f;
                 if (std::fabs(value - w.value) > 0.0001f)
                     emit("gui.slider.changed", scriptId, appId, w.id,
                          "changed", {{"value", value}, {"min", w.minValue},
-                                     {"max", w.maxValue}});
+                                     {"max", w.maxValue},
+                                     {"input", keyboardAdjusted
+                                         ? "keyboard" : "pointer"}});
                 resultSlot(script, w.id) = rslot;
                 continue;
             }
@@ -1222,8 +1562,11 @@ void render(GLFWwindow* window)
                 const bool focused = uiTextInputRender(
                     window, qualified.c_str(), {w.x, w.y, w.w, w.h},
                     textState, options);
+                uiTrackWidget((scriptId + ":" + appId + ":" + w.id).c_str(),
+                              {w.x, w.y, w.w, w.h});
                 rslot.focused = focused;
                 rslot.text = textState.value;
+                rslot.userChanged = textState.value != w.text;
                 auto previous = script.textPrev.find(qualified);
                 if (previous != script.textPrev.end() &&
                     previous->second != textState.value)
@@ -1231,7 +1574,8 @@ void render(GLFWwindow* window)
                     previous->second = textState.value;
                     emit("gui.text_input.changed", scriptId, appId, w.id,
                          "changed", {{"text", textState.value},
-                                     {"bytes", textState.value.size()}});
+                                     {"bytes", textState.value.size()},
+                                     {"input", "keyboard"}});
                 }
                 if (focused && (s.focusScript != scriptId ||
                                 s.focusWidget != w.id))
@@ -1324,6 +1668,17 @@ void render(GLFWwindow* window)
                 continue;
             }
             resultSlot(script, w.id) = rslot;
+        }
+        for (auto it = script.renderedKeys.begin();
+             it != script.renderedKeys.end();)
+        {
+            if (script.renderedSeen.count(it->first) == 0)
+            {
+                script.buttonStates.erase(it->first);
+                it = script.renderedKeys.erase(it);
+            }
+            else
+                ++it;
         }
         while (!opens.empty())
         {

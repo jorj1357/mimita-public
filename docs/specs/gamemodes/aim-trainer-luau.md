@@ -28,9 +28,9 @@ Provide a playable, creator-editable Aim Trainer as a Luau-authored world-projec
 
 One server owns one target set and session clock. Every player has an independent record for shots, hits, misses, accuracy, headshots, eliminations, tracking, acquisition, and reacquisition. One accepted shot decrements one magazine signal and produces at most one score event. One-shot target elimination removes the shared target and creates its replacement once.
 
-### R-AIMTRAIN-02 — Five scenarios
+### R-AIMTRAIN-02 — Six scenarios
 
-`static_micro_headshots`, `dynamic_headshots`, `reactive_3d_tracking`, `target_switching_360`, and `chaos_3d` are scenario definitions in the same Luau file. Every parameter is in the project config; the script validates and rejects malformed or out-of-range values and retains a default instead of crashing.
+`precision_wall`, `static_micro_headshots`, `dynamic_headshots`, `reactive_3d_tracking`, `target_switching_360`, and `chaos_3d` are scenario definitions in the same Luau file. Every parameter is in the project config; the script validates and rejects malformed or out-of-range values and retains a default instead of crashing.
 
 Presets `beginner`, `intermediate`, and `advanced` scale size, speed, acceleration, and direction-change interval. Fixed difficulty is the default. Adaptive difficulty is opt-in and uses a shot window, high/low thresholds with hysteresis, a minimum interval, a step, and clamps.
 
@@ -44,6 +44,27 @@ Clicking and tracking are separate. Shots/hits/misses/accuracy measure trigger e
 
 ### R-AIMTRAIN-05 — Editable files and cleanup
 
+Decision log 2026-12-29, user context user-20261229-1740-aimtrainer-settings.
+Expose the working trainer's settings through an always-available client screen
+button while its world server is running. The server validates requests and
+owns shared target settings. Reuse the Luau GUI and session request APIs so
+creators can edit the menu and rules live. Keep Play Test available for starting
+a session; saving an active world's script should reload it. Public hosting
+uses the existing creation hosting flow. The existing interaction pads remain
+available. Verify with `gui.button.clicked`, server settings application and
+`luau.script.reloaded` on the running project, followed by a second-client
+join for public hosting.
+
+Decision log 2026-12-29, user context `user-20261229-ideal-aimtrainer`.
+The creator hosts from My Creations using Host Public. The first player joining
+an idle shared arena starts a randomly selected practice mode. Include Precision
+Wall with six moving targets, tracking, headshot and the other existing modes.
+The menu lists modes and settings and applies the selected mode through the
+server. Record clicks, accuracy and the mean time between eliminations.
+Later joiners share the active arena under the existing shared-arena rule.
+Public discovery should let players select a listed server without typing a
+room code. Private per-player modes remain covered by the multiplayer spec.
+
 Scripts and mode come from the creation template; `aim_trainer/config.json` and `aim_trainer/presets.json` are created in the project working directory and persist. Four interaction pads near spawn restart the session, cycle scenario, cycle preset, or save a custom preset. Session restart removes all target parts before replacing them, and the Luau host owns leftover part cleanup on script stop.
 
 ## Confirmed API limitations and current Luau workarounds
@@ -51,7 +72,7 @@ Scripts and mode come from the creation template; `aim_trainer/config.json` and 
 1. **Visual target styling/opacity is not exposed at runtime.** Target appearance uses authored GLB variants (`target_white`, `target_red`, ...); arbitrary hex colors, material changes, and opacity are not live-editable. `target_white_soft.glb` is not used by presets.
 2. **No direct pose set or collision filter for target parts.** Targets are force-steered physical parts. A safe default diameter range of 0.06–0.36 m keeps each visual/hit pair separated. Shape `sphere` is a round volume; `capsule`/`humanoid` is an ellipsoid variant, not a multi-limb humanoid skeleton. Separate head/body hitboxes per humanoid are not provided.
 3. **`world.raycast` eye origin is 1.5 m while the local camera is at 1.872 m.** The same view direction lands about 0.372 m below the camera aim point at the target plane. The creation spawns a black paired hit volume 0.372 m below each white visual volume and maps only that lower part as scoring. Standing aim aligns; crouched/local camera height changes are not compensated and remain an API limitation.
-4. **No arbitrary replicated HUD/results channel or client-to-server button action.** The existing native mode HUD stays visible. `ui.announce` is called with session summaries but no custom dynamic HUD/results screen was verified. The four world-space interaction pads are the in-game restart/configuration surface. Gate 2 decides whether this is acceptable.
+4. **The client settings menu and score HUD use Luau GUI and session requests.** Shared changes require the host. The server returns individual score data to the requesting player. The world-space interaction pads remain available.
 5. **No Luau shot callback reliably sees network attack edges in the script phase.** The script detects accepted native shots by polling `player.weapon_state` magazine decrement. A firing weapon must therefore be equipped. The creation's mode uses weapon set 38 and the script does not remove native weapon damage; shared friendly fire is disabled by mode policy. The test scenario equips `ffatest_rifle` through `equipweapon`.
 6. **Tracer and crosshair styling are not exposed to server Luau.** Tracer config is validated and persisted but currently presentation-only/off; custom crosshair color is not implemented. Native weapon tracers/effects remain.
 7. **Adaptive difficulty is shared-arena aggregate**, not per-player private difficulty, because targets are shared. Per-player adaptive sizing would require private target instances that the current replication path does not provide.

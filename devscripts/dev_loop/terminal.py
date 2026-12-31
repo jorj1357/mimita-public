@@ -31,7 +31,7 @@ ENABLE_VIRTUAL_TERMINAL_PROCESSING = 0x0004
 def _stdout_isatty() -> bool:
     try:
         return bool(sys.stdout.isatty())
-    except (ValueError, OSError):
+    except (AttributeError, ValueError, OSError):
         return False
 
 
@@ -84,13 +84,13 @@ def set_title(title: str) -> None:
     try:
         sys.stdout.write(f"\x1b]0;{title}\x07")
         sys.stdout.flush()
-    except (ValueError, OSError):
+    except (AttributeError, ValueError, OSError):
         pass
     if os.name == "nt":
         # Some hosts need an extra flush of the title through the VT encoder.
         try:
             sys.stdout.flush()
-        except (ValueError, OSError):
+        except (AttributeError, ValueError, OSError):
             pass
 
 

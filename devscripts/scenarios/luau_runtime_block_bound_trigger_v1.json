@@ -1,0 +1,631 @@
+{
+  "schema_version": 1,
+  "id": "luau_runtime_block_bound_trigger_v1",
+  "description": "Play Test proof: server Luau reads/updates authored spawn_region color/opacity, moves/resizes the block, bound trigger follows and detects normal player movement at the new location only, spawns an actor, rejects invalid/unauthorized operations, reports deleted-block binding and cleans up on script reload.",
+  "launch": {
+    "profile": "rpg-grasslands",
+    "launch_mode": "82",
+    "map": "grasslands",
+    "visibility": "visible",
+    "run_scope": "isolated",
+    "reuse_matching_run": false
+  },
+  "setup": [
+    {
+      "id": "pin_resolution",
+      "command": "resolution",
+      "args": [
+        "2"
+      ],
+      "delay_ms_after": 1200
+    },
+    {
+      "id": "template",
+      "command": "creator_template",
+      "args": [
+        "game_authoring_luau_blocks_h",
+        "gizmo-playground"
+      ],
+      "delay_ms_after": 0
+    },
+    {
+      "id": "wait_editor",
+      "wait_for_event": "map-editor.create.applied",
+      "where": {
+        "result": "applied"
+      },
+      "timeout_seconds": 25
+    }
+  ],
+  "steps": [
+    {
+      "id": "create_region",
+      "command": "editor",
+      "args": [
+        "{\"op\":\"world.create\",\"id\":\"spawn_region\",\"shape\":\"box\",\"position\":[25,0,2],\"size\":[8,8,4],\"anchored\":true,\"density\":700,\"name\":\"SpawnRegion\",\"color\":[0,0,0,1]}"
+      ],
+      "delay_ms_after": 400
+    },
+    {
+      "id": "set_collision_false",
+      "command": "editor",
+      "args": [
+        "{\"op\":\"world.set_property\",\"id\":\"spawn_region\",\"property\":\"collision\",\"value\":false}"
+      ],
+      "delay_ms_after": 400
+    },
+    {
+      "id": "select_region",
+      "command": "mapeditor",
+      "args": [
+        "select",
+        "spawn_region"
+      ],
+      "delay_ms_after": 400
+    },
+    {
+      "id": "set_opacity",
+      "command": "mapeditor",
+      "args": [
+        "opacity",
+        "0.5"
+      ],
+      "delay_ms_after": 400
+    },
+    {
+      "id": "save_server_script",
+      "command": "worldproject",
+      "args": [
+        "script-save",
+        "game_authoring_luau_blocks_h",
+        "runtime_regions",
+        "scripts/runtime_regions.luau",
+        "--\\s@context\\sserver\\n--\\s@capabilities\\sworld.get_block,\\sworld.set_block,\\strigger.add,\\strigger.on_touch,\\strigger.on_leave,\\sactor.spawn,\\sactor.remove,\\sactor.get_state,\\slog.event,\\son_tick\\n--\\sR-LUAU-RUNTIME-BLOCK-01\\s/\\sR-LUAU-BOUND-TRIGGER-01\\sproof\\nlocal\\sBLOCK_ID\\s=\\s\"spawn_region\"\\nlocal\\soccupancy\\s=\\s{}\\nlocal\\scount\\s=\\s0\\nlocal\\sspawnedOnce\\s=\\sfalse\\nlocal\\sticks\\s=\\s0\\nlocal\\smoved\\s=\\sfalse\\n\\nlocal\\sinitial\\s=\\smimita.world.get_block(BLOCK_ID)\\nif\\sinitial\\sthen\\n\\s\\smimita.log.event(\"region.init\",\\s{\\n\\s\\s\\s\\sid\\s=\\sinitial.id,\\sopacity\\s=\\sinitial.opacity,\\n\\s\\s\\s\\sr\\s=\\sinitial.color.r,\\sg\\s=\\sinitial.color.g,\\sb\\s=\\sinitial.color.b,\\n\\s\\s\\s\\sx\\s=\\sinitial.position.x,\\sy\\s=\\sinitial.position.y,\\sz\\s=\\sinitial.position.z,\\n\\s\\s\\s\\ssx\\s=\\sinitial.size.x,\\ssy\\s=\\sinitial.size.y,\\ssz\\s=\\sinitial.size.z,\\n\\s\\s\\s\\scollision\\s=\\sinitial.collision\\sand\\s1\\sor\\s0,\\n\\s\\s})\\nelse\\n\\s\\smimita.log.event(\"region.init_missing\",\\s{id\\s=\\sBLOCK_ID})\\nend\\n\\nlocal\\smissingOk,\\smissingErr\\s=\\smimita.world.set_block(\"block_missing_probe\",\\s{color={1,0,0}})\\nlocal\\sopacityOk,\\sopacityErr\\s=\\smimita.world.set_block(BLOCK_ID,\\s{opacity=2.0})\\nlocal\\sunknownOk,\\sunknownErr\\s=\\smimita.world.set_block(BLOCK_ID,\\s{bogus_property=1})\\nmimita.log.event(\"region.negative_checked\",\\s{\\n\\s\\smissing_ok\\s=\\smissingOk\\sand\\s1\\sor\\s0,\\smissing_err\\s=\\stostring(missingErr\\sor\\s\"\"),\\n\\s\\sopacity_ok\\s=\\sopacityOk\\sand\\s1\\sor\\s0,\\sopacity_err\\s=\\stostring(opacityErr\\sor\\s\"\"),\\n\\s\\sunknown_ok\\s=\\sunknownOk\\sand\\s1\\sor\\s0,\\sunknown_err\\s=\\stostring(unknownErr\\sor\\s\"\"),\\n})\\n\\nlocal\\striggerId\\s=\\smimita.trigger.add({block=BLOCK_ID,\\stag=\"spawn_region\"})\\nmimita.log.event(\"region.trigger_added\",\\s{trigger=triggerId,\\sblock=BLOCK_ID})\\n\\nlocal\\sfunction\\ssetColor(kind,\\sr,\\sg,\\sb)\\n\\s\\slocal\\sok,\\serr\\s=\\smimita.world.set_block(BLOCK_ID,\\s{color={r,g,b}})\\n\\s\\smimita.log.event(\"region.color_set\",\\s{\\n\\s\\s\\s\\skind=kind,\\sok=ok\\sand\\s1\\sor\\s0,\\serr=tostring(err\\sor\\s\"\"),\\sr=r,\\sg=g,\\sb=b,\\n\\s\\s})\\nend\\n\\nmimita.trigger.on_touch(function(ev)\\n\\s\\sif\\sev.actor_type\\s~=\\s\"player\"\\sthen\\sreturn\\send\\n\\s\\sif\\soccupancy[ev.actor]\\sthen\\sreturn\\send\\n\\s\\soccupancy[ev.actor]\\s=\\strue\\n\\s\\scount\\s=\\scount\\s+\\s1\\n\\s\\slocal\\sst\\s=\\smimita.actor.get_state(ev.actor)\\n\\s\\slocal\\sx\\s=\\sst\\sand\\sst.x\\sor\\s-999\\n\\s\\slocal\\sy\\s=\\sst\\sand\\sst.y\\sor\\s-999\\n\\s\\slocal\\sz\\s=\\sst\\sand\\sst.z\\sor\\s-999\\n\\s\\slocal\\satNew\\s=\\sy\\s>\\s1.5\\n\\s\\smimita.log.event(atNew\\sand\\s\"region.touch_new\"\\sor\\s\"region.touch_old\",\\s{\\n\\s\\s\\s\\sactor=ev.actor,\\scount=count,\\sx=x,\\sy=y,\\sz=z,\\strigger=ev.trigger,\\n\\s\\s})\\n\\s\\sif\\scount\\s==\\s1\\sthen\\ssetColor(\"red\",\\s1,\\s0,\\s0)\\send\\n\\s\\sif\\snot\\sspawnedOnce\\sand\\satNew\\sthen\\n\\s\\s\\s\\sspawnedOnce\\s=\\strue\\n\\s\\s\\s\\slocal\\sblock\\s=\\smimita.world.get_block(BLOCK_ID)\\n\\s\\s\\s\\slocal\\sbx\\s=\\sblock\\sand\\sblock.position.x\\sor\\s6\\n\\s\\s\\s\\slocal\\sby\\s=\\sblock\\sand\\sblock.position.y\\sor\\s6\\n\\s\\s\\s\\slocal\\sid\\s=\\smimita.actor.spawn({\\n\\s\\s\\s\\s\\s\\sname=\"region_spawned_actor\",\\srole=\"bloodtest_npc\",\\steam=1,\\shp=50,\\n\\s\\s\\s\\s\\s\\sloadout={\"nothing\"},\\sweapon=\"nothing\",\\n\\s\\s\\s\\s\\s\\sposition={x=bx\\s+\\s1.5,\\sy=by\\s-\\s2.0,\\sz=2.31},\\n\\s\\s\\s\\s})\\n\\s\\s\\s\\smimita.log.event(\"region.actor_spawned\",\\s{\\n\\s\\s\\s\\s\\s\\sactor=id,\\sblock=BLOCK_ID,\\sx=bx+1.5,\\sy=by-2.0,\\sz=2.31,\\n\\s\\s\\s\\s})\\n\\s\\s\\s\\s--\\sThe\\sproof\\sonly\\sneeds\\sthe\\sspawn\\slifecycle,\\sremove\\sthe\\sarmed\\sbloodtest\\n\\s\\s\\s\\s--\\sactor\\simmediately\\sso\\sit\\scannot\\sdamage\\sthe\\splayers\\sunder\\stest.\\n\\s\\s\\s\\slocal\\sremoved\\s=\\smimita.actor.remove(id)\\n\\s\\s\\s\\smimita.log.event(\"region.actor_removed\",\\s{\\n\\s\\s\\s\\s\\s\\sactor=id,\\sremoved=removed\\sand\\s1\\sor\\s0,\\n\\s\\s\\s\\s})\\n\\s\\send\\nend)\\n\\nmimita.trigger.on_leave(function(ev)\\n\\s\\sif\\sev.actor_type\\s~=\\s\"player\"\\sthen\\sreturn\\send\\n\\s\\sif\\snot\\soccupancy[ev.actor]\\sthen\\sreturn\\send\\n\\s\\soccupancy[ev.actor]\\s=\\snil\\n\\s\\scount\\s=\\scount\\s-\\s1\\n\\s\\slocal\\sst\\s=\\smimita.actor.get_state(ev.actor)\\n\\s\\slocal\\sx\\s=\\sst\\sand\\sst.x\\sor\\s-999\\n\\s\\slocal\\sy\\s=\\sst\\sand\\sst.y\\sor\\s-999\\n\\s\\slocal\\sz\\s=\\sst\\sand\\sst.z\\sor\\s-999\\n\\s\\smimita.log.event(\"region.leave\",\\s{\\n\\s\\s\\s\\sactor=ev.actor,\\scount=count,\\sx=x,\\sy=y,\\sz=z,\\strigger=ev.trigger,\\n\\s\\s})\\n\\s\\sif\\scount\\s==\\s0\\sthen\\ssetColor(\"black\",\\s0,\\s0,\\s0)\\send\\nend)\\n\\nmimita.on_tick(function()\\n\\s\\sticks\\s=\\sticks\\s+\\s1\\n\\s\\sif\\snot\\smoved\\sand\\sticks\\s>=\\s180\\sthen\\n\\s\\s\\s\\smoved\\s=\\strue\\n\\s\\s\\s\\slocal\\sok,\\serr\\s=\\smimita.world.set_block(BLOCK_ID,\\s{\\n\\s\\s\\s\\s\\s\\sposition={x=25,\\sy=6,\\sz=2},\\ssize={x=8,\\sy=8,\\sz=4},\\n\\s\\s\\s\\s})\\n\\s\\s\\s\\smimita.log.event(\"region.moved\",\\s{\\n\\s\\s\\s\\s\\s\\sok=ok\\sand\\s1\\sor\\s0,\\serr=tostring(err\\sor\\s\"\"),\\snew_x=25,\\snew_y=6,\\snew_size=8,\\n\\s\\s\\s\\s\\s\\sticks=ticks,\\n\\s\\s\\s\\s})\\n\\s\\send\\nend)\\n"
+      ],
+      "delay_ms_after": 500
+    },
+    {
+      "id": "save_client_script",
+      "command": "worldproject",
+      "args": [
+        "script-save",
+        "game_authoring_luau_blocks_h",
+        "client_probe",
+        "scripts/client_probe.luau",
+        "--\\s@context\\sclient\\n--\\s@capabilities\\slog.event,\\sworld.set_block\\nlocal\\sok,\\serr\\s=\\smimita.world.set_block(\"spawn_region\",\\s{color={0,1,0}})\\nmimita.log.event(\"client_probe.attempted\",\\s{\\n\\s\\sok\\s=\\sok\\sand\\s1\\sor\\s0,\\serr\\s=\\stostring(err\\sor\\s\"nil\"),\\n})\\n"
+      ],
+      "delay_ms_after": 500
+    },
+    {
+      "id": "save_project",
+      "command": "editor",
+      "args": [
+        "{\"op\":\"project.save\",\"title\":\"Luau runtime block and bound trigger proof H\"}"
+      ],
+      "delay_ms_after": 0
+    },
+    {
+      "id": "wait_saved",
+      "wait_for_event": "editor.project.saved",
+      "where": {
+        "project_id": "game_authoring_luau_blocks_h"
+      },
+      "timeout_seconds": 20
+    },
+    {
+      "id": "reopen_project",
+      "command": "mapeditor",
+      "args": [
+        "open",
+        "game_authoring_luau_blocks_h"
+      ],
+      "delay_ms_after": 0
+    },
+    {
+      "id": "wait_reopened",
+      "wait_for_event": "creator.project.action.applied",
+      "where": {
+        "project_id": "game_authoring_luau_blocks_h",
+        "result": "applied"
+      },
+      "timeout_seconds": 30
+    },
+    {
+      "id": "playtest",
+      "command": "mapeditor",
+      "args": [
+        "playtest"
+      ],
+      "delay_ms_after": 0
+    },
+    {
+      "id": "wait_playtest",
+      "wait_for_event": "map-editor.playtest.started",
+      "where": {
+        "project_id": "game_authoring_luau_blocks_h"
+      },
+      "timeout_seconds": 30
+    },
+    {
+      "id": "wait_runtime",
+      "wait_for_event": "editor.runtime.spawned",
+      "where": {
+        "constraint_count": 0
+      },
+      "timeout_seconds": 30
+    },
+    {
+      "id": "wait_moved",
+      "wait_for_event": "luau.script.event",
+      "where": {
+        "name": "region.moved"
+      },
+      "timeout_seconds": 60
+    },
+    {
+      "id": "old_entry_teleport",
+      "command": "teleport",
+      "args": [
+        "25",
+        "-5",
+        "0.8"
+      ],
+      "delay_ms_after": 800
+    },
+    {
+      "id": "old_entry_aim",
+      "command": "agent.aim",
+      "args": [
+        "25",
+        "0",
+        "2.0"
+      ],
+      "delay_ms_after": 300
+    },
+    {
+      "id": "old_entry_teleport_2",
+      "command": "teleport",
+      "args": [
+        "25",
+        "-5",
+        "0.8"
+      ],
+      "delay_ms_after": 800
+    },
+    {
+      "id": "old_entry_aim_2",
+      "command": "agent.aim",
+      "args": [
+        "25",
+        "0",
+        "2.0"
+      ],
+      "delay_ms_after": 300
+    },
+    {
+      "id": "old_entry_walk",
+      "command": "agent.move",
+      "args": [
+        "1",
+        "0",
+        "10"
+      ],
+      "delay_ms_after": 1200
+    },
+    {
+      "id": "old_entry_snapshot",
+      "command": "agent.snapshot",
+      "args": [
+        "region_old_inactive"
+      ],
+      "delay_ms_after": 300
+    },
+    {
+      "id": "screenshot_old",
+      "command": "screenshot_at_tick",
+      "args": [
+        "now",
+        "region_old_inactive"
+      ],
+      "delay_ms_after": 200
+    },
+    {
+      "id": "new_entry_teleport",
+      "command": "teleport",
+      "args": [
+        "25",
+        "1.5",
+        "0.8"
+      ],
+      "delay_ms_after": 1200
+    },
+    {
+      "id": "new_entry_aim",
+      "command": "agent.aim",
+      "args": [
+        "25",
+        "6",
+        "2.0"
+      ],
+      "delay_ms_after": 500
+    },
+    {
+      "id": "new_entry_teleport_2",
+      "command": "teleport",
+      "args": [
+        "25",
+        "1.5",
+        "0.8"
+      ],
+      "delay_ms_after": 1200
+    },
+    {
+      "id": "new_entry_aim_2",
+      "command": "agent.aim",
+      "args": [
+        "25",
+        "6",
+        "2.0"
+      ],
+      "delay_ms_after": 500
+    },
+    {
+      "id": "new_entry_walk",
+      "command": "agent.move",
+      "args": [
+        "1",
+        "0",
+        "8"
+      ],
+      "delay_ms_after": 900
+    },
+    {
+      "id": "new_entry_snapshot",
+      "command": "agent.snapshot",
+      "args": [
+        "region_red_highlight"
+      ],
+      "delay_ms_after": 300
+    },
+    {
+      "id": "screenshot_red",
+      "command": "screenshot_at_tick",
+      "args": [
+        "now",
+        "region_red_highlight"
+      ],
+      "delay_ms_after": 300
+    },
+    {
+      "id": "leave_teleport",
+      "command": "teleport",
+      "args": [
+        "25",
+        "-9",
+        "0.8"
+      ],
+      "delay_ms_after": 1000
+    },
+    {
+      "id": "leave_snapshot",
+      "command": "agent.snapshot",
+      "args": [
+        "region_black_restored"
+      ],
+      "delay_ms_after": 300
+    },
+    {
+      "id": "screenshot_black",
+      "command": "screenshot_at_tick",
+      "args": [
+        "now",
+        "region_black_restored"
+      ],
+      "delay_ms_after": 300
+    },
+    {
+      "id": "delete_region",
+      "command": "editor",
+      "args": [
+        "{\"op\":\"world.delete\",\"id\":\"spawn_region\"}"
+      ],
+      "delay_ms_after": 1000
+    },
+    {
+      "id": "reload_script",
+      "command": "worldproject",
+      "args": [
+        "script-save",
+        "game_authoring_luau_blocks_h",
+        "runtime_regions",
+        "scripts/runtime_regions.luau",
+        "--\\s@context\\sserver\\n--\\s@capabilities\\slog.event\\nmimita.log.event(\"region.reloaded_probe\",\\s{ok=1})\\n"
+      ],
+      "delay_ms_after": 0
+    },
+    {
+      "id": "wait_reloaded",
+      "wait_for_event": "luau.script.event",
+      "where": {
+        "name": "region.reloaded_probe"
+      },
+      "timeout_seconds": 30
+    },
+    {
+      "id": "return",
+      "command": "mapeditor",
+      "args": [
+        "return"
+      ],
+      "delay_ms_after": 1000
+    }
+  ],
+  "assertions": [
+    {
+      "id": "A-REGION-CREATED",
+      "type": "event_present",
+      "event": "editor.request.completed",
+      "where": {
+        "op": "world.create",
+        "ok": true,
+        "id": "spawn_region",
+        "shape": "box"
+      }
+    },
+    {
+      "id": "A-REGION-COLLISION-FALSE",
+      "type": "event_present",
+      "event": "editor.request.completed",
+      "where": {
+        "op": "world.set_property",
+        "ok": true,
+        "id": "spawn_region"
+      }
+    },
+    {
+      "id": "A-OPACITY",
+      "type": "event_present",
+      "event": "map-editor.surface.applied",
+      "where": {
+        "opacity": 0.5
+      }
+    },
+    {
+      "id": "A-PLAYTEST",
+      "type": "event_present",
+      "event": "map-editor.playtest.started",
+      "where": {
+        "project_id": "game_authoring_luau_blocks_h"
+      }
+    },
+    {
+      "id": "A-SCRIPT-INIT",
+      "type": "event_present",
+      "event": "luau.script.event",
+      "where": {
+        "name": "region.init",
+        "script_id": "runtime_regions"
+      }
+    },
+    {
+      "id": "A-SCRIPT-NEGATIVE-CHECK",
+      "type": "event_present",
+      "event": "luau.script.event",
+      "where": {
+        "name": "region.negative_checked"
+      }
+    },
+    {
+      "id": "A-BLOCK-READ",
+      "type": "event_present",
+      "event": "luau.block.read",
+      "where": {
+        "block": "spawn_region"
+      }
+    },
+    {
+      "id": "A-REJECT-MISSING",
+      "type": "event_present",
+      "event": "luau.block.update_rejected",
+      "where": {
+        "reason": "block_not_found"
+      }
+    },
+    {
+      "id": "A-REJECT-OPACITY",
+      "type": "event_present",
+      "event": "luau.block.update_rejected",
+      "where": {
+        "reason": "opacity_out_of_range"
+      }
+    },
+    {
+      "id": "A-REJECT-UNKNOWN",
+      "type": "event_present",
+      "event": "luau.block.update_rejected",
+      "where": {
+        "reason": "unknown_property:bogus_property"
+      }
+    },
+    {
+      "id": "A-TRIGGER-ADDED",
+      "type": "event_present",
+      "event": "luau.trigger.add",
+      "where": {
+        "block": "spawn_region",
+        "bound": true
+      }
+    },
+    {
+      "id": "A-BINDING-FOLLOWED-MOVE",
+      "type": "event_present",
+      "event": "luau.trigger.binding.updated",
+      "where": {
+        "block": "spawn_region"
+      }
+    },
+    {
+      "id": "A-OLD-LOCATION-TOUCH",
+      "type": "event_absent",
+      "event": "luau.script.event",
+      "where": {
+        "name": "region.touch_old"
+      }
+    },
+    {
+      "id": "A-NEW-LOCATION-TOUCH",
+      "type": "event_present",
+      "event": "luau.trigger.touch",
+      "where": {
+        "tag": "spawn_region"
+      }
+    },
+    {
+      "id": "A-NEW-TOUCH-RECORD",
+      "type": "event_present",
+      "event": "luau.script.event",
+      "where": {
+        "name": "region.touch_new"
+      }
+    },
+    {
+      "id": "A-RED-HIGHLIGHT",
+      "type": "event_present",
+      "event": "luau.block.updated",
+      "where": {
+        "block": "spawn_region",
+        "color": [
+          1.0,
+          0.0,
+          0.0,
+          1.0
+        ],
+        "opacity": 0.5,
+        "changed": true,
+        "properties": [
+          "color"
+        ]
+      }
+    },
+    {
+      "id": "A-RED-COLOR-SET",
+      "type": "event_present",
+      "event": "luau.script.event",
+      "where": {
+        "name": "region.color_set",
+        "fields.kind": "red"
+      }
+    },
+    {
+      "id": "A-ACTOR-SPAWNED",
+      "type": "event_present",
+      "event": "luau.actor.spawn",
+      "where": {
+        "script_id": "runtime_regions",
+        "name": "region_spawned_actor"
+      }
+    },
+    {
+      "id": "A-ACTOR-SPAWN-RECORD",
+      "type": "event_present",
+      "event": "luau.script.event",
+      "where": {
+        "name": "region.actor_spawned"
+      }
+    },
+    {
+      "id": "A-LEAVE-EVENT",
+      "type": "event_present",
+      "event": "luau.trigger.leave",
+      "where": {
+        "tag": "spawn_region"
+      }
+    },
+    {
+      "id": "A-BLACK-RESTORED",
+      "type": "event_present",
+      "event": "luau.block.updated",
+      "where": {
+        "block": "spawn_region",
+        "color": [
+          0.0,
+          0.0,
+          0.0,
+          1.0
+        ],
+        "opacity": 0.5,
+        "changed": true,
+        "properties": [
+          "color"
+        ]
+      }
+    },
+    {
+      "id": "A-BLACK-COLOR-SET",
+      "type": "event_present",
+      "event": "luau.script.event",
+      "where": {
+        "name": "region.color_set",
+        "fields.kind": "black"
+      }
+    },
+    {
+      "id": "A-DELETED-BLOCK-DIAGNOSTIC",
+      "type": "event_present",
+      "event": "luau.trigger.binding.missing",
+      "where": {
+        "block": "spawn_region",
+        "active": false
+      }
+    },
+    {
+      "id": "A-SCRIPT-RELOADED",
+      "type": "event_present",
+      "event": "luau.script.reloaded",
+      "where": {
+        "script_id": "runtime_regions"
+      }
+    },
+    {
+      "id": "A-TRIGGER-REMOVED",
+      "type": "event_present",
+      "event": "luau.trigger.removed",
+      "where": {
+        "script_id": "runtime_regions",
+        "reason": "reload"
+      }
+    },
+    {
+      "id": "A-RELOAD-PROBE",
+      "type": "event_present",
+      "event": "luau.script.event",
+      "where": {
+        "name": "region.reloaded_probe"
+      }
+    },
+    {
+      "id": "A-CLIENT-SCRIPT-LOADED",
+      "type": "event_present",
+      "event": "luau.script.loaded",
+      "where": {
+        "script_id": "client_probe",
+        "context": "client"
+      }
+    },
+    {
+      "id": "A-CLIENT-AUTHORITY-DENIED",
+      "type": "event_present",
+      "event": "luau.authority.attempt",
+      "where": {
+        "reason": "server-only-api",
+        "message": "world.set_block"
+      }
+    },
+    {
+      "id": "A-NO-CRASH",
+      "type": "event_absent",
+      "event": "process.crash"
+    }
+  ],
+  "timeout_seconds": 300
+}

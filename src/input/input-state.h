@@ -37,6 +37,10 @@ struct InputState {
     bool grabRightHeld = false;
     bool extendLeftMouse = false;
     bool extendRightMouse = false;
+    // Normalized secondary/aim action (held + press edge), independent of the
+    // physical mouse binding. Published to the authoritative input packet.
+    bool secondaryHeld = false;
+    bool secondaryPressed = false;
 
     bool fisterTogglePressed = false;
     bool fisterFistHeld = false;

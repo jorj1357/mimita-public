@@ -1,0 +1,206 @@
+{
+  "schema_version": 1,
+  "id": "aimtrainer_mp_duel_v1",
+  "proof_grade": true,
+  "description": "P11 one-NPC duel: mode 1 private arena spawns exactly one NPC on the opposing side; beam damage eliminates it, the server respawns exactly one replacement on the assigned opposite side with death/spawn ticks and generation, and disabled NPC attacks yield zero accepted aim.npc.action events.",
+  "launch": {
+    "profile": "rpg-grasslands",
+    "launch_mode": "82",
+    "map": "grasslands",
+    "visibility": "visible",
+    "visible_reason": "Aim Trainer multiplayer creation proof uses the real client journal, server authority and screenshots when visible.",
+    "run_scope": "isolated",
+    "reuse_matching_run": false
+  },
+  "setup": [
+    {
+      "id": "wait_connected",
+      "wait_for_event": "network.client.join.accepted",
+      "timeout_seconds": 60
+    },
+    {
+      "id": "pin_resolution",
+      "command": "resolution",
+      "args": [
+        "2"
+      ],
+      "delay_ms_after": 800
+    },
+    {
+      "id": "template",
+      "command": "creator_template",
+      "args": [
+        "aimtrainer_mp_duel_v1",
+        "aimtrainer"
+      ],
+      "delay_ms_after": 4500
+    },
+    {
+      "id": "probe_config",
+      "command": "worldproject",
+      "args": [
+        "script-save",
+        "aimtrainer_mp_duel_v1",
+        "mp_probe",
+        "scripts/mp_probe.luau",
+        "--\\s@bind\\sworld\\n--\\s@capabilities\\slog.error,\\slog.warn,\\sproject.file_write\\nlocal\\sok\\s=\\smimita.project.file_write(\"aim_trainer/mp_config.json\",\\s[==[{\"schema\":2,\"isolation\":\"private\",\"friendly_fire\":false,\"forced_mode\":0,\"default_mode\":1,\"allowed_tools\":[\"beam\",\"rifle\"],\"spawn\":{\"separation\":2.0,\"player_y\":-12.0,\"npc_y\":2.0},\"npc\":{\"attacks_enabled\":false,\"aim_error_deg\":0.0,\"attack_rate_hz\":0.0,\"health\":2,\"count\":1,\"loadout\":[\"beam\"],\"movement_profile\":\"left_right\",\"policy\":\"left_right\",\"interval_ticks\":600,\"reaction_ticks\":6,\"speed_scale\":0.0},\"target\":{\"distance_m\":50.0,\"count\":1,\"radius_m\":0.4,\"speed_mps\":0.0,\"axes\":{\"x\":true,\"y\":false,\"z\":true},\"seed\":777,\"sample_ticks\":15,\"bounds\":{\"minX\":-4.0,\"maxX\":4.0,\"minY\":36.0,\"maxY\":37.2,\"minZ\":2.0,\"maxZ\":6.0}},\"metrics\":{\"sample_ticks\":2,\"window_ticks\":60,\"gap_ticks\":12,\"punch_exclusion_ticks\":8,\"target_switch_exclusion_ticks\":6,\"include_raw_samples\":false},\"load_sample_ticks\":120}]==])\\nif\\sok\\sthen\\n\\s\\s\\s\\smimita.log.warn(\"aim.mp.probe.config_written\")\\nelse\\n\\s\\s\\s\\smimita.log.error(\"aim.mp.probe.config_write_failed\")\\nend\\n"
+      ],
+      "delay_ms_after": 1000
+    },
+    {
+      "id": "open",
+      "command": "worldproject",
+      "args": [
+        "open",
+        "aimtrainer_mp_duel_v1"
+      ],
+      "delay_ms_after": 6000
+    },
+    {
+      "id": "play_local",
+      "command": "mapeditor",
+      "args": [
+        "play_local",
+        "aimtrainer_mp_duel_v1"
+      ],
+      "delay_ms_after": 14000
+    },
+    {
+      "id": "await_mp_loaded",
+      "wait_for_event": "luau.script.loaded",
+      "where": {
+        "script_id": "multiplayer"
+      },
+      "timeout_seconds": 35
+    },
+    {
+      "id": "await_menu_loaded",
+      "wait_for_event": "luau.script.loaded",
+      "where": {
+        "script_id": "menu"
+      },
+      "timeout_seconds": 20
+    },
+    {
+      "id": "await_mp_ready",
+      "wait_for_event": "luau.script.event",
+      "where": {
+        "script_id": "multiplayer",
+        "name": "aim.mp.script.ready"
+      },
+      "timeout_seconds": 20
+    }
+  ],
+  "steps": [
+    {
+      "id": "wait_npc",
+      "wait_seconds": 2
+    },
+    {
+      "id": "teleport_spawn",
+      "command": "teleport",
+      "args": [
+        "0",
+        "-12",
+        "1.0"
+      ],
+      "delay_ms_after": 600
+    },
+    {
+      "id": "aim_npc",
+      "command": "agent.aim",
+      "args": [
+        "0",
+        "2",
+        "2.2"
+      ],
+      "delay_ms_after": 500
+    },
+    {
+      "id": "screenshot_before",
+      "command": "screenshot_at_tick",
+      "args": [
+        "now",
+        "aimtrainer_mp_duel_before"
+      ],
+      "delay_ms_after": 300
+    },
+    {
+      "id": "beam_hold",
+      "command": "aimtool",
+      "args": [
+        "hold",
+        "host",
+        "fire",
+        "30"
+      ],
+      "delay_ms_after": 1500
+    },
+    {
+      "id": "wait_respawn",
+      "wait_seconds": 2
+    },
+    {
+      "id": "screenshot_after",
+      "command": "screenshot_at_tick",
+      "args": [
+        "now",
+        "aimtrainer_mp_duel_after"
+      ],
+      "delay_ms_after": 400
+    }
+  ],
+  "assertions": [
+    {
+      "id": "A-AIM-NPC-CONFIGURED-MIN1",
+      "type": "event_count_at_least",
+      "event": "luau.script.event",
+      "where": {
+        "script_id": "multiplayer",
+        "name": "aim.npc.configured"
+      },
+      "minimum": 1
+    },
+    {
+      "id": "A-AIM-RESPAWNED-MIN1",
+      "type": "event_count_at_least",
+      "event": "luau.script.event",
+      "where": {
+        "script_id": "multiplayer",
+        "name": "aim.respawned"
+      },
+      "minimum": 1
+    },
+    {
+      "id": "A-AIM-SCORE-CHANGED-MIN1",
+      "type": "event_count_at_least",
+      "event": "luau.script.event",
+      "where": {
+        "script_id": "multiplayer",
+        "name": "aim.score.changed"
+      },
+      "minimum": 1
+    },
+    {
+      "id": "A-NO-NPC-ACTION-DISABLED",
+      "type": "event_absent",
+      "event": "luau.script.event",
+      "where": {
+        "script_id": "multiplayer",
+        "name": "aim.npc.action"
+      }
+    },
+    {
+      "id": "A-NO-SCRIPT-FAIL",
+      "type": "event_count_at_most",
+      "event": "luau.script.failed",
+      "maximum": 0
+    },
+    {
+      "id": "A-NO-PROCESS-CRASH",
+      "type": "event_absent",
+      "event": "process.crash"
+    }
+  ],
+  "timeout_seconds": 220
+}

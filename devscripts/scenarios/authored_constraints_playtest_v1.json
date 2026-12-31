@@ -1,0 +1,1177 @@
+{
+  "schema_version": 1,
+  "id": "authored_constraints_playtest_v1",
+  "description": "Authored Point created through real Map Editor controls plus Rod/Spring/Hinge/Motor/Weld/Rope through Luau editor.request; save/reopen, Play Test, multi-tick samples, invalid endpoint rejection.",
+  "launch": {
+    "profile": "rpg-grasslands",
+    "launch_mode": "82",
+    "map": "grasslands",
+    "visibility": "visible",
+    "run_scope": "isolated",
+    "reuse_matching_run": false
+  },
+  "setup": [
+    {
+      "id": "pin_resolution",
+      "command": "resolution",
+      "args": [
+        "2"
+      ],
+      "delay_ms_after": 1200
+    },
+    {
+      "id": "template",
+      "command": "creator_template",
+      "args": [
+        "game_authoring_constraints_e2e_v10",
+        "gizmo-playground"
+      ],
+      "delay_ms_after": 0
+    },
+    {
+      "id": "wait_editor",
+      "wait_for_event": "map-editor.create.applied",
+      "where": {
+        "result": "applied"
+      },
+      "timeout_seconds": 25
+    }
+  ],
+  "steps": [
+    {
+      "id": "pt_anchor",
+      "command": "editor",
+      "args": [
+        "{\"op\":\"world.create\",\"id\":\"pt_anchor\",\"shape\":\"box\",\"position\":[40,0,30],\"size\":[2,2,2],\"anchored\":true,\"density\":1000}"
+      ],
+      "delay_ms_after": 200
+    },
+    {
+      "id": "pt_swing",
+      "command": "editor",
+      "args": [
+        "{\"op\":\"world.create\",\"id\":\"pt_swing\",\"shape\":\"box\",\"position\":[43,0,30],\"size\":[1,1,1],\"anchored\":false,\"density\":10}"
+      ],
+      "delay_ms_after": 200
+    },
+    {
+      "id": "pt_anchor_att",
+      "command": "editor",
+      "args": [
+        "{\"op\":\"world.create_child\",\"parent_kind\":\"block\",\"parent_id\":\"pt_anchor\",\"type\":\"Attachment\",\"id\":\"pt_anchor_att\",\"position\":[2,0,0]}"
+      ],
+      "delay_ms_after": 200
+    },
+    {
+      "id": "pt_swing_att",
+      "command": "editor",
+      "args": [
+        "{\"op\":\"world.create_child\",\"parent_kind\":\"block\",\"parent_id\":\"pt_swing\",\"type\":\"Attachment\",\"id\":\"pt_swing_att\",\"position\":[-1,0,0]}"
+      ],
+      "delay_ms_after": 200
+    },
+    {
+      "id": "rod_anchor",
+      "command": "editor",
+      "args": [
+        "{\"op\":\"world.create\",\"id\":\"rod_anchor\",\"shape\":\"box\",\"position\":[55,0,35],\"size\":[2,2,2],\"anchored\":true,\"density\":1000}"
+      ],
+      "delay_ms_after": 200
+    },
+    {
+      "id": "rod_bob",
+      "command": "editor",
+      "args": [
+        "{\"op\":\"world.create\",\"id\":\"rod_bob\",\"shape\":\"box\",\"position\":[60,0,35],\"size\":[1,1,1],\"anchored\":false,\"density\":1000}"
+      ],
+      "delay_ms_after": 200
+    },
+    {
+      "id": "spring_anchor",
+      "command": "editor",
+      "args": [
+        "{\"op\":\"world.create\",\"id\":\"spring_anchor\",\"shape\":\"box\",\"position\":[75,0,45],\"size\":[2,2,2],\"anchored\":true,\"density\":1000}"
+      ],
+      "delay_ms_after": 200
+    },
+    {
+      "id": "spring_bob",
+      "command": "editor",
+      "args": [
+        "{\"op\":\"world.create\",\"id\":\"spring_bob\",\"shape\":\"box\",\"position\":[75,0,38],\"size\":[0.5,0.5,0.5],\"anchored\":false,\"density\":8}"
+      ],
+      "delay_ms_after": 200
+    },
+    {
+      "id": "hinge_anchor",
+      "command": "editor",
+      "args": [
+        "{\"op\":\"world.create\",\"id\":\"hinge_anchor\",\"shape\":\"box\",\"position\":[90,0,37],\"size\":[2,2,2],\"anchored\":true,\"density\":1000}"
+      ],
+      "delay_ms_after": 200
+    },
+    {
+      "id": "hinge_bob",
+      "command": "editor",
+      "args": [
+        "{\"op\":\"world.create\",\"id\":\"hinge_bob\",\"shape\":\"box\",\"position\":[93,0,37],\"size\":[1,1,1],\"anchored\":false,\"density\":10}"
+      ],
+      "delay_ms_after": 200
+    },
+    {
+      "id": "hinge_anchor_att",
+      "command": "editor",
+      "args": [
+        "{\"op\":\"world.create_child\",\"parent_kind\":\"block\",\"parent_id\":\"hinge_anchor\",\"type\":\"Attachment\",\"id\":\"hinge_anchor_att\",\"position\":[2,0,0]}"
+      ],
+      "delay_ms_after": 200
+    },
+    {
+      "id": "hinge_bob_att",
+      "command": "editor",
+      "args": [
+        "{\"op\":\"world.create_child\",\"parent_kind\":\"block\",\"parent_id\":\"hinge_bob\",\"type\":\"Attachment\",\"id\":\"hinge_bob_att\",\"position\":[-1,0,0]}"
+      ],
+      "delay_ms_after": 200
+    },
+    {
+      "id": "motor_anchor",
+      "command": "editor",
+      "args": [
+        "{\"op\":\"world.create\",\"id\":\"motor_anchor\",\"shape\":\"box\",\"position\":[105,0,40],\"size\":[2,2,2],\"anchored\":true,\"density\":1000}"
+      ],
+      "delay_ms_after": 200
+    },
+    {
+      "id": "motor_bob",
+      "command": "editor",
+      "args": [
+        "{\"op\":\"world.create\",\"id\":\"motor_bob\",\"shape\":\"box\",\"position\":[110,0,40],\"size\":[1,1,1],\"anchored\":false,\"density\":10}"
+      ],
+      "delay_ms_after": 200
+    },
+    {
+      "id": "motor_anchor_att",
+      "command": "editor",
+      "args": [
+        "{\"op\":\"world.create_child\",\"parent_kind\":\"block\",\"parent_id\":\"motor_anchor\",\"type\":\"Attachment\",\"id\":\"motor_anchor_att\",\"position\":[4,0,0]}"
+      ],
+      "delay_ms_after": 200
+    },
+    {
+      "id": "motor_bob_att",
+      "command": "editor",
+      "args": [
+        "{\"op\":\"world.create_child\",\"parent_kind\":\"block\",\"parent_id\":\"motor_bob\",\"type\":\"Attachment\",\"id\":\"motor_bob_att\",\"position\":[-1,0,0]}"
+      ],
+      "delay_ms_after": 200
+    },
+    {
+      "id": "weld_floor",
+      "command": "editor",
+      "args": [
+        "{\"op\":\"world.create\",\"id\":\"weld_floor\",\"shape\":\"box\",\"position\":[120,0,21],\"size\":[10,10,1],\"anchored\":true,\"density\":1000}"
+      ],
+      "delay_ms_after": 200
+    },
+    {
+      "id": "weld_a",
+      "command": "editor",
+      "args": [
+        "{\"op\":\"world.create\",\"id\":\"weld_a\",\"shape\":\"box\",\"position\":[119.5,0,30],\"size\":[1,1,1],\"anchored\":false,\"density\":100}"
+      ],
+      "delay_ms_after": 200
+    },
+    {
+      "id": "weld_b",
+      "command": "editor",
+      "args": [
+        "{\"op\":\"world.create\",\"id\":\"weld_b\",\"shape\":\"box\",\"position\":[121.0,0,30],\"size\":[1,1,1],\"anchored\":false,\"density\":100}"
+      ],
+      "delay_ms_after": 200
+    },
+    {
+      "id": "view_platform",
+      "command": "editor",
+      "args": [
+        "{\"op\":\"world.create\",\"id\":\"view_platform\",\"shape\":\"box\",\"position\":[85,-8,28],\"size\":[70,8,1],\"anchored\":true,\"density\":1000}"
+      ],
+      "delay_ms_after": 200
+    },
+    {
+      "id": "rope_anchor",
+      "command": "editor",
+      "args": [
+        "{\"op\":\"world.create\",\"id\":\"rope_anchor\",\"shape\":\"sphere\",\"position\":[40,35,30],\"size\":[2,2,2],\"anchored\":true,\"density\":1000}"
+      ],
+      "delay_ms_after": 200
+    },
+    {
+      "id": "rope_hanging",
+      "command": "editor",
+      "args": [
+        "{\"op\":\"world.create\",\"id\":\"rope_hanging\",\"shape\":\"sphere\",\"position\":[40,35,15],\"size\":[2,2,2],\"anchored\":false,\"density\":100000}"
+      ],
+      "delay_ms_after": 200
+    },
+    {
+      "id": "select_point_a",
+      "command": "editor",
+      "args": [
+        "{\"op\":\"world.select\",\"id\":\"pt_anchor_att\"}"
+      ],
+      "delay_ms_after": 250
+    },
+    {
+      "id": "select_point_b",
+      "command": "editor",
+      "args": [
+        "{\"op\":\"world.select\",\"id\":\"pt_swing_att\",\"additive\":true}"
+      ],
+      "delay_ms_after": 350
+    },
+    {
+      "id": "open_root_ctx",
+      "command": "agent.mouse_click",
+      "args": [
+        "950",
+        "700",
+        "right"
+      ],
+      "delay_ms_after": 700
+    },
+    {
+      "id": "scan_ctx",
+      "command": "agent.gui_scan",
+      "delay_ms_after": 300
+    },
+    {
+      "id": "click_ctx_add",
+      "command": "agent.gui_button",
+      "args": [
+        "mapeditor_context_add_object",
+        "click"
+      ],
+      "delay_ms_after": 700
+    },
+    {
+      "id": "scan_submenu",
+      "command": "agent.gui_scan",
+      "delay_ms_after": 300
+    },
+    {
+      "id": "click_add_point",
+      "command": "agent.gui_button",
+      "args": [
+        "mapeditor_add_object_Point",
+        "click"
+      ],
+      "delay_ms_after": 700
+    },
+    {
+      "id": "screenshot_editor_point",
+      "command": "screenshot_at_tick",
+      "args": [
+        "now",
+        "authored_point_editor_created"
+      ],
+      "delay_ms_after": 500
+    },
+    {
+      "id": "point_edit_select_c",
+      "command": "editor",
+      "args": [
+        "{\"op\": \"world.select\", \"id\": \"point1\"}"
+      ],
+      "delay_ms_after": 200
+    },
+    {
+      "id": "point_edit_select_a",
+      "command": "editor",
+      "args": [
+        "{\"op\": \"world.select\", \"id\": \"pt_swing_att\", \"additive\": true}"
+      ],
+      "delay_ms_after": 200
+    },
+    {
+      "id": "point_edit_select_b",
+      "command": "editor",
+      "args": [
+        "{\"op\": \"world.select\", \"id\": \"pt_anchor_att\", \"additive\": true}"
+      ],
+      "delay_ms_after": 300
+    },
+    {
+      "id": "point_edit_click_swap",
+      "command": "agent.gui_button",
+      "args": [
+        "mapeditor_rope_use_selected",
+        "click"
+      ],
+      "delay_ms_after": 600
+    },
+    {
+      "id": "point_edit_select_c2",
+      "command": "editor",
+      "args": [
+        "{\"op\": \"world.select\", \"id\": \"point1\"}"
+      ],
+      "delay_ms_after": 200
+    },
+    {
+      "id": "point_edit_select_a2",
+      "command": "editor",
+      "args": [
+        "{\"op\": \"world.select\", \"id\": \"pt_anchor_att\", \"additive\": true}"
+      ],
+      "delay_ms_after": 200
+    },
+    {
+      "id": "point_edit_select_b2",
+      "command": "editor",
+      "args": [
+        "{\"op\": \"world.select\", \"id\": \"pt_swing_att\", \"additive\": true}"
+      ],
+      "delay_ms_after": 300
+    },
+    {
+      "id": "point_edit_click_restore",
+      "command": "agent.gui_button",
+      "args": [
+        "mapeditor_rope_use_selected",
+        "click"
+      ],
+      "delay_ms_after": 600
+    },
+    {
+      "id": "screenshot_point_inspector_edit",
+      "command": "screenshot_at_tick",
+      "args": [
+        "now",
+        "authored_point_inspector_edit"
+      ],
+      "delay_ms_after": 400
+    },
+    {
+      "id": "save_luau_script",
+      "command": "worldproject",
+      "args": [
+        "script-save",
+        "game_authoring_constraints_e2e_v10",
+        "constraint_luau",
+        "scripts/constraint_luau.luau",
+        "--\\s@context\\sclient\\n--\\s@capabilities\\seditor.request,\\screative.submit,\\slog.event\\nlocal\\ssent\\s=\\sfalse\\nmimita.on_tick(function()\\n\\s\\sif\\ssent\\sthen\\sreturn\\send\\n\\s\\slocal\\scheck\\s=\\smimita.editor.request({\\sop\\s=\\s'world.inspect',\\sid\\s=\\s'luau_temp'\\s})\\n\\s\\sif\\scheck\\sand\\scheck.ok\\sthen\\n\\s\\s\\s\\ssent\\s=\\strue\\n\\s\\s\\s\\sreturn\\n\\s\\send\\n\\s\\slocal\\sresult\\s=\\smimita.editor.request({\\sop\\s=\\s'world.constraint_create',\\sid\\s=\\s'luau_temp',\\stype\\s=\\s'rod',\\sfrom\\s=\\s'rod_anchor',\\sto\\s=\\s'spring_bob',\\srest_length\\s=\\s4.0\\s})\\n\\s\\sif\\sresult\\sand\\sresult.ok\\sthen\\n\\s\\s\\s\\ssent\\s=\\strue\\n\\s\\s\\s\\smimita.log.event('constraint.luau.created',\\s{\\sid\\s=\\s'luau_temp',\\sop\\s=\\sresult.op\\s})\\n\\s\\send\\nend)\\n"
+      ],
+      "delay_ms_after": 500
+    },
+    {
+      "id": "wait_luau_script_create",
+      "wait_for_event": "editor.request.completed",
+      "where": {
+        "op": "world.constraint_create",
+        "ok": true,
+        "id": "luau_temp"
+      },
+      "timeout_seconds": 20
+    },
+    {
+      "id": "inspect_luau_temp",
+      "command": "editor",
+      "args": [
+        "{\"op\": \"world.inspect\", \"id\": \"luau_temp\"}"
+      ],
+      "delay_ms_after": 300
+    },
+    {
+      "id": "disable_luau_script",
+      "command": "worldproject",
+      "args": [
+        "script-save",
+        "game_authoring_constraints_e2e_v10",
+        "constraint_luau",
+        "scripts/constraint_luau.luau",
+        "--\\s@context\\sclient\\n--\\s@capabilities\\slog.event\\n--\\sconstraint\\sLuau\\sproof\\sscript\\sdisabled\\safter\\sone-shot\\screation\\n"
+      ],
+      "delay_ms_after": 500
+    },
+    {
+      "id": "select_luau_temp",
+      "command": "editor",
+      "args": [
+        "{\"op\": \"world.select\", \"id\": \"luau_temp\"}"
+      ],
+      "delay_ms_after": 250
+    },
+    {
+      "id": "delete_luau_temp_real_ui",
+      "command": "agent.input",
+      "args": [
+        "key",
+        "DELETE",
+        "tap"
+      ],
+      "delay_ms_after": 700
+    },
+    {
+      "id": "inspect_luau_temp_after_ui_delete",
+      "command": "editor",
+      "args": [
+        "{\"op\": \"world.inspect\", \"id\": \"luau_temp\"}"
+      ],
+      "delay_ms_after": 200
+    },
+    {
+      "id": "rod_create",
+      "command": "editor",
+      "args": [
+        "{\"op\":\"world.constraint_create\",\"id\":\"rod1\",\"type\":\"rod\",\"from\":\"rod_anchor\",\"to\":\"rod_bob\",\"rest_length\":5.0}"
+      ],
+      "delay_ms_after": 200
+    },
+    {
+      "id": "spring_create",
+      "command": "editor",
+      "args": [
+        "{\"op\":\"world.constraint_create\",\"id\":\"spring1\",\"type\":\"spring\",\"from\":\"spring_anchor\",\"to\":\"spring_bob\",\"rest_length\":5.0,\"stiffness\":20.0,\"damping\":1.2}"
+      ],
+      "delay_ms_after": 200
+    },
+    {
+      "id": "hinge_create",
+      "command": "editor",
+      "args": [
+        "{\"op\":\"world.constraint_create\",\"id\":\"hinge1\",\"type\":\"hinge\",\"from\":\"hinge_anchor_att\",\"to\":\"hinge_bob_att\",\"axis\":[0,1,0]}"
+      ],
+      "delay_ms_after": 200
+    },
+    {
+      "id": "motor_create",
+      "command": "editor",
+      "args": [
+        "{\"op\":\"world.constraint_create\",\"id\":\"motor1\",\"type\":\"motor\",\"from\":\"motor_anchor_att\",\"to\":\"motor_bob_att\",\"axis\":[0,1,0],\"motor_speed\":2.0,\"motor_max_force\":1000.0}"
+      ],
+      "delay_ms_after": 200
+    },
+    {
+      "id": "weld_create",
+      "command": "editor",
+      "args": [
+        "{\"op\":\"world.constraint_create\",\"id\":\"weld1\",\"type\":\"weld\",\"from\":\"weld_a\",\"to\":\"weld_b\"}"
+      ],
+      "delay_ms_after": 200
+    },
+    {
+      "id": "rope_create",
+      "command": "editor",
+      "args": [
+        "{\"op\":\"world.connect\",\"id\":\"rope1\",\"from\":\"rope_anchor\",\"to\":\"rope_hanging\",\"length\":20.0}"
+      ],
+      "delay_ms_after": 250
+    },
+    {
+      "id": "neg_missing",
+      "command": "editor",
+      "args": [
+        "{\"op\":\"world.constraint_create\",\"id\":\"neg_missing\",\"type\":\"rod\",\"from\":\"rod_anchor\",\"to\":\"does_not_exist\",\"rest_length\":3}"
+      ],
+      "delay_ms_after": 150
+    },
+    {
+      "id": "neg_self",
+      "command": "editor",
+      "args": [
+        "{\"op\":\"world.constraint_create\",\"id\":\"neg_self\",\"type\":\"point\",\"from\":\"rod_bob\",\"to\":\"rod_bob\"}"
+      ],
+      "delay_ms_after": 150
+    },
+    {
+      "id": "neg_cycle",
+      "command": "editor",
+      "args": [
+        "{\"op\":\"world.constraint_create\",\"id\":\"neg_cycle\",\"type\":\"rod\",\"from\":\"pt_anchor_att\",\"to\":\"pt_swing_att\",\"rest_length\":2}"
+      ],
+      "delay_ms_after": 150
+    },
+    {
+      "id": "neg_spring_param",
+      "command": "editor",
+      "args": [
+        "{\"op\":\"world.constraint_create\",\"id\":\"neg_spring\",\"type\":\"spring\",\"from\":\"weld_floor\",\"to\":\"spring_bob\",\"stiffness\":-1,\"damping\":1}"
+      ],
+      "delay_ms_after": 150
+    },
+    {
+      "id": "neg_hinge_axis",
+      "command": "editor",
+      "args": [
+        "{\"op\":\"world.constraint_create\",\"id\":\"neg_axis\",\"type\":\"hinge\",\"from\":\"weld_floor\",\"to\":\"weld_a\",\"axis\":[0,0,0]}"
+      ],
+      "delay_ms_after": 150
+    },
+    {
+      "id": "neg_motor_force",
+      "command": "editor",
+      "args": [
+        "{\"op\":\"world.constraint_create\",\"id\":\"neg_motor\",\"type\":\"motor\",\"from\":\"rod_anchor\",\"to\":\"hinge_bob\",\"axis\":[0,1,0],\"motor_speed\":1,\"motor_max_force\":0}"
+      ],
+      "delay_ms_after": 150
+    },
+    {
+      "id": "neg_inspect",
+      "command": "editor",
+      "args": [
+        "{\"op\":\"world.inspect\",\"id\":\"neg_cycle\"}"
+      ],
+      "delay_ms_after": 150
+    },
+    {
+      "id": "temp_rod_create",
+      "command": "editor",
+      "args": [
+        "{\"op\":\"world.constraint_create\",\"id\":\"temp_edit\",\"type\":\"rod\",\"from\":\"rod_anchor\",\"to\":\"spring_bob\",\"rest_length\":4.0}"
+      ],
+      "delay_ms_after": 200
+    },
+    {
+      "id": "temp_rod_set",
+      "command": "editor",
+      "args": [
+        "{\"op\":\"world.constraint_set\",\"id\":\"temp_edit\",\"rest_length\":6.0}"
+      ],
+      "delay_ms_after": 200
+    },
+    {
+      "id": "temp_rod_delete",
+      "command": "editor",
+      "args": [
+        "{\"op\":\"world.constraint_delete\",\"id\":\"temp_edit\"}"
+      ],
+      "delay_ms_after": 200
+    },
+    {
+      "id": "temp_rod_inspect",
+      "command": "editor",
+      "args": [
+        "{\"op\":\"world.inspect\",\"id\":\"temp_edit\"}"
+      ],
+      "delay_ms_after": 150
+    },
+    {
+      "id": "neg_set_spring",
+      "command": "editor",
+      "args": [
+        "{\"op\":\"world.constraint_set\",\"id\":\"spring1\",\"stiffness\":-5}"
+      ],
+      "delay_ms_after": 150
+    },
+    {
+      "id": "save_project",
+      "command": "editor",
+      "args": [
+        "{\"op\":\"project.save\",\"title\":\"Authored constraints proof\"}"
+      ],
+      "delay_ms_after": 0
+    },
+    {
+      "id": "wait_saved",
+      "wait_for_event": "editor.project.saved",
+      "where": {
+        "project_id": "game_authoring_constraints_e2e_v10"
+      },
+      "timeout_seconds": 20
+    },
+    {
+      "id": "reopen_project",
+      "command": "mapeditor",
+      "args": [
+        "open",
+        "game_authoring_constraints_e2e_v10"
+      ],
+      "delay_ms_after": 0
+    },
+    {
+      "id": "wait_reopened",
+      "wait_for_event": "creator.project.action.applied",
+      "where": {
+        "project_id": "game_authoring_constraints_e2e_v10",
+        "result": "applied"
+      },
+      "timeout_seconds": 30
+    },
+    {
+      "id": "inspect_point",
+      "command": "editor",
+      "args": [
+        "{\"op\":\"world.inspect\",\"id\":\"point1\"}"
+      ],
+      "delay_ms_after": 150
+    },
+    {
+      "id": "inspect_rod",
+      "command": "editor",
+      "args": [
+        "{\"op\":\"world.inspect\",\"id\":\"rod1\"}"
+      ],
+      "delay_ms_after": 150
+    },
+    {
+      "id": "inspect_spring",
+      "command": "editor",
+      "args": [
+        "{\"op\":\"world.inspect\",\"id\":\"spring1\"}"
+      ],
+      "delay_ms_after": 150
+    },
+    {
+      "id": "inspect_hinge",
+      "command": "editor",
+      "args": [
+        "{\"op\":\"world.inspect\",\"id\":\"hinge1\"}"
+      ],
+      "delay_ms_after": 150
+    },
+    {
+      "id": "inspect_motor",
+      "command": "editor",
+      "args": [
+        "{\"op\":\"world.inspect\",\"id\":\"motor1\"}"
+      ],
+      "delay_ms_after": 150
+    },
+    {
+      "id": "inspect_weld",
+      "command": "editor",
+      "args": [
+        "{\"op\":\"world.inspect\",\"id\":\"weld1\"}"
+      ],
+      "delay_ms_after": 150
+    },
+    {
+      "id": "inspect_rope",
+      "command": "editor",
+      "args": [
+        "{\"op\":\"world.inspect\",\"id\":\"rope1\"}"
+      ],
+      "delay_ms_after": 150
+    },
+    {
+      "id": "playtest",
+      "command": "mapeditor",
+      "args": [
+        "playtest"
+      ],
+      "delay_ms_after": 0
+    },
+    {
+      "id": "wait_playtest",
+      "wait_for_event": "map-editor.playtest.started",
+      "where": {
+        "project_id": "game_authoring_constraints_e2e_v10"
+      },
+      "timeout_seconds": 30
+    },
+    {
+      "id": "wait_runtime",
+      "wait_for_event": "editor.runtime.spawned",
+      "where": {
+        "constraint_count": 7
+      },
+      "timeout_seconds": 30
+    },
+    {
+      "id": "teleport_view",
+      "command": "teleport",
+      "args": [
+        "85",
+        "-8",
+        "28.8"
+      ],
+      "delay_ms_after": 500
+    },
+    {
+      "id": "look_left",
+      "command": "agent.input",
+      "args": [
+        "look",
+        "-600",
+        "0"
+      ],
+      "delay_ms_after": 600
+    },
+    {
+      "id": "shot_playtest_early",
+      "wait_seconds": 2
+    },
+    {
+      "id": "screenshot_playtest_early",
+      "command": "screenshot_at_tick",
+      "args": [
+        "now",
+        "authored_constraints_playtest_early"
+      ],
+      "delay_ms_after": 500
+    },
+    {
+      "id": "shot_playtest_late",
+      "wait_seconds": 9
+    },
+    {
+      "id": "screenshot_playtest_late",
+      "command": "screenshot_at_tick",
+      "args": [
+        "now",
+        "authored_constraints_playtest_late"
+      ],
+      "delay_ms_after": 500
+    },
+    {
+      "id": "return",
+      "command": "mapeditor",
+      "args": [
+        "return"
+      ],
+      "delay_ms_after": 1200
+    }
+  ],
+  "assertions": [
+    {
+      "id": "A-POINT-UI-CREATED",
+      "type": "event_present",
+      "event": "map-editor.constraint.created",
+      "where": {
+        "constraint_id": "point1",
+        "constraint_type": "point",
+        "from": "pt_anchor_att",
+        "to": "pt_swing_att"
+      }
+    },
+    {
+      "id": "A-POINT-UI-CLICK",
+      "type": "event_present",
+      "event": "agent.gui.button",
+      "where": {
+        "element_id": "mapeditor_add_object_Point"
+      }
+    },
+    {
+      "id": "A-POINT-INSPECTOR-UPDATE-SWAP",
+      "type": "event_present",
+      "event": "map-editor.constraint.updated",
+      "where": {
+        "constraint_id": "point1",
+        "from": "pt_swing_att",
+        "to": "pt_anchor_att"
+      }
+    },
+    {
+      "id": "A-POINT-INSPECTOR-UPDATE-RESTORE",
+      "type": "event_present",
+      "event": "map-editor.constraint.updated",
+      "where": {
+        "constraint_id": "point1",
+        "from": "pt_anchor_att",
+        "to": "pt_swing_att"
+      }
+    },
+    {
+      "id": "A-LUAU-SCRIPT-EVENT",
+      "type": "event_present",
+      "event": "luau.script.event",
+      "where": {
+        "script_id": "constraint_luau",
+        "name": "constraint.luau.created"
+      }
+    },
+    {
+      "id": "A-LUAU-SCRIPT-INSPECT",
+      "type": "event_present",
+      "event": "editor.request.completed",
+      "where": {
+        "op": "world.inspect",
+        "ok": true,
+        "id": "luau_temp",
+        "constraint_type": "rod",
+        "rest_length": 4.0
+      }
+    },
+    {
+      "id": "A-LUAU-REAL-UI-DELETED",
+      "type": "event_present",
+      "event": "map-editor.object.deleted",
+      "where": {
+        "kind": "rod",
+        "id": "luau_temp"
+      }
+    },
+    {
+      "id": "A-LUAU-DELETE-INSPECT",
+      "type": "event_present",
+      "event": "editor.request.rejected",
+      "where": {
+        "op": "world.inspect",
+        "reason": "not_found"
+      }
+    },
+    {
+      "id": "A-ROD-CREATED",
+      "type": "event_present",
+      "event": "editor.request.completed",
+      "where": {
+        "op": "world.constraint_create",
+        "ok": true,
+        "id": "rod1",
+        "constraint_type": "rod"
+      }
+    },
+    {
+      "id": "A-SPRING-CREATED",
+      "type": "event_present",
+      "event": "editor.request.completed",
+      "where": {
+        "op": "world.constraint_create",
+        "ok": true,
+        "id": "spring1",
+        "constraint_type": "spring"
+      }
+    },
+    {
+      "id": "A-HINGE-CREATED",
+      "type": "event_present",
+      "event": "editor.request.completed",
+      "where": {
+        "op": "world.constraint_create",
+        "ok": true,
+        "id": "hinge1",
+        "constraint_type": "hinge"
+      }
+    },
+    {
+      "id": "A-MOTOR-CREATED",
+      "type": "event_present",
+      "event": "editor.request.completed",
+      "where": {
+        "op": "world.constraint_create",
+        "ok": true,
+        "id": "motor1",
+        "constraint_type": "motor"
+      }
+    },
+    {
+      "id": "A-WELD-CREATED",
+      "type": "event_present",
+      "event": "editor.request.completed",
+      "where": {
+        "op": "world.constraint_create",
+        "ok": true,
+        "id": "weld1",
+        "constraint_type": "weld"
+      }
+    },
+    {
+      "id": "A-ROPE-CREATED",
+      "type": "event_present",
+      "event": "editor.request.completed",
+      "where": {
+        "op": "world.connect",
+        "ok": true,
+        "id": "rope1"
+      }
+    },
+    {
+      "id": "A-NEG-MISSING",
+      "type": "event_present",
+      "event": "map-editor.constraint.rejected",
+      "where": {
+        "reason": "constraint_endpoint_not_found"
+      }
+    },
+    {
+      "id": "A-NEG-SELF",
+      "type": "event_present",
+      "event": "map-editor.constraint.rejected",
+      "where": {
+        "reason": "invalid_constraint_endpoints"
+      }
+    },
+    {
+      "id": "A-NEG-CYCLE",
+      "type": "event_present",
+      "event": "map-editor.constraint.rejected",
+      "where": {
+        "reason": "constraint_cycle"
+      }
+    },
+    {
+      "id": "A-NEG-SPRING",
+      "type": "event_present",
+      "event": "map-editor.constraint.rejected",
+      "where": {
+        "reason": "invalid_constraint_param"
+      }
+    },
+    {
+      "id": "A-NEG-AXIS",
+      "type": "event_present",
+      "event": "map-editor.constraint.rejected",
+      "where": {
+        "constraint_id": "neg_axis",
+        "reason": "invalid_constraint_param"
+      }
+    },
+    {
+      "id": "A-NEG-MOTOR",
+      "type": "event_present",
+      "event": "map-editor.constraint.rejected",
+      "where": {
+        "constraint_id": "neg_motor",
+        "reason": "invalid_constraint_param"
+      }
+    },
+    {
+      "id": "A-NEG-NOT-CREATED",
+      "type": "event_present",
+      "event": "editor.request.rejected",
+      "where": {
+        "op": "world.inspect",
+        "reason": "not_found"
+      }
+    },
+    {
+      "id": "A-TEMP-UPDATED",
+      "type": "event_present",
+      "event": "editor.request.completed",
+      "where": {
+        "op": "world.constraint_set",
+        "ok": true,
+        "id": "temp_edit",
+        "rest_length": 6.0
+      }
+    },
+    {
+      "id": "A-TEMP-DELETED",
+      "type": "event_present",
+      "event": "editor.request.completed",
+      "where": {
+        "op": "world.constraint_delete",
+        "ok": true,
+        "id": "temp_edit"
+      }
+    },
+    {
+      "id": "A-NEG-SET-SPRING",
+      "type": "event_present",
+      "event": "map-editor.constraint.rejected",
+      "where": {
+        "constraint_id": "spring1",
+        "reason": "invalid_constraint_param"
+      }
+    },
+    {
+      "id": "A-SAVED",
+      "type": "event_present",
+      "event": "editor.project.saved",
+      "where": {
+        "project_id": "game_authoring_constraints_e2e_v10"
+      }
+    },
+    {
+      "id": "A-REOPENED",
+      "type": "event_present",
+      "event": "creator.project.action.applied",
+      "where": {
+        "project_id": "game_authoring_constraints_e2e_v10",
+        "result": "applied"
+      }
+    },
+    {
+      "id": "A-REOPEN-POINT",
+      "type": "event_present",
+      "event": "editor.request.completed",
+      "where": {
+        "op": "world.inspect",
+        "ok": true,
+        "id": "point1",
+        "constraint_type": "point"
+      }
+    },
+    {
+      "id": "A-REOPEN-ROD",
+      "type": "event_present",
+      "event": "editor.request.completed",
+      "where": {
+        "op": "world.inspect",
+        "ok": true,
+        "id": "rod1",
+        "constraint_type": "rod"
+      }
+    },
+    {
+      "id": "A-REOPEN-SPRING",
+      "type": "event_present",
+      "event": "editor.request.completed",
+      "where": {
+        "op": "world.inspect",
+        "ok": true,
+        "id": "spring1",
+        "constraint_type": "spring",
+        "stiffness": 20.0
+      }
+    },
+    {
+      "id": "A-REOPEN-HINGE",
+      "type": "event_present",
+      "event": "editor.request.completed",
+      "where": {
+        "op": "world.inspect",
+        "ok": true,
+        "id": "hinge1",
+        "constraint_type": "hinge"
+      }
+    },
+    {
+      "id": "A-REOPEN-MOTOR",
+      "type": "event_present",
+      "event": "editor.request.completed",
+      "where": {
+        "op": "world.inspect",
+        "ok": true,
+        "id": "motor1",
+        "constraint_type": "motor"
+      }
+    },
+    {
+      "id": "A-REOPEN-WELD",
+      "type": "event_present",
+      "event": "editor.request.completed",
+      "where": {
+        "op": "world.inspect",
+        "ok": true,
+        "id": "weld1",
+        "constraint_type": "weld"
+      }
+    },
+    {
+      "id": "A-REOPEN-ROPE",
+      "type": "event_present",
+      "event": "editor.request.completed",
+      "where": {
+        "op": "world.inspect",
+        "ok": true,
+        "id": "rope1",
+        "length": 20.0
+      }
+    },
+    {
+      "id": "A-PLAYTEST",
+      "type": "event_present",
+      "event": "map-editor.playtest.started",
+      "where": {
+        "project_id": "game_authoring_constraints_e2e_v10"
+      }
+    },
+    {
+      "id": "A-RUNTIME",
+      "type": "event_present",
+      "event": "editor.runtime.spawned",
+      "where": {
+        "constraint_count": 7
+      }
+    },
+    {
+      "id": "A-SAMPLES",
+      "type": "event_count_at_least",
+      "event": "editor.constraint.sample",
+      "minimum": 200
+    },
+    {
+      "id": "A-SAMPLE-POINT",
+      "type": "event_present",
+      "event": "editor.constraint.sample",
+      "where": {
+        "constraint_id": "point1",
+        "playtest_active": true,
+        "simulation_paused": false
+      }
+    },
+    {
+      "id": "A-SAMPLE-ROD",
+      "type": "event_present",
+      "event": "editor.constraint.sample",
+      "where": {
+        "constraint_id": "rod1",
+        "playtest_active": true,
+        "simulation_paused": false
+      }
+    },
+    {
+      "id": "A-SAMPLE-SPRING",
+      "type": "event_present",
+      "event": "editor.constraint.sample",
+      "where": {
+        "constraint_id": "spring1",
+        "playtest_active": true,
+        "simulation_paused": false
+      }
+    },
+    {
+      "id": "A-SAMPLE-HINGE",
+      "type": "event_present",
+      "event": "editor.constraint.sample",
+      "where": {
+        "constraint_id": "hinge1",
+        "playtest_active": true,
+        "simulation_paused": false
+      }
+    },
+    {
+      "id": "A-SAMPLE-MOTOR",
+      "type": "event_present",
+      "event": "editor.constraint.sample",
+      "where": {
+        "constraint_id": "motor1",
+        "playtest_active": true,
+        "simulation_paused": false
+      }
+    },
+    {
+      "id": "A-SAMPLE-WELD",
+      "type": "event_present",
+      "event": "editor.constraint.sample",
+      "where": {
+        "constraint_id": "weld1",
+        "playtest_active": true,
+        "simulation_paused": false
+      }
+    },
+    {
+      "id": "A-ROPE-SAMPLES",
+      "type": "event_count_at_least",
+      "event": "editor.rope.sample",
+      "minimum": 20
+    },
+    {
+      "id": "A-ROPE-WITHIN",
+      "type": "event_present",
+      "event": "editor.rope.sample",
+      "where": {
+        "rope_id": "rope1",
+        "within_limit": true,
+        "playtest_active": true
+      }
+    },
+    {
+      "id": "A-RETURNED",
+      "type": "event_present",
+      "event": "map-editor.returned",
+      "where": {
+        "editor_active": true
+      }
+    },
+    {
+      "id": "A-NO-CRASH",
+      "type": "event_absent",
+      "event": "process.crash"
+    }
+  ],
+  "timeout_seconds": 300
+}

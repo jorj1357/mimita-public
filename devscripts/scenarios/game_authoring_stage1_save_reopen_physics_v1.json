@@ -1,0 +1,371 @@
+{
+  "schema_version": 1,
+  "id": "game_authoring_stage1_save_reopen_physics_v1",
+  "description": "Stage 1 live save/reopen and rope/gravity physics proof with multiple authored shapes.",
+  "launch": {
+    "profile": "rpg-grasslands",
+    "launch_mode": "82",
+    "map": "grasslands",
+    "visibility": "visible",
+    "run_scope": "isolated",
+    "reuse_matching_run": false
+  },
+  "setup": [],
+  "steps": [
+    {
+      "id": "template",
+      "command": "creator_template",
+      "args": [
+        "game_authoring_stage1_physics_a",
+        "gizmo-playground"
+      ],
+      "delay_ms_after": 0
+    },
+    {
+      "id": "wait_editor",
+      "wait_for_event": "map-editor.create.applied",
+      "where": {
+        "result": "applied"
+      },
+      "timeout_seconds": 25
+    },
+    {
+      "id": "create_wedge",
+      "command": "editor",
+      "args": [
+        "{\"op\":\"world.create\",\"id\":\"s1_wedge\",\"shape\":\"wedge\",\"position\":[0,0,1.5],\"size\":[2,4,2],\"anchored\":true,\"density\":1000,\"name\":\"S1 Wedge\"}"
+      ],
+      "delay_ms_after": 350
+    },
+    {
+      "id": "create_cyl",
+      "command": "editor",
+      "args": [
+        "{\"op\":\"world.create\",\"id\":\"s1_cyl\",\"shape\":\"cylinder\",\"position\":[6,0,1.5],\"size\":[1.5,1.5,3],\"arc\":270,\"segments\":12,\"axis\":2,\"anchored\":true,\"density\":1000,\"name\":\"S1 Cyl\"}"
+      ],
+      "delay_ms_after": 350
+    },
+    {
+      "id": "create_cone",
+      "command": "editor",
+      "args": [
+        "{\"op\":\"world.create\",\"id\":\"s1_cone\",\"shape\":\"cone\",\"position\":[12,0,1.5],\"size\":[1,0.2,3],\"radius_top\":0.2,\"segments\":10,\"axis\":2,\"anchored\":true,\"density\":1000,\"name\":\"S1 Cone\"}"
+      ],
+      "delay_ms_after": 350
+    },
+    {
+      "id": "create_sphere",
+      "command": "editor",
+      "args": [
+        "{\"op\":\"world.create\",\"id\":\"s1_sphere\",\"shape\":\"sphere\",\"position\":[18,0,1.5],\"size\":[2,2,2],\"segments\":16,\"anchored\":true,\"density\":1000,\"name\":\"S1 Sphere\"}"
+      ],
+      "delay_ms_after": 350
+    },
+    {
+      "id": "create_anchor",
+      "command": "editor",
+      "args": [
+        "{\"op\":\"world.create\",\"id\":\"s1_anchor\",\"shape\":\"sphere\",\"position\":[0,0,30],\"size\":[2,2,2],\"anchored\":true,\"density\":1000,\"name\":\"S1 Anchor\"}"
+      ],
+      "delay_ms_after": 350
+    },
+    {
+      "id": "create_hanging",
+      "command": "editor",
+      "args": [
+        "{\"op\":\"world.create\",\"id\":\"s1_hanging\",\"shape\":\"sphere\",\"position\":[0,0,15],\"size\":[2,2,2],\"anchored\":false,\"density\":100000,\"name\":\"S1 Hanging\"}"
+      ],
+      "delay_ms_after": 350
+    },
+    {
+      "id": "create_rope",
+      "command": "editor",
+      "args": [
+        "{\"op\":\"world.connect\",\"id\":\"s1_rope\",\"from\":\"s1_anchor\",\"to\":\"s1_hanging\",\"length\":20,\"name\":\"S1 Rope 20m\"}"
+      ],
+      "delay_ms_after": 350
+    },
+    {
+      "id": "save_project",
+      "command": "editor",
+      "args": [
+        "{\"op\":\"project.save\",\"title\":\"Stage 1 physics and shapes\"}"
+      ],
+      "delay_ms_after": 0
+    },
+    {
+      "id": "wait_saved",
+      "wait_for_event": "editor.project.saved",
+      "where": {
+        "project_id": "game_authoring_stage1_physics_a"
+      },
+      "timeout_seconds": 20
+    },
+    {
+      "id": "reopen_project",
+      "command": "mapeditor",
+      "args": [
+        "open",
+        "game_authoring_stage1_physics_a"
+      ],
+      "delay_ms_after": 0
+    },
+    {
+      "id": "wait_reopened",
+      "wait_for_event": "creator.project.action.applied",
+      "where": {
+        "project_id": "game_authoring_stage1_physics_a",
+        "result": "applied"
+      },
+      "timeout_seconds": 30
+    },
+    {
+      "id": "inspect_wedge",
+      "command": "editor",
+      "args": [
+        "{\"op\":\"world.inspect\",\"id\":\"s1_wedge\"}"
+      ],
+      "delay_ms_after": 250
+    },
+    {
+      "id": "inspect_cyl",
+      "command": "editor",
+      "args": [
+        "{\"op\":\"world.inspect\",\"id\":\"s1_cyl\"}"
+      ],
+      "delay_ms_after": 250
+    },
+    {
+      "id": "inspect_cone",
+      "command": "editor",
+      "args": [
+        "{\"op\":\"world.inspect\",\"id\":\"s1_cone\"}"
+      ],
+      "delay_ms_after": 250
+    },
+    {
+      "id": "inspect_sphere",
+      "command": "editor",
+      "args": [
+        "{\"op\":\"world.inspect\",\"id\":\"s1_sphere\"}"
+      ],
+      "delay_ms_after": 250
+    },
+    {
+      "id": "inspect_hanging",
+      "command": "editor",
+      "args": [
+        "{\"op\":\"world.inspect\",\"id\":\"s1_hanging\"}"
+      ],
+      "delay_ms_after": 250
+    },
+    {
+      "id": "inspect_rope",
+      "command": "editor",
+      "args": [
+        "{\"op\":\"world.inspect\",\"id\":\"s1_rope\"}"
+      ],
+      "delay_ms_after": 250
+    },
+    {
+      "id": "playtest",
+      "command": "mapeditor",
+      "args": [
+        "playtest"
+      ],
+      "delay_ms_after": 0
+    },
+    {
+      "id": "wait_runtime",
+      "wait_for_event": "editor.runtime.spawned",
+      "where": {
+        "rope_count": 1
+      },
+      "timeout_seconds": 30
+    },
+    {
+      "id": "settle",
+      "wait_seconds": 8
+    },
+    {
+      "id": "screenshot_physics",
+      "command": "screenshot_at_tick",
+      "args": [
+        "now",
+        "stage1_shape_rope_playtest"
+      ],
+      "delay_ms_after": 800
+    },
+    {
+      "id": "return",
+      "command": "mapeditor",
+      "args": [
+        "return"
+      ],
+      "delay_ms_after": 1500
+    }
+  ],
+  "assertions": [
+    {
+      "id": "A-WEDGE",
+      "type": "event_present",
+      "event": "editor.request.completed",
+      "where": {
+        "op": "world.create",
+        "ok": true,
+        "id": "s1_wedge",
+        "shape": "wedge"
+      }
+    },
+    {
+      "id": "A-CYL",
+      "type": "event_present",
+      "event": "editor.request.completed",
+      "where": {
+        "op": "world.create",
+        "ok": true,
+        "id": "s1_cyl",
+        "shape": "cylinder"
+      }
+    },
+    {
+      "id": "A-CONE",
+      "type": "event_present",
+      "event": "editor.request.completed",
+      "where": {
+        "op": "world.create",
+        "ok": true,
+        "id": "s1_cone",
+        "shape": "cone"
+      }
+    },
+    {
+      "id": "A-SPHERE",
+      "type": "event_present",
+      "event": "editor.request.completed",
+      "where": {
+        "op": "world.create",
+        "ok": true,
+        "id": "s1_sphere",
+        "shape": "sphere"
+      }
+    },
+    {
+      "id": "A-SAVED",
+      "type": "event_present",
+      "event": "editor.project.saved",
+      "where": {
+        "project_id": "game_authoring_stage1_physics_a"
+      }
+    },
+    {
+      "id": "A-REOPENED",
+      "type": "event_present",
+      "event": "creator.project.action.applied",
+      "where": {
+        "project_id": "game_authoring_stage1_physics_a",
+        "result": "applied"
+      }
+    },
+    {
+      "id": "A-REOPEN-WEDGE",
+      "type": "event_present",
+      "event": "editor.request.completed",
+      "where": {
+        "op": "world.inspect",
+        "ok": true,
+        "id": "s1_wedge",
+        "shape": "wedge"
+      }
+    },
+    {
+      "id": "A-REOPEN-CYL",
+      "type": "event_present",
+      "event": "editor.request.completed",
+      "where": {
+        "op": "world.inspect",
+        "ok": true,
+        "id": "s1_cyl",
+        "shape": "cylinder"
+      }
+    },
+    {
+      "id": "A-REOPEN-CONE",
+      "type": "event_present",
+      "event": "editor.request.completed",
+      "where": {
+        "op": "world.inspect",
+        "ok": true,
+        "id": "s1_cone",
+        "shape": "cone"
+      }
+    },
+    {
+      "id": "A-REOPEN-HANGING",
+      "type": "event_present",
+      "event": "editor.request.completed",
+      "where": {
+        "op": "world.inspect",
+        "ok": true,
+        "id": "s1_hanging",
+        "anchored": false
+      }
+    },
+    {
+      "id": "A-REOPEN-ROPE",
+      "type": "event_present",
+      "event": "editor.request.completed",
+      "where": {
+        "op": "world.inspect",
+        "ok": true,
+        "id": "s1_rope",
+        "length": 20.0
+      }
+    },
+    {
+      "id": "A-PLAYTEST",
+      "type": "event_present",
+      "event": "map-editor.playtest.started",
+      "where": {
+        "project_id": "game_authoring_stage1_physics_a"
+      }
+    },
+    {
+      "id": "A-RUNTIME",
+      "type": "event_present",
+      "event": "editor.runtime.spawned",
+      "where": {
+        "rope_count": 1
+      }
+    },
+    {
+      "id": "A-ROPE-SAMPLES",
+      "type": "event_count_at_least",
+      "event": "editor.rope.sample",
+      "minimum": 20
+    },
+    {
+      "id": "A-ROPE-WITHIN",
+      "type": "event_present",
+      "event": "editor.rope.sample",
+      "where": {
+        "rope_id": "s1_rope",
+        "within_limit": true
+      }
+    },
+    {
+      "id": "A-RETURNED",
+      "type": "event_present",
+      "event": "map-editor.returned",
+      "where": {
+        "editor_active": true
+      }
+    },
+    {
+      "id": "A-NO-CRASH",
+      "type": "event_absent",
+      "event": "process.crash"
+    }
+  ],
+  "timeout_seconds": 240
+}

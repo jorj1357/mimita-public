@@ -31,6 +31,7 @@
 #include "npc/npc-difficulty-config.h"
 #include "npc/recast-navigation.h"
 #include "config/movement-config.h"
+#include "gamemode/map-config.h"
 #include "world/world.h"
 #include "world/world-collision.h"
 #include "debug/structured-log.h"
@@ -87,6 +88,19 @@ struct PlanSurfaceNode
     bool closed = false;
     bool gap = false;   // edge from parent crosses a gap (needs a dash)
     NavCapability capability = NavCapability::Walk;
+    // Ladder edge: the walk from the parent reaches this node through a ladder
+    // climb waypoint at the authored ladder's center/top-exit height.
+    bool viaLadder = false;
+    glm::vec3 ladderClimbPoint{0.0f};
+    std::string ladderId;
+};
+
+struct LadderLink
+{
+    int to = -1;
+    glm::vec3 climbPoint{0.0f};
+    std::string ladderId;
+    float cost = 0.0f;
 };
 
 const char* goalKindName(NpcGoalKind kind)
@@ -449,8 +463,9 @@ bool planLocalPath(const Npc& npc, const glm::vec3& goalPos, const World& world,
                    const MovementConfig& movement, const NpcNavigationSettings& settings,
                    const NpcMovementPolicy* policy,
                    std::vector<glm::vec3>& outPoints, std::vector<uint8_t>& outGaps,
-                   std::vector<uint8_t>& outCaps)
+                   std::vector<uint8_t>& outCaps, std::string* outLadderId = nullptr)
 {
+    if (outLadderId) outLadderId->clear();
     const auto& nav = npc.behavior.techniques.navigation;
     const float c = nav.cellSizeM;
     const float halfExtent = std::clamp(settings.searchRadius, 6.0f, 20.0f);
@@ -486,6 +501,7 @@ bool planLocalPath(const Npc& npc, const glm::vec3& goalPos, const World& world,
     const bool navJumps = settings.allowNavigationJumps &&
         (policy == nullptr || npcPolicyAllowsJump(*policy, NpcJumpReason::Navigation));
     MovementCapabilities caps;
+    caps.canClimb = settings.allowLadders;
 
     AABB win;
     win.min = glm::vec3(ox - half * c - c, oy - half * c - c,
@@ -604,6 +620,66 @@ bool planLocalPath(const Npc& npc, const glm::vec3& goalPos, const World& world,
         }
     };
 
+    // Authored ladder links from a floor surface near the ladder bottom to a
+    // top surface at the ladder top, only when the actor's traversal profile
+    // allows ladders. The climb waypoint sits on the ladder center/plane at
+    // the top-exit height so steering stays inside the ladder frame while the
+    // shared movement kernel owns attach/climb/detach.
+    std::unordered_map<int, std::vector<LadderLink>> ladderLinks;
+    if (caps.canClimb) {
+        const auto& blocks = MapConfigRegistry::instance().blocks();
+        for (const AuthoredBlock& block : blocks) {
+            if (block.shape != "ladder" || !block.enabled) continue;
+            const float width = std::max(0.1f, block.size.x);
+            const float thickness = std::max(0.05f, block.size.y);
+            const float bottomZ = block.position.z -
+                std::max(0.1f, block.size.z) * 0.5f;
+            const float topZ = block.position.z +
+                std::max(0.1f, block.size.z) * 0.5f;
+            const float yaw = glm::radians(block.rotationEuler.z);
+            const float cy = std::cos(yaw), sy = std::sin(yaw);
+            std::vector<int> bottoms, tops;
+            for (int i = 0; i < (int)nodes.size(); ++i) {
+                const glm::vec3& p = nodes[i].surface.position;
+                const float dx = p.x - block.position.x;
+                const float dy = p.y - block.position.y;
+                const float localX = dx * cy + dy * sy;
+                const float localY = -dx * sy + dy * cy;
+                if (std::fabs(localX) > width * 0.5f + 1.5f) continue;
+                if (std::fabs(localY) > thickness * 0.5f + 3.2f) continue;
+                if (std::fabs(p.z - bottomZ) <= 0.6f &&
+                    std::fabs(localY) >= 0.25f)
+                    bottoms.push_back(i);
+                if (std::fabs(p.z - topZ) <= 0.6f)
+                    tops.push_back(i);
+            }
+            if (bottoms.empty() || tops.empty()) continue;
+            const glm::vec3 climbPoint(block.position.x, block.position.y,
+                                       topZ + 1.75f + 0.12f);
+            const float cost = std::max(1.0f, topZ - bottomZ) + 2.0f;
+            for (int bi : bottoms) {
+                const glm::vec3& pb = nodes[bi].surface.position;
+                const float bdx = pb.x - block.position.x;
+                const float bdy = pb.y - block.position.y;
+                const float bLocalY = -bdx * sy + bdy * cy;
+                const float bSide = bLocalY >= 0.0f ? 1.0f : -1.0f;
+                for (int ti : tops) {
+                    if (ti == bi) continue;
+                    const glm::vec3& pt = nodes[ti].surface.position;
+                    const float tdx = pt.x - block.position.x;
+                    const float tdy = pt.y - block.position.y;
+                    const float tLocalY = -tdx * sy + tdy * cy;
+                    // Top landing is normally on the inward side across the
+                    // ladder plane (the platform behind the ladder); reject
+                    // same-side overhang nodes that would cross back through
+                    // the wall.
+                    if (tLocalY * bSide > thickness * 0.5f + 0.2f) continue;
+                    ladderLinks[bi].push_back({ti, climbPoint, block.id, cost});
+                }
+            }
+        }
+    }
+
     nodes[start].g = 0.0f;
     nodes[start].f = hCost(start);
 
@@ -653,6 +729,29 @@ bool planLocalPath(const Npc& npc, const glm::vec3& goalPos, const World& world,
                     tryConnect(cur, nb, true, 2.0f * c, 2.0f * c + 2.5f);
             }
         }
+
+        // Ladder links from a bottom surface node to a top surface node.
+        auto ladderIt = ladderLinks.find(cur);
+        if (ladderIt != ladderLinks.end()) {
+            for (const LadderLink& link : ladderIt->second) {
+                if (!planBudgetOk()) break;
+                const int to = link.to;
+                if (to < 0 || to >= (int)nodes.size() || nodes[to].closed)
+                    continue;
+                const float ng = nodes[cur].g + link.cost;
+                if (ng < nodes[to].g) {
+                    nodes[to].g = ng;
+                    nodes[to].parent = cur;
+                    nodes[to].f = ng + hCost(to);
+                    nodes[to].gap = false;
+                    nodes[to].capability = NavCapability::Ladder;
+                    nodes[to].viaLadder = true;
+                    nodes[to].ladderClimbPoint = link.climbPoint;
+                    nodes[to].ladderId = link.ladderId;
+                    open.push_back(to);
+                }
+            }
+        }
     }
 
     if (planBudgetExceeded) {
@@ -700,9 +799,20 @@ bool planLocalPath(const Npc& npc, const glm::vec3& goalPos, const World& world,
     std::reverse(idx.begin(), idx.end());
     for (size_t i = 1; i < idx.size(); ++i) {
         const PlanSurfaceNode& n = nodes[idx[i]];
-        outPoints.push_back(n.surface.position);
-        outGaps.push_back(n.gap ? 1 : 0);
-        outCaps.push_back((uint8_t)n.capability);
+        if (n.viaLadder && n.capability == NavCapability::Ladder) {
+            outPoints.push_back(n.ladderClimbPoint);
+            outGaps.push_back(0);
+            outCaps.push_back((uint8_t)NavCapability::Ladder);
+            if (outLadderId && outLadderId->empty())
+                *outLadderId = n.ladderId;
+            outPoints.push_back(n.surface.position);
+            outGaps.push_back(0);
+            outCaps.push_back((uint8_t)NavCapability::Walk);
+        } else {
+            outPoints.push_back(n.surface.position);
+            outGaps.push_back(n.gap ? 1 : 0);
+            outCaps.push_back((uint8_t)n.capability);
+        }
     }
     if (outPoints.empty()) {
         outPoints.push_back(goalPos);
@@ -1680,6 +1790,7 @@ NpcNavResult NpcNavigator::update(Npc& npc, const NpcGoal& newGoal, const World&
         std::vector<glm::vec3> plan;
         std::vector<uint8_t> planGaps;
         std::vector<uint8_t> planCaps;
+        std::string planLadderId;
 
         const float toGoal = horizontalDistance(npc.body.pos, dest);
         const float localReach = std::max(8.0f, eff.searchRadius);
@@ -1753,7 +1864,8 @@ NpcNavResult NpcNavigator::update(Npc& npc, const NpcGoal& newGoal, const World&
                 return;
             const auto localPlanStart = std::chrono::steady_clock::now();
             planned = planLocalPath(npc, dest, world, cfg, eff, policy,
-                                    plan, planGaps, planCaps) && !plan.empty();
+                                    plan, planGaps, planCaps,
+                                    &planLadderId) && !plan.empty();
             localPlanMs = std::chrono::duration<double, std::milli>(
                 std::chrono::steady_clock::now() - localPlanStart).count();
         };
@@ -1854,12 +1966,13 @@ NpcNavResult NpcNavigator::update(Npc& npc, const NpcGoal& newGoal, const World&
             std::fabs(plan.back().z - dest.z) <= navTuning.levelMismatchM;
         const bool planIsLong = planned && (goalAboveReach || goalBelowReach) &&
             directDist > 0.5f && plannedDist > directDist * 1.6f;
+        const bool planUsesLadder = planned && !planLadderId.empty();
 
         // Goal-directed intermediate climb/drop target. The step changes level;
         // arriving re-plans from the new origin, so a long climb or descent is a
         // chain of bounded steps instead of a walk at the wrong height.
-        if (!planned || planIsLong ||
-            (verticalMismatch && !routeEndsAtGoalLevel)) {
+        if (!planUsesLadder && (!planned || planIsLong ||
+            (verticalMismatch && !routeEndsAtGoalLevel))) {
             glm::vec3 stepPoint(0.0f);
             bool actorBounce = false;
             bool haveStep = false;
@@ -1974,6 +2087,29 @@ NpcNavResult NpcNavigator::update(Npc& npc, const NpcGoal& newGoal, const World&
             result.pathNodeCount = (int)path.size();
             ++planCount;
             if (reason != std::string("initial")) ++repathCount;
+            if (!planLadderId.empty()) {
+                static std::unordered_map<std::string, uint32_t> lastRouteTick;
+                const std::string key = std::to_string(npc.id) + "|" + planLadderId;
+                auto it = lastRouteTick.find(key);
+                const uint32_t tick = static_cast<uint32_t>(npc.sensors.time * 60.0f);
+                if (it == lastRouteTick.end() || tick >= it->second + 60u) {
+                    if (lastRouteTick.size() > 256) lastRouteTick.clear();
+                    lastRouteTick[key] = tick;
+                    StructuredLogger::instance().writeEvent(
+                        StructuredCategory::NpcMovement, StructuredLevel::Important,
+                        "ladder.npc.route", std::to_string(npc.id),
+                        "npc route uses an authored ladder", tick,
+                        nlohmann::json{
+                            {"npc", npc.id}, {"actor", npc.id},
+                            {"ladder", planLadderId},
+                            {"route_nodes", (int)path.size()},
+                            {"goal", {dest.x, dest.y, dest.z}},
+                            {"position", {npc.body.pos.x, npc.body.pos.y,
+                                          npc.body.pos.z}},
+                            {"preset", npc.actorPresetId}},
+                        __FILE__, __LINE__, __FUNCTION__);
+                }
+            }
             const float netDz = path.back().z - npc.body.pos.z;
             Debug::log(Debug::Category::NpcMovement,
                 "[NPC NAV] actor=%u goal=%s target=%u pathNodes=%d jumpCap=%.2f netDz=%.1f reason=%s\n",
@@ -2001,6 +2137,49 @@ NpcNavResult NpcNavigator::update(Npc& npc, const NpcGoal& newGoal, const World&
             repathTimer = navTuning.blockedRetryIntervalSeconds;
             result.planFailed = true;
             result.replanReason = reason;
+            if (!eff.allowLadders) {
+                const float actorFeetZ = npc.body.pos.z - 1.75f;
+                for (const AuthoredBlock& block : MapConfigRegistry::instance().blocks()) {
+                    if (block.shape != "ladder" || !block.enabled) continue;
+                    const float bottomZ = block.position.z -
+                        std::max(0.1f, block.size.z) * 0.5f;
+                    const float topZ = block.position.z +
+                        std::max(0.1f, block.size.z) * 0.5f;
+                    if (bottomZ > actorFeetZ + 1.2f || topZ < actorFeetZ + 1.5f)
+                        continue;
+                    if (topZ < dest.z - 2.5f)
+                        continue;
+                    const float planar = horizontalDistance(npc.body.pos,
+                                                            block.position);
+                    if (planar > eff.searchRadius + 4.0f) continue;
+                    static std::unordered_map<std::string, uint32_t> lastUnsupportedTick;
+                    const std::string key = std::to_string(npc.id) + "|" + block.id;
+                    auto it = lastUnsupportedTick.find(key);
+                    if (it != lastUnsupportedTick.end() &&
+                        planTick < it->second + 120u)
+                        continue;
+                    if (lastUnsupportedTick.size() > 256) lastUnsupportedTick.clear();
+                    lastUnsupportedTick[key] = planTick;
+                    StructuredLogger::instance().writeEvent(
+                        StructuredCategory::NpcMovement, StructuredLevel::Important,
+                        "ladder.npc.unsupported", std::to_string(npc.id),
+                        "npc route requires a ladder its traversal profile cannot use",
+                        planTick,
+                        nlohmann::json{
+                            {"npc", npc.id}, {"actor", npc.id},
+                            {"ladder", block.id},
+                            {"reason", "capability_disabled"},
+                            {"preset", npc.actorPresetId},
+                            {"allow_ladders", eff.allowLadders},
+                            {"position", {npc.body.pos.x, npc.body.pos.y,
+                                          npc.body.pos.z}},
+                            {"ladder_bottom_z", bottomZ},
+                            {"ladder_top_z", topZ},
+                            {"goal", {dest.x, dest.y, dest.z}}},
+                        __FILE__, __LINE__, __FUNCTION__);
+                    break;
+                }
+            }
         }
 
         const double planTotalMs =
@@ -2044,6 +2223,18 @@ NpcNavResult NpcNavigator::update(Npc& npc, const NpcGoal& newGoal, const World&
         const float horizSq = dx * dx + dy * dy;
         const bool horizReached = std::sqrt(horizSq) <= navTuning.reachXzM;
         const float rise = wp.z - npc.body.pos.z;
+        const bool ladderSegment = pathIndex < (int)pathCapability.size() &&
+            (NavCapability)pathCapability[pathIndex] == NavCapability::Ladder;
+        // A ladder waypoint is held until the actor reaches the ladder top
+        // exit height (the shared kernel detaches at the top and moves the
+        // body to that height). Horizontal arrival must not advance early.
+        if (ladderSegment) {
+            if (npc.body.pos.z >= wp.z - 0.08f) {
+                ++pathIndex;
+                continue;
+            }
+            break;
+        }
         // A stacked-floor node can sit directly above the actor. It gives no
         // walkable heading, and holding zero input under it froze whole
         // rosters. Advance past a horizontally reached waypoint when it is a

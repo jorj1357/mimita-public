@@ -4,6 +4,7 @@ import { setSiteSound } from "../audio/site-sound"
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react"
 import { Link } from "react-router-dom"
 import { makePortfolioOrnaments, portfolioMotion } from "../data/portfolio-motion"
+import { codeExamples } from "../data/portfolio-code-examples"
 import "../styles/portfolio.css"
 
 const EMAIL = "ta999003@gmail.com"
@@ -222,6 +223,27 @@ function RocketProject() {
   )
 }
 
+function MiMITACodeExamples() {
+  return (
+    <div className="portfolio-code-examples">
+      <h4>MiMITA C++ code examples</h4>
+      <p>Open an example to see the problem, the code and the trade-off.</p>
+      {codeExamples.map(example => (
+        <details key={example.path}>
+          <summary>{example.title} · {example.topic}</summary>
+          <p><strong>Problem</strong> {example.problem}</p>
+          <p><strong>Decision</strong> {example.decision}</p>
+          <pre tabIndex={0} aria-label={example.title + " source code"}><code>{example.code}</code></pre>
+          <p><strong>Scope</strong> {example.limit}</p>
+          <p><a href={`https://github.com/jorj1357/mimita-public/blob/${example.revision}/${example.path}#L${example.line}-L${example.lastLine}`}>
+            {example.path}:{example.line}–{example.lastLine} ↗
+          </a></p>
+        </details>
+      ))}
+    </div>
+  )
+}
+
 export default function Portfolio() {
   const page = useRef(null)
   const [mode, setMode] = useState(4)
@@ -276,6 +298,7 @@ export default function Portfolio() {
           <article>
             <h3>1. MiMITA</h3>
             <p>A C++ multiplayer game engine with custom collisions, networking and freakin awesome in-game creation tools.</p>
+            <MiMITACodeExamples />
             <details>
               <summary>How it works and who made what</summary>
               <h4>What I made</h4>

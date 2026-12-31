@@ -1,0 +1,170 @@
+{
+  "schema_version": 1,
+  "proof_grade": true,
+  "launch": {
+    "profile": "rpg-grasslands",
+    "launch_mode": "82",
+    "map": "grasslands",
+    "visibility": "visible",
+    "run_scope": "isolated",
+    "reuse_matching_run": false
+  },
+  "timeout_seconds": 180,
+  "id": "aimtrainer_mp_npc_tools_v1",
+  "description": "P28 tool portion: NPC uses the same AimTools state machine/action path for beam via shared set_action and shared damage owner; emits luau.tool.action/beam.sample actor_kind=npc and server.damage.applied attacker_type=npc; no separate damage path.",
+  "setup": [
+    {
+      "id": "wait_connected",
+      "wait_for_event": "network.client.join.accepted",
+      "timeout_seconds": 60
+    },
+    {
+      "id": "pin_resolution",
+      "command": "resolution",
+      "args": [
+        "2"
+      ],
+      "delay_ms_after": 1000
+    },
+    {
+      "id": "template",
+      "command": "creator_template",
+      "args": [
+        "aimtrainer_mp_npc_tools",
+        "aimtrainer"
+      ],
+      "delay_ms_after": 5000
+    },
+    {
+      "id": "scenario_config",
+      "command": "aimtool",
+      "args": [
+        "scenario",
+        "aimtrainer_mp_npc_tools",
+        "npc_beam"
+      ],
+      "delay_ms_after": 1000
+    },
+    {
+      "id": "open",
+      "command": "worldproject",
+      "args": [
+        "open",
+        "aimtrainer_mp_npc_tools"
+      ],
+      "delay_ms_after": 6500
+    },
+    {
+      "id": "play_local",
+      "command": "mapeditor",
+      "args": [
+        "play_local",
+        "aimtrainer_mp_npc_tools"
+      ],
+      "delay_ms_after": 12000
+    },
+    {
+      "id": "await_mode",
+      "wait_for_event": "luau.script.event",
+      "where": {
+        "name": "aim.mode.started"
+      },
+      "timeout_seconds": 40
+    },
+    {
+      "id": "await_player_tool",
+      "wait_for_event": "luau.tool.equipped",
+      "where": {
+        "tool": "beam",
+        "actor_kind": "player"
+      },
+      "timeout_seconds": 30
+    },
+    {
+      "id": "await_npc_tool",
+      "wait_for_event": "luau.tool.equipped",
+      "where": {
+        "tool": "beam",
+        "actor_kind": "npc"
+      },
+      "timeout_seconds": 30
+    },
+    {
+      "id": "settle",
+      "wait_seconds": 4.0
+    }
+  ],
+  "steps": [
+    {
+      "id": "screenshot",
+      "command": "screenshot_at_tick",
+      "args": [
+        "now",
+        "aimtrainer_mp_npc_tools"
+      ],
+      "delay_ms_after": 400
+    }
+  ],
+  "assertions": [
+    {
+      "id": "A-NPC-EQUIPPED",
+      "type": "event_present",
+      "event": "luau.tool.equipped",
+      "where": {
+        "tool": "beam",
+        "actor_kind": "npc"
+      }
+    },
+    {
+      "id": "A-NPC-ACTION",
+      "type": "event_present",
+      "event": "luau.tool.action",
+      "where": {
+        "tool": "beam",
+        "actor_kind": "npc"
+      }
+    },
+    {
+      "id": "A-NPC-BEAM-SAMPLE",
+      "type": "event_present",
+      "event": "luau.tool.beam.sample",
+      "where": {
+        "tool": "beam",
+        "actor_kind": "npc"
+      }
+    },
+    {
+      "id": "A-NPC-HIT",
+      "type": "event_present",
+      "event": "luau.tool.beam.sample",
+      "where": {
+        "tool": "beam",
+        "actor_kind": "npc",
+        "hit": true
+      }
+    },
+    {
+      "id": "A-NPC-DAMAGE-OWNER",
+      "type": "event_present",
+      "event": "server.damage.applied",
+      "where": {
+        "tool_id": "beam",
+        "attacker_type": "npc"
+      }
+    },
+    {
+      "id": "A-NPC-RENDERED",
+      "type": "event_present",
+      "event": "luau.tool.beam.rendered",
+      "where": {
+        "tool": "beam",
+        "actor_kind": "npc"
+      }
+    },
+    {
+      "id": "A-NO-CRASH",
+      "type": "event_absent",
+      "event": "process.crash"
+    }
+  ]
+}

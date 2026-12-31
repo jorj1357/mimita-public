@@ -161,6 +161,15 @@ struct SnapshotTransform
     bool godballActive = false;
     glm::vec3 godballPosition{0.0f};
     glm::vec3 godballVelocity{0.0f};
+    // R-LADDER-01: replicated authored-ladder identity/attachment state.
+    uint32_t ladderIdHash = 0;
+    uint8_t ladderSerial = 0;
+    uint8_t ladderState = 0;
+    bool ladderAttached() const { return (ladderState & 1u) != 0u; }
+    uint8_t ladderDetachReason() const
+    {
+        return static_cast<uint8_t>((ladderState >> 1) & 7u);
+    }
 };
 
 struct NetworkShotEvent
@@ -349,6 +358,12 @@ struct EntityInterpolationState
     uint64_t lastSnapshotArrivalMs = 0;
     uint32_t lastRenderedServerTick = 0;
     uint32_t lastAnimationServerTick = 0;
+    // R-LADDER-01: last ladder state presented for this remote actor.
+    bool ladderStateObserved = false;
+    bool lastLadderAttached = false;
+    uint32_t lastLadderIdHash = 0;
+    uint8_t lastLadderSerial = 0;
+    uint8_t lastLadderDetachReason = 0;
     uint32_t staleSnapshotCount = 0;
     uint32_t duplicateSnapshotCount = 0;
     uint32_t outOfOrderSnapshotCount = 0;
@@ -445,6 +460,10 @@ struct MultiplayerContext
     glm::vec3 localServerVelocity{0.0f};
     float localServerYaw = 0.0f;
     bool localServerOnGround = false;
+    bool localServerLadderAttached = false;
+    uint32_t localServerLadderIdHash = 0;
+    uint8_t localServerLadderSerial = 0;
+    uint8_t localServerLadderDetachReason = 0;
     uint16_t localServerEpoch = 0;
     uint16_t lastAppliedEpoch = 0;
     bool hasLocalServerPosition = false;
@@ -978,6 +997,9 @@ struct MpInput
     bool dashPressed = false;
     bool downDashPressed = false;
     bool attackPressed = false;
+    // Normalized secondary/aim held action (published to the input packet
+    // movement flag INPUT_MOVEMENT_FLAG_SECONDARY_HELD).
+    bool secondaryHeld = false;
     bool freezeHeld = false;
     bool sprintHeld = false;
     // Melee: held shield (Q) and grab (E) intent, replicated in stateFlags.

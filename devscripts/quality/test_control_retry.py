@@ -25,7 +25,7 @@ class FakeConnection:
     def recv(self, size):
         if isinstance(self.response, Exception):
             raise self.response
-        return json.dumps(self.response).encode()
+        return (json.dumps(self.response) + "\n").encode()
 
 
 class BuildControlRetryTests(unittest.TestCase):

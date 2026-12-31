@@ -11,4 +11,5 @@ struct PlayerMovementState {
     MovementContactHistory movementContactHistory;
     MovementAirDebug airDebug;
     MovementSprintState sprint;
+    MovementLadderState ladder;
 };

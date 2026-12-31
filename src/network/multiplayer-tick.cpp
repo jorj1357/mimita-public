@@ -13,6 +13,7 @@
 #include "entities/player-geometry.h"
 #include "network/avatar-transfer.h"
 #include "entities/actor-body.h"
+#include "entities/actor-part-transforms.h"
 #include "replay/replay.h"
 #include "network/schema/packet-vehicle.h"
 #include "network/schema/packet-snapshot.h"
@@ -37,6 +38,7 @@
 #include "game/resident-state-module.h"
 #include "interaction/interaction-system.h"
 #include "luau/luau-script-host.h"
+#include "luau/luau-session-state.h"
 #include "motion/motion-policy.h"
 #include "network/script-sound-codes.h"
 #include "network/schema/packet-rpg-profile.h"
@@ -475,6 +477,28 @@ void applyCompletedLuauSnapshot(MultiplayerContext& ctx, uint8_t kind,
         WorldLabels::applyClientSnapshot(payload, revision, ctx.tick);
         return;
     }
+    if (kind == LUAU_SNAPSHOT_KIND_MAP_VOTE)
+    {
+        LuauScriptHost::applyRemoteMapVote(jsonText, revision, ctx.tick);
+        return;
+    }
+    if (kind == LUAU_SNAPSHOT_KIND_WEAPON_DEFINITIONS)
+    {
+        LuauScriptHost::applyRemoteWeaponDefinitions(jsonText, revision,
+                                                     ctx.tick);
+        return;
+    }
+    if (kind == LUAU_SNAPSHOT_KIND_TOOL_VISUALS)
+    {
+        LuauScriptHost::applyRemoteToolVisuals(jsonText, revision, ctx.tick);
+        return;
+    }
+    if (kind == LUAU_SNAPSHOT_KIND_SESSION_STATE)
+    {
+        LuauSession::clientApplyState(jsonText, revision, ctx.localPlayerId,
+                                      ctx.tick);
+        return;
+    }
     // Interactions: presentation-only prompts. The server stays the
     // activation authority; F still reaches it through the input packet.
     const std::string owner = "luau-remote";
@@ -542,6 +566,10 @@ void processLuauSnapshotPacket(MultiplayerContext& ctx,
     const uint32_t totalBytes = packet.totalBytes;
     if ((packet.snapshotKind != LUAU_SNAPSHOT_KIND_CLIENT_PROJECT &&
          packet.snapshotKind != LUAU_SNAPSHOT_KIND_INTERACTIONS &&
+         packet.snapshotKind != LUAU_SNAPSHOT_KIND_MAP_VOTE &&
+         packet.snapshotKind != LUAU_SNAPSHOT_KIND_WEAPON_DEFINITIONS &&
+         packet.snapshotKind != LUAU_SNAPSHOT_KIND_TOOL_VISUALS &&
+         packet.snapshotKind != LUAU_SNAPSHOT_KIND_SESSION_STATE &&
          packet.snapshotKind != WorldLabels::kSnapshotKind &&
          packet.snapshotKind != LuauMotionPolicy::kLuauMotionSnapshotKind) ||
         chunkBytes > sizeof(packet.data) || totalBytes == 0 ||
@@ -769,6 +797,8 @@ uint32_t movementReportFlagsFromMpInput(const MpInput& input)
         flags |= MOVEMENT_REPORT_FLY_DOWN;
     if (input.flyFast)
         flags |= MOVEMENT_REPORT_FLY_FAST;
+    if (input.secondaryHeld)
+        flags |= INPUT_MOVEMENT_FLAG_SECONDARY_HELD;
     return flags;
 }
 
@@ -887,6 +917,11 @@ static void processSnapshotEntities(
             ctx.localServerVelocity = {entity.vx, entity.vy, entity.vz};
             ctx.localServerYaw = entity.yaw;
             ctx.localServerOnGround = entity.onGround != 0;
+            ctx.localServerLadderAttached = (entity.ladderState & 1u) != 0u;
+            ctx.localServerLadderIdHash = entity.ladderIdHash;
+            ctx.localServerLadderSerial = entity.ladderSerial;
+            ctx.localServerLadderDetachReason =
+                static_cast<uint8_t>((entity.ladderState >> 1) & 7u);
             ctx.hasLocalServerPosition = true;
             ctx.localServerHealth = entity.health;
             for (int part = 0; part < 6; ++part)
@@ -1077,6 +1112,46 @@ static void processSnapshotEntities(
         }
         bool isNew = !existsBefore;
         EntityInterpolationState& interpolation = *interpolationState;
+        const MapObjectiveConfig& snapshotMapConfig =
+            MapConfigRegistry::instance().current();
+        const std::string snapshotDisplayName(entity.displayName);
+        const AuthoredActor* primitiveAuthored = entity.entityType == ENTITY_NPC
+            ? ActorParts::findAuthoredActorForWire(snapshotMapConfig,
+                                                   snapshotDisplayName)
+            : nullptr;
+        const bool primitiveReplica = primitiveAuthored &&
+            ActorParts::actorHasPrimitiveParts(snapshotMapConfig.attachments,
+                                               primitiveAuthored->id);
+        auto ensurePrimitiveClientRig = [&](Player& target) {
+            if (!primitiveReplica) return;
+            const std::string rigSignature = "primitive/" +
+                primitiveAuthored->id + "/" +
+                std::to_string(MapConfigRegistry::instance().revision());
+            if (target.renderModelKey() == rigSignature &&
+                target.modelLoaded && ActorParts::isPrimitiveRig(target))
+                return;
+            ActorParts::PrimitiveRigStats rigStats;
+            const bool built = ActorParts::buildPrimitiveRig(
+                target, *primitiveAuthored, snapshotMapConfig.attachments,
+                rigSignature, &rigStats);
+            target.setAvatarName("primitive_actor");
+            target.username = entity.displayName;
+            StructuredLogger::instance().writeEvent(
+                StructuredCategory::Network, StructuredLevel::Important,
+                "map-editor.actor.primitive.rig.built", primitiveAuthored->id,
+                built ? "client snapshot primitive actor rig built"
+                      : "client snapshot primitive actor rig rejected",
+                serverTick,
+                nlohmann::json{{"actor_id", primitiveAuthored->id},
+                               {"npc_id", entity.networkEntityId},
+                               {"built", built},
+                               {"parts", rigStats.parts},
+                               {"rejected", rigStats.rejected},
+                               {"error", rigStats.error},
+                               {"names", rigStats.names},
+                               {"source", "client_snapshot"}},
+                __FILE__, __LINE__, __FUNCTION__);
+        };
         const bool npcNewLife = entity.entityType == ENTITY_NPC && existsBefore &&
             entity.transformEpoch != 0 &&
             interpolation.lastSnapshotTransformEpoch != 0 &&
@@ -1097,7 +1172,10 @@ static void processSnapshotEntities(
             const std::string npcAvatar = entity.avatarName[0] != '\0'
                 ? std::string(entity.avatarName)
                 : npcAvatarNameForLife(entity.networkEntityId, entity.transformEpoch);
-            if (!npcAvatar.empty() && p.avatarName() != npcAvatar) {
+            if (primitiveReplica) {
+                p.setAvatarName("primitive_actor");
+                ensurePrimitiveClientRig(p);
+            } else if (!npcAvatar.empty() && p.avatarName() != npcAvatar) {
                 bool avatarApplied = false;
                 {
                     MIMITA_PERF_SCOPE("Network::SnapshotApply::NpcAvatarApply");
@@ -1144,6 +1222,22 @@ static void processSnapshotEntities(
                     MIMITA_PERF_SCOPE("Network::SnapshotApply::NpcUsernameAssign");
                     p.username = entity.displayName;
                 }
+                if (primitiveReplica) {
+                    p.setAvatarName("primitive_actor");
+                    ensurePrimitiveClientRig(p);
+                    StructuredLogger::instance().writeEvent(
+                        StructuredCategory::Avatar, StructuredLevel::Important,
+                        "client.npc.primitive.bind",
+                        std::to_string(entity.networkEntityId),
+                        "npc snapshot bound to authored primitive-part actor",
+                        serverTick,
+                        nlohmann::json{
+                            {"actor_id", entity.networkEntityId},
+                            {"authored_actor_id", primitiveAuthored->id},
+                            {"avatar", "primitive_actor"},
+                            {"part_count", p.geometry().physicalBody.parts.size()},
+                            {"model_loaded", p.modelLoaded}});
+                } else {
                 std::string npcAvatar;
                 {
                     MIMITA_PERF_SCOPE("Network::SnapshotApply::NpcAvatarIdentity");
@@ -1207,6 +1301,7 @@ static void processSnapshotEntities(
                         p.avatarInstance ? p.avatarInstance->atlasTexture : 0);
                 }
                 }
+                }
             }
             interpolation.renderRegistered = true;
             {
@@ -1242,6 +1337,7 @@ static void processSnapshotEntities(
         // ready, the existing async model path rebinds it. A terminal failure
         // gets the default fallback once, preserving a visible replica.
         if (!isNew && entity.entityType == ENTITY_NPC &&
+            !ActorParts::isPrimitiveRig(p) &&
             entity.avatarName[0] != '\0' &&
             p.avatarName() == entity.avatarName &&
             p.avatarInstance == nullptr &&
@@ -3154,6 +3250,32 @@ void mpTick(MultiplayerContext& ctx, const std::string& playerName, float dt, co
             mpProcessShopResultPacket(ctx,
                 reinterpret_cast<const RpgShopResultPacket*>(buffer));
         }
+        else if (header->type == PACKET_LUAU_SESSION_RESULT &&
+                 bytes >= (int)offsetof(LuauSessionResultPacket, resultJson))
+        {
+            const LuauSessionResultPacket* result =
+                reinterpret_cast<const LuauSessionResultPacket*>(buffer);
+            if (!mpAcceptReliableEventOnce(ctx, result->eventId,
+                                           result->eventSessionId))
+                return;
+            if (ctx.localPlayerId != 0 &&
+                result->header.playerId == ctx.localPlayerId)
+            {
+                const std::string reason(result->reason,
+                    strnlen(result->reason, sizeof(result->reason)));
+                const uint16_t available = static_cast<uint16_t>(std::max(0,
+                    bytes - static_cast<int>(
+                        offsetof(LuauSessionResultPacket, resultJson))));
+                const uint16_t resultBytes = std::min<uint16_t>(
+                    std::min<uint16_t>(result->resultBytes, available),
+                    static_cast<uint16_t>(sizeof(result->resultJson)));
+                const std::string resultJson(result->resultJson, resultBytes);
+                LuauSession::clientReceiveResponse(
+                    ctx.localPlayerId, result->requestId,
+                    result->accepted != 0, reason, resultJson,
+                    result->revision, ctx.tick);
+            }
+        }
         else if (header->type == PACKET_PROGRESSION_EVENT &&
                  bytes >= (int)sizeof(ProgressionEventPacket))
         {
@@ -4285,6 +4407,43 @@ void mpTick(MultiplayerContext& ctx, const std::string& playerName, float dt, co
             mpSendPacket(ctx, &gb, sizeof(gb));
         }
 
+    }
+
+    // A session requests: bounded reliable request chunks. Drained every frame
+    // while the client is connected, independent of input packet cadence or
+    // gameplay input gating so menu/secondary requests always reach the server.
+    if (ctx.active && ctx.connected && ctx.localPlayerId != 0)
+    {
+        const uint64_t sessionNowMs = nowMs();
+        for (const LuauSession::ClientRequest& request :
+             LuauSession::clientTakeRequestsToSend(sessionNowMs))
+        {
+            std::string payload = request.payload.dump();
+            if (payload.empty()) payload = "{}";
+            if (payload.size() > LUAU_SESSION_MAX_PAYLOAD_BYTES)
+                continue;
+            const uint32_t totalBytes =
+                static_cast<uint32_t>(payload.size());
+            for (uint32_t offset = 0; offset < totalBytes;
+                 offset += LUAU_SESSION_CHUNK_BYTES)
+            {
+                LuauSessionRequestPacket pkt{};
+                pkt.header.type = PACKET_LUAU_SESSION_REQUEST;
+                pkt.header.tick = ctx.tick;
+                pkt.header.playerId = ctx.localPlayerId;
+                pkt.requestId = request.requestId;
+                pkt.totalBytes = totalBytes;
+                pkt.offset = offset;
+                pkt.chunkBytes = static_cast<uint16_t>(
+                    std::min<uint32_t>(LUAU_SESSION_CHUNK_BYTES,
+                                       totalBytes - offset));
+                std::snprintf(pkt.action, sizeof(pkt.action), "%s",
+                              request.action.c_str());
+                std::memcpy(pkt.data, payload.data() + offset,
+                            pkt.chunkBytes);
+                mpSendPacket(ctx, &pkt, sizeof(pkt));
+            }
+        }
     }
 
     if (ctx.connected && ctx.localPlayerId)

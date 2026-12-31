@@ -35,12 +35,12 @@
       "shape": "box",
       "position": [
         0,
-        0,
+        10,
         -0.1
       ],
       "size": [
-        48,
-        48,
+        64,
+        68,
         0.5
       ],
       "rotationEuler": [
@@ -95,11 +95,11 @@
       "shape": "box",
       "position": [
         0,
-        24,
+        38.25,
         5
       ],
       "size": [
-        48,
+        64,
         0.5,
         10
       ],
@@ -159,7 +159,7 @@
         5
       ],
       "size": [
-        48,
+        64,
         0.5,
         10
       ],
@@ -214,13 +214,13 @@
       "name": "Left Wall",
       "shape": "box",
       "position": [
-        -24,
-        0,
+        -32,
+        10,
         5
       ],
       "size": [
         0.5,
-        48,
+        68,
         10
       ],
       "rotationEuler": [
@@ -274,13 +274,13 @@
       "name": "Right Wall",
       "shape": "box",
       "position": [
-        24,
-        0,
+        32,
+        10,
         5
       ],
       "size": [
         0.5,
-        48,
+        68,
         10
       ],
       "rotationEuler": [
@@ -335,12 +335,12 @@
       "shape": "box",
       "position": [
         0,
-        0,
+        10,
         10.1
       ],
       "size": [
-        48,
-        48,
+        64,
+        68,
         0.2
       ],
       "rotationEuler": [

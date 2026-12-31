@@ -39,6 +39,8 @@
 #include <random>
 
 #include "luau/luau-script-host.h"
+#include "luau/luau-session-state.h"
+#include "tools/aim-tool-runtime.h"
 #include "entities/luau-animation-authoring.h"
 #include "ragdoll/ragdoll-replication.h"
 #include "editor/creative-authoring.h"
@@ -608,6 +610,8 @@ float serverMatchRespawnSeconds()
 {
     const ServerGamemodeState& d = serverGamemodeState();
     if (!d.enabled) return 0.01f;
+    if (d.luauMatchControlled)
+        return std::max(0.01f, d.luauRespawnSeconds);
     return std::max(0.01f, d.respawnSeconds >= 0.0f ? d.respawnSeconds : 0.01f);
 }
 
@@ -3346,10 +3350,21 @@ void assignGamemodeParticipants(ServerGamemodeState& d,
     }
 }
 
+// R-AIM-MP-02: the Aim Trainer creation script owns every arena spawn via
+// session.set_player_spawn / actor.spawn. Native countdown/round resets must
+// not relocate the player or script-spawned NPCs to the map default spawn.
+static bool serverGamemodeScriptOwnsArenaSpawns(
+    const ServerGamemodeState& d)
+{
+    return d.matchMode == "aimtrainer";
+}
+
 // Place both duelists near the match anchor with full HP and full ammo.
 void teleportGamemodeParticipantsToSpawns(ServerGamemodeState& d,
                               std::unordered_map<uint32_t, ServerPlayer>& players)
 {
+    if (serverGamemodeScriptOwnsArenaSpawns(d))
+        return;
     auto place = [&](uint32_t playerId)
     {
         auto it = players.find(playerId);
@@ -3725,11 +3740,24 @@ bool serverSelectStartupNpcSpawn(
     return true;
 }
 
+static bool dedicatedServerCommandLine()
+{
+    const char* commandLine = GetCommandLineA();
+    return commandLine &&
+        (std::strstr(commandLine, "--server") != nullptr ||
+         std::strstr(commandLine, "-server") != nullptr);
+}
+
 void serverSendMapConfigSnapshotToPlayer(SOCKET sock, ServerPlayer& player,
                                          uint64_t& totalPacketsOut)
 {
     ServerGamemodeState& d = serverGamemodeState();
-    if (!d.enabled || d.mapId.empty() || player.isHost)
+    // In a dedicated-server process the first joiner carries isHost for host
+    // administration but owns no local editor/project, so it must receive
+    // authored block/config replication like every other client. Only an
+    // integrated listen-server host already shares this process's registry.
+    const bool integratedHost = player.isHost && !dedicatedServerCommandLine();
+    if (!d.enabled || d.mapId.empty() || integratedHost)
         return;
 
     const MapObjectiveConfig& config = MapConfigRegistry::instance().current();
@@ -3856,6 +3884,35 @@ void serverBroadcastMapConfigSnapshot(
 // R-LUAU-PROMPT-01 / R-LUAU-REMOTE-01 sender. Mirrors the map-config
 // chunking/reliable-queue pattern above; payloads are canonical JSON from
 // the Luau host snapshot caches.
+// R-TDM-LUAU-LIFECYCLE-01: canonical map-vote snapshot payload. Native owns
+// the tally and replication; the script owns the vote lifecycle and selected
+// map. Selection policy stays in Luau, never in this serializer.
+static nlohmann::json buildLuauMapVoteSnapshot(const ServerGamemodeState& d)
+{
+    nlohmann::json tally = nlohmann::json::object();
+    for (const std::string& candidate : d.luauMapVoteCandidates)
+        tally[candidate] = 0;
+    for (const auto& entry : d.luauMapVoteVotes)
+    {
+        if (tally.contains(entry.second))
+            tally[entry.second] = tally[entry.second].get<int>() + 1;
+    }
+    nlohmann::json candidates = nlohmann::json::array();
+    for (const std::string& candidate : d.luauMapVoteCandidates)
+        candidates.push_back(candidate);
+    return nlohmann::json{
+        {"kind", "map_vote"},
+        {"active", d.luauMapVoteActive},
+        {"expired", d.luauMapVoteExpired},
+        {"candidates", candidates},
+        {"tally", tally},
+        {"total_votes", d.luauMapVoteVotes.size()},
+        {"remaining_seconds", d.luauMapVoteRemaining},
+        {"selected_map", d.luauMapVoteSelectedMap},
+        {"selected_reason", d.luauMapVoteSelectedReason},
+        {"revision", d.luauMapVoteRevision}};
+}
+
 void serverSendLuauSnapshotToPlayer(SOCKET sock, ServerPlayer& player,
                                     uint8_t snapshotKind,
                                     const std::string& jsonText,
@@ -3920,7 +3977,11 @@ void serverSendLuauSnapshotToPlayer(SOCKET sock, ServerPlayer& player,
         snapshotKind == LUAU_SNAPSHOT_KIND_CLIENT_PROJECT
             ? "client_project"
             : snapshotKind == LuauMotionPolicy::kLuauMotionSnapshotKind
-                ? "motion_policy" : "interactions",
+                ? "motion_policy"
+                : snapshotKind == LUAU_SNAPSHOT_KIND_MAP_VOTE
+                    ? "map_vote"
+                    : snapshotKind == LUAU_SNAPSHOT_KIND_WEAPON_DEFINITIONS
+                        ? "weapon_definitions" : "interactions",
         "luau snapshot queued", tick,
         nlohmann::json{{"kind", static_cast<int>(snapshotKind)},
                        {"player", player.id},
@@ -3929,6 +3990,51 @@ void serverSendLuauSnapshotToPlayer(SOCKET sock, ServerPlayer& player,
                        {"bytes", jsonText.size()},
                        {"chunks", chunks},
                        {"queued", queued}},
+        __FILE__, __LINE__, __FUNCTION__);
+}
+
+void serverSendLuauSessionResultToPlayer(
+    SOCKET sock, ServerPlayer& player, uint32_t requestId, bool accepted,
+    const std::string& reason, const std::string& resultJson,
+    uint64_t revision, uint32_t tick, uint64_t& totalPacketsOut)
+{
+    LuauSessionResultPacket packet{};
+    packet.header.type = PACKET_LUAU_SESSION_RESULT;
+    packet.header.tick = tick;
+    packet.header.playerId = player.id;
+    packet.header.transformEpoch = player.transformEpoch;
+    packet.eventId = nextReliableGameplayEventId();
+    packet.eventSessionId = reliableGameplayEventSessionForPlayer(player);
+    packet.requestId = requestId;
+    packet.revision = revision;
+    packet.accepted = accepted ? 1 : 0;
+    std::strncpy(packet.reason, reason.c_str(), sizeof(packet.reason) - 1);
+    const std::size_t resultBytes = std::min<std::size_t>(
+        resultJson.size(), sizeof(packet.resultJson));
+    packet.resultBytes = static_cast<uint16_t>(resultBytes);
+    if (resultBytes > 0)
+        std::memcpy(packet.resultJson, resultJson.data(), resultBytes);
+    const ReliableGameplayEventQueueResult queued =
+        queueReliableGameplayEventToPlayer(
+            sock, player, &packet,
+            offsetof(LuauSessionResultPacket, resultJson) + resultBytes,
+            packet.eventId, packet.eventSessionId, totalPacketsOut);
+    StructuredLogger::instance().writeEvent(
+        StructuredCategory::World, StructuredLevel::Important,
+        "luau.session.result.sent", std::to_string(player.id),
+        accepted ? "accepted" : "rejected", tick,
+        nlohmann::json{{"request", requestId},
+                       {"request_id", requestId},
+                       {"player", player.id},
+                       {"player_id", player.id},
+                       {"accepted", accepted},
+                       {"reason", reason},
+                       {"revision", revision},
+                       {"result_bytes", resultBytes},
+                       {"queued", queued == ReliableGameplayEventQueueResult::Queued},
+                       {"event_id", packet.eventId},
+                       {"tick", tick},
+                       {"session_id", LuauSession::serverSessionId()}},
         __FILE__, __LINE__, __FUNCTION__);
 }
 
@@ -3944,6 +4050,34 @@ void serverSendLuauClientProjectToPlayer(SOCKET sock, ServerPlayer& player,
     serverSendLuauSnapshotToPlayer(
         sock, player, LUAU_SNAPSHOT_KIND_CLIENT_PROJECT, jsonText, revision,
         tick, totalPacketsOut);
+}
+
+void serverGamemodeSendLuauMapVoteToPlayer(SOCKET sock, ServerPlayer& player,
+                                           uint32_t tick,
+                                           uint64_t& totalPacketsOut)
+{
+    const ServerGamemodeState& d = serverGamemodeState();
+    if (d.luauMapVoteRevision == 0 ||
+        (!d.luauMapVoteActive && d.luauMapVoteSelectedMap.empty()))
+        return;
+    const std::string jsonText = buildLuauMapVoteSnapshot(d).dump();
+    serverSendLuauSnapshotToPlayer(sock, player,
+                                   LUAU_SNAPSHOT_KIND_MAP_VOTE, jsonText,
+                                   d.luauMapVoteRevision, tick,
+                                   totalPacketsOut);
+}
+
+void serverGamemodeSendLuauWeaponDefinitionsToPlayer(
+    SOCKET sock, ServerPlayer& player, uint32_t tick,
+    uint64_t& totalPacketsOut)
+{
+    std::string jsonText;
+    std::uint64_t revision = 0;
+    if (!LuauScriptHost::weaponsSnapshot(jsonText, revision))
+        return;
+    serverSendLuauSnapshotToPlayer(
+        sock, player, LUAU_SNAPSHOT_KIND_WEAPON_DEFINITIONS, jsonText,
+        revision, tick, totalPacketsOut);
 }
 
 void serverSendLuauInteractionsToPlayer(SOCKET sock, ServerPlayer& player,
@@ -3972,6 +4106,20 @@ void serverSendLuauInteractionsToPlayer(SOCKET sock, ServerPlayer& player,
                                        LuauMotionPolicy::kLuauMotionSnapshotKind,
                                        motionJson, motionRevision, tick,
                                        totalPacketsOut);
+    // A session authority state (kind 7): late joiners receive the current
+    // accepted revision and settings. Presentation-only tool visuals (kind 6)
+    // are resent so mid-tool late joins render the active beam/projectile.
+    std::string sessionJson;
+    std::uint64_t sessionRevision = 0;
+    if (LuauSession::serverStateSnapshot(sessionJson, sessionRevision))
+        serverSendLuauSnapshotToPlayer(
+            sock, player, LUAU_SNAPSHOT_KIND_SESSION_STATE, sessionJson,
+            sessionRevision, tick, totalPacketsOut);
+    const std::string toolJson = AimTools::visualSnapshotJson();
+    if (!toolJson.empty())
+        serverSendLuauSnapshotToPlayer(
+            sock, player, LUAU_SNAPSHOT_KIND_TOOL_VISUALS, toolJson,
+            AimTools::visualRevision(), tick, totalPacketsOut);
 }
 
 // Called from the publish phase every tick: broadcast snapshot changes the
@@ -3980,6 +4128,25 @@ void serverTickLuauSnapshots(
     SOCKET sock, std::unordered_map<uint32_t, ServerPlayer>& players,
     uint32_t tick, uint64_t& totalPacketsOut)
 {
+    // A session authority tick: vote deadlines resolve on server ticks, then
+    // script responses and revisioned state changes are replicated.
+    LuauSession::serverTickVotes(tick);
+    for (const LuauSession::OutgoingResponse& response :
+         LuauSession::serverTakeOutgoingResponses())
+    {
+        auto target = players.find(response.playerId);
+        if (target == players.end())
+            continue;
+        std::string resultJson;
+        try { resultJson = response.result.dump(); }
+        catch (...) { resultJson = "{}"; }
+        if (resultJson.size() > LUAU_SESSION_MAX_RESULT_BYTES)
+            resultJson = "{}";
+        serverSendLuauSessionResultToPlayer(
+            sock, target->second, response.requestId, response.accepted,
+            response.reason, resultJson, response.revision, tick,
+            totalPacketsOut);
+    }
     std::string jsonText;
     std::string revisionText;
     if (LuauScriptHost::takeClientProjectChanged(jsonText, revisionText))
@@ -4017,6 +4184,33 @@ void serverTickLuauSnapshots(
             serverSendLuauSnapshotToPlayer(
                 sock, kv.second, LuauMotionPolicy::kLuauMotionSnapshotKind,
                 motionJson, motionRevision, tick, totalPacketsOut);
+    }
+    std::string sessionJson;
+    std::uint64_t sessionRevision = 0;
+    if (LuauSession::serverTakeStateChanged(sessionJson, sessionRevision))
+    {
+        for (auto& kv : players)
+            serverSendLuauSnapshotToPlayer(
+                sock, kv.second, LUAU_SNAPSHOT_KIND_SESSION_STATE,
+                sessionJson, sessionRevision, tick, totalPacketsOut);
+    }
+    std::string toolVisualJson;
+    std::uint64_t toolVisualRevision = 0;
+    if (AimTools::takeVisualChanged(toolVisualJson, toolVisualRevision))
+    {
+        for (auto& kv : players)
+            serverSendLuauSnapshotToPlayer(
+                sock, kv.second, LUAU_SNAPSHOT_KIND_TOOL_VISUALS,
+                toolVisualJson, toolVisualRevision, tick, totalPacketsOut);
+    }
+    std::string weaponJson;
+    std::uint64_t weaponRevision = 0;
+    if (LuauScriptHost::takeWeaponsChanged(weaponJson, weaponRevision))
+    {
+        for (auto& kv : players)
+            serverSendLuauSnapshotToPlayer(
+                sock, kv.second, LUAU_SNAPSHOT_KIND_WEAPON_DEFINITIONS,
+                weaponJson, weaponRevision, tick, totalPacketsOut);
     }
 }
 
@@ -6515,6 +6709,17 @@ void assignObjectiveCarrier(ServerGamemodeState& d,
 
 // ── FFA/TDM match helpers ───────────────────────────────────────────────
 
+// R-TDM-LUAU-LIFECYCLE-01: Luau-owned team capacity overrides the mode JSON
+// capacity while a script controls the match. Native roster/spawn primitives
+// still execute and fill to this target.
+static int effectiveTeamCapacity(const ServerGamemodeState& d, size_t team)
+{
+    if (d.luauMatchControlled && team < 2 && d.luauTeamCapacity[team] > 0)
+        return d.luauTeamCapacity[team];
+    const Gamemode& gm = GamemodeRegistry::instance().get(d.matchMode);
+    return team < gm.teams.size() ? gm.teams[team].capacity : 0;
+}
+
 // Assign one authoritative match identity to every participant (human or NPC)
 // from a single path. Roles come from config/roles.json; a gamemode may declare
 // per-role counts. When no roles are configured, teams fall back to the legacy
@@ -6670,9 +6875,10 @@ void assignMatchParticipants(ServerGamemodeState& d,
                 const auto npc = npcs->find(id);
                 if (npc != npcs->end()) team = npc->second.matchTeam;
             }
+            const int rosterCapacity = effectiveTeamCapacity(d, (size_t)team);
             if (team < 0 || team > 1 ||
-                (gm.teams[(size_t)team].capacity > 0 &&
-                 rosterTeamCounts[team] >= gm.teams[(size_t)team].capacity))
+                (rosterCapacity > 0 &&
+                 rosterTeamCounts[team] >= rosterCapacity))
                 team = rosterTeamCounts[0] <= rosterTeamCounts[1] ? 0 : 1;
         }
         if (d.npcWaves)
@@ -6876,7 +7082,7 @@ static void reconcileTeamRosterNpc(ServerGamemodeState& d,
 
     uint32_t nextId = 200000;
     for (size_t team = 0; team < teamCount; ++team) {
-        const int capacity = gm.teams[team].capacity;
+        const int capacity = effectiveTeamCapacity(d, team);
         const int target = capacity > 0 ? capacity : humanCounts[team];
         const int needed = std::max(0, target - humanCounts[team]);
         int have = 0;
@@ -6965,7 +7171,7 @@ static void reconcileTeamRosterNpc(ServerGamemodeState& d,
     nlohmann::json actualCounts = nlohmann::json::array();
     nlohmann::json humanCountsJson = {humanCounts[0], humanCounts[1]};
     for (size_t team = 0; team < teamCount; ++team) {
-        const int capacity = gm.teams[team].capacity;
+        const int capacity = effectiveTeamCapacity(d, team);
         const int expected = capacity > 0 ? capacity : humanCounts[team];
         int actual = humanCounts[team];
         for (uint32_t id : d.teamRosterNpcIds) {
@@ -7144,6 +7350,8 @@ void resetGamemodeActorsAtMapSpawn(
     std::unordered_map<uint32_t, ServerNpc>& npcs,
     NpcSystem& npcSystem)
 {
+    if (serverGamemodeScriptOwnsArenaSpawns(d))
+        return;
     for (uint32_t pid : d.participants) {
         const int spawnTeam = actorTeamOf(d, pid, players, npcs);
         const glm::vec3 spawn =
@@ -11495,6 +11703,47 @@ struct EnvironmentBroadcastTracker {
 EnvironmentBroadcastTracker gEnvBroadcast;
 } // namespace
 
+// R-TDM-LUAU-LIFECYCLE-01: apply a script/host pending manual map change.
+// Shared by the native lifecycle path and the Luau-controlled early path so a
+// Luau game.request_map is not silently dropped while Luau owns the phase.
+static bool applyPendingManualMapChange(
+    SOCKET sock, ServerGamemodeState& d,
+    std::unordered_map<uint32_t, ServerPlayer>& players,
+    HeadlessWorld& world, World& npcWorld,
+    std::unordered_map<uint32_t, ServerNpc>& npcs, NpcSystem& npcSystem,
+    std::unordered_set<uint32_t>& npcIdsAlive, uint64_t& totalPacketsOut)
+{
+    if (!d.hasPendingManualMap) return false;
+    const std::string mapId = d.pendingManualMap;
+    d.hasPendingManualMap = false;
+    d.pendingManualMap.clear();
+    if (mapId.empty()) return false;
+    const bool applied = reloadGamemodeMap(
+        sock, d, players, world, npcWorld, npcs, npcSystem, mapId,
+        totalPacketsOut);
+    if (applied) {
+        npcSystem.destroyAll();
+        const ServerSpawnPolicyResult mapSpawnPolicy =
+            serverCollectSpawnPolicy(&world, "", true, true, nullptr);
+        size_t spawnIndex = 0;
+        for (auto& kv : npcs) {
+            ServerNpc& npc = kv.second;
+            if (!mapSpawnPolicy.candidates.empty()) {
+                const auto& sp = mapSpawnPolicy.candidates[
+                    spawnIndex % mapSpawnPolicy.candidates.size()];
+                npc.pos = effectiveServerSpawn(sp.position);
+                npc.yaw = sp.yaw;
+                ++spawnIndex;
+            }
+            applyServerNpcRoleHealth(npc, "manual-map-change");
+            ++npc.transformEpoch;
+        }
+        npcIdsAlive.clear();
+    }
+    broadcastDuelState(sock, d, players, totalPacketsOut);
+    return applied;
+}
+
 void serverGamemodeTick(SOCKET sock,
                     std::unordered_map<uint32_t, ServerPlayer>& players,
                     HeadlessWorld& world,
@@ -11587,6 +11836,138 @@ void serverGamemodeTick(SOCKET sock,
             for (const auto& kv : npcs)
                 broadcastOwnedPose(kv.first);
         }
+    }
+    // Luau-owned TDM match policy: the script commits phase, timer, scores,
+    // round, winner and respawn policy; native applies physical transitions
+    // (roster/spawn/freeze) and broadcasts the authoritative state.
+    if (d.luauMatchControlled)
+    {
+        // Luau-owned map vote timer and replication (R-TDM-LUAU-LIFECYCLE-01).
+        if (d.luauMapVoteActive && !d.luauMapVoteExpired)
+        {
+            d.luauMapVoteRemaining =
+                std::max(0.0f, d.luauMapVoteRemaining - (1.0f / 60.0f));
+            if (d.luauMapVoteRemaining <= 0.0f)
+            {
+                d.luauMapVoteRemaining = 0.0f;
+                d.luauMapVoteExpired = true;
+                ++d.luauMapVoteRevision;
+            }
+            else if ((tick % 30u) == 0u)
+                ++d.luauMapVoteRevision;
+        }
+        if (d.luauMapVoteRevision != d.luauMapVoteBroadcastRevision)
+        {
+            const std::string voteJson = buildLuauMapVoteSnapshot(d).dump();
+            for (auto& peer : players)
+                serverSendLuauSnapshotToPlayer(
+                    sock, peer.second, LUAU_SNAPSHOT_KIND_MAP_VOTE,
+                    voteJson, d.luauMapVoteRevision, tick, totalPacketsOut);
+            d.luauMapVoteBroadcastRevision = d.luauMapVoteRevision;
+        }
+        if (d.luauAppliedSerial != d.luauCommitSerial)
+        {
+            d.luauAppliedSerial = d.luauCommitSerial;
+            auto phaseFromName = [](const std::string& name) -> uint8_t {
+                if (name == "intermission") return DUEL_PHASE_INTERMISSION;
+                if (name == "countdown") return DUEL_PHASE_COUNTDOWN;
+                if (name == "go") return DUEL_PHASE_GO;
+                if (name == "active") return DUEL_PHASE_ACTIVE;
+                if (name == "results") return DUEL_PHASE_RESULTS;
+                return DUEL_PHASE_WAITING;
+            };
+            const uint8_t wantedPhase = phaseFromName(d.luauPhase);
+            if (wantedPhase != d.phase)
+            {
+                if (wantedPhase == DUEL_PHASE_COUNTDOWN)
+                {
+                    assignGamemodeSpawns(d, world);
+                    reconcileTeamRosterNpc(d, players, npcs, npcSystem, npcIdsAlive);
+                    assignMatchParticipants(d, players, &npcs);
+                    beginMatchCountdown(d, players, npcs, npcSystem, tick);
+                }
+                else if (wantedPhase == DUEL_PHASE_INTERMISSION)
+                {
+                    reconcileTeamRosterNpc(d, players, npcs, npcSystem, npcIdsAlive);
+                    assignMatchParticipants(d, players, &npcs);
+                }
+                d.phase = wantedPhase;
+                d.roundCountdownFreeze = (wantedPhase == DUEL_PHASE_COUNTDOWN);
+                if (wantedPhase == DUEL_PHASE_GO || wantedPhase == DUEL_PHASE_ACTIVE)
+                    d.roundCountdownFreeze = false;
+                ++d.stateVersion;
+                d.stateBroadcastPending = true;
+            }
+            d.redTeamKills = std::max(0, d.luauRedScore);
+            d.blueTeamKills = std::max(0, d.luauBlueScore);
+            d.scoreA = d.redTeamKills;
+            d.scoreB = d.blueTeamKills;
+            d.phaseTimer = std::max(0.0f, d.luauPhaseTimer);
+            d.winnerTeam = d.luauWinnerTeam;
+            d.matchOver = d.luauMatchOver;
+            d.roundNumber = d.luauRound;
+            d.respawnSeconds = std::max(0.01f, d.luauRespawnSeconds);
+            // Apply Luau-authored team assignments to the native roster and
+            // replicated match state (authoritative; values validated before
+            // being stored by game.commit_match).
+            bool teamChanged = false;
+            for (const auto& entry : d.luauTeamAssignments)
+            {
+                const uint32_t actorId = entry.first;
+                const int team = entry.second;
+                if (team < 0 || team > 1) continue;
+                bool present = false;
+                auto pIt = players.find(actorId);
+                if (pIt != players.end())
+                {
+                    present = true;
+                    if (pIt->second.matchTeam != team)
+                    {
+                        pIt->second.matchTeam = team;
+                        teamChanged = true;
+                    }
+                }
+                auto nIt = npcs.find(actorId);
+                if (nIt != npcs.end())
+                {
+                    present = true;
+                    if (nIt->second.matchTeam != team)
+                    {
+                        nIt->second.matchTeam = team;
+                        teamChanged = true;
+                    }
+                }
+                if (!present) continue;
+                auto mIt = d.matchTeams.find(actorId);
+                if (mIt == d.matchTeams.end() || mIt->second != team)
+                {
+                    d.matchTeams[actorId] = team;
+                    teamChanged = true;
+                }
+                auto aIt = d.matchActors.find(actorId);
+                if (aIt != d.matchActors.end() && aIt->second.teamId != team)
+                {
+                    aIt->second.teamId = team;
+                    teamChanged = true;
+                }
+            }
+            if (teamChanged)
+            {
+                ++d.stateVersion;
+                d.stateBroadcastPending = true;
+            }
+        }
+        if (d.stateBroadcastPending ||
+            d.lastBroadcastTick == 0 ||
+            tick >= d.lastBroadcastTick + 15u)
+        {
+            d.lastBroadcastTick = tick;
+            broadcastDuelState(sock, d, players, totalPacketsOut);
+            d.stateBroadcastPending = false;
+        }
+        applyPendingManualMapChange(sock, d, players, world, npcWorld, npcs,
+                                    npcSystem, npcIdsAlive, totalPacketsOut);
+        return;
     }
     // R-RL-PROFILE-PARITY-01: vehicle free play has no duel state packet, so
     // the client never learned the mode and fell back to rl_soccar. Broadcast
@@ -12083,35 +12464,8 @@ void serverGamemodeTick(SOCKET sock,
     (void)tick;
 
     // Host-only changemap command: swap the map live on the next tick.
-    if (d.hasPendingManualMap)
-    {
-        const std::string mapId = d.pendingManualMap;
-        d.hasPendingManualMap = false;
-        d.pendingManualMap.clear();
-        if (!mapId.empty())
-        {
-            if (reloadGamemodeMap(sock, d, players, world, npcWorld, npcs, npcSystem, mapId, totalPacketsOut)) {
-                npcSystem.destroyAll();
-                const ServerSpawnPolicyResult mapSpawnPolicy =
-                    serverCollectSpawnPolicy(&world, "", true, true, nullptr);
-                size_t spawnIndex = 0;
-                for (auto& kv : npcs) {
-                    ServerNpc& npc = kv.second;
-                    if (!mapSpawnPolicy.candidates.empty()) {
-                        const auto& sp = mapSpawnPolicy.candidates[
-                            spawnIndex % mapSpawnPolicy.candidates.size()];
-                        npc.pos = effectiveServerSpawn(sp.position);
-                        npc.yaw = sp.yaw;
-                        ++spawnIndex;
-                    }
-                    applyServerNpcRoleHealth(npc, "manual-map-change");
-                    ++npc.transformEpoch;
-                }
-                npcIdsAlive.clear();
-            }
-            broadcastDuelState(sock, d, players, totalPacketsOut);
-        }
-    }
+    applyPendingManualMapChange(sock, d, players, world, npcWorld, npcs,
+                                npcSystem, npcIdsAlive, totalPacketsOut);
 
     // Promote one ordered kill event per fixed server tick into the legacy
     // respawn/scoring body below. The queue prevents later kills from
@@ -12314,7 +12668,7 @@ void serverGamemodeTick(SOCKET sock,
                 }
             }
             // TDM scoring
-            else if (d.matchMode == "tdm") {
+            else if (d.matchMode == "tdm" && !d.luauMatchControlled) {
                 ++d.ffaKills[killerId];
                 ++d.ffaDeaths[victimId];
                 auto teamIt = d.matchTeams.find(killerId);
@@ -13867,6 +14221,161 @@ void serverGamemodeRequestMapChange(const std::string& mapId)
     if (!d.enabled || mapId.empty()) return;
     d.hasPendingManualMap = true;
     d.pendingManualMap = mapId;
+}
+
+// R-TDM-LUAU-LIFECYCLE-01: authoritative map vote tally and lifecycle
+// validation. The mode script opens/finishes the vote and chooses the
+// selected map; native validates, records one vote per player and replicates.
+static bool isMapVoteCandidate(const ServerGamemodeState& d,
+                               const std::string& mapId)
+{
+    return std::find(d.luauMapVoteCandidates.begin(),
+                     d.luauMapVoteCandidates.end(), mapId) !=
+           d.luauMapVoteCandidates.end();
+}
+
+ServerMapVoteView serverGamemodeMapVoteView()
+{
+    const ServerGamemodeState& d = serverGamemodeState();
+    ServerMapVoteView view;
+    view.active = d.luauMapVoteActive;
+    view.expired = d.luauMapVoteExpired;
+    view.candidates = d.luauMapVoteCandidates;
+    view.remainingSeconds = d.luauMapVoteRemaining;
+    view.selectedMap = d.luauMapVoteSelectedMap;
+    view.selectedReason = d.luauMapVoteSelectedReason;
+    view.revision = d.luauMapVoteRevision;
+    std::unordered_map<std::string, int> counts;
+    for (const std::string& candidate : view.candidates)
+        counts[candidate] = 0;
+    for (const auto& entry : d.luauMapVoteVotes)
+    {
+        if (counts.find(entry.second) != counts.end())
+            ++counts[entry.second];
+    }
+    for (const std::string& candidate : view.candidates)
+        view.tally.emplace_back(candidate, counts[candidate]);
+    view.totalVotes = static_cast<int>(d.luauMapVoteVotes.size());
+    return view;
+}
+
+bool serverGamemodeStartMapVote(const std::vector<std::string>& candidates,
+                                float durationSeconds, std::string& error)
+{
+    ServerGamemodeState& d = serverGamemodeState();
+    if (!d.enabled) { error = "mode_disabled"; return false; }
+    if (candidates.empty() || candidates.size() > 8)
+    {
+        error = "invalid_candidate_count";
+        return false;
+    }
+    if (!(durationSeconds >= 0.5f && durationSeconds <= 300.0f))
+    {
+        error = "invalid_duration";
+        return false;
+    }
+    std::vector<std::string> unique;
+    for (const std::string& candidate : candidates)
+    {
+        if (candidate.empty() || candidate.size() > MAX_MAP_ID_BYTES - 1)
+        {
+            error = "invalid_candidate";
+            return false;
+        }
+        if (std::find(unique.begin(), unique.end(), candidate) != unique.end())
+            continue;
+        unique.push_back(candidate);
+    }
+    if (unique.empty())
+    {
+        error = "no_candidates";
+        return false;
+    }
+    d.luauMapVoteActive = true;
+    d.luauMapVoteExpired = false;
+    d.luauMapVoteCandidates = std::move(unique);
+    d.luauMapVoteVotes.clear();
+    d.luauMapVoteRemaining = durationSeconds;
+    d.luauMapVoteSelectedMap.clear();
+    d.luauMapVoteSelectedReason.clear();
+    ++d.luauMapVoteRevision;
+    StructuredLogger::instance().writeEvent(
+        StructuredCategory::Duel, StructuredLevel::Important,
+        "luau.game.map_vote_opened", d.matchMode,
+        "Luau opened an authoritative map vote", d.currentServerTick,
+        nlohmann::json{{"candidates", d.luauMapVoteCandidates},
+                       {"duration_seconds", durationSeconds},
+                       {"revision", d.luauMapVoteRevision}},
+        __FILE__, __LINE__, __FUNCTION__);
+    return true;
+}
+
+bool serverGamemodeRecordMapVote(uint32_t playerId, const std::string& mapId)
+{
+    ServerGamemodeState& d = serverGamemodeState();
+    auto reject = [&](const char* reason) {
+        StructuredLogger::instance().writeEvent(
+            StructuredCategory::Duel, StructuredLevel::Important,
+            "luau.game.map_vote_rejected", std::to_string(playerId),
+            "map vote rejected", d.currentServerTick,
+            nlohmann::json{{"player_id", playerId},
+                           {"map", mapId},
+                           {"reason", reason}},
+            __FILE__, __LINE__, __FUNCTION__);
+        return false;
+    };
+    if (!d.luauMapVoteActive) return reject("no_active_vote");
+    if (d.luauMapVoteExpired) return reject("vote_expired");
+    if (!isMapVoteCandidate(d, mapId)) return reject("unknown_candidate");
+    const auto previous = d.luauMapVoteVotes.find(playerId);
+    const std::string previousMap =
+        previous == d.luauMapVoteVotes.end() ? std::string() : previous->second;
+    d.luauMapVoteVotes[playerId] = mapId;
+    ++d.luauMapVoteRevision;
+    StructuredLogger::instance().writeEvent(
+        StructuredCategory::Duel, StructuredLevel::Important,
+        "luau.game.map_vote_cast", std::to_string(playerId),
+        "player map vote recorded", d.currentServerTick,
+        nlohmann::json{{"player_id", playerId},
+                       {"map", mapId},
+                       {"previous_map", previousMap},
+                       {"total_votes", d.luauMapVoteVotes.size()},
+                       {"revision", d.luauMapVoteRevision}},
+        __FILE__, __LINE__, __FUNCTION__);
+    return true;
+}
+
+bool serverGamemodeFinishMapVote(const std::string& selectedMap,
+                                 const std::string& reason,
+                                 std::string& error)
+{
+    ServerGamemodeState& d = serverGamemodeState();
+    if (!d.luauMapVoteActive)
+    {
+        error = "no_active_vote";
+        return false;
+    }
+    if (!isMapVoteCandidate(d, selectedMap))
+    {
+        error = "unknown_selected_map";
+        return false;
+    }
+    d.luauMapVoteActive = false;
+    d.luauMapVoteExpired = false;
+    d.luauMapVoteSelectedMap = selectedMap;
+    d.luauMapVoteSelectedReason = reason;
+    ++d.luauMapVoteRevision;
+    StructuredLogger::instance().writeEvent(
+        StructuredCategory::Duel, StructuredLevel::Important,
+        "luau.game.map_vote_result", d.matchMode,
+        "Luau closed the map vote with an authoritative selected map",
+        d.currentServerTick,
+        nlohmann::json{{"selected_map", selectedMap},
+                       {"reason", reason},
+                       {"total_votes", d.luauMapVoteVotes.size()},
+                       {"revision", d.luauMapVoteRevision}},
+        __FILE__, __LINE__, __FUNCTION__);
+    return true;
 }
 
 void serverGamemodeRequestObjectiveGive(uint32_t requesterActorId,

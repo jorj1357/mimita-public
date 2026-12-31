@@ -51,6 +51,11 @@ void scheduleTerminalPrimaryHold(int durationFrames);
 bool scheduleTerminalGameplayHold(const std::string& action, int durationTicks,
                                   const std::string& requestId);
 bool effectiveGameplayMouseButton(GLFWwindow* window, int button);
+// True when the button intent comes from a scheduled terminal hold or recorded
+// scenario input rather than the live physical mouse. The network input packet
+// may forward this even when the gameplay window is unfocused or the cursor is
+// unlocked; physical mouse input still requires gameplay capture.
+bool scheduledGameplayMouseButton(GLFWwindow* window, int button);
 
 // Deterministic objective interaction input for runtime scenarios. Hold emits
 // a continuous held F for the requested fixed ticks. Tap emits distinct

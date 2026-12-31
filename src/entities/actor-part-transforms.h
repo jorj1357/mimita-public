@@ -8,6 +8,7 @@
 
 struct AuthoredActor;
 struct MapAttachment;
+struct MapObjectiveConfig;
 struct Player;
 
 // One owner for authored actor GLB part transform math. Preview, editor
@@ -18,6 +19,36 @@ namespace ActorParts
 bool actorPartType(const std::string& type);
 bool actorPartXmlBool(const nlohmann::json& doc, const char* key, bool fallback);
 bool actorPartIsBound(const MapAttachment& attachment);
+// R-MAP-EDITOR-AUTHORED-ACTOR-01 primitive-part actor: an ActorPart with
+// primitive JSON metadata (shape/size/offset/color) and no GLB source binding.
+bool actorPartIsPrimitive(const MapAttachment& attachment);
+bool actorHasPrimitiveParts(const std::vector<MapAttachment>& attachments,
+                            const std::string& actorId);
+std::string primitivePartNodeName(const MapAttachment& attachment);
+// Resolves an authored actor from the snapshot displayName/wire name using the
+// same id/name/prefix rules as the runtime replica resolver.
+const AuthoredActor* findAuthoredActorForWire(const MapObjectiveConfig& map,
+                                              const std::string& wireName);
+
+struct PrimitiveRigStats
+{
+    bool built = false;
+    int parts = 0;
+    int rejected = 0;
+    std::string error;
+    std::vector<std::string> names;
+    std::vector<std::string> attachmentIds;
+};
+
+// True when this Player body carries the synthetic primitive-part skeleton.
+bool isPrimitiveRig(const Player& body);
+// Rebuilds the shared Player geometry/skeleton/render meshes/collision parts
+// from authored primitive ActorPart records. One owner for editor preview,
+// server Play Test NPCs and client runtime replicas.
+bool buildPrimitiveRig(Player& body, const AuthoredActor& actor,
+                       const std::vector<MapAttachment>& attachments,
+                       const std::string& signature,
+                       PrimitiveRigStats* stats = nullptr);
 glm::mat4 actorPartComposeMatrix(const glm::vec3& pos, const glm::vec3& rotDeg,
                         const glm::vec3& scale);
 void actorPartDecomposeMatrix(const glm::mat4& m, glm::vec3& pos, glm::vec3& rotDeg,

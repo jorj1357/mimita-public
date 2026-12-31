@@ -1945,6 +1945,88 @@ for required evidence and remaining work.
 - Bad events: `invalid_rope_endpoints`, `rope_endpoint_not_found`,
   `invalid_rope_length`, `parent_cycle`; no body or constraint is changed.
 
+### R-MAP-EDITOR-CONSTRAINT-01 Authored physical constraints
+
+Owner: `MapConfigRegistry` (`AuthoredConstraint` records and
+`resolveAuthoredEndpoint`), `MapEditor` shared validation/undo/UI operations,
+`editor.request` (`world.constraint_create/set/delete`, `world.connect`),
+`creative-authoring` runtime synchronization, and the single shared
+`ConstraintSystem` solver. No second physics or attachment solver is allowed.
+
+- One record has a stable `id`, `kind`, two stable endpoint ids `from`/`to`,
+  `enabled`, and kind-specific parameters. Supported kinds are `rope`, `point`,
+  `rod`, `spring`, `hinge`, `motor`, and `weld`. Ropes are the same record kind;
+  legacy map `ropes` arrays are loaded into it and a rope compatibility mirror
+  remains in saved map JSON.
+- Endpoints are authored blocks or attachment nodes. Attachment frames compose
+  the full block/attachment translation and rotation chain once through
+  `resolveAuthoredEndpoint`. `from` and `to` must resolve to two distinct
+  authored blocks and at least one must be dynamic. Self, missing, duplicate,
+  cyclic, invalid-parameter, and no-dynamic-endpoint requests are rejected with
+  `map-editor.constraint.rejected` and leave map data, revision, and undo state
+  unchanged. Initial authored constraint graphs reject closed loops.
+- Parameters: rope `length > 0`; point none; rod `rest_length >= 0` (0 uses the
+  authored endpoint separation); spring `stiffness > 0`, `damping >= 0`,
+  `rest_length >= 0`, finite non-negative `max_force`/`break_force`; hinge
+  non-zero `axis`; motor non-zero `axis`, finite `motor_speed`, and
+  `motor_max_force > 0`; weld none. Motor means a hinge with an angular motor.
+- Runtime mapping: rope/rod/spring preserve endpoint separation constraints;
+  point is a ball joint; hinge is point plus shared axis; motor adds the hinge
+  angular motor; weld/fixed preserves both relative position and orientation.
+  Anchors and local axes are resolved into each body's authored local frame.
+  Deleting an endpoint removes dependent constraints in the same undo step;
+  loading preserves dangling records for repair but creates no runtime
+  constraint for them.
+- Good events: `map-editor.constraint.created`, `map-editor.constraint.updated`,
+  `map-editor.constraint.removed`, `editor.runtime.spawned` with
+  `constraint_count`/`constraints`, and `editor.constraint.sample` with
+  constraint id/type, endpoint positions, target/current distance, anchor and
+  axis errors, relative linear/angular speed, orientation error, tick,
+  `simulation_paused`, and `playtest_active`. Rope also keeps
+  `editor.rope.sample` and its existing fields.
+- Bad events: `map-editor.constraint.rejected` with reason and unchanged
+  revision; runtime samples with NaN/non-finite values, an enabled constraint
+  missing from the runtime map, anchor/axis error outside tolerance, or motion
+  that continues after a settled criterion. Failure cases must be asserted
+  before any claim.
+- Proof contract: create through real editor controls and through
+  `editor.request`, save, reopen, enter actual Play Test, and sample for many
+  fixed ticks with `playtest_active=true` and `simulation_paused=false`. A
+  "settled" window is the final quarter of Play Test samples before the return
+  reset.
+  - Point: settled anchor error at most 0.02 m; an isolated peak during the
+    fastest initial swing stays at most 0.05 m.
+  - Rod: distance error at most 0.05 m over all Play Test samples while the
+    bodies rotate freely.
+  - Spring: endpoint distance reverses direction at least three times, then
+    varies by at most 0.05 m across the settled window (oscillation then
+    position settling; per-tick solver residual velocity is reported but not
+    the settling criterion).
+  - Hinge: settled anchor at most 0.02 m and axis error at most 1 degree;
+    free rotation is allowed.
+  - Motor: settled anchor at most 0.02 m, settled axis error at most 1 degree,
+    and mean relative angular speed in the settled window within 5% of target.
+  - Weld: settled relative anchor drift at most 0.02 m and orientation error at
+    most 0.5 degrees. Collision-impact transients may briefly reach 0.10 m and
+    5 degrees, but must recover to the settled bound without separation.
+  - Rope retains its 0.25 m limit tolerance.
+  Editor-preview movement is not Play Test proof. Remote-client agreement is
+  required before the issue is closed; single-client server/local samples do
+  not satisfy that clause.
+- Decision log (2026-12-31, `issue-eb696e143a41`): one authored constraint
+  collection normalizes ropes and all new kinds; `ConstraintSystem` gains
+  `Rod` (two-sided distance) and `Fixed` (point plus reference orientation)
+  instead of a second solver; `Motor` is authored as a motorized hinge because
+  the solver's motor is a hinge property. Point/hinge velocity solving uses
+  zero Baumgarte position bias after run `20261231_024251` showed bias energy
+  injection and persistent anchor error on hanging offset joints; a direct
+  translational projection removes residual anchor error without adding
+  kinetic energy. Break limits are not exposed for impulse constraints until
+  reaction force/torque reporting exists. Falsifier: any accepted constraint
+  has no runtime solver, any rejected request mutates state/revision/undo, any
+  preview sample is used as Play Test evidence, or the existing rope limit
+  proof regresses.
+
 ### R-MAP-EDITOR-MATERIAL-01 Material properties and surface footsteps
 
 - Block material properties include `density` (kg/m^3), optional explicit
@@ -2187,6 +2269,117 @@ copy path; custom named part runtime binding, non-weapon tool inventory, and
 actor-limb physical rope endpoints remain explicit follow-ups where the
 existing owner has no consumer.
 
+**Primitive-part actor MVP (2026-12-31, context `ctx-e38c5aa8cf20`,
+issues `issue-e449b56a4e8b` / `issue-95ed539d592d`).** This is the first
+complete primitive-part actor slice under the existing actor model and reuses
+the existing `MapAttachment`, `Player` geometry/skeleton, `PhysicalBodyPart`,
+`LuauAnim`, server NPC spawn, snapshot and render owners. No second actor store,
+mesh database, movement kernel or pose writer is created.
+
+- An authored actor becomes a primitive-part actor when at least one primitive
+  `ActorPart` descendant exists. Primitive metadata lives in the existing
+  `MapAttachment.value` JSON: `primitive=true`, `shape="box"` (MVP shape),
+  `size=[x,y,z]` metres, `offset=[x,y,z]` mesh centre relative to the part
+  joint origin, `color=[r,g,b(,a)]`, `visible`, `collision`, `part_name` and
+  optional canonical `role`. Attachment `local_position`, `local_rotation`,
+  `local_scale` remain the part joint transform in actor-local space. Nested
+  primitive parts are supported through the existing parent chain. The default
+  humanoid is centred on the shared `Player` capsule origin (about 3.4 m tall,
+  feet near local z=-1.62 and head top near +1.70) so Play Test containment,
+  rendering and the editor preview agree. Non-finite transforms, non-positive
+  or out-of-range sizes, duplicate node names, out-of-range colours and
+  unsupported shapes reject atomically with no revision change and
+  `map-editor.actor.field.rejected`. The `collision` authoring field is stored
+  and editable; insufficient runtime consumption of `collision=false` for
+  primitive parts remains an explicit follow-up (MVP parts collide).
+- `MapAttachment` layout and the resident `MapConfigRegistry` schema do not
+  change; primitive records persist through the existing attachment save/load
+  path. Existing GLB-bound `ActorPart` records and legacy `ActorLimb` records
+  keep their current behavior and are not claimed as primitive parts.
+- The editor adds `mapeditor actor_primitive_spawn [actor_id]` which creates the
+  actor, `ActorObject` health setup, default inventory entry and six editable
+  primitive parts (`head`, `torso`, `leftArm`, `rightArm`, `leftLeg`,
+  `rightLeg`). Existing real editor interactions edit them: `actor_select`,
+  `actor_transform` and `actor_field` (`shape`, `size_x/y/z`, `color_r/g/b`,
+  `offset_x/y/z`, `collision`, `visible`, `material`, `name`, `role`), plus
+  undo/redo and project save/reopen. `actor_add ActorPart` adds another
+  primitive part. Editor preview builds the same primitive rig on the shared
+  preview `Player`, renders it through `renderNetworkPlayer`, and exposes its
+  actual posed collider bounds to the existing viewport pick path
+  (`map-editor.actor.pick.probe`).
+- Runtime conversion is one owner (`ActorParts::buildPrimitiveRig`): it replaces
+  the `Player` geometry with a synthetic root skeleton plus one named node and
+  one `PhysicalBodyPart` (box render mesh + box collision triangles + collider
+  bounds + authored colour) per authored part. Node name is `role` when set,
+  otherwise `part_name`/attachment name. The same builder runs for editor
+  preview, server Play Test NPCs, and client runtime replicas, so the rendered
+  mesh, server `ServerNpcBodyPartSample` hitboxes, client hitboxes and
+  `combat.raycast` part hits come from one authored definition. Primitive rigs
+  are marked by skeleton root `__primitive_root`; legacy animation is skipped
+  so no other pose writer moves them. Play Test continues to spawn the authored
+  actor through `NpcSystem::spawnNpc` → `finalizeServerNpcSpawn` →
+  `admitServerNpc` with a reserved high NPC id and `avatar="primitive_actor"`
+  so the client resolves the authored actor from the snapshot display name and
+  skips avatar GLB loading.
+- Luau ownership extends the existing `animation.rig_info` / `animation.claim` /
+  `animation.set_pose` API to primitive rigs: `rig_info` reports the actual
+  primitive part node names and a hash of their rest hierarchy; `claim` and
+  `set_pose` validate part names and local rotation/translation/scale channels
+  against that rig; invalid part names/values reject atomically and keep the
+  previous pose. The server applies the accepted pose to the primitive skeleton
+  every fixed tick before NPC body samples/snapshots are built, so collision and
+  hit validation follow the animated actor. MVP replication uses the existing
+  `RagdollStatePacket` mode-5 six-slot path: for primitive rigs slots follow
+  `rig_info.nodes` order (root excluded), `position` carries local translation,
+  `orientation` carries the local rotation quaternion, and `hitCenter` carries
+  local scale; clients interpolate and apply the same local pose. Primitive
+  rigs with more than six parts reject claim with
+  `primitive rig exceeds 6 replicated parts` until a wider wire slot exists
+  (explicit open gap; the six-part humanoid is the MVP).
+- Good events: `map-editor.actor.primitive.spawned`,
+  `map-editor.actor.model.field.changed`, `map-editor.actor.primitive.preview.built`,
+  `map-editor.actor.preview.rendered`, `map-editor.actor.pick.probe`,
+  `map-editor.actor.playtest.spawned`, `map-editor.actor.primitive.rig.built`,
+  `server.npc.bodypart.sample` (or snapshot body sample), `anim.script.activated`
+  with the primitive rig hash, `anim.script.pose_applied`,
+  `luau.pose.received`, client `anim.primitive.pose.applied`, and
+  `luau.combat.raycast` part hits. Bad events: duplicate rig nodes, zero/NaN
+  transforms saved, legacy double-applied part transform, client avatar
+  fallback standing in for a primitive actor, collision hitboxes differing from
+  rendered part bounds, a rejected pose changing a node, or a claim accepted for
+  unsupported shapes/part counts while claiming support.
+- Decision (2026-12-31): choose a synthetic primitive rig on the existing
+  `Player` geometry/skeleton/`PhysicalBodyPart` owner instead of adding a new
+  mesh/actor system or wrapping a hidden avatar GLB. Rejected alternatives:
+  (a) bind primitives to GLB node indices — no GLB exists for authored boxes
+  and scale/skinning gaps would remain; (b) a separate actor render/collision
+  object — duplicates render, hit validation, movement containment and
+  replication owners; (c) client-only rendering — violates two-client/server
+  hitbox agreement. Falsifiable check: on a pinned two-client Play Test run of
+  an authored primitive actor, the editor preview and both clients show the
+  six authored boxes at the saved pose; a Luau script claims the NPC by
+  `rig_info` names, animates a continuous walk/attack pose, both clients apply
+  matching interpolated part transforms without a snap; `combat.raycast` hits
+  the head/torso at the rendered part bounds while a ray through empty space
+  beside the actor misses; save/reopen preserves the parts; an invalid part
+  field and pose leave map/pose unchanged.
+- Implementation/proof state (2026-12-31, generation 1760): Play Test scenario
+  `map_editor_actor_primitive_v1` passed 27/27 in run `20261231_190242`
+  (primitive spawn/edits/rejects/preview/pick/save/reopen, Play Test NPC rig,
+  Luau claim/pose negatives, raycast torso/head hits and walk deflection,
+  screenshots). Two-client run `20261231_190212` passed with both clients
+  binding/rendering the primitive actor, no avatar GLB fallback, steady-state
+  max angular rate 365/373 deg/s (script analytic peak ~336 deg/s) with 30 Hz
+  applied samples, and 0.0 deg held-pose difference at `source_tick=499`
+  between clients. Primitive parts render with solid authored colours
+  (`uUseColor=1`); authored primitive actors zero the shared spawn impulse and
+  mode-5 interpolation samples one clamped packet interval (60–120 ms) behind
+  the newest packet. The shared `RagdollReplicationState::sample` fallback for
+  other modes is filed as `issue-c3e55bcb26e8`. Durable evidence:
+  `docs/evidence/primitive-actor/20261231-primitive-actor-playtest-and-two-client.md`.
+  Human visual acceptance remains separate and unclaimed; primitive
+  `collision=false` runtime consumption remains the explicit follow-up above.
+
 **Implementation state (2026-12-24).** Slice 1 authoring UI and persistence,
 Slice 2 Play Test health/inventory binding with fixed-tick healing and damage
 reset, and Slice 3 weapon model path override plus Script/CosmeticEffect child
@@ -2420,9 +2613,12 @@ Existing `object_groups` own organizational folders. Folders may be empty, conta
 Delete applies to compatible authored objects in a mixed selection. Live actors
 remain untouched and are reported as skipped. A selection containing only live
 actors is rejected without creating an undo entry. Inherited GLB nodes receive
-a deleted, invisible, non-colliding override. Inherited spawn points receive a
-disabled entry in the complete per-world spawn manifest. Save and reload retain
-these changes; undo restores the previous effective geometry and spawn policy.
+a deleted, invisible, non-colliding override and leave the Explorer. Deleting
+an inherited spawn removes its entry from the complete per-world spawn manifest
+and its Explorer row. An empty complete manifest stays complete on reload and
+never restores raw GLB spawns. Disabled points remain editable and visible in
+Explorer until deleted. Save and reload retain these changes; undo restores the
+previous effective geometry and spawn policy.
 The original GLB remains unchanged.
 
 Good evidence is a single delete transaction, an object-deleted event for each
@@ -2431,6 +2627,13 @@ deleted IDs after reload. A surviving collider or selected disabled spawn is a
 failure. Decision 2026-12-27, ctx-5eab745bb7b9, issue-4199383d09ad.
 Allow compatible deletion when a live actor is included because the editor
 can safely preserve the actor while applying the requested authored changes.
+
+Decision 2026-12-30, ctx-ef57e4a29b98. Creators must be able to remove all
+default spawns from a creation. Use absence in the complete map-local manifest
+as deletion, preserving the shared GLB and ordinary Enabled toggles. Retaining
+disabled entries for deletion leaves unwanted rows and allows accidental reuse.
+The falsifier is a deleted row or spawn returning after save/reload, including
+after deletion of the final inherited point.
 
 #### R-MAP-EDITOR-UNDO-02 — One operation, one undo transaction
 Every editable operation applies to all compatible selected objects and produces exactly one undo entry: rename, transform, material, UV, collision, visibility, enabled state, deletion, physical parenting, folder membership and spawn edits. Validation runs before mutation; failed operations leave map data, selection and world unchanged. Undo/redo restores authored map data, folder membership, selection when valid, and rebuilds geometry/collision once. Good events: one `map-editor.undo.applied`/redo record with transaction label and revision; selection preserved by stable id. Bad events: N selected objects create N undo entries, partial mutation on rejection, or undo loses selection/geometry.

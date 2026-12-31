@@ -53,12 +53,20 @@ public:
     const WeaponViewModelConfig* get(const std::string& weaponId) const;
     void pollHotReload();
     void reloadNow();
+    // R-TDM-LUAU-WEAPON-01: editable Luau weapon viewmodel/animation overlay.
+    // Overrides are checked before the JSON-loaded configs; clearing restores
+    // the documented baseline without touching on-disk files.
+    void setOverride(const std::string& weaponId,
+                     const WeaponViewModelConfig& cfg);
+    bool clearOverride(const std::string& weaponId);
+    void clearOverrides();
 
 private:
     WeaponConfig();
     void load();
 
     std::unordered_map<std::string, WeaponViewModelConfig> mConfigs;
+    std::unordered_map<std::string, WeaponViewModelConfig> mOverrides;
     std::string mLastSignature;
     std::chrono::steady_clock::time_point mLastCheckTime;
     float mPollInterval = 0.25f;

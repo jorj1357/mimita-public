@@ -48,6 +48,7 @@ int gDrawCalls = 0;
 int gWidgets = 0;
 std::vector<std::string> gWarnings;
 std::vector<UITrackedWidget> gTrackedWidgets;
+std::vector<UITrackedWidget> gLastNonEmptyTrackedWidgets;
 std::string gHoverOwnerKey;
 std::string gPrevHoverOwnerKey;
 bool gOverlapDebugEnabled = false;
@@ -296,6 +297,8 @@ static void drawOverlapDebug()
 
 void uiEndFrame()
 {
+    if (!gTrackedWidgets.empty())
+        gLastNonEmptyTrackedWidgets = gTrackedWidgets;
     if (gOwnsHoverInput && gHoverOwnerKey != gPrevHoverOwnerKey)
     {
         if (!gPrevHoverOwnerKey.empty())
@@ -425,5 +428,13 @@ void uiTrackWidget(const char* id, UIRect designRect)
 const std::vector<UITrackedWidget>& uiGetTrackedWidgets()
 {
     return gTrackedWidgets;
+}
+
+const std::vector<UITrackedWidget>& uiGetStableTrackedWidgets()
+{
+    if (!gTrackedWidgets.empty())
+        gLastNonEmptyTrackedWidgets = gTrackedWidgets;
+    return gLastNonEmptyTrackedWidgets.empty()
+        ? gTrackedWidgets : gLastNonEmptyTrackedWidgets;
 }
 

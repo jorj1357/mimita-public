@@ -323,8 +323,16 @@ public:
                                     std::string& error);
     // R-EDITOR-AGENT-03: shared ID-based rope creation with validation and one
     // undo entry; persisted in the authored map document.
-    std::string createAuthoredRope(const AuthoredRope& rope,
-                                   std::string& error);
+    std::string createAuthoredConstraint(const AuthoredConstraint& constraint,
+                                         std::string& error);
+    bool updateAuthoredConstraint(const AuthoredConstraint& constraint,
+                                  std::string& error);
+    bool deleteAuthoredConstraint(const std::string& id, std::string& error);
+    std::string createAuthoredRope(const AuthoredConstraint& rope,
+                                   std::string& error)
+    {
+        return createAuthoredConstraint(rope, error);
+    }
     // R-MAP-EDITOR-SELECTION-01: group selected objects into a durable Model,
     // expand member clicks to the whole Model, and choose its PrimaryPart.
     std::string groupSelection(const std::string& type = "model",
@@ -341,6 +349,9 @@ public:
     // shared MapAttachment hierarchy and existing avatar/preset owners.
     std::string spawnActorModel(const std::string& avatar = {},
                                 const std::string& presetId = {});
+    // R-MAP-EDITOR-AUTHORED-ACTOR-01 primitive-part actor MVP: place one
+    // complete editable actor hierarchy built from primitive ActorParts.
+    std::string spawnPrimitiveActorModel(const std::string& requestedId = {});
     bool setSelectedActorChildField(const std::string& field,
                                     const std::string& value);
     std::string addActorChildForSelected(const std::string& type);
@@ -392,6 +403,8 @@ public:
                                    const glm::vec3& localRotation,
                                    const glm::vec3& localScale,
                                    std::string& error);
+    bool setConstraintEndpoints(const std::string& id, const std::string& from,
+                                const std::string& to, std::string& error);
     bool setRopeEndpoints(const std::string& id, const std::string& from,
                           const std::string& to, float length,
                           std::string& error);
@@ -836,7 +849,7 @@ private:
     const MapEntity* entityFor(const EditorObjectRef& ref) const;
     const AuthoredBlock* blockFor(const EditorObjectRef& ref) const;
     const MapAttachment* attachmentFor(const EditorObjectRef& ref) const;
-    const AuthoredRope* ropeFor(const EditorObjectRef& ref) const;
+    const AuthoredConstraint* ropeFor(const EditorObjectRef& ref) const;
     const MapVehicleSpawn* vehicleFor(const EditorObjectRef& ref) const;
     const ArenaGoalConfig* goalFor(const EditorObjectRef& ref) const;
     const PayloadRoutePoint* routeFor(const EditorObjectRef& ref) const;

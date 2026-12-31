@@ -1,0 +1,1381 @@
+{
+  "run_id": "20261230_063613",
+  "game_generation": 1717,
+  "launch_method": "mapeditor open tdm-luau; mapeditor playtest public (same MapEditor::playTest(true) owner as Host Public)",
+  "journals": "logs/2026-12-30/20261230_063613/client-01/events.jsonl",
+  "screenshots": [
+    "20261230-public-intermission.png",
+    "20261230-public-active.png"
+  ],
+  "events": [
+    {
+      "utc": "2026-12-30T06:36:40.357Z",
+      "tick": 0,
+      "event": "gamemode.creation-mode.loaded",
+      "fields": {
+        "loaded": true,
+        "mode": "tdm",
+        "path": "C:\\Users\\guita\\AppData\\Local\\Mimita\\WorldProjects\\tdm-luau\\working\\mode.json",
+        "requested_mode": "tdm"
+      }
+    },
+    {
+      "utc": "2026-12-30T06:36:40.668Z",
+      "tick": 0,
+      "event": "map-editor.playtest.started",
+      "fields": {
+        "base_map_path": "assets/maps/arena1.glb",
+        "editor_active": false,
+        "gameplay_active": true,
+        "map_id": "tdm-luau",
+        "mode_id": "tdm",
+        "pid": 28552,
+        "playtest_port": 24567,
+        "project_id": "tdm-luau",
+        "project_revision": 3,
+        "public_host": true,
+        "room_code": "QHY9S5Q",
+        "run_id": "20261230_063613",
+        "working_path": "C:\\Users\\guita\\AppData\\Local\\Mimita\\WorldProjects\\tdm-luau\\working\\map.json"
+      }
+    },
+    {
+      "utc": "2026-12-30T06:36:40.696Z",
+      "tick": 0,
+      "event": "luau.script.loaded",
+      "fields": {
+        "api_version": "1",
+        "bind": "world",
+        "context": "server",
+        "kind": "world",
+        "path": "scripts/tdm.luau",
+        "script_id": "tdm-main",
+        "source_hash": "4d76dead516f2f4960fa488c8a2b8e0567456a3f020bc6d1783ffc69a14f62b9",
+        "world_id": "tdm-luau"
+      }
+    },
+    {
+      "utc": "2026-12-30T06:36:40.698Z",
+      "tick": 0,
+      "event": "luau.game.match_commit",
+      "fields": {
+        "phase": "intermission",
+        "round": 0,
+        "phase_timer_seconds": 4.983333110809326,
+        "red_score": 0,
+        "blue_score": 0,
+        "goal_value": 30,
+        "time_limit_seconds": 180,
+        "team_capacity": {
+          "blue": 5,
+          "red": 5
+        },
+        "team_assignment_count": 1,
+        "source_hash": "4d76dead516f2f4960fa488c8a2b8e0567456a3f020bc6d1783ffc69a14f62b9",
+        "match_over": false,
+        "winner_team": -1
+      }
+    },
+    {
+      "utc": "2026-12-30T06:36:40.716Z",
+      "tick": 1,
+      "event": "luau.tdm.project_loaded",
+      "fields": {
+        "client_script": "scripts/modes/tdm/client.luau",
+        "client_script_hash": "69e0332842ba5bbd0019c6f2e57afd1cf91685ea1bb681758c4ee8eeef881b87",
+        "mode_id": "tdm",
+        "project_id": "tdm-luau",
+        "result": "ok",
+        "script": "scripts/modes/tdm/init.luau",
+        "script_hash": "4d76dead516f2f4960fa488c8a2b8e0567456a3f020bc6d1783ffc69a14f62b9"
+      }
+    },
+    {
+      "utc": "2026-12-30T06:36:42.656Z",
+      "tick": 450,
+      "event": "agent.screenshot.captured",
+      "fields": {
+        "backend": "framebuffer",
+        "captured_tick": 450,
+        "error": "",
+        "height": 768,
+        "non_black_pixels": 319130,
+        "png": "C:\\mimita-v9\\logs\\2026-12-30\\20261230_063613\\client-01\\screenshots\\450-tdm-public-countdown.png",
+        "png_sha256": "8ec8c6679a1dd98d86a716b8619e836670f3351136544278d3a99329bcddbd1b",
+        "requested_tick": -1,
+        "result": "captured",
+        "sidecar": "C:\\mimita-v9\\logs\\2026-12-30\\20261230_063613\\client-01\\screenshots\\450-tdm-public-countdown.json",
+        "width": 1024
+      }
+    },
+    {
+      "utc": "2026-12-30T06:36:45.686Z",
+      "tick": 300,
+      "event": "luau.game.match_commit",
+      "fields": {
+        "phase": "countdown",
+        "round": 1,
+        "phase_timer_seconds": 3.0,
+        "red_score": 0,
+        "blue_score": 0,
+        "goal_value": 30,
+        "time_limit_seconds": 180,
+        "team_capacity": {
+          "blue": 5,
+          "red": 5
+        },
+        "team_assignment_count": 1,
+        "source_hash": "4d76dead516f2f4960fa488c8a2b8e0567456a3f020bc6d1783ffc69a14f62b9",
+        "match_over": false,
+        "winner_team": -1
+      }
+    },
+    {
+      "utc": "2026-12-30T06:36:45.687Z",
+      "tick": 300,
+      "event": "gamemode.team-roster.resolved",
+      "fields": {
+        "actual_per_team": [
+          5,
+          5
+        ],
+        "expected_per_team": [
+          5,
+          5
+        ],
+        "generated_npcs": 9,
+        "human_per_team": [
+          1,
+          0
+        ],
+        "mode": "tdm"
+      }
+    },
+    {
+      "utc": "2026-12-30T06:36:48.704Z",
+      "tick": 481,
+      "event": "luau.game.match_commit",
+      "fields": {
+        "phase": "go",
+        "round": 1,
+        "phase_timer_seconds": 0.75,
+        "red_score": 0,
+        "blue_score": 0,
+        "goal_value": 30,
+        "time_limit_seconds": 180,
+        "team_capacity": {
+          "blue": 5,
+          "red": 5
+        },
+        "team_assignment_count": 10,
+        "source_hash": "4d76dead516f2f4960fa488c8a2b8e0567456a3f020bc6d1783ffc69a14f62b9",
+        "match_over": false,
+        "winner_team": -1
+      }
+    },
+    {
+      "utc": "2026-12-30T06:36:49.503Z",
+      "tick": 526,
+      "event": "luau.game.match_commit",
+      "fields": {
+        "phase": "active",
+        "round": 1,
+        "phase_timer_seconds": 180.0,
+        "red_score": 0,
+        "blue_score": 0,
+        "goal_value": 30,
+        "time_limit_seconds": 180,
+        "team_capacity": {
+          "blue": 5,
+          "red": 5
+        },
+        "team_assignment_count": 10,
+        "source_hash": "4d76dead516f2f4960fa488c8a2b8e0567456a3f020bc6d1783ffc69a14f62b9",
+        "match_over": false,
+        "winner_team": -1
+      }
+    },
+    {
+      "utc": "2026-12-30T06:36:58.029Z",
+      "tick": 4100,
+      "event": "agent.screenshot.captured",
+      "fields": {
+        "backend": "framebuffer",
+        "captured_tick": 4100,
+        "error": "",
+        "height": 768,
+        "non_black_pixels": 396295,
+        "png": "C:\\mimita-v9\\logs\\2026-12-30\\20261230_063613\\client-01\\screenshots\\4100-tdm-public-active.png",
+        "png_sha256": "faf5eef861f71efc0f5700f5aeddc2d4a6c362444e8cb9f4f4b8c91c0c20d650",
+        "requested_tick": -1,
+        "result": "captured",
+        "sidecar": "C:\\mimita-v9\\logs\\2026-12-30\\20261230_063613\\client-01\\screenshots\\4100-tdm-public-active.json",
+        "width": 1024
+      }
+    },
+    {
+      "utc": "2026-12-30T06:38:18.282Z",
+      "tick": 5852,
+      "event": "luau.game.match_commit",
+      "fields": {
+        "phase": "results",
+        "round": 1,
+        "phase_timer_seconds": 5.0,
+        "red_score": 30,
+        "blue_score": 25,
+        "goal_value": 30,
+        "time_limit_seconds": 180,
+        "team_capacity": {
+          "blue": 5,
+          "red": 5
+        },
+        "team_assignment_count": 10,
+        "source_hash": "4d76dead516f2f4960fa488c8a2b8e0567456a3f020bc6d1783ffc69a14f62b9",
+        "match_over": true,
+        "winner_team": 0
+      }
+    },
+    {
+      "utc": "2026-12-30T06:38:23.297Z",
+      "tick": 6153,
+      "event": "luau.game.match_commit",
+      "fields": {
+        "phase": "intermission",
+        "round": 1,
+        "phase_timer_seconds": 5.0,
+        "red_score": 30,
+        "blue_score": 25,
+        "goal_value": 30,
+        "time_limit_seconds": 180,
+        "team_capacity": {
+          "blue": 5,
+          "red": 5
+        },
+        "team_assignment_count": 10,
+        "source_hash": "4d76dead516f2f4960fa488c8a2b8e0567456a3f020bc6d1783ffc69a14f62b9",
+        "match_over": false,
+        "winner_team": -1
+      }
+    },
+    {
+      "utc": "2026-12-30T06:38:23.297Z",
+      "tick": 6153,
+      "event": "gamemode.team-roster.resolved",
+      "fields": {
+        "actual_per_team": [
+          5,
+          5
+        ],
+        "expected_per_team": [
+          5,
+          5
+        ],
+        "generated_npcs": 9,
+        "human_per_team": [
+          1,
+          0
+        ],
+        "mode": "tdm"
+      }
+    },
+    {
+      "utc": "2026-12-30T06:38:28.311Z",
+      "tick": 6454,
+      "event": "luau.game.match_commit",
+      "fields": {
+        "phase": "countdown",
+        "round": 2,
+        "phase_timer_seconds": 3.0,
+        "red_score": 0,
+        "blue_score": 0,
+        "goal_value": 30,
+        "time_limit_seconds": 180,
+        "team_capacity": {
+          "blue": 5,
+          "red": 5
+        },
+        "team_assignment_count": 10,
+        "source_hash": "4d76dead516f2f4960fa488c8a2b8e0567456a3f020bc6d1783ffc69a14f62b9",
+        "match_over": false,
+        "winner_team": -1
+      }
+    },
+    {
+      "utc": "2026-12-30T06:38:28.312Z",
+      "tick": 6454,
+      "event": "gamemode.team-roster.resolved",
+      "fields": {
+        "actual_per_team": [
+          5,
+          5
+        ],
+        "expected_per_team": [
+          5,
+          5
+        ],
+        "generated_npcs": 9,
+        "human_per_team": [
+          1,
+          0
+        ],
+        "mode": "tdm"
+      }
+    },
+    {
+      "utc": "2026-12-30T06:38:31.330Z",
+      "tick": 6635,
+      "event": "luau.game.match_commit",
+      "fields": {
+        "phase": "go",
+        "round": 2,
+        "phase_timer_seconds": 0.75,
+        "red_score": 0,
+        "blue_score": 0,
+        "goal_value": 30,
+        "time_limit_seconds": 180,
+        "team_capacity": {
+          "blue": 5,
+          "red": 5
+        },
+        "team_assignment_count": 10,
+        "source_hash": "4d76dead516f2f4960fa488c8a2b8e0567456a3f020bc6d1783ffc69a14f62b9",
+        "match_over": false,
+        "winner_team": -1
+      }
+    },
+    {
+      "utc": "2026-12-30T06:38:32.078Z",
+      "tick": 6680,
+      "event": "luau.game.match_commit",
+      "fields": {
+        "phase": "active",
+        "round": 2,
+        "phase_timer_seconds": 180.0,
+        "red_score": 0,
+        "blue_score": 0,
+        "goal_value": 30,
+        "time_limit_seconds": 180,
+        "team_capacity": {
+          "blue": 5,
+          "red": 5
+        },
+        "team_assignment_count": 10,
+        "source_hash": "4d76dead516f2f4960fa488c8a2b8e0567456a3f020bc6d1783ffc69a14f62b9",
+        "match_over": false,
+        "winner_team": -1
+      }
+    },
+    {
+      "utc": "2026-12-30T06:38:46.877Z",
+      "tick": 7566,
+      "event": "luau.script.loaded",
+      "fields": {
+        "api_version": "1",
+        "bind": "world",
+        "context": "server",
+        "kind": "world",
+        "path": "scripts/tdm.luau",
+        "script_id": "tdm-main",
+        "source_hash": "5697547a9584eb50ac32ea798101ff2be894d1b4256b616112a2642f41f569cd",
+        "world_id": "tdm-luau"
+      }
+    },
+    {
+      "utc": "2026-12-30T06:38:46.877Z",
+      "tick": 7566,
+      "event": "luau.script.reloaded",
+      "fields": {
+        "api_version": "1",
+        "bind": "world",
+        "context": "server",
+        "from_hash": "4d76dead516f2f4960fa488c8a2b8e0567456a3f020bc6d1783ffc69a14f62b9",
+        "kind": "world",
+        "path": "scripts/tdm.luau",
+        "reload_latency_ms": 14.0,
+        "script_id": "tdm-main",
+        "source_hash": "5697547a9584eb50ac32ea798101ff2be894d1b4256b616112a2642f41f569cd",
+        "tick": 7566,
+        "to_hash": "5697547a9584eb50ac32ea798101ff2be894d1b4256b616112a2642f41f569cd",
+        "world_id": "tdm-luau"
+      }
+    },
+    {
+      "utc": "2026-12-30T06:38:46.887Z",
+      "tick": 7566,
+      "event": "luau.game.match_commit",
+      "fields": {
+        "phase": "intermission",
+        "round": 0,
+        "phase_timer_seconds": 4.983333110809326,
+        "red_score": 0,
+        "blue_score": 0,
+        "goal_value": 100000,
+        "time_limit_seconds": 8,
+        "team_capacity": {
+          "blue": 5,
+          "red": 5
+        },
+        "team_assignment_count": 10,
+        "source_hash": "5697547a9584eb50ac32ea798101ff2be894d1b4256b616112a2642f41f569cd",
+        "match_over": false,
+        "winner_team": -1
+      }
+    },
+    {
+      "utc": "2026-12-30T06:38:46.897Z",
+      "tick": 7566,
+      "event": "gamemode.team-roster.resolved",
+      "fields": {
+        "actual_per_team": [
+          5,
+          5
+        ],
+        "expected_per_team": [
+          5,
+          5
+        ],
+        "generated_npcs": 9,
+        "human_per_team": [
+          1,
+          0
+        ],
+        "mode": "tdm"
+      }
+    },
+    {
+      "utc": "2026-12-30T06:38:51.849Z",
+      "tick": 7866,
+      "event": "luau.game.match_commit",
+      "fields": {
+        "phase": "countdown",
+        "round": 1,
+        "phase_timer_seconds": 3.0,
+        "red_score": 0,
+        "blue_score": 0,
+        "goal_value": 100000,
+        "time_limit_seconds": 8,
+        "team_capacity": {
+          "blue": 5,
+          "red": 5
+        },
+        "team_assignment_count": 10,
+        "source_hash": "5697547a9584eb50ac32ea798101ff2be894d1b4256b616112a2642f41f569cd",
+        "match_over": false,
+        "winner_team": -1
+      }
+    },
+    {
+      "utc": "2026-12-30T06:38:51.853Z",
+      "tick": 7866,
+      "event": "gamemode.team-roster.resolved",
+      "fields": {
+        "actual_per_team": [
+          5,
+          5
+        ],
+        "expected_per_team": [
+          5,
+          5
+        ],
+        "generated_npcs": 9,
+        "human_per_team": [
+          1,
+          0
+        ],
+        "mode": "tdm"
+      }
+    },
+    {
+      "utc": "2026-12-30T06:38:54.865Z",
+      "tick": 8047,
+      "event": "luau.game.match_commit",
+      "fields": {
+        "phase": "go",
+        "round": 1,
+        "phase_timer_seconds": 0.75,
+        "red_score": 0,
+        "blue_score": 0,
+        "goal_value": 100000,
+        "time_limit_seconds": 8,
+        "team_capacity": {
+          "blue": 5,
+          "red": 5
+        },
+        "team_assignment_count": 10,
+        "source_hash": "5697547a9584eb50ac32ea798101ff2be894d1b4256b616112a2642f41f569cd",
+        "match_over": false,
+        "winner_team": -1
+      }
+    },
+    {
+      "utc": "2026-12-30T06:38:55.614Z",
+      "tick": 8092,
+      "event": "luau.game.match_commit",
+      "fields": {
+        "phase": "active",
+        "round": 1,
+        "phase_timer_seconds": 8.0,
+        "red_score": 0,
+        "blue_score": 0,
+        "goal_value": 100000,
+        "time_limit_seconds": 8,
+        "team_capacity": {
+          "blue": 5,
+          "red": 5
+        },
+        "team_assignment_count": 10,
+        "source_hash": "5697547a9584eb50ac32ea798101ff2be894d1b4256b616112a2642f41f569cd",
+        "match_over": false,
+        "winner_team": -1
+      }
+    },
+    {
+      "utc": "2026-12-30T06:39:03.630Z",
+      "tick": 8573,
+      "event": "luau.game.match_commit",
+      "fields": {
+        "phase": "results",
+        "round": 1,
+        "phase_timer_seconds": 5.0,
+        "red_score": 5,
+        "blue_score": 10,
+        "goal_value": 100000,
+        "time_limit_seconds": 8,
+        "team_capacity": {
+          "blue": 5,
+          "red": 5
+        },
+        "team_assignment_count": 10,
+        "source_hash": "5697547a9584eb50ac32ea798101ff2be894d1b4256b616112a2642f41f569cd",
+        "match_over": true,
+        "winner_team": 1
+      }
+    },
+    {
+      "utc": "2026-12-30T06:39:03.771Z",
+      "tick": 8581,
+      "event": "luau.script.loaded",
+      "fields": {
+        "api_version": "1",
+        "bind": "world",
+        "context": "server",
+        "kind": "world",
+        "path": "scripts/tdm.luau",
+        "script_id": "tdm-main",
+        "source_hash": "4d76dead516f2f4960fa488c8a2b8e0567456a3f020bc6d1783ffc69a14f62b9",
+        "world_id": "tdm-luau"
+      }
+    },
+    {
+      "utc": "2026-12-30T06:39:03.771Z",
+      "tick": 8581,
+      "event": "luau.script.reloaded",
+      "fields": {
+        "api_version": "1",
+        "bind": "world",
+        "context": "server",
+        "from_hash": "5697547a9584eb50ac32ea798101ff2be894d1b4256b616112a2642f41f569cd",
+        "kind": "world",
+        "path": "scripts/tdm.luau",
+        "reload_latency_ms": 16821.0,
+        "script_id": "tdm-main",
+        "source_hash": "4d76dead516f2f4960fa488c8a2b8e0567456a3f020bc6d1783ffc69a14f62b9",
+        "tick": 8581,
+        "to_hash": "4d76dead516f2f4960fa488c8a2b8e0567456a3f020bc6d1783ffc69a14f62b9",
+        "world_id": "tdm-luau"
+      }
+    },
+    {
+      "utc": "2026-12-30T06:39:03.772Z",
+      "tick": 8581,
+      "event": "luau.game.match_commit",
+      "fields": {
+        "phase": "intermission",
+        "round": 0,
+        "phase_timer_seconds": 4.983333110809326,
+        "red_score": 0,
+        "blue_score": 0,
+        "goal_value": 30,
+        "time_limit_seconds": 180,
+        "team_capacity": {
+          "blue": 5,
+          "red": 5
+        },
+        "team_assignment_count": 10,
+        "source_hash": "4d76dead516f2f4960fa488c8a2b8e0567456a3f020bc6d1783ffc69a14f62b9",
+        "match_over": false,
+        "winner_team": -1
+      }
+    },
+    {
+      "utc": "2026-12-30T06:39:03.779Z",
+      "tick": 8581,
+      "event": "gamemode.team-roster.resolved",
+      "fields": {
+        "actual_per_team": [
+          5,
+          5
+        ],
+        "expected_per_team": [
+          5,
+          5
+        ],
+        "generated_npcs": 9,
+        "human_per_team": [
+          1,
+          0
+        ],
+        "mode": "tdm"
+      }
+    },
+    {
+      "utc": "2026-12-30T06:39:08.766Z",
+      "tick": 8881,
+      "event": "luau.game.match_commit",
+      "fields": {
+        "phase": "countdown",
+        "round": 1,
+        "phase_timer_seconds": 3.0,
+        "red_score": 0,
+        "blue_score": 0,
+        "goal_value": 30,
+        "time_limit_seconds": 180,
+        "team_capacity": {
+          "blue": 5,
+          "red": 5
+        },
+        "team_assignment_count": 10,
+        "source_hash": "4d76dead516f2f4960fa488c8a2b8e0567456a3f020bc6d1783ffc69a14f62b9",
+        "match_over": false,
+        "winner_team": -1
+      }
+    },
+    {
+      "utc": "2026-12-30T06:39:08.770Z",
+      "tick": 8881,
+      "event": "gamemode.team-roster.resolved",
+      "fields": {
+        "actual_per_team": [
+          5,
+          5
+        ],
+        "expected_per_team": [
+          5,
+          5
+        ],
+        "generated_npcs": 9,
+        "human_per_team": [
+          1,
+          0
+        ],
+        "mode": "tdm"
+      }
+    },
+    {
+      "utc": "2026-12-30T06:39:11.779Z",
+      "tick": 9062,
+      "event": "luau.game.match_commit",
+      "fields": {
+        "phase": "go",
+        "round": 1,
+        "phase_timer_seconds": 0.75,
+        "red_score": 0,
+        "blue_score": 0,
+        "goal_value": 30,
+        "time_limit_seconds": 180,
+        "team_capacity": {
+          "blue": 5,
+          "red": 5
+        },
+        "team_assignment_count": 10,
+        "source_hash": "4d76dead516f2f4960fa488c8a2b8e0567456a3f020bc6d1783ffc69a14f62b9",
+        "match_over": false,
+        "winner_team": -1
+      }
+    },
+    {
+      "utc": "2026-12-30T06:39:12.530Z",
+      "tick": 9107,
+      "event": "luau.game.match_commit",
+      "fields": {
+        "phase": "active",
+        "round": 1,
+        "phase_timer_seconds": 180.0,
+        "red_score": 0,
+        "blue_score": 0,
+        "goal_value": 30,
+        "time_limit_seconds": 180,
+        "team_capacity": {
+          "blue": 5,
+          "red": 5
+        },
+        "team_assignment_count": 10,
+        "source_hash": "4d76dead516f2f4960fa488c8a2b8e0567456a3f020bc6d1783ffc69a14f62b9",
+        "match_over": false,
+        "winner_team": -1
+      }
+    },
+    {
+      "utc": "2026-12-30T06:39:58.188Z",
+      "tick": 11846,
+      "event": "luau.game.match_commit",
+      "fields": {
+        "phase": "results",
+        "round": 1,
+        "phase_timer_seconds": 5.0,
+        "red_score": 26,
+        "blue_score": 30,
+        "goal_value": 30,
+        "time_limit_seconds": 180,
+        "team_capacity": {
+          "blue": 5,
+          "red": 5
+        },
+        "team_assignment_count": 10,
+        "source_hash": "4d76dead516f2f4960fa488c8a2b8e0567456a3f020bc6d1783ffc69a14f62b9",
+        "match_over": true,
+        "winner_team": 1
+      }
+    },
+    {
+      "utc": "2026-12-30T06:40:03.200Z",
+      "tick": 12147,
+      "event": "luau.game.match_commit",
+      "fields": {
+        "phase": "intermission",
+        "round": 1,
+        "phase_timer_seconds": 5.0,
+        "red_score": 26,
+        "blue_score": 30,
+        "goal_value": 30,
+        "time_limit_seconds": 180,
+        "team_capacity": {
+          "blue": 5,
+          "red": 5
+        },
+        "team_assignment_count": 10,
+        "source_hash": "4d76dead516f2f4960fa488c8a2b8e0567456a3f020bc6d1783ffc69a14f62b9",
+        "match_over": false,
+        "winner_team": -1
+      }
+    },
+    {
+      "utc": "2026-12-30T06:40:03.201Z",
+      "tick": 12147,
+      "event": "gamemode.team-roster.resolved",
+      "fields": {
+        "actual_per_team": [
+          5,
+          5
+        ],
+        "expected_per_team": [
+          5,
+          5
+        ],
+        "generated_npcs": 9,
+        "human_per_team": [
+          1,
+          0
+        ],
+        "mode": "tdm"
+      }
+    }
+  ],
+  "timeout_live_edit": {
+    "test_source_hash": "5697547a9584eb50ac32ea798101ff2be894d1b4256b616112a2642f41f569cd",
+    "events": [
+      {
+        "utc": "2026-12-30T06:38:46.887Z",
+        "tick": 7566,
+        "event": "luau.game.match_commit",
+        "fields": {
+          "phase": "intermission",
+          "round": 0,
+          "phase_timer_seconds": 4.983333110809326,
+          "red_score": 0,
+          "blue_score": 0,
+          "goal_value": 100000,
+          "time_limit_seconds": 8,
+          "source_hash": "5697547a9584eb50ac32ea798101ff2be894d1b4256b616112a2642f41f569cd"
+        }
+      },
+      {
+        "utc": "2026-12-30T06:38:51.849Z",
+        "tick": 7866,
+        "event": "luau.game.match_commit",
+        "fields": {
+          "phase": "countdown",
+          "round": 1,
+          "phase_timer_seconds": 3.0,
+          "red_score": 0,
+          "blue_score": 0,
+          "goal_value": 100000,
+          "time_limit_seconds": 8,
+          "source_hash": "5697547a9584eb50ac32ea798101ff2be894d1b4256b616112a2642f41f569cd"
+        }
+      },
+      {
+        "utc": "2026-12-30T06:38:54.865Z",
+        "tick": 8047,
+        "event": "luau.game.match_commit",
+        "fields": {
+          "phase": "go",
+          "round": 1,
+          "phase_timer_seconds": 0.75,
+          "red_score": 0,
+          "blue_score": 0,
+          "goal_value": 100000,
+          "time_limit_seconds": 8,
+          "source_hash": "5697547a9584eb50ac32ea798101ff2be894d1b4256b616112a2642f41f569cd"
+        }
+      },
+      {
+        "utc": "2026-12-30T06:38:55.614Z",
+        "tick": 8092,
+        "event": "luau.game.match_commit",
+        "fields": {
+          "phase": "active",
+          "round": 1,
+          "phase_timer_seconds": 8.0,
+          "red_score": 0,
+          "blue_score": 0,
+          "goal_value": 100000,
+          "time_limit_seconds": 8,
+          "source_hash": "5697547a9584eb50ac32ea798101ff2be894d1b4256b616112a2642f41f569cd"
+        }
+      },
+      {
+        "utc": "2026-12-30T06:39:03.630Z",
+        "tick": 8573,
+        "event": "luau.game.match_commit",
+        "fields": {
+          "phase": "results",
+          "round": 1,
+          "phase_timer_seconds": 5.0,
+          "red_score": 5,
+          "blue_score": 10,
+          "goal_value": 100000,
+          "time_limit_seconds": 8,
+          "source_hash": "5697547a9584eb50ac32ea798101ff2be894d1b4256b616112a2642f41f569cd"
+        }
+      }
+    ]
+  },
+  "restored_source_sha256": "4d76dead516f2f4960fa488c8a2b8e0567456a3f020bc6d1783ffc69a14f62b9",
+  "build_identity": {
+    "run_id": "20261230_063613",
+    "build_id": "2026-12-27T19:28:18.986367Z:96df71e6d7c91deafc7d13e43603116b4b7b6df92c63e77c143836e1243b9aec",
+    "artifact_id": "2026-12-27T19:28:18.986367Z",
+    "source_generation": 1,
+    "executable": "C:\\mimita-v9\\.dev\\builds\\2026-12-27T19-28-18.986367Z\\mimita.exe",
+    "executable_sha256": "96df71e6d7c91deafc7d13e43603116b4b7b6df92c63e77c143836e1243b9aec",
+    "game_generation": 1717,
+    "game_revision": "",
+    "game_code_hash": "",
+    "game_source_generation": null,
+    "game_dll": "C:\\mimita-v9\\build\\game\\generation-1717\\game-g1717.dll",
+    "game_dll_sha256": "06b10a0e52144b9d3a90814d14869639208af123712d55e14349852f345b938e",
+    "scenario_seed": null,
+    "scenario_initial_state": null,
+    "source_validation": {
+      "result": "pinned_candidate_generation",
+      "pinned": true,
+      "pinned_game_generation": 1717,
+      "pinned_exe": false,
+      "requested_agent": "tdm-host-lifecycle"
+    },
+    "agent": "tdm-host-lifecycle",
+    "profile": "tdm-validation",
+    "launch_mode": "41",
+    "mode": "tdm networking validation",
+    "map": "atdm"
+  },
+  "screenshot_sha256": {
+    "20261230-public-intermission.png": "8ec8c6679a1dd98d86a716b8619e836670f3351136544278d3a99329bcddbd1b",
+    "20261230-public-active.png": "faf5eef861f71efc0f5700f5aeddc2d4a6c362444e8cb9f4f4b8c91c0c20d650"
+  },
+  "limitations": [
+    "Host Public was exercised through the same playTest(true) owner using a game command. The menu click itself was not automated.",
+    "No remote player joined the public room.",
+    "The existing creation mode file was restored before the run. Fresh automatic seeding was inspected and compiled, but not independently exercised with a missing file."
+  ],
+  "final_build_verification": {
+    "run_id": "20261230_064159",
+    "game_generation": 1718,
+    "build_identity": {
+      "run_id": "20261230_064159",
+      "build_id": "2026-12-27T19:28:18.986367Z:96df71e6d7c91deafc7d13e43603116b4b7b6df92c63e77c143836e1243b9aec",
+      "artifact_id": "2026-12-27T19:28:18.986367Z",
+      "source_generation": 1,
+      "executable": "C:\\mimita-v9\\.dev\\builds\\2026-12-27T19-28-18.986367Z\\mimita.exe",
+      "executable_sha256": "96df71e6d7c91deafc7d13e43603116b4b7b6df92c63e77c143836e1243b9aec",
+      "game_generation": 1718,
+      "game_revision": "",
+      "game_code_hash": "",
+      "game_source_generation": null,
+      "game_dll": "C:\\mimita-v9\\build\\game\\generation-1718\\game-g1718.dll",
+      "game_dll_sha256": "05ff498f5332aa44fb18a95f1d855c55aba629f3eb02c1db2c4aac09b41ecdca",
+      "scenario_seed": null,
+      "scenario_initial_state": null,
+      "source_validation": {
+        "result": "pinned_candidate_generation",
+        "pinned": true,
+        "pinned_game_generation": 1718,
+        "pinned_exe": false,
+        "requested_agent": "tdm-host-lifecycle"
+      },
+      "agent": "tdm-host-lifecycle",
+      "profile": "tdm-validation",
+      "launch_mode": "41",
+      "mode": "tdm networking validation",
+      "map": "atdm"
+    },
+    "journal": "logs/2026-12-30/20261230_064159/client-01/events.jsonl",
+    "events": [
+      {
+        "utc": "2026-12-30T06:42:27.829Z",
+        "tick": 0,
+        "event": "gamemode.creation-mode.loaded",
+        "fields": {
+          "loaded": true,
+          "mode": "tdm",
+          "path": "C:\\Users\\guita\\AppData\\Local\\Mimita\\WorldProjects\\tdm-luau\\working\\mode.json",
+          "requested_mode": "tdm"
+        }
+      },
+      {
+        "utc": "2026-12-30T06:42:28.134Z",
+        "tick": 0,
+        "event": "map-editor.playtest.started",
+        "fields": {
+          "base_map_path": "assets/maps/arena1.glb",
+          "editor_active": false,
+          "gameplay_active": true,
+          "map_id": "tdm-luau",
+          "mode_id": "tdm",
+          "pid": 27884,
+          "playtest_port": 24567,
+          "project_id": "tdm-luau",
+          "project_revision": 3,
+          "public_host": true,
+          "room_code": "B8Q6BQK",
+          "run_id": "20261230_064159",
+          "working_path": "C:\\Users\\guita\\AppData\\Local\\Mimita\\WorldProjects\\tdm-luau\\working\\map.json"
+        }
+      },
+      {
+        "utc": "2026-12-30T06:42:28.181Z",
+        "tick": 0,
+        "event": "luau.game.match_commit",
+        "fields": {
+          "phase": "intermission",
+          "round": 0,
+          "phase_timer_seconds": 4.983333110809326,
+          "red_score": 0,
+          "blue_score": 0,
+          "goal_value": 30,
+          "time_limit_seconds": 180,
+          "team_capacity": {
+            "blue": 5,
+            "red": 5
+          },
+          "team_assignment_count": 1,
+          "source_hash": "4d76dead516f2f4960fa488c8a2b8e0567456a3f020bc6d1783ffc69a14f62b9",
+          "match_over": false
+        }
+      },
+      {
+        "utc": "2026-12-30T06:42:28.197Z",
+        "tick": 1,
+        "event": "luau.tdm.project_loaded",
+        "fields": {
+          "client_script": "scripts/modes/tdm/client.luau",
+          "client_script_hash": "69e0332842ba5bbd0019c6f2e57afd1cf91685ea1bb681758c4ee8eeef881b87",
+          "mode_id": "tdm",
+          "project_id": "tdm-luau",
+          "result": "ok",
+          "script": "scripts/modes/tdm/init.luau",
+          "script_hash": "4d76dead516f2f4960fa488c8a2b8e0567456a3f020bc6d1783ffc69a14f62b9"
+        }
+      },
+      {
+        "utc": "2026-12-30T06:42:33.151Z",
+        "tick": 300,
+        "event": "luau.game.match_commit",
+        "fields": {
+          "phase": "countdown",
+          "round": 1,
+          "phase_timer_seconds": 3.0,
+          "red_score": 0,
+          "blue_score": 0,
+          "goal_value": 30,
+          "time_limit_seconds": 180,
+          "team_capacity": {
+            "blue": 5,
+            "red": 5
+          },
+          "team_assignment_count": 1,
+          "source_hash": "4d76dead516f2f4960fa488c8a2b8e0567456a3f020bc6d1783ffc69a14f62b9",
+          "match_over": false
+        }
+      },
+      {
+        "utc": "2026-12-30T06:42:33.153Z",
+        "tick": 300,
+        "event": "gamemode.team-roster.resolved",
+        "fields": {
+          "actual_per_team": [
+            5,
+            5
+          ],
+          "expected_per_team": [
+            5,
+            5
+          ],
+          "generated_npcs": 9,
+          "human_per_team": [
+            1,
+            0
+          ],
+          "mode": "tdm"
+        }
+      },
+      {
+        "utc": "2026-12-30T06:42:36.167Z",
+        "tick": 481,
+        "event": "luau.game.match_commit",
+        "fields": {
+          "phase": "go",
+          "round": 1,
+          "phase_timer_seconds": 0.75,
+          "red_score": 0,
+          "blue_score": 0,
+          "goal_value": 30,
+          "time_limit_seconds": 180,
+          "team_capacity": {
+            "blue": 5,
+            "red": 5
+          },
+          "team_assignment_count": 10,
+          "source_hash": "4d76dead516f2f4960fa488c8a2b8e0567456a3f020bc6d1783ffc69a14f62b9",
+          "match_over": false
+        }
+      },
+      {
+        "utc": "2026-12-30T06:42:36.924Z",
+        "tick": 526,
+        "event": "luau.game.match_commit",
+        "fields": {
+          "phase": "active",
+          "round": 1,
+          "phase_timer_seconds": 180.0,
+          "red_score": 0,
+          "blue_score": 0,
+          "goal_value": 30,
+          "time_limit_seconds": 180,
+          "team_capacity": {
+            "blue": 5,
+            "red": 5
+          },
+          "team_assignment_count": 10,
+          "source_hash": "4d76dead516f2f4960fa488c8a2b8e0567456a3f020bc6d1783ffc69a14f62b9",
+          "match_over": false
+        }
+      },
+      {
+        "utc": "2026-12-30T06:43:07.909Z",
+        "tick": 2385,
+        "event": "luau.game.match_commit",
+        "fields": {
+          "phase": "results",
+          "round": 1,
+          "phase_timer_seconds": 5.0,
+          "red_score": 18,
+          "blue_score": 30,
+          "goal_value": 30,
+          "time_limit_seconds": 180,
+          "team_capacity": {
+            "blue": 5,
+            "red": 5
+          },
+          "team_assignment_count": 10,
+          "source_hash": "4d76dead516f2f4960fa488c8a2b8e0567456a3f020bc6d1783ffc69a14f62b9",
+          "match_over": true
+        }
+      },
+      {
+        "utc": "2026-12-30T06:43:12.922Z",
+        "tick": 2686,
+        "event": "luau.game.match_commit",
+        "fields": {
+          "phase": "intermission",
+          "round": 1,
+          "phase_timer_seconds": 5.0,
+          "red_score": 18,
+          "blue_score": 30,
+          "goal_value": 30,
+          "time_limit_seconds": 180,
+          "team_capacity": {
+            "blue": 5,
+            "red": 5
+          },
+          "team_assignment_count": 10,
+          "source_hash": "4d76dead516f2f4960fa488c8a2b8e0567456a3f020bc6d1783ffc69a14f62b9",
+          "match_over": false
+        }
+      },
+      {
+        "utc": "2026-12-30T06:43:12.923Z",
+        "tick": 2686,
+        "event": "gamemode.team-roster.resolved",
+        "fields": {
+          "actual_per_team": [
+            5,
+            5
+          ],
+          "expected_per_team": [
+            5,
+            5
+          ],
+          "generated_npcs": 9,
+          "human_per_team": [
+            1,
+            0
+          ],
+          "mode": "tdm"
+        }
+      },
+      {
+        "utc": "2026-12-30T06:43:17.942Z",
+        "tick": 2987,
+        "event": "luau.game.match_commit",
+        "fields": {
+          "phase": "countdown",
+          "round": 2,
+          "phase_timer_seconds": 3.0,
+          "red_score": 0,
+          "blue_score": 0,
+          "goal_value": 30,
+          "time_limit_seconds": 180,
+          "team_capacity": {
+            "blue": 5,
+            "red": 5
+          },
+          "team_assignment_count": 10,
+          "source_hash": "4d76dead516f2f4960fa488c8a2b8e0567456a3f020bc6d1783ffc69a14f62b9",
+          "match_over": false
+        }
+      },
+      {
+        "utc": "2026-12-30T06:43:17.943Z",
+        "tick": 2987,
+        "event": "gamemode.team-roster.resolved",
+        "fields": {
+          "actual_per_team": [
+            5,
+            5
+          ],
+          "expected_per_team": [
+            5,
+            5
+          ],
+          "generated_npcs": 9,
+          "human_per_team": [
+            1,
+            0
+          ],
+          "mode": "tdm"
+        }
+      },
+      {
+        "utc": "2026-12-30T06:43:20.956Z",
+        "tick": 3168,
+        "event": "luau.game.match_commit",
+        "fields": {
+          "phase": "go",
+          "round": 2,
+          "phase_timer_seconds": 0.75,
+          "red_score": 0,
+          "blue_score": 0,
+          "goal_value": 30,
+          "time_limit_seconds": 180,
+          "team_capacity": {
+            "blue": 5,
+            "red": 5
+          },
+          "team_assignment_count": 10,
+          "source_hash": "4d76dead516f2f4960fa488c8a2b8e0567456a3f020bc6d1783ffc69a14f62b9",
+          "match_over": false
+        }
+      },
+      {
+        "utc": "2026-12-30T06:43:21.707Z",
+        "tick": 3213,
+        "event": "luau.game.match_commit",
+        "fields": {
+          "phase": "active",
+          "round": 2,
+          "phase_timer_seconds": 180.0,
+          "red_score": 0,
+          "blue_score": 0,
+          "goal_value": 30,
+          "time_limit_seconds": 180,
+          "team_capacity": {
+            "blue": 5,
+            "red": 5
+          },
+          "team_assignment_count": 10,
+          "source_hash": "4d76dead516f2f4960fa488c8a2b8e0567456a3f020bc6d1783ffc69a14f62b9",
+          "match_over": false
+        }
+      },
+      {
+        "utc": "2026-12-30T06:44:11.900Z",
+        "tick": 6224,
+        "event": "luau.game.match_commit",
+        "fields": {
+          "phase": "results",
+          "round": 2,
+          "phase_timer_seconds": 5.0,
+          "red_score": 30,
+          "blue_score": 27,
+          "goal_value": 30,
+          "time_limit_seconds": 180,
+          "team_capacity": {
+            "blue": 5,
+            "red": 5
+          },
+          "team_assignment_count": 10,
+          "source_hash": "4d76dead516f2f4960fa488c8a2b8e0567456a3f020bc6d1783ffc69a14f62b9",
+          "match_over": true
+        }
+      },
+      {
+        "utc": "2026-12-30T06:44:16.905Z",
+        "tick": 6525,
+        "event": "luau.game.match_commit",
+        "fields": {
+          "phase": "intermission",
+          "round": 2,
+          "phase_timer_seconds": 5.0,
+          "red_score": 30,
+          "blue_score": 27,
+          "goal_value": 30,
+          "time_limit_seconds": 180,
+          "team_capacity": {
+            "blue": 5,
+            "red": 5
+          },
+          "team_assignment_count": 10,
+          "source_hash": "4d76dead516f2f4960fa488c8a2b8e0567456a3f020bc6d1783ffc69a14f62b9",
+          "match_over": false
+        }
+      },
+      {
+        "utc": "2026-12-30T06:44:16.906Z",
+        "tick": 6525,
+        "event": "gamemode.team-roster.resolved",
+        "fields": {
+          "actual_per_team": [
+            5,
+            5
+          ],
+          "expected_per_team": [
+            5,
+            5
+          ],
+          "generated_npcs": 9,
+          "human_per_team": [
+            1,
+            0
+          ],
+          "mode": "tdm"
+        }
+      },
+      {
+        "utc": "2026-12-30T06:44:21.922Z",
+        "tick": 6826,
+        "event": "luau.game.match_commit",
+        "fields": {
+          "phase": "countdown",
+          "round": 3,
+          "phase_timer_seconds": 3.0,
+          "red_score": 0,
+          "blue_score": 0,
+          "goal_value": 30,
+          "time_limit_seconds": 180,
+          "team_capacity": {
+            "blue": 5,
+            "red": 5
+          },
+          "team_assignment_count": 10,
+          "source_hash": "4d76dead516f2f4960fa488c8a2b8e0567456a3f020bc6d1783ffc69a14f62b9",
+          "match_over": false
+        }
+      },
+      {
+        "utc": "2026-12-30T06:44:21.922Z",
+        "tick": 6826,
+        "event": "gamemode.team-roster.resolved",
+        "fields": {
+          "actual_per_team": [
+            5,
+            5
+          ],
+          "expected_per_team": [
+            5,
+            5
+          ],
+          "generated_npcs": 9,
+          "human_per_team": [
+            1,
+            0
+          ],
+          "mode": "tdm"
+        }
+      },
+      {
+        "utc": "2026-12-30T06:44:24.938Z",
+        "tick": 7007,
+        "event": "luau.game.match_commit",
+        "fields": {
+          "phase": "go",
+          "round": 3,
+          "phase_timer_seconds": 0.75,
+          "red_score": 0,
+          "blue_score": 0,
+          "goal_value": 30,
+          "time_limit_seconds": 180,
+          "team_capacity": {
+            "blue": 5,
+            "red": 5
+          },
+          "team_assignment_count": 10,
+          "source_hash": "4d76dead516f2f4960fa488c8a2b8e0567456a3f020bc6d1783ffc69a14f62b9",
+          "match_over": false
+        }
+      },
+      {
+        "utc": "2026-12-30T06:44:25.691Z",
+        "tick": 7052,
+        "event": "luau.game.match_commit",
+        "fields": {
+          "phase": "active",
+          "round": 3,
+          "phase_timer_seconds": 180.0,
+          "red_score": 0,
+          "blue_score": 0,
+          "goal_value": 30,
+          "time_limit_seconds": 180,
+          "team_capacity": {
+            "blue": 5,
+            "red": 5
+          },
+          "team_assignment_count": 10,
+          "source_hash": "4d76dead516f2f4960fa488c8a2b8e0567456a3f020bc6d1783ffc69a14f62b9",
+          "match_over": false
+        }
+      }
+    ]
+  }
+}

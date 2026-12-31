@@ -92,7 +92,10 @@ static ServerDamageResult applyPlayerDamageLegacy(
     const glm::vec3& knockback,
     ServerDamageSource source,
     ActorBodyPart bodyPart,
-    uint64_t correlationId = 0)
+    uint64_t correlationId = 0,
+    const std::string& damageId = std::string(),
+    const std::string& toolId = std::string(),
+    const std::string& actionId = std::string())
 {
     ServerDamageResult result;
     result.healthBefore = target.health;
@@ -198,6 +201,7 @@ static ServerDamageResult applyPlayerDamageLegacy(
     const int clampedDamage = std::max(1,
         (int)std::min<double>(damage, damageLimit));
     target.health = std::max(0, target.health - clampedDamage);
+    result.damageApplied = clampedDamage;
     if (bodyPart == ActorBodyPart::Unknown)
         bodyPart = ActorBodyPart::Torso;
     const bool bodyPartsEnabled = destructibleBodyPartsEnabled();
@@ -250,6 +254,8 @@ static ServerDamageResult applyPlayerDamageLegacy(
           {"dead_before", false}, {"dead_after", target.health <= 0},
           {"killed", target.health <= 0}, {"source", damageSourceName(source)},
           {"body_part", actorBodyPartName(result.bodyPart)},
+          {"region", result.bodyPart == ActorBodyPart::Head ? "head" : "body"},
+          {"damage_id", damageId}, {"tool_id", toolId}, {"action_id", actionId},
           {"part_health_before", result.partHealthBefore},
           {"part_health_after", result.partHealthAfter},
           {"part_gore_damage", target.body.goreDamage(result.bodyPart)},
@@ -535,6 +541,7 @@ ServerDamageResult applyActorDamage(
         result.partHealthAfter = target.body.health(part);
         result.partDestroyed = partDestroyed;
         result.applied = true;
+        result.damageApplied = appliedDamage;
         result.healthAfter = target.health;
         result.killed = target.health == 0;
         StructuredLogger::instance().writeEvent(
@@ -549,6 +556,9 @@ ServerDamageResult applyActorDamage(
              {"health_before", result.healthBefore}, {"health_after", result.healthAfter},
              {"killed", result.killed}, {"source", damageSourceName(request.source)},
              {"body_part", actorBodyPartName(result.bodyPart)},
+             {"region", result.bodyPart == ActorBodyPart::Head ? "head" : "body"},
+             {"damage_id", request.damageId}, {"tool_id", request.toolId},
+             {"action_id", request.actionId},
              {"part_health_before", result.partHealthBefore},
              {"part_health_after", result.partHealthAfter},
              {"part_gore_damage", target.body.goreDamage(result.bodyPart)},
@@ -587,7 +597,9 @@ ServerDamageResult applyActorDamage(
                                      attacker.kind == ServerActorKind::Npc,
                                      request.damage,
                                      request.knockback, request.source,
-                                     bodyPart, request.correlationId);
+                                     bodyPart, request.correlationId,
+                                     request.damageId, request.toolId,
+                                     request.actionId);
     if (result.applied && !result.killed && attacker.kind == ServerActorKind::Npc) {
         victim.player->lastNpcDamageSourceId = attacker.id;
         victim.player->lastNpcDamageTick = request.serverTick;

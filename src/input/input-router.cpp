@@ -15,6 +15,7 @@
 #include "config/camera-config.h"
 #include "input/host-input-fallback.h"
 #include "debug/structured-log.h"
+#include "tools/aim-tool-runtime.h"
 
 namespace InputRouter {
 namespace {
@@ -346,7 +347,8 @@ void applyPendingLook(Camera& camera) {
         return;
     }
     if (gPendingLookX == 0.0f && gPendingLookY == 0.0f) return;
-    const float sensitivity = CAMERA_SENS;
+    const float sensitivity = CAMERA_SENS *
+        AimTools::clientSensitivityScaleForLocalPlayer();
     camera.yaw -= gPendingLookX * sensitivity;
     // Normalized look uses mouse-down = positive dy. Pitch is positive upward.
     camera.pitch -= gPendingLookY * sensitivity;

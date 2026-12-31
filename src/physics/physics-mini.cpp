@@ -441,6 +441,73 @@ static void physicsMainUpdate_Internal(
     gPhysicsStageCost.movePostMs = std::chrono::duration<double, std::milli>(
         std::chrono::steady_clock::now() - movePostStart).count();
 
+    if (movementResult.events.ladderAttached ||
+        movementResult.events.ladderDetached ||
+        movementResult.events.ladderClimbing ||
+        movementResult.events.ladderAttachRejected)
+    {
+        const std::string ladderId(movementResult.events.ladderId.data());
+        const uint32_t ladderTick =
+            static_cast<uint32_t>(p.movementSimulationTick);
+        if (movementResult.events.ladderAttached)
+            StructuredLogger::instance().writeEvent(
+                StructuredCategory::Physics, StructuredLevel::Important,
+                "ladder.attach", p.username, "actor attached to ladder",
+                ladderTick,
+                {{"actor", p.username}, {"ladder", ladderId},
+                 {"tick", ladderTick}, {"entry", "climb"}},
+                __FILE__, __LINE__, __FUNCTION__);
+        if (movementResult.events.ladderDetached)
+        {
+            const char* reason = movementResult.events.ladderDetachReason == 1
+                ? "removed" : movementResult.events.ladderDetachReason == 2
+                ? "top" : movementResult.events.ladderDetachReason == 3
+                ? "bottom" : movementResult.events.ladderDetachReason == 4
+                ? "jump" : "left_volume";
+            StructuredLogger::instance().writeEvent(
+                StructuredCategory::Physics, StructuredLevel::Important,
+                "ladder.detach", p.username, "actor detached from ladder",
+                ladderTick,
+                {{"actor", p.username}, {"ladder", ladderId},
+                 {"tick", ladderTick}, {"reason", reason}},
+                __FILE__, __LINE__, __FUNCTION__);
+            if (movementResult.events.ladderJumpedOff)
+                StructuredLogger::instance().writeEvent(
+                    StructuredCategory::Physics, StructuredLevel::Important,
+                    "ladder.jump_off", p.username, "actor jumped off ladder",
+                    ladderTick,
+                    {{"actor", p.username}, {"ladder", ladderId},
+                     {"tick", ladderTick},
+                     {"velocity", {p.vel.x, p.vel.y, p.vel.z}}},
+                    __FILE__, __LINE__, __FUNCTION__);
+        }
+        if (movementResult.events.ladderClimbing && (ladderTick % 6u) == 0u)
+            StructuredLogger::instance().writeEvent(
+                StructuredCategory::Physics, StructuredLevel::Important,
+                "ladder.climb", p.username, "actor climbing ladder",
+                ladderTick,
+                {{"actor", p.username}, {"ladder", ladderId},
+                 {"tick", ladderTick},
+                 {"speed", movementResult.events.ladderSpeed},
+                 {"height", movementResult.events.ladderHeight},
+                 {"position", {p.pos.x, p.pos.y, p.pos.z}}},
+                __FILE__, __LINE__, __FUNCTION__);
+        if (movementResult.events.ladderAttachRejected)
+        {
+            const char* rejectReason = movementResult.events.ladderRejectReason == 1
+                ? "wrong_side" : movementResult.events.ladderRejectReason == 2
+                ? "out_of_bounds" : "lateral";
+            StructuredLogger::instance().writeEvent(
+                StructuredCategory::Physics, StructuredLevel::Important,
+                "ladder.attach_rejected", p.username,
+                "actor ladder entry rejected", ladderTick,
+                {{"actor", p.username}, {"ladder", ladderId},
+                 {"tick", ladderTick}, {"reason", rejectReason},
+                 {"position", {p.pos.x, p.pos.y, p.pos.z}}},
+                __FILE__, __LINE__, __FUNCTION__);
+        }
+    }
+
     if (p.crouching && (p.jump.didGroundJump || p.jump.didAirJump))
     {
         StructuredLogger::instance().writeEvent(

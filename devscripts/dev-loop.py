@@ -63,6 +63,7 @@ from devscripts.dev_loop.batch_targets import (
 )
 from devscripts.source_manifest import OwnerResolver
 from devscripts.dev_loop.incident_evidence import incident_evidence, with_crash_artifact
+from devscripts.dev_loop.control_transport import receive_control_message
 from devscripts.path_containment import (
     repository_temp_dir,
     resolve_coordinator_root,
@@ -493,8 +494,8 @@ def _set_process_windows_visible(pid: int, visible: bool) -> list[dict]:
     return windows
 
 
-def _client_main_window(pid: int) -> tuple[int, str]:
-    """Return the largest visible titled top-level window owned by pid."""
+def _client_main_window(pid: int, require_visible: bool = True) -> tuple[int, str]:
+    """Return the largest titled top-level window owned by pid."""
     if os.name != "nt" or not pid:
         return 0, ""
     import ctypes
@@ -516,10 +517,11 @@ def _client_main_window(pid: int) -> tuple[int, str]:
     def enum_window(hwnd, _lparam):
         owner = wintypes.DWORD()
         user32.GetWindowThreadProcessId(hwnd, ctypes.byref(owner))
-        if int(owner.value) != int(pid) or not user32.IsWindowVisible(hwnd):
+        if int(owner.value) != int(pid) or (
+                require_visible and not user32.IsWindowVisible(hwnd)):
             return True
         ex_style = user32.GetWindowLongW(hwnd, -20)  # GWL_EXSTYLE
-        if ex_style & 0x00000080:  # WS_EX_TOOLWINDOW
+        if require_visible and ex_style & 0x00000080:  # WS_EX_TOOLWINDOW
             return True
         length = user32.GetWindowTextLengthW(hwnd)
         if length <= 0:
@@ -545,7 +547,7 @@ def _client_main_window(pid: int) -> tuple[int, str]:
     return hwnd, title
 
 
-def focus_client_window(pid: int) -> dict:
+def focus_client_window(pid: int, show_hidden: bool = False) -> dict:
     """Bring one checkout-owned client window to the foreground.
 
     Read-only callers (the sampler) never do this; this is launch-side desktop
@@ -566,9 +568,17 @@ def focus_client_window(pid: int) -> dict:
     user32.BringWindowToTop.argtypes = [wintypes.HWND]
     user32.SetFocus.argtypes = [wintypes.HWND]
     user32.AttachThreadInput.argtypes = [wintypes.DWORD, wintypes.DWORD, wintypes.BOOL]
-    hwnd, title = _client_main_window(pid)
+    hwnd, title = _client_main_window(pid, require_visible=not show_hidden)
     if not hwnd:
-        return {"focused": False, "reason": "no visible titled window"}
+        return {"focused": False, "reason": "no titled window"}
+    if show_hidden:
+        # Explicit focus_client scenario only: reveal the checkout-owned hidden
+        # client without activation, then let the focus guard foreground it.
+        user32.SetWindowLongW.argtypes = [wintypes.HWND, ctypes.c_int, ctypes.c_long]
+        user32.SetWindowLongW.restype = ctypes.c_long
+        ex_style = user32.GetWindowLongW(hwnd, -20)
+        user32.SetWindowLongW(hwnd, -20, (ex_style | 0x40000) & ~0x80)
+        user32.ShowWindow(hwnd, 4)  # SW_SHOWNOACTIVATE
     if user32.IsIconic(hwnd):
         user32.ShowWindow(hwnd, 9)  # SW_RESTORE
     foreground = user32.GetForegroundWindow()
@@ -597,12 +607,36 @@ def focus_client_window(pid: int) -> dict:
             user32.SetForegroundWindow(hwnd)
         except Exception:
             pass
+    if show_hidden and int(user32.GetForegroundWindow() or 0) != hwnd:
+        try:
+            # Explicit focused-acceptance scenario only: activate a client that
+            # was created hidden for background agents.
+            user32.ShowWindow(hwnd, 5)  # SW_SHOW
+            user32.BringWindowToTop(hwnd)
+            switch = getattr(user32, "SwitchToThisWindow", None)
+            if switch is not None:
+                switch.argtypes = [wintypes.HWND, wintypes.BOOL]
+                switch(hwnd, True)
+            target_thread = user32.GetWindowThreadProcessId(hwnd, None)
+            current_thread = kernel32.GetCurrentThreadId()
+            attached = False
+            if target_thread and target_thread != current_thread:
+                attached = bool(user32.AttachThreadInput(
+                    current_thread, target_thread, True))
+            try:
+                user32.SetForegroundWindow(hwnd)
+                user32.SetFocus(hwnd)
+            finally:
+                if attached:
+                    user32.AttachThreadInput(current_thread, target_thread, False)
+        except Exception:
+            pass
     focused = int(user32.GetForegroundWindow() or 0) == hwnd
     return {"focused": focused, "hwnd": hwnd, "title": title,
             "reason": "SetForegroundWindow" if focused else "foreground refused"}
 
 
-def start_focus_guard(pid: int, interval: float = 0.25):
+def start_focus_guard(pid: int, interval: float = 0.25, show_hidden: bool = False):
     """Keep the client window in the foreground until the returned event is set."""
     stop = threading.Event()
     state: dict = {"pid": pid, "attempts": 0, "refocuses": 0,
@@ -613,16 +647,21 @@ def start_focus_guard(pid: int, interval: float = 0.25):
     def run() -> None:
         while not stop.is_set():
             try:
-                hwnd, _ = _client_main_window(pid)
+                hwnd, title = _client_main_window(pid, require_visible=not show_hidden)
                 if hwnd and int(ctypes.windll.user32.GetForegroundWindow() or 0) != hwnd:
                     state["attempts"] += 1
-                    outcome = focus_client_window(pid)
+                    outcome = focus_client_window(pid, show_hidden=show_hidden)
+                    state["last_reason"] = str(outcome.get("reason", ""))
                     if outcome.get("focused"):
                         state["refocuses"] += 1
                         state["hwnd"] = outcome.get("hwnd", 0)
                         state["title"] = outcome.get("title", "")
                         if not state["focused_once_utc"]:
                             state["focused_once_utc"] = utc_now()
+                elif hwnd and not state["focused_once_utc"]:
+                    state["hwnd"] = hwnd
+                    state["title"] = title
+                    state["focused_once_utc"] = utc_now()
             except Exception:
                 pass
             stop.wait(interval)
@@ -3383,8 +3422,7 @@ class DevLoop:
     def _serve_control_connection(self, connection: socket.socket) -> None:
         try:
             connection.settimeout(3.0)
-            raw = connection.recv(65536)
-            request = json.loads(raw.decode("utf-8"))
+            request = receive_control_message(connection)
             if request.get("token") != self.control_token:
                 response = {"accepted": False, "error": "invalid control token"}
             elif request.get("action") == "health":
@@ -8941,7 +8979,7 @@ def run_perf_gate_hook(run_dir: Path, scene_id: str, events_path: str,
 def _control_send(port: int, token: str, payload: dict, timeout: float = 10.0) -> dict:
     with socket.create_connection(("127.0.0.1", int(port)), timeout=timeout) as connection:
         connection.sendall((json.dumps(payload) + "\n").encode("utf-8"))
-        return json.loads(connection.recv(65536).decode("utf-8"))
+        return receive_control_message(connection)
 
 
 def _record_request_id(record: dict) -> str:
@@ -9676,7 +9714,8 @@ def run_scenario_file(args: argparse.Namespace, scenario_override: dict | None =
         client_ids = [pid for pid in (current.get("client_pids") or [])
                       if isinstance(pid, int) and pid > 0]
         if client_ids:
-            focus_thread, focus_stop, focus_state = start_focus_guard(client_ids[0])
+            focus_thread, focus_stop, focus_state = start_focus_guard(
+                client_ids[0], show_hidden=True)
             print(f"[DEV FOCUS] keeping client pid {client_ids[0]} in the foreground")
         else:
             print("[DEV FOCUS] no client PID to focus; the gate will report unfocused evidence",
@@ -10441,9 +10480,7 @@ def send_control_request(port, token: str, payload: dict, timeout: float = 5.0,
             phase = "send"
             connection.sendall((json.dumps(payload) + "\n").encode("utf-8"))
             phase = "receive"
-            data = connection.recv(65536)
-        phase = "decode"
-        response = json.loads(data.decode("utf-8"))
+            response = receive_control_message(connection)
         if diagnostics is not None:
             diagnostics.update(phase="complete" if response.get("accepted") else "auth",
                                error=response.get("error", ""))
@@ -12560,10 +12597,30 @@ def run_control_client(args: argparse.Namespace) -> int:
             pre_offset = Path(str(current.get("events_path") or "")).stat().st_size
         except OSError:
             pre_offset = 0
+    diagnostics = {}
     response = (build_retry.send(current, request, read_current_run) if build_retry
-                else send_control_request(port, token, request, timeout=5.0))
+                else send_control_request(port, token, request, timeout=5.0,
+                                          diagnostics=diagnostics))
+    # Only retry before any bytes were sent. A receive failure can mean the
+    # daemon already queued the request, so resubmission could duplicate it.
+    if (response is None and not build_retry and action != "stop"
+            and diagnostics.get("phase") == "connect"):
+        recovered = prepare_control()
+        if recovered is not None:
+            if args.command:
+                routing_error = command_target_run_error(args, recovered)
+                if routing_error:
+                    print(f"[DEV CONTROL] {routing_error}", file=sys.stderr)
+                    return 2
+            current = recovered
+            port, token = current.get("control_port"), current.get("control_token")
+            request["token"] = token
+            response = send_control_request(port, token, request, timeout=5.0,
+                                            diagnostics=diagnostics)
     if response is None:
-        print("[DEV CONTROL] unable to contact daemon", file=sys.stderr)
+        print(f"[DEV CONTROL] daemon reply unavailable phase={diagnostics.get('phase', 'unknown')} "
+              f"error={diagnostics.get('error', 'unknown')}; "
+              "check whether the command was queued before retrying", file=sys.stderr)
         return 2
 
     if args.json:

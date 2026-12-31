@@ -1658,3 +1658,36 @@ topmost region so overlapping controls keep their pointer behavior.
 ### Friends and live social counts — R-GUI-SOCIAL-01
 
 Decision log 2026-12-28 — issue-d93a6284563b. Main menu shows a Friends entry and live online players / friends online counts. The Friends menu (config/gui/friends-menu.json, drawn by the existing GUI menu owners) lists Playing MiMITA, Online - Discord, Online - MiMITA and Offline sections with Discord/MiMITA/linked badges, join buttons only when permitted, Discord link/unlink and privacy/invisible toggles. Degraded states show MiMITA friends when Discord is unavailable and never fabricate counts. Click/Enter actions preserve chat, terminal and editor text input; JOIN enters the existing shared pending-connect queue and never creates a second transport. Verify layout at 1280x720 and 1920x1080.
+## Proposed head-attached BillboardGui for NPC health — 2026-12-30
+
+R-NPC-BILLBOARD-01 (proposal). A creator should be able to select an NPC rig's
+Head in the in-game editor, add a BillboardGui child, and add a frame and a
+fill frame to it. The fill binds to the owning actor's replicated health divided
+by max health. Saving the rig and spawning multiple copies must give each copy
+its own health display. The creator can edit size, offset and colors in the
+properties panel and preview the result while playing.
+
+Existing owners / reuse map. `LuauAppUi` owns persistent GUI widgets and world
+projection. `playerHealthbarAnchor` owns the existing head anchor and
+`drawPlayerHealthbar` uses actor health for the built-in bar. Actor replication
+owns health. The editor's `gui_surface` currently follows authored world objects.
+Extend the existing GUI tree and projection to resolve an actor rig head per
+instance. Avoid a second health value or a second GUI renderer. Hide the built-in
+bar for an actor with an active authored health billboard to prevent duplicates.
+
+The saved child references the rig's head and a health binding. Resolve the
+instance's posed head after pose evaluation, and use the displayed replicated
+health for its fill. Clamp the ratio to 0–1, hide when the actor is removed or
+the head is unavailable, and respect distance and off-screen culling. The GUI
+cannot change health. The editor must preview two instances with different
+health values and preserve the hierarchy through save and reload.
+
+Proof requires the existing world GUI render event to identify the actor and
+head, and report the displayed health and fill ratio on changes. A missing
+head, stale binding, duplicate built-in bar or a ratio outside 0–1 is a failure.
+This is an authoring proposal. The current editor does not offer BillboardGui.
+
+Decision log 2026-12-30, context `ctx-2e47f79598d1`. The user requested an
+in-game GUI child of the head for health. Reuse the existing GUI and head pose
+owners when implementing the proposal. A fixed world anchor would not follow
+the animated head or distinguish multiple instances of the same rig.

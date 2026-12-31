@@ -1,0 +1,212 @@
+{
+  "schema_version": 1,
+  "id": "game_authoring_shape_request_v1",
+  "description": "Stage 1.1/1.4 partial: editor.request creates wedge/cylinder/cone/sphere, changes shape, groups model, sets primary, rejects unsupported/missing.",
+  "launch": {
+    "profile": "rpg-grasslands",
+    "launch_mode": "82",
+    "map": "grasslands",
+    "visibility": "headless",
+    "run_scope": "isolated"
+  },
+  "setup": [
+    {
+      "id": "template",
+      "command": "creator_template",
+      "args": [
+        "game_authoring_shape_proof_a",
+        "gizmo-playground"
+      ],
+      "delay_ms_after": 3500
+    },
+    {
+      "id": "wait_editor",
+      "wait_for_event": "map-editor.create.applied",
+      "where": {
+        "project_id": "game_authoring_shape_proof_a",
+        "result": "applied"
+      },
+      "timeout_seconds": 25
+    }
+  ],
+  "steps": [
+    {
+      "id": "make_wedge",
+      "command": "editor",
+      "args": [
+        "{\"op\":\"world.create\",\"id\":\"shape_wedge\",\"shape\":\"wedge\",\"position\":[0,0,2],\"size\":[2,2,2],\"rotation\":[0,0,0],\"anchored\":true,\"density\":1000,\"name\":\"Wedge\"}"
+      ],
+      "delay_ms_after": 700
+    },
+    {
+      "id": "make_cyl",
+      "command": "editor",
+      "args": [
+        "{\"op\":\"world.create\",\"id\":\"shape_cyl\",\"shape\":\"cylinder\",\"position\":[4,0,2],\"size\":[1.5,1.5,3],\"arc\":270,\"segments\":12,\"axis\":2,\"anchored\":true,\"density\":1000,\"name\":\"Cyl\"}"
+      ],
+      "delay_ms_after": 700
+    },
+    {
+      "id": "make_cone",
+      "command": "editor",
+      "args": [
+        "{\"op\":\"world.create\",\"id\":\"shape_cone\",\"shape\":\"cone\",\"position\":[8,0,2],\"size\":[1,0.2,3],\"radius_top\":0.2,\"segments\":10,\"axis\":2,\"anchored\":true,\"density\":1000,\"name\":\"Cone\"}"
+      ],
+      "delay_ms_after": 700
+    },
+    {
+      "id": "make_sphere",
+      "command": "editor",
+      "args": [
+        "{\"op\":\"world.create\",\"id\":\"shape_sphere\",\"shape\":\"sphere\",\"position\":[12,0,2],\"size\":[3,1,1],\"segments\":16,\"anchored\":true,\"density\":1000,\"name\":\"Ellipsoid intent\"}"
+      ],
+      "delay_ms_after": 700
+    },
+    {
+      "id": "change_shape",
+      "command": "editor",
+      "args": [
+        "{\"op\":\"world.shape\",\"id\":\"shape_wedge\",\"shape\":\"sphere\",\"segments\":12}"
+      ],
+      "delay_ms_after": 700
+    },
+    {
+      "id": "group",
+      "command": "editor",
+      "args": [
+        "{\"op\":\"world.group_model\",\"name\":\"ShapeModel\",\"members\":[\"shape_wedge\",\"shape_cyl\"]}"
+      ],
+      "delay_ms_after": 700
+    },
+    {
+      "id": "primary",
+      "command": "editor",
+      "args": [
+        "{\"op\":\"world.set_primary\",\"id\":\"shape_cyl\",\"member\":\"shape_cyl\"}"
+      ],
+      "delay_ms_after": 700
+    },
+    {
+      "id": "bad_shape",
+      "command": "editor",
+      "args": [
+        "{\"op\":\"world.create\",\"id\":\"shape_bad\",\"shape\":\"profile\",\"position\":[0,0,0],\"size\":[1,1,1],\"anchored\":true,\"density\":1000}"
+      ],
+      "delay_ms_after": 500
+    },
+    {
+      "id": "missing_shape",
+      "command": "editor",
+      "args": [
+        "{\"op\":\"world.shape\",\"id\":\"missing_part\",\"shape\":\"box\"}"
+      ],
+      "delay_ms_after": 500
+    }
+  ],
+  "assertions": [
+    {
+      "id": "A-WEDGE",
+      "type": "event_present",
+      "event": "editor.request.completed",
+      "where": {
+        "op": "world.create",
+        "ok": true,
+        "id": "shape_wedge",
+        "shape": "wedge"
+      }
+    },
+    {
+      "id": "A-CYL",
+      "type": "event_present",
+      "event": "editor.request.completed",
+      "where": {
+        "op": "world.create",
+        "ok": true,
+        "id": "shape_cyl",
+        "shape": "cylinder"
+      }
+    },
+    {
+      "id": "A-CONE",
+      "type": "event_present",
+      "event": "editor.request.completed",
+      "where": {
+        "op": "world.create",
+        "ok": true,
+        "id": "shape_cone",
+        "shape": "cone"
+      }
+    },
+    {
+      "id": "A-SPHERE",
+      "type": "event_present",
+      "event": "editor.request.completed",
+      "where": {
+        "op": "world.create",
+        "ok": true,
+        "id": "shape_sphere",
+        "shape": "sphere"
+      }
+    },
+    {
+      "id": "A-SHAPE-CHANGED",
+      "type": "event_count_at_least",
+      "event": "editor.request.completed",
+      "where": {
+        "op": "world.shape",
+        "ok": true
+      },
+      "minimum": 1
+    },
+    {
+      "id": "A-SHAPE-EVENT",
+      "type": "event_present",
+      "event": "map-editor.block.shape",
+      "where": {
+        "shape": "sphere"
+      }
+    },
+    {
+      "id": "A-GROUP",
+      "type": "event_present",
+      "event": "editor.request.completed",
+      "where": {
+        "op": "world.group_model",
+        "ok": true
+      }
+    },
+    {
+      "id": "A-PRIMARY",
+      "type": "event_present",
+      "event": "editor.request.completed",
+      "where": {
+        "op": "world.set_primary",
+        "ok": true
+      }
+    },
+    {
+      "id": "A-BAD-SHAPE",
+      "type": "event_present",
+      "event": "editor.request.rejected",
+      "where": {
+        "op": "world.create",
+        "reason": "unsupported shape"
+      }
+    },
+    {
+      "id": "A-MISSING",
+      "type": "event_present",
+      "event": "editor.request.rejected",
+      "where": {
+        "op": "world.shape",
+        "reason": "not_found"
+      }
+    },
+    {
+      "id": "A-NO-CRASH",
+      "type": "event_absent",
+      "event": "process.crash"
+    }
+  ],
+  "timeout_seconds": 120
+}

@@ -1,0 +1,1911 @@
+{
+  "arena": {
+    "ball": {
+      "friction": 0.3499999940395355,
+      "gravityMps2": 6.5,
+      "linearDamping": 0.029999999329447746,
+      "massKg": 30.0,
+      "maxSpeed": 0.0,
+      "radius": 0.9125000238418579,
+      "restitution": 0.6000000238418579,
+      "spawn": [
+        0.0,
+        0.0,
+        2.0
+      ],
+      "visualRadius": 0.949999988079071
+    },
+    "goals": [],
+    "kickoffs": []
+  },
+  "attachments": [
+    {
+      "anchored": true,
+      "child_id": "",
+      "child_kind": "",
+      "density": 700.0,
+      "id": "pt_anchor_att",
+      "local_position": [
+        2.0,
+        0.0,
+        0.0
+      ],
+      "local_rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "local_scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "mass": 1.0,
+      "material_strength": 100.0,
+      "name": "Attachment",
+      "parent_id": "pt_anchor",
+      "parent_kind": "block",
+      "type": "Attachment",
+      "value": ""
+    },
+    {
+      "anchored": true,
+      "child_id": "",
+      "child_kind": "",
+      "density": 700.0,
+      "id": "pt_swing_att",
+      "local_position": [
+        -1.0,
+        0.0,
+        0.0
+      ],
+      "local_rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "local_scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "mass": 1.0,
+      "material_strength": 100.0,
+      "name": "Attachment",
+      "parent_id": "pt_swing",
+      "parent_kind": "block",
+      "type": "Attachment",
+      "value": ""
+    },
+    {
+      "anchored": true,
+      "child_id": "",
+      "child_kind": "",
+      "density": 700.0,
+      "id": "hinge_anchor_att",
+      "local_position": [
+        2.0,
+        0.0,
+        0.0
+      ],
+      "local_rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "local_scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "mass": 1.0,
+      "material_strength": 100.0,
+      "name": "Attachment",
+      "parent_id": "hinge_anchor",
+      "parent_kind": "block",
+      "type": "Attachment",
+      "value": ""
+    },
+    {
+      "anchored": true,
+      "child_id": "",
+      "child_kind": "",
+      "density": 700.0,
+      "id": "hinge_bob_att",
+      "local_position": [
+        -1.0,
+        0.0,
+        0.0
+      ],
+      "local_rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "local_scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "mass": 1.0,
+      "material_strength": 100.0,
+      "name": "Attachment",
+      "parent_id": "hinge_bob",
+      "parent_kind": "block",
+      "type": "Attachment",
+      "value": ""
+    },
+    {
+      "anchored": true,
+      "child_id": "",
+      "child_kind": "",
+      "density": 700.0,
+      "id": "motor_anchor_att",
+      "local_position": [
+        4.0,
+        0.0,
+        0.0
+      ],
+      "local_rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "local_scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "mass": 1.0,
+      "material_strength": 100.0,
+      "name": "Attachment",
+      "parent_id": "motor_anchor",
+      "parent_kind": "block",
+      "type": "Attachment",
+      "value": ""
+    },
+    {
+      "anchored": true,
+      "child_id": "",
+      "child_kind": "",
+      "density": 700.0,
+      "id": "motor_bob_att",
+      "local_position": [
+        -1.0,
+        0.0,
+        0.0
+      ],
+      "local_rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "local_scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "mass": 1.0,
+      "material_strength": 100.0,
+      "name": "Attachment",
+      "parent_id": "motor_bob",
+      "parent_kind": "block",
+      "type": "Attachment",
+      "value": ""
+    }
+  ],
+  "authored_actors": [],
+  "blocks": [
+    {
+      "anchored": true,
+      "collision": true,
+      "color": [
+        0.6200000047683716,
+        0.699999988079071,
+        0.550000011920929,
+        1.0
+      ],
+      "density": 1000.0,
+      "enabled": true,
+      "face_uv_scale": [
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "faces": [
+        "",
+        "",
+        "",
+        "",
+        "",
+        ""
+      ],
+      "friction": 0.6000000238418579,
+      "id": "floor_main",
+      "mass": -1.0,
+      "material": "assets/textureshq/240sx.png",
+      "material_preset": "",
+      "name": "Large Floor",
+      "opacity": 1.0,
+      "position": [
+        0.0,
+        0.0,
+        0.25
+      ],
+      "restitution": 0.0,
+      "rotationEuler": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "shape": "box",
+      "size": [
+        80.0,
+        80.0,
+        0.5
+      ],
+      "tags": [],
+      "uv_scale": [
+        1.0,
+        1.0
+      ],
+      "visible": true
+    },
+    {
+      "anchored": true,
+      "collision": true,
+      "color": [
+        0.949999988079071,
+        0.550000011920929,
+        0.20000000298023224,
+        1.0
+      ],
+      "density": 1000.0,
+      "enabled": true,
+      "face_uv_scale": [
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "faces": [
+        "",
+        "",
+        "",
+        "",
+        "",
+        ""
+      ],
+      "friction": 0.6000000238418579,
+      "id": "block_small",
+      "mass": -1.0,
+      "material": "assets/textureshq/240sx.png",
+      "material_preset": "",
+      "name": "Small Block",
+      "opacity": 1.0,
+      "position": [
+        -6.0,
+        0.0,
+        1.5
+      ],
+      "restitution": 0.0,
+      "rotationEuler": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "shape": "box",
+      "size": [
+        4.0,
+        3.0,
+        2.0
+      ],
+      "tags": [],
+      "uv_scale": [
+        1.0,
+        1.0
+      ],
+      "visible": true
+    },
+    {
+      "anchored": true,
+      "collision": true,
+      "color": [
+        0.30000001192092896,
+        0.6000000238418579,
+        0.949999988079071,
+        1.0
+      ],
+      "density": 1000.0,
+      "enabled": true,
+      "face_uv_scale": [
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "faces": [
+        "",
+        "",
+        "",
+        "",
+        "",
+        ""
+      ],
+      "friction": 0.6000000238418579,
+      "id": "block_tall",
+      "mass": -1.0,
+      "material": "assets/textureshq/240sx.png",
+      "material_preset": "",
+      "name": "Tall Block",
+      "opacity": 1.0,
+      "position": [
+        -1.0,
+        2.0,
+        3.5
+      ],
+      "restitution": 0.0,
+      "rotationEuler": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "shape": "box",
+      "size": [
+        2.0,
+        2.0,
+        6.0
+      ],
+      "tags": [],
+      "uv_scale": [
+        1.0,
+        1.0
+      ],
+      "visible": true
+    },
+    {
+      "anchored": true,
+      "collision": true,
+      "color": [
+        0.8500000238418579,
+        0.3499999940395355,
+        0.3499999940395355,
+        1.0
+      ],
+      "density": 1000.0,
+      "enabled": true,
+      "face_uv_scale": [
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "faces": [
+        "",
+        "",
+        "",
+        "",
+        "",
+        ""
+      ],
+      "friction": 0.6000000238418579,
+      "id": "block_rotated",
+      "mass": -1.0,
+      "material": "assets/textureshq/240sx.png",
+      "material_preset": "",
+      "name": "Rotated Block",
+      "opacity": 1.0,
+      "position": [
+        5.0,
+        2.0,
+        2.0
+      ],
+      "restitution": 0.0,
+      "rotationEuler": [
+        0.0,
+        0.0,
+        30.0
+      ],
+      "shape": "box",
+      "size": [
+        5.0,
+        2.0,
+        3.0
+      ],
+      "tags": [],
+      "uv_scale": [
+        1.0,
+        1.0
+      ],
+      "visible": true
+    },
+    {
+      "anchored": true,
+      "collision": true,
+      "color": [
+        0.44999998807907104,
+        0.8500000238418579,
+        0.44999998807907104,
+        1.0
+      ],
+      "density": 1000.0,
+      "enabled": true,
+      "face_uv_scale": [
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "faces": [
+        "",
+        "",
+        "",
+        "",
+        "",
+        ""
+      ],
+      "friction": 0.6000000238418579,
+      "id": "block_vertex_target",
+      "mass": -1.0,
+      "material": "assets/textureshq/240sx.png",
+      "material_preset": "",
+      "name": "Vertex Target Block",
+      "opacity": 1.0,
+      "position": [
+        8.0,
+        -2.0,
+        1.5
+      ],
+      "restitution": 0.0,
+      "rotationEuler": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "shape": "box",
+      "size": [
+        2.0,
+        2.0,
+        2.0
+      ],
+      "tags": [],
+      "uv_scale": [
+        1.0,
+        1.0
+      ],
+      "visible": true
+    },
+    {
+      "anchored": true,
+      "collision": true,
+      "color": [
+        0.800000011920929,
+        0.5,
+        0.8999999761581421,
+        1.0
+      ],
+      "density": 1000.0,
+      "enabled": true,
+      "face_uv_scale": [
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "faces": [
+        "",
+        "",
+        "",
+        "",
+        "",
+        ""
+      ],
+      "friction": 0.6000000238418579,
+      "id": "block_vertex_source",
+      "mass": -1.0,
+      "material": "assets/textureshq/240sx.png",
+      "material_preset": "",
+      "name": "Vertex Source Block",
+      "opacity": 1.0,
+      "position": [
+        -8.0,
+        -3.0,
+        1.5
+      ],
+      "restitution": 0.0,
+      "rotationEuler": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "shape": "box",
+      "size": [
+        3.0,
+        2.0,
+        2.0
+      ],
+      "tags": [],
+      "uv_scale": [
+        1.0,
+        1.0
+      ],
+      "visible": true
+    },
+    {
+      "anchored": true,
+      "collision": true,
+      "color": [
+        1.0,
+        1.0,
+        1.0,
+        1.0
+      ],
+      "density": 1000.0,
+      "enabled": true,
+      "face_uv_scale": [
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "faces": [
+        "",
+        "",
+        "",
+        "",
+        "",
+        ""
+      ],
+      "friction": 0.6000000238418579,
+      "id": "pt_anchor",
+      "mass": -1.0,
+      "material": "",
+      "material_preset": "",
+      "name": "",
+      "opacity": 1.0,
+      "position": [
+        40.0,
+        0.0,
+        30.0
+      ],
+      "restitution": 0.0,
+      "rotationEuler": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "shape": "box",
+      "size": [
+        2.0,
+        2.0,
+        2.0
+      ],
+      "tags": [],
+      "uv_scale": [
+        1.0,
+        1.0
+      ],
+      "visible": true
+    },
+    {
+      "anchored": false,
+      "collision": true,
+      "color": [
+        1.0,
+        1.0,
+        1.0,
+        1.0
+      ],
+      "density": 10.0,
+      "enabled": true,
+      "face_uv_scale": [
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "faces": [
+        "",
+        "",
+        "",
+        "",
+        "",
+        ""
+      ],
+      "friction": 0.6000000238418579,
+      "id": "pt_swing",
+      "mass": -1.0,
+      "material": "",
+      "material_preset": "",
+      "name": "",
+      "opacity": 1.0,
+      "position": [
+        43.0,
+        0.0,
+        30.0
+      ],
+      "restitution": 0.0,
+      "rotationEuler": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "shape": "box",
+      "size": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "tags": [],
+      "uv_scale": [
+        1.0,
+        1.0
+      ],
+      "visible": true
+    },
+    {
+      "anchored": true,
+      "collision": true,
+      "color": [
+        1.0,
+        1.0,
+        1.0,
+        1.0
+      ],
+      "density": 1000.0,
+      "enabled": true,
+      "face_uv_scale": [
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "faces": [
+        "",
+        "",
+        "",
+        "",
+        "",
+        ""
+      ],
+      "friction": 0.6000000238418579,
+      "id": "rod_anchor",
+      "mass": -1.0,
+      "material": "",
+      "material_preset": "",
+      "name": "",
+      "opacity": 1.0,
+      "position": [
+        55.0,
+        0.0,
+        35.0
+      ],
+      "restitution": 0.0,
+      "rotationEuler": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "shape": "box",
+      "size": [
+        2.0,
+        2.0,
+        2.0
+      ],
+      "tags": [],
+      "uv_scale": [
+        1.0,
+        1.0
+      ],
+      "visible": true
+    },
+    {
+      "anchored": false,
+      "collision": true,
+      "color": [
+        1.0,
+        1.0,
+        1.0,
+        1.0
+      ],
+      "density": 1000.0,
+      "enabled": true,
+      "face_uv_scale": [
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "faces": [
+        "",
+        "",
+        "",
+        "",
+        "",
+        ""
+      ],
+      "friction": 0.6000000238418579,
+      "id": "rod_bob",
+      "mass": -1.0,
+      "material": "",
+      "material_preset": "",
+      "name": "",
+      "opacity": 1.0,
+      "position": [
+        60.0,
+        0.0,
+        35.0
+      ],
+      "restitution": 0.0,
+      "rotationEuler": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "shape": "box",
+      "size": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "tags": [],
+      "uv_scale": [
+        1.0,
+        1.0
+      ],
+      "visible": true
+    },
+    {
+      "anchored": true,
+      "collision": true,
+      "color": [
+        1.0,
+        1.0,
+        1.0,
+        1.0
+      ],
+      "density": 1000.0,
+      "enabled": true,
+      "face_uv_scale": [
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "faces": [
+        "",
+        "",
+        "",
+        "",
+        "",
+        ""
+      ],
+      "friction": 0.6000000238418579,
+      "id": "spring_anchor",
+      "mass": -1.0,
+      "material": "",
+      "material_preset": "",
+      "name": "",
+      "opacity": 1.0,
+      "position": [
+        75.0,
+        0.0,
+        45.0
+      ],
+      "restitution": 0.0,
+      "rotationEuler": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "shape": "box",
+      "size": [
+        2.0,
+        2.0,
+        2.0
+      ],
+      "tags": [],
+      "uv_scale": [
+        1.0,
+        1.0
+      ],
+      "visible": true
+    },
+    {
+      "anchored": false,
+      "collision": true,
+      "color": [
+        1.0,
+        1.0,
+        1.0,
+        1.0
+      ],
+      "density": 8.0,
+      "enabled": true,
+      "face_uv_scale": [
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "faces": [
+        "",
+        "",
+        "",
+        "",
+        "",
+        ""
+      ],
+      "friction": 0.6000000238418579,
+      "id": "spring_bob",
+      "mass": -1.0,
+      "material": "",
+      "material_preset": "",
+      "name": "",
+      "opacity": 1.0,
+      "position": [
+        75.0,
+        0.0,
+        38.0
+      ],
+      "restitution": 0.0,
+      "rotationEuler": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "shape": "box",
+      "size": [
+        0.5,
+        0.5,
+        0.5
+      ],
+      "tags": [],
+      "uv_scale": [
+        1.0,
+        1.0
+      ],
+      "visible": true
+    },
+    {
+      "anchored": true,
+      "collision": true,
+      "color": [
+        1.0,
+        1.0,
+        1.0,
+        1.0
+      ],
+      "density": 1000.0,
+      "enabled": true,
+      "face_uv_scale": [
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "faces": [
+        "",
+        "",
+        "",
+        "",
+        "",
+        ""
+      ],
+      "friction": 0.6000000238418579,
+      "id": "hinge_anchor",
+      "mass": -1.0,
+      "material": "",
+      "material_preset": "",
+      "name": "",
+      "opacity": 1.0,
+      "position": [
+        90.0,
+        0.0,
+        37.0
+      ],
+      "restitution": 0.0,
+      "rotationEuler": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "shape": "box",
+      "size": [
+        2.0,
+        2.0,
+        2.0
+      ],
+      "tags": [],
+      "uv_scale": [
+        1.0,
+        1.0
+      ],
+      "visible": true
+    },
+    {
+      "anchored": false,
+      "collision": true,
+      "color": [
+        1.0,
+        1.0,
+        1.0,
+        1.0
+      ],
+      "density": 10.0,
+      "enabled": true,
+      "face_uv_scale": [
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "faces": [
+        "",
+        "",
+        "",
+        "",
+        "",
+        ""
+      ],
+      "friction": 0.6000000238418579,
+      "id": "hinge_bob",
+      "mass": -1.0,
+      "material": "",
+      "material_preset": "",
+      "name": "",
+      "opacity": 1.0,
+      "position": [
+        93.0,
+        0.0,
+        37.0
+      ],
+      "restitution": 0.0,
+      "rotationEuler": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "shape": "box",
+      "size": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "tags": [],
+      "uv_scale": [
+        1.0,
+        1.0
+      ],
+      "visible": true
+    },
+    {
+      "anchored": true,
+      "collision": true,
+      "color": [
+        1.0,
+        1.0,
+        1.0,
+        1.0
+      ],
+      "density": 1000.0,
+      "enabled": true,
+      "face_uv_scale": [
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "faces": [
+        "",
+        "",
+        "",
+        "",
+        "",
+        ""
+      ],
+      "friction": 0.6000000238418579,
+      "id": "motor_anchor",
+      "mass": -1.0,
+      "material": "",
+      "material_preset": "",
+      "name": "",
+      "opacity": 1.0,
+      "position": [
+        105.0,
+        0.0,
+        40.0
+      ],
+      "restitution": 0.0,
+      "rotationEuler": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "shape": "box",
+      "size": [
+        2.0,
+        2.0,
+        2.0
+      ],
+      "tags": [],
+      "uv_scale": [
+        1.0,
+        1.0
+      ],
+      "visible": true
+    },
+    {
+      "anchored": false,
+      "collision": true,
+      "color": [
+        1.0,
+        1.0,
+        1.0,
+        1.0
+      ],
+      "density": 10.0,
+      "enabled": true,
+      "face_uv_scale": [
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "faces": [
+        "",
+        "",
+        "",
+        "",
+        "",
+        ""
+      ],
+      "friction": 0.6000000238418579,
+      "id": "motor_bob",
+      "mass": -1.0,
+      "material": "",
+      "material_preset": "",
+      "name": "",
+      "opacity": 1.0,
+      "position": [
+        110.0,
+        0.0,
+        40.0
+      ],
+      "restitution": 0.0,
+      "rotationEuler": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "shape": "box",
+      "size": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "tags": [],
+      "uv_scale": [
+        1.0,
+        1.0
+      ],
+      "visible": true
+    },
+    {
+      "anchored": true,
+      "collision": true,
+      "color": [
+        1.0,
+        1.0,
+        1.0,
+        1.0
+      ],
+      "density": 1000.0,
+      "enabled": true,
+      "face_uv_scale": [
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "faces": [
+        "",
+        "",
+        "",
+        "",
+        "",
+        ""
+      ],
+      "friction": 0.6000000238418579,
+      "id": "weld_floor",
+      "mass": -1.0,
+      "material": "",
+      "material_preset": "",
+      "name": "",
+      "opacity": 1.0,
+      "position": [
+        120.0,
+        0.0,
+        21.0
+      ],
+      "restitution": 0.0,
+      "rotationEuler": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "shape": "box",
+      "size": [
+        10.0,
+        10.0,
+        1.0
+      ],
+      "tags": [],
+      "uv_scale": [
+        1.0,
+        1.0
+      ],
+      "visible": true
+    },
+    {
+      "anchored": false,
+      "collision": true,
+      "color": [
+        1.0,
+        1.0,
+        1.0,
+        1.0
+      ],
+      "density": 100.0,
+      "enabled": true,
+      "face_uv_scale": [
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "faces": [
+        "",
+        "",
+        "",
+        "",
+        "",
+        ""
+      ],
+      "friction": 0.6000000238418579,
+      "id": "weld_a",
+      "mass": -1.0,
+      "material": "",
+      "material_preset": "",
+      "name": "",
+      "opacity": 1.0,
+      "position": [
+        119.5,
+        0.0,
+        30.0
+      ],
+      "restitution": 0.0,
+      "rotationEuler": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "shape": "box",
+      "size": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "tags": [],
+      "uv_scale": [
+        1.0,
+        1.0
+      ],
+      "visible": true
+    },
+    {
+      "anchored": false,
+      "collision": true,
+      "color": [
+        1.0,
+        1.0,
+        1.0,
+        1.0
+      ],
+      "density": 100.0,
+      "enabled": true,
+      "face_uv_scale": [
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "faces": [
+        "",
+        "",
+        "",
+        "",
+        "",
+        ""
+      ],
+      "friction": 0.6000000238418579,
+      "id": "weld_b",
+      "mass": -1.0,
+      "material": "",
+      "material_preset": "",
+      "name": "",
+      "opacity": 1.0,
+      "position": [
+        121.0,
+        0.0,
+        30.0
+      ],
+      "restitution": 0.0,
+      "rotationEuler": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "shape": "box",
+      "size": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "tags": [],
+      "uv_scale": [
+        1.0,
+        1.0
+      ],
+      "visible": true
+    },
+    {
+      "anchored": true,
+      "collision": true,
+      "color": [
+        1.0,
+        1.0,
+        1.0,
+        1.0
+      ],
+      "density": 1000.0,
+      "enabled": true,
+      "face_uv_scale": [
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "faces": [
+        "",
+        "",
+        "",
+        "",
+        "",
+        ""
+      ],
+      "friction": 0.6000000238418579,
+      "id": "view_platform",
+      "mass": -1.0,
+      "material": "",
+      "material_preset": "",
+      "name": "",
+      "opacity": 1.0,
+      "position": [
+        85.0,
+        -8.0,
+        28.0
+      ],
+      "restitution": 0.0,
+      "rotationEuler": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "shape": "box",
+      "size": [
+        70.0,
+        8.0,
+        1.0
+      ],
+      "tags": [],
+      "uv_scale": [
+        1.0,
+        1.0
+      ],
+      "visible": true
+    },
+    {
+      "anchored": true,
+      "arc_degrees": 360.0,
+      "collision": true,
+      "color": [
+        1.0,
+        1.0,
+        1.0,
+        1.0
+      ],
+      "convex": true,
+      "density": 1000.0,
+      "enabled": true,
+      "face_uv_scale": [
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "faces": [
+        "",
+        "",
+        "",
+        "",
+        "",
+        ""
+      ],
+      "friction": 0.6000000238418579,
+      "id": "rope_anchor",
+      "mass": -1.0,
+      "material": "",
+      "material_preset": "",
+      "name": "",
+      "opacity": 1.0,
+      "position": [
+        40.0,
+        35.0,
+        30.0
+      ],
+      "radius_top": -1.0,
+      "restitution": 0.0,
+      "rotationEuler": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "segments": 16,
+      "shape": "sphere",
+      "size": [
+        2.0,
+        2.0,
+        2.0
+      ],
+      "tags": [],
+      "uv_scale": [
+        1.0,
+        1.0
+      ],
+      "visible": true
+    },
+    {
+      "anchored": false,
+      "arc_degrees": 360.0,
+      "collision": true,
+      "color": [
+        1.0,
+        1.0,
+        1.0,
+        1.0
+      ],
+      "convex": true,
+      "density": 100000.0,
+      "enabled": true,
+      "face_uv_scale": [
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "faces": [
+        "",
+        "",
+        "",
+        "",
+        "",
+        ""
+      ],
+      "friction": 0.6000000238418579,
+      "id": "rope_hanging",
+      "mass": -1.0,
+      "material": "",
+      "material_preset": "",
+      "name": "",
+      "opacity": 1.0,
+      "position": [
+        40.0,
+        35.0,
+        15.0
+      ],
+      "radius_top": -1.0,
+      "restitution": 0.0,
+      "rotationEuler": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "segments": 16,
+      "shape": "sphere",
+      "size": [
+        2.0,
+        2.0,
+        2.0
+      ],
+      "tags": [],
+      "uv_scale": [
+        1.0,
+        1.0
+      ],
+      "visible": true
+    }
+  ],
+  "bomb": {
+    "defuse_seconds": 5.0,
+    "explosion_seconds": 40.0,
+    "plant_seconds": 3.0
+  },
+  "bomb_sites": [],
+  "boolean_parts": [],
+  "boost_pads": [],
+  "chunks": [],
+  "constraints": [
+    {
+      "axis": [
+        0.0,
+        1.0,
+        0.0
+      ],
+      "break_force": 0.0,
+      "damping": 0.0,
+      "enabled": true,
+      "from": "pt_anchor_att",
+      "id": "point1",
+      "length": 1.0,
+      "max_force": 0.0,
+      "motor_max_force": 0.0,
+      "motor_speed": 0.0,
+      "name": "Point",
+      "rest_length": 0.0,
+      "stiffness": 0.0,
+      "to": "pt_swing_att",
+      "type": "point"
+    },
+    {
+      "axis": [
+        0.0,
+        1.0,
+        0.0
+      ],
+      "break_force": 0.0,
+      "damping": 0.0,
+      "enabled": true,
+      "from": "rod_anchor",
+      "id": "rod1",
+      "length": 1.0,
+      "max_force": 0.0,
+      "motor_max_force": 0.0,
+      "motor_speed": 0.0,
+      "name": "Rod",
+      "rest_length": 5.0,
+      "stiffness": 0.0,
+      "to": "rod_bob",
+      "type": "rod"
+    },
+    {
+      "axis": [
+        0.0,
+        1.0,
+        0.0
+      ],
+      "break_force": 0.0,
+      "damping": 1.2000000476837158,
+      "enabled": true,
+      "from": "spring_anchor",
+      "id": "spring1",
+      "length": 1.0,
+      "max_force": 0.0,
+      "motor_max_force": 0.0,
+      "motor_speed": 0.0,
+      "name": "Spring",
+      "rest_length": 5.0,
+      "stiffness": 20.0,
+      "to": "spring_bob",
+      "type": "spring"
+    },
+    {
+      "axis": [
+        0.0,
+        1.0,
+        0.0
+      ],
+      "break_force": 0.0,
+      "damping": 0.0,
+      "enabled": true,
+      "from": "hinge_anchor_att",
+      "id": "hinge1",
+      "length": 1.0,
+      "max_force": 0.0,
+      "motor_max_force": 0.0,
+      "motor_speed": 0.0,
+      "name": "Hinge",
+      "rest_length": 0.0,
+      "stiffness": 0.0,
+      "to": "hinge_bob_att",
+      "type": "hinge"
+    },
+    {
+      "axis": [
+        0.0,
+        1.0,
+        0.0
+      ],
+      "break_force": 0.0,
+      "damping": 0.0,
+      "enabled": true,
+      "from": "motor_anchor_att",
+      "id": "motor1",
+      "length": 1.0,
+      "max_force": 0.0,
+      "motor_max_force": 1000.0,
+      "motor_speed": 2.0,
+      "name": "Motor",
+      "rest_length": 0.0,
+      "stiffness": 0.0,
+      "to": "motor_bob_att",
+      "type": "motor"
+    },
+    {
+      "axis": [
+        0.0,
+        1.0,
+        0.0
+      ],
+      "break_force": 0.0,
+      "damping": 0.0,
+      "enabled": true,
+      "from": "weld_a",
+      "id": "weld1",
+      "length": 1.0,
+      "max_force": 0.0,
+      "motor_max_force": 0.0,
+      "motor_speed": 0.0,
+      "name": "Weld",
+      "rest_length": 0.0,
+      "stiffness": 0.0,
+      "to": "weld_b",
+      "type": "weld"
+    },
+    {
+      "axis": [
+        0.0,
+        1.0,
+        0.0
+      ],
+      "break_force": 0.0,
+      "damping": 0.0,
+      "enabled": true,
+      "from": "rope_anchor",
+      "id": "rope1",
+      "length": 20.0,
+      "max_force": 0.0,
+      "motor_max_force": 0.0,
+      "motor_speed": 0.0,
+      "name": "Rope",
+      "rest_length": 0.0,
+      "stiffness": 0.0,
+      "to": "rope_hanging",
+      "type": "rope"
+    }
+  ],
+  "creation_base_map": "arena1",
+  "entities": [
+    {
+      "activationRadius": 0.0,
+      "bossId": "",
+      "checkpointRequirement": 0,
+      "damage": 0,
+      "damageIntervalTicks": 60,
+      "damageType": "generic",
+      "enabled": true,
+      "healthMultiplier": 1.0,
+      "id": "spawn_player",
+      "interactionId": "",
+      "maxAlive": 1,
+      "monsterPool": "default",
+      "name": "Player Spawn",
+      "oneShot": false,
+      "order": 0,
+      "pickupId": "",
+      "position": [
+        0.0,
+        -12.0,
+        2.0
+      ],
+      "presetId": "",
+      "radius": 1.0,
+      "required": false,
+      "rewardGold": 0,
+      "rewardXp": 0,
+      "size": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "spawnCooldownTicks": 60,
+      "spawnCount": 1,
+      "tag": "player_spawn",
+      "type": "spawnpoint",
+      "visible": true,
+      "yaw": 0.0
+    }
+  ],
+  "environment": {
+    "ambient_color": [
+      1.0,
+      1.0,
+      1.0
+    ],
+    "ambient_intensity": 1.0,
+    "cycle_seconds": 240.0,
+    "day_intensity": 1.0,
+    "daynight_enabled": false,
+    "fog_color": [
+      0.699999988079071,
+      0.800000011920929,
+      1.0
+    ],
+    "fog_density": 0.0020000000949949026,
+    "fog_density_mode": false,
+    "fog_enabled": false,
+    "fog_end_m": 600.0,
+    "fog_start_m": 80.0,
+    "night_intensity": 0.25,
+    "present": true,
+    "rain_enabled": false,
+    "rain_intensity": 1.0,
+    "rain_speed": 1.0,
+    "rain_streak_length": 0.8999999761581421,
+    "rain_wind_x": 0.0,
+    "rain_wind_y": 0.0,
+    "skybox_enabled": true,
+    "skybox_folder": "blue",
+    "skybox_offset_x": 0.0,
+    "skybox_offset_y": 0.0,
+    "skybox_rainbow_speed": 0.10000000149011612,
+    "skybox_rotation_speed": 1.0,
+    "skybox_scale_x": 1.0,
+    "skybox_scale_y": 1.0,
+    "start_hour": 12.0
+  },
+  "generate_whole_world": false,
+  "generation_zones": [],
+  "glb_objects": [],
+  "interactions": [],
+  "npc_presets": [],
+  "object_groups": [],
+  "payload": {
+    "cart_origin": {
+      "position": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "yaw": 0.0
+    },
+    "cart_size": [
+      2.0,
+      1.5,
+      1.0
+    ],
+    "facing_mode": "route",
+    "interaction_box": {
+      "offset": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "rotationEuler": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "size": [
+        3.0,
+        2.25,
+        1.5
+      ]
+    },
+    "route": []
+  },
+  "ropes": [
+    {
+      "enabled": true,
+      "from": "rope_anchor",
+      "id": "rope1",
+      "length": 20.0,
+      "name": "Rope",
+      "to": "rope_hanging"
+    }
+  ],
+  "spawn_manifest": {
+    "complete": false,
+    "entries": []
+  },
+  "vehicles": [],
+  "weapon_overrides": [],
+  "world_mode": "static"
+}

@@ -1,5 +1,6 @@
 {
   "attachments": [],
+  "authored_actors": [],
   "blocks": [],
   "bomb": {
     "defuse_seconds": 5.0,
@@ -30,6 +31,7 @@
       "visible_debug": true
     }
   ],
+  "boolean_parts": [],
   "boost_pads": [],
   "chunks": [],
   "entities": [
@@ -274,6 +276,12 @@
   ],
   "interactions": [],
   "npc_presets": [],
+  "object_groups": [],
+  "ropes": [],
+  "spawn_manifest": {
+    "complete": false,
+    "entries": []
+  },
   "vehicles": [],
   "weapon_overrides": [],
   "world_mode": "static"

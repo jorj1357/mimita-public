@@ -191,3 +191,9 @@ SDK presence implementation is published in game generation 1692 (build attempt 
 ### 2026-12-28T16:19:51.860Z — discord-play-together-planning
 
 Scoped follow-up issue-d93a6284563b covers the requested end-to-end Discord play-together experience and live online counts. Reuse existing presence and join work; this follow-up does not close the broader issue.
+
+## Agent suggestion
+
+### 2026-12-30T19:04:01.570Z — social-integration-plan
+
+Context ctx-bf59c405bbac: User asks to extend content alerts to shorts across YouTube, TikTok and Instagram, live streams and opt-in other creators. Existing YouTube upload worker handles public uploads only. Propose provider-specific detection with shared deduplication and delivery, creator consent and role opt-in. Verify real delivery and platform access before claiming coverage.

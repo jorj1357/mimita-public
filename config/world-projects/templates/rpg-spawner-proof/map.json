@@ -1,0 +1,1585 @@
+{
+  "schema_version": 1,
+  "bomb_sites": [],
+  "bomb": {
+    "plant_seconds": 3.0,
+    "defuse_seconds": 5.0,
+    "explosion_seconds": 40.0
+  },
+  "entities": [
+    {
+      "id": "spawn_player",
+      "name": "Player Spawn",
+      "type": "spawnpoint",
+      "position": [
+        0,
+        -40,
+        2
+      ],
+      "size": [
+        1,
+        1,
+        1
+      ],
+      "yaw": 0,
+      "radius": 1,
+      "enabled": true,
+      "visible": true,
+      "tag": "player_spawn"
+    }
+  ],
+  "blocks": [
+    {
+      "id": "floor_main",
+      "name": "Large Floor",
+      "shape": "box",
+      "position": [
+        0,
+        0,
+        0.25
+      ],
+      "size": [
+        110,
+        110,
+        0.5
+      ],
+      "rotationEuler": [
+        0,
+        0,
+        0
+      ],
+      "material": "assets/textureshq/240sx.png",
+      "faces": [
+        "",
+        "",
+        "",
+        "",
+        "",
+        ""
+      ],
+      "face_uv_scale": [
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "uv_scale": [
+        1.0,
+        1.0
+      ],
+      "color": [
+        0.62,
+        0.7,
+        0.55,
+        1
+      ],
+      "opacity": 1.0,
+      "enabled": true,
+      "collision": true,
+      "anchored": true,
+      "tags": [],
+      "material_preset": "",
+      "profile": []
+    },
+    {
+      "id": "goblin-spawner",
+      "shape": "box",
+      "position": [
+        0,
+        0,
+        1.5
+      ],
+      "size": [
+        1,
+        1,
+        1
+      ],
+      "rotationEuler": [
+        0,
+        0,
+        0
+      ],
+      "color": [
+        0.2,
+        0.9,
+        0.4,
+        1
+      ],
+      "opacity": 1,
+      "enabled": true,
+      "collision": false,
+      "anchored": true
+    },
+    {
+      "id": "radius-00",
+      "shape": "box",
+      "position": [
+        30.0,
+        0.0,
+        0.53
+      ],
+      "size": [
+        3.5,
+        0.18,
+        0.05
+      ],
+      "rotationEuler": [
+        0,
+        0,
+        90.0
+      ],
+      "color": [
+        0.15,
+        0.8,
+        0.4,
+        1
+      ],
+      "opacity": 1,
+      "enabled": true,
+      "collision": false,
+      "anchored": true
+    },
+    {
+      "id": "radius-01",
+      "shape": "box",
+      "position": [
+        29.74334584121431,
+        3.915785766601547,
+        0.53
+      ],
+      "size": [
+        3.5,
+        0.18,
+        0.05
+      ],
+      "rotationEuler": [
+        0,
+        0,
+        97.5
+      ],
+      "color": [
+        0.15,
+        0.8,
+        0.4,
+        1
+      ],
+      "opacity": 1,
+      "enabled": true,
+      "collision": false,
+      "anchored": true
+    },
+    {
+      "id": "radius-02",
+      "shape": "box",
+      "position": [
+        28.97777478867205,
+        7.764571353075622,
+        0.53
+      ],
+      "size": [
+        3.5,
+        0.18,
+        0.05
+      ],
+      "rotationEuler": [
+        0,
+        0,
+        105.0
+      ],
+      "color": [
+        0.15,
+        0.8,
+        0.4,
+        1
+      ],
+      "opacity": 1,
+      "enabled": true,
+      "collision": false,
+      "anchored": true
+    },
+    {
+      "id": "radius-03",
+      "shape": "box",
+      "position": [
+        27.716385975338603,
+        11.480502970952694,
+        0.53
+      ],
+      "size": [
+        3.5,
+        0.18,
+        0.05
+      ],
+      "rotationEuler": [
+        0,
+        0,
+        112.5
+      ],
+      "color": [
+        0.15,
+        0.8,
+        0.4,
+        1
+      ],
+      "opacity": 1,
+      "enabled": true,
+      "collision": false,
+      "anchored": true
+    },
+    {
+      "id": "radius-04",
+      "shape": "box",
+      "position": [
+        25.98076211353316,
+        14.999999999999998,
+        0.53
+      ],
+      "size": [
+        3.5,
+        0.18,
+        0.05
+      ],
+      "rotationEuler": [
+        0,
+        0,
+        120.0
+      ],
+      "color": [
+        0.15,
+        0.8,
+        0.4,
+        1
+      ],
+      "opacity": 1,
+      "enabled": true,
+      "collision": false,
+      "anchored": true
+    },
+    {
+      "id": "radius-05",
+      "shape": "box",
+      "position": [
+        23.800600208737055,
+        18.26284287026162,
+        0.53
+      ],
+      "size": [
+        3.5,
+        0.18,
+        0.05
+      ],
+      "rotationEuler": [
+        0,
+        0,
+        127.5
+      ],
+      "color": [
+        0.15,
+        0.8,
+        0.4,
+        1
+      ],
+      "opacity": 1,
+      "enabled": true,
+      "collision": false,
+      "anchored": true
+    },
+    {
+      "id": "radius-06",
+      "shape": "box",
+      "position": [
+        21.213203435596427,
+        21.213203435596427,
+        0.53
+      ],
+      "size": [
+        3.5,
+        0.18,
+        0.05
+      ],
+      "rotationEuler": [
+        0,
+        0,
+        135.0
+      ],
+      "color": [
+        0.15,
+        0.8,
+        0.4,
+        1
+      ],
+      "opacity": 1,
+      "enabled": true,
+      "collision": false,
+      "anchored": true
+    },
+    {
+      "id": "radius-07",
+      "shape": "box",
+      "position": [
+        18.26284287026162,
+        23.800600208737055,
+        0.53
+      ],
+      "size": [
+        3.5,
+        0.18,
+        0.05
+      ],
+      "rotationEuler": [
+        0,
+        0,
+        142.5
+      ],
+      "color": [
+        0.15,
+        0.8,
+        0.4,
+        1
+      ],
+      "opacity": 1,
+      "enabled": true,
+      "collision": false,
+      "anchored": true
+    },
+    {
+      "id": "radius-08",
+      "shape": "box",
+      "position": [
+        15.000000000000004,
+        25.980762113533157,
+        0.53
+      ],
+      "size": [
+        3.5,
+        0.18,
+        0.05
+      ],
+      "rotationEuler": [
+        0,
+        0,
+        150.0
+      ],
+      "color": [
+        0.15,
+        0.8,
+        0.4,
+        1
+      ],
+      "opacity": 1,
+      "enabled": true,
+      "collision": false,
+      "anchored": true
+    },
+    {
+      "id": "radius-09",
+      "shape": "box",
+      "position": [
+        11.480502970952696,
+        27.716385975338603,
+        0.53
+      ],
+      "size": [
+        3.5,
+        0.18,
+        0.05
+      ],
+      "rotationEuler": [
+        0,
+        0,
+        157.5
+      ],
+      "color": [
+        0.15,
+        0.8,
+        0.4,
+        1
+      ],
+      "opacity": 1,
+      "enabled": true,
+      "collision": false,
+      "anchored": true
+    },
+    {
+      "id": "radius-10",
+      "shape": "box",
+      "position": [
+        7.764571353075622,
+        28.97777478867205,
+        0.53
+      ],
+      "size": [
+        3.5,
+        0.18,
+        0.05
+      ],
+      "rotationEuler": [
+        0,
+        0,
+        165.0
+      ],
+      "color": [
+        0.15,
+        0.8,
+        0.4,
+        1
+      ],
+      "opacity": 1,
+      "enabled": true,
+      "collision": false,
+      "anchored": true
+    },
+    {
+      "id": "radius-11",
+      "shape": "box",
+      "position": [
+        3.915785766601551,
+        29.74334584121431,
+        0.53
+      ],
+      "size": [
+        3.5,
+        0.18,
+        0.05
+      ],
+      "rotationEuler": [
+        0,
+        0,
+        172.5
+      ],
+      "color": [
+        0.15,
+        0.8,
+        0.4,
+        1
+      ],
+      "opacity": 1,
+      "enabled": true,
+      "collision": false,
+      "anchored": true
+    },
+    {
+      "id": "radius-12",
+      "shape": "box",
+      "position": [
+        1.83697019872103e-15,
+        30.0,
+        0.53
+      ],
+      "size": [
+        3.5,
+        0.18,
+        0.05
+      ],
+      "rotationEuler": [
+        0,
+        0,
+        180.0
+      ],
+      "color": [
+        0.15,
+        0.8,
+        0.4,
+        1
+      ],
+      "opacity": 1,
+      "enabled": true,
+      "collision": false,
+      "anchored": true
+    },
+    {
+      "id": "radius-13",
+      "shape": "box",
+      "position": [
+        -3.915785766601548,
+        29.74334584121431,
+        0.53
+      ],
+      "size": [
+        3.5,
+        0.18,
+        0.05
+      ],
+      "rotationEuler": [
+        0,
+        0,
+        187.5
+      ],
+      "color": [
+        0.15,
+        0.8,
+        0.4,
+        1
+      ],
+      "opacity": 1,
+      "enabled": true,
+      "collision": false,
+      "anchored": true
+    },
+    {
+      "id": "radius-14",
+      "shape": "box",
+      "position": [
+        -7.764571353075619,
+        28.97777478867205,
+        0.53
+      ],
+      "size": [
+        3.5,
+        0.18,
+        0.05
+      ],
+      "rotationEuler": [
+        0,
+        0,
+        195.0
+      ],
+      "color": [
+        0.15,
+        0.8,
+        0.4,
+        1
+      ],
+      "opacity": 1,
+      "enabled": true,
+      "collision": false,
+      "anchored": true
+    },
+    {
+      "id": "radius-15",
+      "shape": "box",
+      "position": [
+        -11.480502970952685,
+        27.716385975338607,
+        0.53
+      ],
+      "size": [
+        3.5,
+        0.18,
+        0.05
+      ],
+      "rotationEuler": [
+        0,
+        0,
+        202.5
+      ],
+      "color": [
+        0.15,
+        0.8,
+        0.4,
+        1
+      ],
+      "opacity": 1,
+      "enabled": true,
+      "collision": false,
+      "anchored": true
+    },
+    {
+      "id": "radius-16",
+      "shape": "box",
+      "position": [
+        -14.999999999999993,
+        25.98076211353316,
+        0.53
+      ],
+      "size": [
+        3.5,
+        0.18,
+        0.05
+      ],
+      "rotationEuler": [
+        0,
+        0,
+        210.0
+      ],
+      "color": [
+        0.15,
+        0.8,
+        0.4,
+        1
+      ],
+      "opacity": 1,
+      "enabled": true,
+      "collision": false,
+      "anchored": true
+    },
+    {
+      "id": "radius-17",
+      "shape": "box",
+      "position": [
+        -18.26284287026162,
+        23.800600208737055,
+        0.53
+      ],
+      "size": [
+        3.5,
+        0.18,
+        0.05
+      ],
+      "rotationEuler": [
+        0,
+        0,
+        217.5
+      ],
+      "color": [
+        0.15,
+        0.8,
+        0.4,
+        1
+      ],
+      "opacity": 1,
+      "enabled": true,
+      "collision": false,
+      "anchored": true
+    },
+    {
+      "id": "radius-18",
+      "shape": "box",
+      "position": [
+        -21.213203435596423,
+        21.213203435596427,
+        0.53
+      ],
+      "size": [
+        3.5,
+        0.18,
+        0.05
+      ],
+      "rotationEuler": [
+        0,
+        0,
+        225.0
+      ],
+      "color": [
+        0.15,
+        0.8,
+        0.4,
+        1
+      ],
+      "opacity": 1,
+      "enabled": true,
+      "collision": false,
+      "anchored": true
+    },
+    {
+      "id": "radius-19",
+      "shape": "box",
+      "position": [
+        -23.800600208737052,
+        18.262842870261625,
+        0.53
+      ],
+      "size": [
+        3.5,
+        0.18,
+        0.05
+      ],
+      "rotationEuler": [
+        0,
+        0,
+        232.5
+      ],
+      "color": [
+        0.15,
+        0.8,
+        0.4,
+        1
+      ],
+      "opacity": 1,
+      "enabled": true,
+      "collision": false,
+      "anchored": true
+    },
+    {
+      "id": "radius-20",
+      "shape": "box",
+      "position": [
+        -25.98076211353316,
+        14.999999999999998,
+        0.53
+      ],
+      "size": [
+        3.5,
+        0.18,
+        0.05
+      ],
+      "rotationEuler": [
+        0,
+        0,
+        240.0
+      ],
+      "color": [
+        0.15,
+        0.8,
+        0.4,
+        1
+      ],
+      "opacity": 1,
+      "enabled": true,
+      "collision": false,
+      "anchored": true
+    },
+    {
+      "id": "radius-21",
+      "shape": "box",
+      "position": [
+        -27.716385975338603,
+        11.480502970952697,
+        0.53
+      ],
+      "size": [
+        3.5,
+        0.18,
+        0.05
+      ],
+      "rotationEuler": [
+        0,
+        0,
+        247.5
+      ],
+      "color": [
+        0.15,
+        0.8,
+        0.4,
+        1
+      ],
+      "opacity": 1,
+      "enabled": true,
+      "collision": false,
+      "anchored": true
+    },
+    {
+      "id": "radius-22",
+      "shape": "box",
+      "position": [
+        -28.977774788672047,
+        7.76457135307563,
+        0.53
+      ],
+      "size": [
+        3.5,
+        0.18,
+        0.05
+      ],
+      "rotationEuler": [
+        0,
+        0,
+        255.0
+      ],
+      "color": [
+        0.15,
+        0.8,
+        0.4,
+        1
+      ],
+      "opacity": 1,
+      "enabled": true,
+      "collision": false,
+      "anchored": true
+    },
+    {
+      "id": "radius-23",
+      "shape": "box",
+      "position": [
+        -29.74334584121431,
+        3.9157857666015596,
+        0.53
+      ],
+      "size": [
+        3.5,
+        0.18,
+        0.05
+      ],
+      "rotationEuler": [
+        0,
+        0,
+        262.5
+      ],
+      "color": [
+        0.15,
+        0.8,
+        0.4,
+        1
+      ],
+      "opacity": 1,
+      "enabled": true,
+      "collision": false,
+      "anchored": true
+    },
+    {
+      "id": "radius-24",
+      "shape": "box",
+      "position": [
+        -30.0,
+        3.67394039744206e-15,
+        0.53
+      ],
+      "size": [
+        3.5,
+        0.18,
+        0.05
+      ],
+      "rotationEuler": [
+        0,
+        0,
+        270.0
+      ],
+      "color": [
+        0.15,
+        0.8,
+        0.4,
+        1
+      ],
+      "opacity": 1,
+      "enabled": true,
+      "collision": false,
+      "anchored": true
+    },
+    {
+      "id": "radius-25",
+      "shape": "box",
+      "position": [
+        -29.74334584121431,
+        -3.915785766601553,
+        0.53
+      ],
+      "size": [
+        3.5,
+        0.18,
+        0.05
+      ],
+      "rotationEuler": [
+        0,
+        0,
+        277.5
+      ],
+      "color": [
+        0.15,
+        0.8,
+        0.4,
+        1
+      ],
+      "opacity": 1,
+      "enabled": true,
+      "collision": false,
+      "anchored": true
+    },
+    {
+      "id": "radius-26",
+      "shape": "box",
+      "position": [
+        -28.97777478867205,
+        -7.764571353075624,
+        0.53
+      ],
+      "size": [
+        3.5,
+        0.18,
+        0.05
+      ],
+      "rotationEuler": [
+        0,
+        0,
+        285.0
+      ],
+      "color": [
+        0.15,
+        0.8,
+        0.4,
+        1
+      ],
+      "opacity": 1,
+      "enabled": true,
+      "collision": false,
+      "anchored": true
+    },
+    {
+      "id": "radius-27",
+      "shape": "box",
+      "position": [
+        -27.716385975338607,
+        -11.48050297095269,
+        0.53
+      ],
+      "size": [
+        3.5,
+        0.18,
+        0.05
+      ],
+      "rotationEuler": [
+        0,
+        0,
+        292.5
+      ],
+      "color": [
+        0.15,
+        0.8,
+        0.4,
+        1
+      ],
+      "opacity": 1,
+      "enabled": true,
+      "collision": false,
+      "anchored": true
+    },
+    {
+      "id": "radius-28",
+      "shape": "box",
+      "position": [
+        -25.980762113533164,
+        -14.999999999999991,
+        0.53
+      ],
+      "size": [
+        3.5,
+        0.18,
+        0.05
+      ],
+      "rotationEuler": [
+        0,
+        0,
+        300.0
+      ],
+      "color": [
+        0.15,
+        0.8,
+        0.4,
+        1
+      ],
+      "opacity": 1,
+      "enabled": true,
+      "collision": false,
+      "anchored": true
+    },
+    {
+      "id": "radius-29",
+      "shape": "box",
+      "position": [
+        -23.800600208737055,
+        -18.26284287026162,
+        0.53
+      ],
+      "size": [
+        3.5,
+        0.18,
+        0.05
+      ],
+      "rotationEuler": [
+        0,
+        0,
+        307.5
+      ],
+      "color": [
+        0.15,
+        0.8,
+        0.4,
+        1
+      ],
+      "opacity": 1,
+      "enabled": true,
+      "collision": false,
+      "anchored": true
+    },
+    {
+      "id": "radius-30",
+      "shape": "box",
+      "position": [
+        -21.213203435596437,
+        -21.213203435596412,
+        0.53
+      ],
+      "size": [
+        3.5,
+        0.18,
+        0.05
+      ],
+      "rotationEuler": [
+        0,
+        0,
+        315.0
+      ],
+      "color": [
+        0.15,
+        0.8,
+        0.4,
+        1
+      ],
+      "opacity": 1,
+      "enabled": true,
+      "collision": false,
+      "anchored": true
+    },
+    {
+      "id": "radius-31",
+      "shape": "box",
+      "position": [
+        -18.262842870261625,
+        -23.80060020873705,
+        0.53
+      ],
+      "size": [
+        3.5,
+        0.18,
+        0.05
+      ],
+      "rotationEuler": [
+        0,
+        0,
+        322.5
+      ],
+      "color": [
+        0.15,
+        0.8,
+        0.4,
+        1
+      ],
+      "opacity": 1,
+      "enabled": true,
+      "collision": false,
+      "anchored": true
+    },
+    {
+      "id": "radius-32",
+      "shape": "box",
+      "position": [
+        -15.000000000000014,
+        -25.980762113533153,
+        0.53
+      ],
+      "size": [
+        3.5,
+        0.18,
+        0.05
+      ],
+      "rotationEuler": [
+        0,
+        0,
+        330.0
+      ],
+      "color": [
+        0.15,
+        0.8,
+        0.4,
+        1
+      ],
+      "opacity": 1,
+      "enabled": true,
+      "collision": false,
+      "anchored": true
+    },
+    {
+      "id": "radius-33",
+      "shape": "box",
+      "position": [
+        -11.480502970952685,
+        -27.716385975338607,
+        0.53
+      ],
+      "size": [
+        3.5,
+        0.18,
+        0.05
+      ],
+      "rotationEuler": [
+        0,
+        0,
+        337.5
+      ],
+      "color": [
+        0.15,
+        0.8,
+        0.4,
+        1
+      ],
+      "opacity": 1,
+      "enabled": true,
+      "collision": false,
+      "anchored": true
+    },
+    {
+      "id": "radius-34",
+      "shape": "box",
+      "position": [
+        -7.764571353075619,
+        -28.97777478867205,
+        0.53
+      ],
+      "size": [
+        3.5,
+        0.18,
+        0.05
+      ],
+      "rotationEuler": [
+        0,
+        0,
+        345.0
+      ],
+      "color": [
+        0.15,
+        0.8,
+        0.4,
+        1
+      ],
+      "opacity": 1,
+      "enabled": true,
+      "collision": false,
+      "anchored": true
+    },
+    {
+      "id": "radius-35",
+      "shape": "box",
+      "position": [
+        -3.915785766601549,
+        -29.74334584121431,
+        0.53
+      ],
+      "size": [
+        3.5,
+        0.18,
+        0.05
+      ],
+      "rotationEuler": [
+        0,
+        0,
+        352.5
+      ],
+      "color": [
+        0.15,
+        0.8,
+        0.4,
+        1
+      ],
+      "opacity": 1,
+      "enabled": true,
+      "collision": false,
+      "anchored": true
+    },
+    {
+      "id": "radius-36",
+      "shape": "box",
+      "position": [
+        -5.510910596163089e-15,
+        -30.0,
+        0.53
+      ],
+      "size": [
+        3.5,
+        0.18,
+        0.05
+      ],
+      "rotationEuler": [
+        0,
+        0,
+        360.0
+      ],
+      "color": [
+        0.15,
+        0.8,
+        0.4,
+        1
+      ],
+      "opacity": 1,
+      "enabled": true,
+      "collision": false,
+      "anchored": true
+    },
+    {
+      "id": "radius-37",
+      "shape": "box",
+      "position": [
+        3.915785766601538,
+        -29.743345841214314,
+        0.53
+      ],
+      "size": [
+        3.5,
+        0.18,
+        0.05
+      ],
+      "rotationEuler": [
+        0,
+        0,
+        367.5
+      ],
+      "color": [
+        0.15,
+        0.8,
+        0.4,
+        1
+      ],
+      "opacity": 1,
+      "enabled": true,
+      "collision": false,
+      "anchored": true
+    },
+    {
+      "id": "radius-38",
+      "shape": "box",
+      "position": [
+        7.764571353075609,
+        -28.977774788672054,
+        0.53
+      ],
+      "size": [
+        3.5,
+        0.18,
+        0.05
+      ],
+      "rotationEuler": [
+        0,
+        0,
+        375.0
+      ],
+      "color": [
+        0.15,
+        0.8,
+        0.4,
+        1
+      ],
+      "opacity": 1,
+      "enabled": true,
+      "collision": false,
+      "anchored": true
+    },
+    {
+      "id": "radius-39",
+      "shape": "box",
+      "position": [
+        11.480502970952674,
+        -27.71638597533861,
+        0.53
+      ],
+      "size": [
+        3.5,
+        0.18,
+        0.05
+      ],
+      "rotationEuler": [
+        0,
+        0,
+        382.5
+      ],
+      "color": [
+        0.15,
+        0.8,
+        0.4,
+        1
+      ],
+      "opacity": 1,
+      "enabled": true,
+      "collision": false,
+      "anchored": true
+    },
+    {
+      "id": "radius-40",
+      "shape": "box",
+      "position": [
+        15.000000000000004,
+        -25.980762113533157,
+        0.53
+      ],
+      "size": [
+        3.5,
+        0.18,
+        0.05
+      ],
+      "rotationEuler": [
+        0,
+        0,
+        390.0
+      ],
+      "color": [
+        0.15,
+        0.8,
+        0.4,
+        1
+      ],
+      "opacity": 1,
+      "enabled": true,
+      "collision": false,
+      "anchored": true
+    },
+    {
+      "id": "radius-41",
+      "shape": "box",
+      "position": [
+        18.262842870261597,
+        -23.800600208737073,
+        0.53
+      ],
+      "size": [
+        3.5,
+        0.18,
+        0.05
+      ],
+      "rotationEuler": [
+        0,
+        0,
+        397.49999999999994
+      ],
+      "color": [
+        0.15,
+        0.8,
+        0.4,
+        1
+      ],
+      "opacity": 1,
+      "enabled": true,
+      "collision": false,
+      "anchored": true
+    },
+    {
+      "id": "radius-42",
+      "shape": "box",
+      "position": [
+        21.21320343559642,
+        -21.21320343559643,
+        0.53
+      ],
+      "size": [
+        3.5,
+        0.18,
+        0.05
+      ],
+      "rotationEuler": [
+        0,
+        0,
+        405.0
+      ],
+      "color": [
+        0.15,
+        0.8,
+        0.4,
+        1
+      ],
+      "opacity": 1,
+      "enabled": true,
+      "collision": false,
+      "anchored": true
+    },
+    {
+      "id": "radius-43",
+      "shape": "box",
+      "position": [
+        23.80060020873705,
+        -18.26284287026163,
+        0.53
+      ],
+      "size": [
+        3.5,
+        0.18,
+        0.05
+      ],
+      "rotationEuler": [
+        0,
+        0,
+        412.5
+      ],
+      "color": [
+        0.15,
+        0.8,
+        0.4,
+        1
+      ],
+      "opacity": 1,
+      "enabled": true,
+      "collision": false,
+      "anchored": true
+    },
+    {
+      "id": "radius-44",
+      "shape": "box",
+      "position": [
+        25.980762113533153,
+        -15.000000000000014,
+        0.53
+      ],
+      "size": [
+        3.5,
+        0.18,
+        0.05
+      ],
+      "rotationEuler": [
+        0,
+        0,
+        420.0
+      ],
+      "color": [
+        0.15,
+        0.8,
+        0.4,
+        1
+      ],
+      "opacity": 1,
+      "enabled": true,
+      "collision": false,
+      "anchored": true
+    },
+    {
+      "id": "radius-45",
+      "shape": "box",
+      "position": [
+        27.716385975338607,
+        -11.480502970952687,
+        0.53
+      ],
+      "size": [
+        3.5,
+        0.18,
+        0.05
+      ],
+      "rotationEuler": [
+        0,
+        0,
+        427.5
+      ],
+      "color": [
+        0.15,
+        0.8,
+        0.4,
+        1
+      ],
+      "opacity": 1,
+      "enabled": true,
+      "collision": false,
+      "anchored": true
+    },
+    {
+      "id": "radius-46",
+      "shape": "box",
+      "position": [
+        28.977774788672043,
+        -7.764571353075647,
+        0.53
+      ],
+      "size": [
+        3.5,
+        0.18,
+        0.05
+      ],
+      "rotationEuler": [
+        0,
+        0,
+        434.99999999999994
+      ],
+      "color": [
+        0.15,
+        0.8,
+        0.4,
+        1
+      ],
+      "opacity": 1,
+      "enabled": true,
+      "collision": false,
+      "anchored": true
+    },
+    {
+      "id": "radius-47",
+      "shape": "box",
+      "position": [
+        29.74334584121431,
+        -3.9157857666015508,
+        0.53
+      ],
+      "size": [
+        3.5,
+        0.18,
+        0.05
+      ],
+      "rotationEuler": [
+        0,
+        0,
+        442.5
+      ],
+      "color": [
+        0.15,
+        0.8,
+        0.4,
+        1
+      ],
+      "opacity": 1,
+      "enabled": true,
+      "collision": false,
+      "anchored": true
+    }
+  ],
+  "vehicles": [],
+  "glb_objects": [],
+  "chunks": [],
+  "attachments": [
+    {
+      "id": "goblin-spawner-script",
+      "name": "Goblin Spawner",
+      "type": "Script",
+      "parent_kind": "block",
+      "parent_id": "goblin-spawner",
+      "child_kind": "",
+      "child_id": "",
+      "local_position": [
+        0,
+        0,
+        0
+      ],
+      "local_rotation": [
+        0,
+        0,
+        0
+      ],
+      "local_scale": [
+        1,
+        1,
+        1
+      ],
+      "value": "-- @bind world\n-- @context server\n-- @capabilities actor.get_state, actor.spawn, log.event, on_tick, world.find_actors\n-- R-MONSTER-SPAWNER-01\n-- Attach this server Script to an anchored map Part. Project scripts may\n-- also supply explicit positions in the spawners table below.\n\n-- Reusable definitions. A role supplies native defaults. A template can also\n-- supply an authored NPC appearance. Supported fields can be overridden here.\nlocal monsters = {\n    goblin = {\n        name = \"Camp Goblin\",\n        role = \"goblin\",\n        team = 1, -- RPG monsters; players are team 0.\n        -- template = \"your_npc_template_id\",\n        -- hp = 100,\n        -- behavior = \"your_behavior_profile\",\n        -- difficulty = 1,\n    },\n}\n\nlocal spawners = {\n    {\n        id = \"rpg2012_goblin_camp\",\n        mode = \"proximity\", -- \"proximity\" or \"population\"\n        monster = \"goblin\",\n        position = { x = 0, y = -30, z = 4.150003433227539 },\n        radius = 12,\n        count = 1,\n        respawn_ticks = 60,\n        -- Optional existing monster_zone for kill rewards.\n        spawn_zone = \"rpg2012_goblin_reward_10\",\n    },\n    -- Add another entry with mode = \"population\" to keep count alive anywhere.\n}\n\n-- A copied Part and Script automatically use the copied Part's position.\nif script and script.parent then\n    spawners = {{\n        id = script.parent.id,\n        mode = \"proximity\",\n        monster = \"goblin\",\n        position = { x = script.parent.x, y = script.parent.y, z = script.parent.z },\n        radius = 30,\n        count = 10,\n        respawn_ticks = 180,\n    }}\nend\n\nlocal states = {}\nlocal tick = 0\n\nlocal function spawn(state)\n    local config = state.config\n    local monster = monsters[config.monster]\n    if not monster then return false end\n    local p = config.position\n    local slot = state.sequence % state.count\n    local angle = slot * 2.399963229728653\n    local distance = 2 + math.sqrt(slot) * 1.5\n    local id = mimita.actor.spawn({\n        name = state.actorName,\n        role = monster.role,\n        template = monster.template,\n        hp = monster.hp,\n        behavior = monster.behavior,\n        difficulty = monster.difficulty,\n        team = monster.team,\n        position = {\n            x = p.x + math.cos(angle) * distance,\n            y = p.y + math.sin(angle) * distance,\n            z = p.z,\n        },\n        spawn_zone = config.spawn_zone,\n    })\n    if not id or id <= 0 then return false end\n    state.alive[id] = true\n    state.sequence = state.sequence + 1\n    return id\nend\n\nfor _, config in ipairs(spawners) do\n    local monster = monsters[config.monster]\n    local actorName = (monster and monster.name or config.monster) .. \" [\" .. config.id .. \"]\"\n    local state = {\n        config = config, alive = {}, sequence = 0,\n        count = math.max(1, math.floor(config.count or 1)),\n        delay = math.max(60, math.floor(config.respawn_ticks or 60)),\n        nextSpawn = 0, status = \"\", actorName = actorName,\n    }\n    -- Adopt this spawner's surviving actors after a script reload.\n    for _, id in ipairs(mimita.world.find_actors({ kind = \"npc\", name = actorName })) do\n        local actor = mimita.actor.get_state(id)\n        if actor and actor.alive and actor.name == actorName then\n            state.alive[id] = true\n            state.sequence = state.sequence + 1\n        end\n    end\n    table.insert(states, state)\nend\n\nlocal function nearest_player(p)\n    local nearest = math.huge\n    for _, id in ipairs(mimita.world.find_actors({ kind = \"player\" })) do\n        local actor = mimita.actor.get_state(id)\n        if actor and actor.alive then\n            local dx, dy, dz = actor.x - p.x, actor.y - p.y, actor.z - p.z\n            nearest = math.min(nearest, math.sqrt(dx*dx + dy*dy + dz*dz))\n        end\n    end\n    return nearest\nend\n\nmimita.on_tick(function()\n    tick = tick + 1\n    -- Check once per second. A single server script owns each population.\n    if tick % 60 ~= 0 then return end\n    for _, state in ipairs(states) do\n        local config = state.config\n        local living = 0\n        for id in pairs(state.alive) do\n            local actor = mimita.actor.get_state(id)\n            if actor and actor.alive then\n                living = living + 1\n            else\n                state.alive[id] = nil\n            end\n        end\n        local distance = nearest_player(config.position)\n        local inRange = config.mode == \"population\" or distance <= (config.radius or 12)\n        local status = not inRange and \"outside\" or\n            (living >= state.count and \"at_limit\" or \"active\")\n        if status ~= state.status then\n            state.status = status\n            mimita.log.event(\"monster-spawner.status\", {\n                spawner = config.id, status = status, living = living,\n                limit = state.count, radius = config.radius or 12,\n                nearest_distance = distance < math.huge and distance or -1,\n            })\n        end\n        if inRange and living < state.count and tick >= state.nextSpawn then\n            local id = spawn(state)\n            state.nextSpawn = tick + state.delay\n            if id then\n                mimita.log.event(\"monster-spawner.spawned\", {\n                    spawner = config.id, actor = id, living = living + 1,\n                    limit = state.count, nearest_distance = distance < math.huge and distance or -1,\n                })\n            end\n        end\n    end\nend)\n",
+      "anchored": true
+    }
+  ],
+  "generation_zones": [],
+  "npc_presets": [],
+  "weapon_overrides": [],
+  "interactions": [],
+  "arena": {
+    "goals": []
+  },
+  "payload": {
+    "has_cart_origin": false,
+    "route": []
+  },
+  "environment": {
+    "present": true,
+    "ambient_color": [
+      1,
+      1,
+      1
+    ],
+    "ambient_intensity": 1.0,
+    "daynight_enabled": false,
+    "start_hour": 12.0,
+    "cycle_seconds": 240.0,
+    "day_intensity": 1.0,
+    "night_intensity": 0.25,
+    "fog_enabled": false,
+    "fog_color": [
+      0.7,
+      0.8,
+      1.0
+    ],
+    "fog_density": 0.002,
+    "fog_density_mode": false,
+    "fog_start_m": 80.0,
+    "fog_end_m": 600.0,
+    "skybox_enabled": true,
+    "skybox_folder": "blue",
+    "rain_enabled": false
+  },
+  "world_mode": "static",
+  "generate_whole_world": false
+}

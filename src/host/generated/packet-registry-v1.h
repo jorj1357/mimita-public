@@ -112,8 +112,11 @@ inline constexpr Entry kEntries[] = {
     {89, "PACKET_HOLD_STATE", Path::Dll, Path::Dll, false, true},
     {90, "PACKET_IMPACT_SOUND", Path::Dll, Path::Dll, false, true},
     {91, "PACKET_LUAU_SNAPSHOT", Path::Dll, Path::Dll, false, true},
+    {92, "PACKET_LUAU_CLIENT_REQUEST", Path::Dll, Path::Dll, true, false},
+    {93, "PACKET_LUAU_SESSION_REQUEST", Path::Dll, Path::Dll, true, false},
+    {94, "PACKET_LUAU_SESSION_RESULT", Path::Dll, Path::Dll, false, true},
 };
-inline constexpr std::size_t kEntryCount = 89;
+inline constexpr std::size_t kEntryCount = 92;
 
 inline const Entry* find(std::uint16_t id) {
     for (const Entry& entry : kEntries) {

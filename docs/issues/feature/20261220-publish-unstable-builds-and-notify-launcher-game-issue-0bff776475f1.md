@@ -1418,3 +1418,9 @@ All requested local areas now PASS (no production keys, no public publication):
 
 Files: devscripts/dev_loop/gui.py, release_publishing.py, release_publishing_worker.py, devscripts/release_inventory.py, release_builder.py, devscripts/quality/prove_update_experience.py, prove_update_ui.py, prove_update_combined.py, prove_update_mutations.py, prove_release_publishing_gui.py, update_combined_game_wrapper.py, launcher/main.cpp, launcher/updater_stage1.h, src/engine/engine-tick.cpp, docs/specs/distribution/distribution.md, docs/operations/distribution/release-publishing.md, docs/evidence/distribution/*, changelog 2026-12-27/20261227_1720-automatic-updater-ux.md, handoff 2026-12-27-updater-proof-release-publishing-handoff.md.
 Future push notifications recorded as later milestone in distribution spec; periodic checks remain fallback. Production signing/bootstrap/public Windows rollout remains unverified; user to set up keys/custodian, embed reviewed public key, bootstrap launcher, authorize first release.
+
+## Agent suggestion
+
+### 2026-12-30T19:04:01.774Z — social-integration-plan
+
+Context ctx-bf59c405bbac: User proposes unstable as default, a 15-second cancellable update countdown and one simple installer. Current defaults are stable and ask; auto_safe_menu is opt-in. Recommend explicitly deciding channel default and countdown safety before changing policy. Website currently falls back to ZIP if launcher asset absent. Reuse existing launcher and immutable versions; no running executable replacement.

@@ -1,0 +1,216 @@
+{
+  "schema_version": 1,
+  "proof_grade": true,
+  "launch": {
+    "profile": "rpg-grasslands",
+    "launch_mode": "82",
+    "map": "grasslands",
+    "visibility": "visible",
+    "run_scope": "isolated",
+    "reuse_matching_run": false
+  },
+  "timeout_seconds": 180,
+  "id": "aimtrainer_mp_scope_render_rate_v1",
+  "description": "P20/P21 render-rate independence: same scope charge/fire flow at low render resolution; full charge still first occurs at 60 server ticks and fires body 75 when charge_before=60; no client frame advances charge.",
+  "setup": [
+    {
+      "id": "wait_connected",
+      "wait_for_event": "network.client.join.accepted",
+      "timeout_seconds": 60
+    },
+    {
+      "id": "pin_resolution",
+      "command": "resolution",
+      "args": [
+        "1"
+      ],
+      "delay_ms_after": 1000
+    },
+    {
+      "id": "template",
+      "command": "creator_template",
+      "args": [
+        "aimtrainer_mp_scope_rr",
+        "aimtrainer"
+      ],
+      "delay_ms_after": 5000
+    },
+    {
+      "id": "scenario_config",
+      "command": "aimtool",
+      "args": [
+        "scenario",
+        "aimtrainer_mp_scope_rr",
+        "scope"
+      ],
+      "delay_ms_after": 1000
+    },
+    {
+      "id": "open",
+      "command": "worldproject",
+      "args": [
+        "open",
+        "aimtrainer_mp_scope_rr"
+      ],
+      "delay_ms_after": 6500
+    },
+    {
+      "id": "play_local",
+      "command": "mapeditor",
+      "args": [
+        "play_local",
+        "aimtrainer_mp_scope_rr"
+      ],
+      "delay_ms_after": 12000
+    },
+    {
+      "id": "await_mode",
+      "wait_for_event": "luau.script.event",
+      "where": {
+        "name": "aim.mode.started"
+      },
+      "timeout_seconds": 40
+    },
+    {
+      "id": "await_scoped_equipped",
+      "wait_for_event": "luau.tool.equipped",
+      "where": {
+        "tool": "scoped",
+        "actor_kind": "player"
+      },
+      "timeout_seconds": 30
+    },
+    {
+      "id": "settle",
+      "wait_seconds": 2.0
+    }
+  ],
+  "steps": [
+    {
+      "id": "aim_torso",
+      "command": "agent.aim",
+      "args": [
+        "0",
+        "2",
+        "2.4"
+      ],
+      "delay_ms_after": 1000
+    },
+    {
+      "id": "scope_on",
+      "command": "aimtool",
+      "args": [
+        "press",
+        "host",
+        "scope"
+      ],
+      "delay_ms_after": 350
+    },
+    {
+      "id": "wait_full",
+      "wait_seconds": 1.4
+    },
+    {
+      "id": "full_fire_press",
+      "command": "aimtool",
+      "args": [
+        "press",
+        "host",
+        "fire"
+      ],
+      "delay_ms_after": 350
+    },
+    {
+      "id": "full_fire_release",
+      "command": "aimtool",
+      "args": [
+        "release",
+        "host",
+        "fire"
+      ],
+      "delay_ms_after": 500
+    },
+    {
+      "id": "scope_off",
+      "command": "aimtool",
+      "args": [
+        "release",
+        "host",
+        "scope"
+      ],
+      "delay_ms_after": 400
+    },
+    {
+      "id": "screenshot",
+      "command": "screenshot_at_tick",
+      "args": [
+        "now",
+        "aimtrainer_mp_scope_rr"
+      ],
+      "delay_ms_after": 300
+    }
+  ],
+  "assertions": [
+    {
+      "id": "A-EQUIPPED",
+      "type": "event_present",
+      "event": "luau.tool.equipped",
+      "where": {
+        "tool": "scoped",
+        "actor_kind": "player"
+      }
+    },
+    {
+      "id": "A-CHARGED-FULL",
+      "type": "event_present",
+      "event": "luau.tool.scope.charged",
+      "where": {
+        "tool": "scoped",
+        "full": true,
+        "elapsed": 60
+      }
+    },
+    {
+      "id": "A-FULL-BODY-75",
+      "type": "event_field_equals",
+      "event": "luau.tool.scope.fired",
+      "field": "damage_requested",
+      "equals": 75,
+      "where": {
+        "tool": "scoped",
+        "scoped": true,
+        "region": "body",
+        "charge_before": 60
+      }
+    },
+    {
+      "id": "A-RESET",
+      "type": "event_field_equals",
+      "event": "luau.tool.scope.fired",
+      "field": "charge_after",
+      "equals": 0,
+      "where": {
+        "tool": "scoped",
+        "scoped": true
+      }
+    },
+    {
+      "id": "A-PUNCH",
+      "type": "event_present",
+      "event": "luau.tool.view_punch",
+      "where": {
+        "cause": "fire"
+      }
+    },
+    {
+      "id": "A-NO-MISMATCH",
+      "type": "event_absent",
+      "event": "luau.tool.scope.damage_mismatch"
+    },
+    {
+      "id": "A-NO-CRASH",
+      "type": "event_absent",
+      "event": "process.crash"
+    }
+  ]
+}

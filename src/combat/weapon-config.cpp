@@ -126,10 +126,30 @@ WeaponConfig::WeaponConfig() {
 }
 
 const WeaponViewModelConfig* WeaponConfig::get(const std::string& weaponId) const {
+    auto overrideIt = mOverrides.find(weaponId);
+    if (overrideIt != mOverrides.end())
+        return &overrideIt->second;
     if (!mLoaded) return nullptr;
     auto it = mConfigs.find(weaponId);
     if (it == mConfigs.end()) return nullptr;
     return &it->second;
+}
+
+void WeaponConfig::setOverride(const std::string& weaponId,
+                               const WeaponViewModelConfig& cfg)
+{
+    if (weaponId.empty()) return;
+    mOverrides[weaponId] = cfg;
+}
+
+bool WeaponConfig::clearOverride(const std::string& weaponId)
+{
+    return mOverrides.erase(weaponId) > 0;
+}
+
+void WeaponConfig::clearOverrides()
+{
+    mOverrides.clear();
 }
 
 void WeaponConfig::reloadNow() {

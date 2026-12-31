@@ -1775,6 +1775,124 @@ void npcClearScriptMoveInput(NpcSystem& system, std::uint32_t npcId)
     }
 }
 
+namespace
+{
+struct ScriptCombatInputState
+{
+    bool active = false;
+    std::uint64_t decisionId = 0;
+    std::string scriptId;
+    std::string sourceHash;
+    std::uint32_t requestTick = 0;
+    std::uint32_t targetId = 0;
+    bool fire = false;
+    std::uint32_t expiresTick = 0;
+};
+std::unordered_map<std::uint32_t, ScriptCombatInputState> gScriptCombatInputs;
+
+void emitScriptCombatOutcome(std::uint32_t actorId,
+                             const ScriptCombatInputState& state,
+                             const char* outcome, const char* reason)
+{
+    StructuredLogger::instance().writeEvent(
+        StructuredCategory::NpcCombat, StructuredLevel::Important,
+        "npc.combat-input.outcome", std::to_string(actorId), reason,
+        state.requestTick,
+        nlohmann::json{
+            {"actor", actorId},
+            {"outcome", outcome},
+            {"reason", reason},
+            {"decision_id", state.decisionId},
+            {"script_id", state.scriptId},
+            {"source_hash", state.sourceHash},
+            {"target_id", state.targetId},
+            {"fire", state.fire},
+            {"request_tick", state.requestTick}},
+        __FILE__, __LINE__, __FUNCTION__);
+}
+} // namespace
+
+bool npcScriptCombatInputActive(std::uint32_t npcId, std::uint32_t tick,
+                                std::uint32_t& targetId, bool& fire)
+{
+    auto it = gScriptCombatInputs.find(npcId);
+    if (it == gScriptCombatInputs.end() || !it->second.active)
+        return false;
+    ScriptCombatInputState& state = it->second;
+    if (tick >= state.expiresTick)
+    {
+        emitScriptCombatOutcome(npcId, state, "expired",
+                                "duration_elapsed");
+        state.active = false;
+        return false;
+    }
+    targetId = state.targetId;
+    fire = state.fire;
+    return true;
+}
+
+bool npcSetScriptCombatInput(NpcSystem& system, std::uint32_t npcId,
+                             const NpcScriptCombatRequest& request)
+{
+    for (Npc& npc : system.all())
+    {
+        if (npc.id != npcId)
+            continue;
+        if (gScriptCombatInputs.size() > 4096)
+            gScriptCombatInputs.clear();
+        ScriptCombatInputState& previous = gScriptCombatInputs[npcId];
+        if (previous.active)
+            emitScriptCombatOutcome(npcId, previous, "replaced",
+                                    "newer_combat_input");
+        ScriptCombatInputState state;
+        state.active = true;
+        state.decisionId = request.decisionId;
+        state.scriptId = request.scriptId;
+        state.sourceHash = request.sourceHash;
+        state.requestTick = request.requestTick;
+        state.targetId = request.targetId;
+        state.fire = request.fire;
+        state.expiresTick = request.requestTick +
+            static_cast<std::uint32_t>(std::max(1, request.ticks));
+        gScriptCombatInputs[npcId] = state;
+        StructuredLogger::instance().writeEvent(
+            StructuredCategory::NpcCombat, StructuredLevel::Important,
+            "npc.combat-input.applied", std::to_string(npcId),
+            "script_combat_input", request.requestTick,
+            nlohmann::json{
+                {"actor", npcId},
+                {"decision_id", state.decisionId},
+                {"script_id", state.scriptId},
+                {"source_hash", state.sourceHash},
+                {"target_id", state.targetId},
+                {"fire", state.fire},
+                {"ticks_remaining", request.ticks},
+                {"request_tick", state.requestTick},
+                {"team", npc.body.matchTeam}},
+            __FILE__, __LINE__, __FUNCTION__);
+        return true;
+    }
+    return false;
+}
+
+void npcClearScriptCombatInput(NpcSystem& system, std::uint32_t npcId)
+{
+    for (Npc& npc : system.all())
+    {
+        if (npc.id != npcId)
+            continue;
+        auto it = gScriptCombatInputs.find(npcId);
+        if (it != gScriptCombatInputs.end())
+        {
+            if (it->second.active)
+                emitScriptCombatOutcome(npcId, it->second, "cleared",
+                                        "script_clear_combat_input");
+            gScriptCombatInputs.erase(it);
+        }
+        return;
+    }
+}
+
 void NpcSystem::clearGoal(std::uint32_t npcId)
 {
     for (Npc& npc : npcs)
@@ -3573,6 +3691,8 @@ void NpcSystem::updateOneNpc(Npc& npc, const World& world,
         }
         if (!risingRoute && npc.sensors.touchFloor &&
             !npc.staggeredNavResult.hasGap &&
+            !npc.body.movementState().ladder.attached &&
+            npc.staggeredNavResult.capability != NavCapability::Ladder &&
             (!intendedDrop || voidDrop) &&
             glm::length(npc.staggeredNavResult.dir) > 0.01f)
         {
@@ -3804,6 +3924,8 @@ void NpcSystem::updateOneNpc(Npc& npc, const World& world,
     // hop on every cooldown; that produced constant jumping at walls.
     if (npc.sensors.touchFloor && !jump && npc.jumpCooldown <= 0.0f &&
         !navHasPathThisTick && !npc.navigator.areaEscapeActive &&
+        !npc.body.movementState().ladder.attached &&
+        npc.staggeredNavResult.capability != NavCapability::Ladder &&
         glm::length(moveDir) > 0.1f && NpcNavigation::isStuck(npc))
     {
         jump = true;
@@ -3818,6 +3940,8 @@ void NpcSystem::updateOneNpc(Npc& npc, const World& world,
         const NpcDifficultySettings& hopCfg = NpcDifficultyConfig::instance().settings();
         if (!jump && hopCfg.lowObstacleJumpEnabled && npc.sensors.touchFloor &&
             npc.jumpCooldown <= 0.0f && glm::length(moveDir) > 0.1f &&
+            !npc.body.movementState().ladder.attached &&
+            npc.staggeredNavResult.capability != NavCapability::Ladder &&
             NpcNavigation::lowObstacleAhead(npc, moveDir, world,
                 hopCfg.lowObstacleProbe, hopCfg.lowObstacleLowOffset,
                 hopCfg.lowObstacleHighOffset, nearCandidates))
@@ -3832,7 +3956,9 @@ void NpcSystem::updateOneNpc(Npc& npc, const World& world,
     // the shared contact reset can chain the climb. Airborne orbit risk is
     // bounded by the wall probe and the moveDir requirement.
     if (npc.sensors.touchFloor && !jump &&
-        !npc.navigator.areaEscapeActive && glm::length(moveDir) > 0.1f)
+        !npc.navigator.areaEscapeActive && glm::length(moveDir) > 0.1f &&
+        !npc.body.movementState().ladder.attached &&
+        npc.staggeredNavResult.capability != NavCapability::Ladder)
     {
         glm::vec3 wallNormal;
         if (NpcNavigation::isClimbableWall(npc, moveDir, world, wallNormal, nearCandidates))
@@ -3906,6 +4032,8 @@ void NpcSystem::updateOneNpc(Npc& npc, const World& world,
     const bool safeObjectiveRushRoute = npc.staggeredNavResult.valid &&
         npc.staggeredNavResult.hasPath && !npc.staggeredNavResult.planFailed &&
         !npc.staggeredNavResult.blocked && !npc.movementStuckEpisodeActive &&
+        !npc.body.movementState().ladder.attached &&
+        npc.staggeredNavResult.capability != NavCapability::Ladder &&
         !NpcNavigation::isStuck(npc) && npc.stateMachine.stuckTimer <= 0.0f &&
         !npc.navigator.localCorrectionActive &&
         !npc.navigator.areaEscapeActive && !npc.navigator.backtrackActive &&
@@ -4048,12 +4176,19 @@ void NpcSystem::updateOneNpc(Npc& npc, const World& world,
         {
             const auto& navCfg = NpcDifficultyConfig::instance().settings();
             const glm::vec3 requestedDir = moveDir;
+            // On a ladder route the shared ladder runtime owns the face snap
+            // and climb; wall avoidance/turning must not pull the actor off
+            // the ladder plane or launch an obstacle jump.
+            const bool ladderSteering =
+                npc.body.movementState().ladder.attached ||
+                npc.staggeredNavResult.capability == NavCapability::Ladder;
             // Objective travel has no visible target, so the combat-only
             // correction consumer below does not run. Keep following the
             // navigator's saved local correction here; otherwise the route
             // direction is restored next tick and can repeatedly point into
             // the same corner.
-            const bool requestedBlocked = navCfg.wallAvoidanceEnabled &&
+            const bool requestedBlocked = !ladderSteering &&
+                navCfg.wallAvoidanceEnabled &&
                 NpcNavigation::obstacleInDirection(
                     npc, requestedDir, navCfg.wallCastDistance, world, nearCandidates);
             if (!npc.sensors.hasTarget && npc.navigator.localCorrectionActive) {
@@ -4070,7 +4205,8 @@ void NpcSystem::updateOneNpc(Npc& npc, const World& world,
                 }
             }
             const glm::vec3 steeringBefore = moveDir;
-            moveDir = NpcNavigation::wallAvoidDirection(npc, moveDir, world, nearCandidates);
+            if (!ladderSteering)
+                moveDir = NpcNavigation::wallAvoidDirection(npc, moveDir, world, nearCandidates);
 
             if (requestedBlocked)
             {
@@ -4706,7 +4842,9 @@ void NpcSystem::updateOneNpc(Npc& npc, const World& world,
     // unchanged, so this is a legal shared input.
     const auto& airTuning = npc.behavior.techniques.airStrafe;
     if (!npc.replayControlled && npc.behavior.active && airTuning.enabled &&
-        !npc.sensors.touchFloor && npc.airTime >= airTuning.minAirSeconds)
+        !npc.sensors.touchFloor && npc.airTime >= airTuning.minAirSeconds &&
+        !npc.body.movementState().ladder.attached &&
+        npc.staggeredNavResult.capability != NavCapability::Ladder)
     {
         glm::vec3 planar(moveDir.x, moveDir.y, 0.0f);
         if (glm::length(planar) > 0.05f)
@@ -5505,11 +5643,20 @@ void NpcSystem::updateOneNpc(Npc& npc, const World& world,
         }
     }
 
+    // R-TDM-LUAU-NPC-01: active script combat decision owns target/fire intent.
+    uint32_t scriptCombatTargetId = 0;
+    bool scriptCombatFire = false;
+    const bool scriptCombatActive = npcScriptCombatInputActive(
+        npc.id, npcMoveEventTick(npc), scriptCombatTargetId,
+        scriptCombatFire);
+    if (scriptCombatActive)
+        npc.reactionTimer = 0.0f;
+
     // Reaction delay: after acquiring a target, wait before the first shot.
     // Uses the behavior profile when it sets one; otherwise falls back to the
     // perception reaction delay (default 8 ticks) so every NPC reacts like a
     // human rather than firing the instant a target becomes visible.
-    if (npc.sensors.hasTarget && !npc.prevHadTarget)
+    if (!scriptCombatActive && npc.sensors.hasTarget && !npc.prevHadTarget)
     {
         const float perceptionDelay = (float)NpcDifficultyConfig::instance()
             .settings().perceptionReactionTicks / 60.0f;
@@ -5588,8 +5735,11 @@ void NpcSystem::updateOneNpc(Npc& npc, const World& world,
     setAttackFlag(mimita_npc_behavior::ATTACK_COOLDOWN_READY,
                   npc.attackCooldown <= 0.0f);
     const bool moduleAttackIntent =
+        !scriptCombatActive &&
         ModuleHost::instance().npcAttackIntent(&attackIntent);
-    if (moduleAttackIntent) {
+    if (scriptCombatActive) {
+        attack = scriptCombatFire;
+    } else if (moduleAttackIntent) {
         if (!attack && attackIntent.outAttack)
             attack = true;
     } else if (!attack && npc.sensors.hasTarget && !npc.cachedLoSBlocked &&

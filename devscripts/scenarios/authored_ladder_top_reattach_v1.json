@@ -1,0 +1,306 @@
+{
+  "schema_version": 1,
+  "id": "authored_ladder_top_reattach_v1",
+  "description": "Play Test regression: holding climb input at an unlanded ladder top exits once and does not reattach from the inward side; a fresh outward input near the ladder is rejected with ladder.attach_rejected wrong_side.",
+  "launch": {
+    "profile": "rpg-grasslands",
+    "launch_mode": "82",
+    "map": "grasslands",
+    "visibility": "visible",
+    "run_scope": "isolated",
+    "reuse_matching_run": false
+  },
+  "setup": [
+    {
+      "id": "pin_resolution",
+      "command": "resolution",
+      "args": [
+        "2"
+      ],
+      "delay_ms_after": 1200
+    },
+    {
+      "id": "template",
+      "command": "creator_template",
+      "args": [
+        "game_authoring_ladder_top_e",
+        "gizmo-playground"
+      ],
+      "delay_ms_after": 0
+    },
+    {
+      "id": "wait_editor",
+      "wait_for_event": "map-editor.create.applied",
+      "where": {
+        "result": "applied"
+      },
+      "timeout_seconds": 25
+    }
+  ],
+  "steps": [
+    {
+      "id": "create_ladder",
+      "command": "editor",
+      "args": [
+        "{\"op\":\"world.create\",\"id\":\"ladder_top\",\"shape\":\"ladder\",\"position\":[6,0,1.75],\"size\":[1.2,0.3,2.5],\"anchored\":true,\"density\":700,\"name\":\"LadderTop\"}"
+      ],
+      "delay_ms_after": 300
+    },
+    {
+      "id": "save_project",
+      "command": "editor",
+      "args": [
+        "{\"op\":\"project.save\",\"title\":\"Ladder top reattach proof\"}"
+      ],
+      "delay_ms_after": 0
+    },
+    {
+      "id": "wait_saved",
+      "wait_for_event": "editor.project.saved",
+      "where": {
+        "project_id": "game_authoring_ladder_top_e"
+      },
+      "timeout_seconds": 20
+    },
+    {
+      "id": "reopen_project",
+      "command": "mapeditor",
+      "args": [
+        "open",
+        "game_authoring_ladder_top_e"
+      ],
+      "delay_ms_after": 0
+    },
+    {
+      "id": "wait_reopened",
+      "wait_for_event": "creator.project.action.applied",
+      "where": {
+        "project_id": "game_authoring_ladder_top_e",
+        "result": "applied"
+      },
+      "timeout_seconds": 30
+    },
+    {
+      "id": "playtest",
+      "command": "mapeditor",
+      "args": [
+        "playtest"
+      ],
+      "delay_ms_after": 0
+    },
+    {
+      "id": "wait_playtest",
+      "wait_for_event": "map-editor.playtest.started",
+      "where": {
+        "project_id": "game_authoring_ladder_top_e"
+      },
+      "timeout_seconds": 30
+    },
+    {
+      "id": "wait_runtime",
+      "wait_for_event": "editor.runtime.spawned",
+      "where": {
+        "constraint_count": 0
+      },
+      "timeout_seconds": 30
+    },
+    {
+      "id": "teleport",
+      "command": "teleport",
+      "args": [
+        "6",
+        "-3",
+        "0.8"
+      ],
+      "delay_ms_after": 1000
+    },
+    {
+      "id": "aim",
+      "command": "agent.aim",
+      "args": [
+        "6",
+        "0",
+        "2.0"
+      ],
+      "delay_ms_after": 400
+    },
+    {
+      "id": "teleport_2",
+      "command": "teleport",
+      "args": [
+        "6",
+        "-3",
+        "0.8"
+      ],
+      "delay_ms_after": 1000
+    },
+    {
+      "id": "aim_2",
+      "command": "agent.aim",
+      "args": [
+        "6",
+        "0",
+        "2.0"
+      ],
+      "delay_ms_after": 400
+    },
+    {
+      "id": "climb_hold_through_top",
+      "command": "agent.move",
+      "args": [
+        "1",
+        "0",
+        "120"
+      ],
+      "delay_ms_after": 2500
+    },
+    {
+      "id": "snapshot_top",
+      "command": "agent.snapshot",
+      "args": [
+        "ladder_top_no_reattach"
+      ],
+      "delay_ms_after": 300
+    },
+    {
+      "id": "screenshot_top",
+      "command": "screenshot_at_tick",
+      "args": [
+        "now",
+        "ladder_top_exit"
+      ],
+      "delay_ms_after": 300
+    },
+    {
+      "id": "teleport_outward",
+      "command": "teleport",
+      "args": [
+        "6",
+        "1.0",
+        "0.8"
+      ],
+      "delay_ms_after": 800
+    },
+    {
+      "id": "teleport_outward_wait",
+      "wait_seconds": 1.5
+    },
+    {
+      "id": "snapshot_before_reject",
+      "command": "agent.snapshot",
+      "args": [
+        "ladder_outward_start"
+      ],
+      "delay_ms_after": 300
+    },
+    {
+      "id": "aim_outward",
+      "command": "agent.aim",
+      "args": [
+        "6",
+        "4",
+        "2.0"
+      ],
+      "delay_ms_after": 300
+    },
+    {
+      "id": "teleport_outward_2",
+      "command": "teleport",
+      "args": [
+        "6",
+        "1.0",
+        "0.8"
+      ],
+      "delay_ms_after": 800
+    },
+    {
+      "id": "aim_outward_2",
+      "command": "agent.aim",
+      "args": [
+        "6",
+        "4",
+        "2.0"
+      ],
+      "delay_ms_after": 300
+    },
+    {
+      "id": "snapshot_after_reject",
+      "command": "agent.snapshot",
+      "args": [
+        "ladder_outward_after"
+      ],
+      "delay_ms_after": 300
+    },
+    {
+      "id": "move_outward_fresh",
+      "command": "agent.move",
+      "args": [
+        "1",
+        "0",
+        "10"
+      ],
+      "delay_ms_after": 900
+    },
+    {
+      "id": "return",
+      "command": "mapeditor",
+      "args": [
+        "return"
+      ],
+      "delay_ms_after": 1000
+    }
+  ],
+  "assertions": [
+    {
+      "id": "A-ATTACH",
+      "type": "event_present",
+      "event": "ladder.attach",
+      "where": {
+        "ladder": "ladder_top",
+        "source": "src/physics/physics-mini.cpp"
+      }
+    },
+    {
+      "id": "A-NO-REATTACH",
+      "type": "event_count_at_most",
+      "event": "ladder.attach",
+      "where": {
+        "ladder": "ladder_top",
+        "source": "src/physics/physics-mini.cpp"
+      },
+      "maximum": 1
+    },
+    {
+      "id": "A-TOP-EXIT",
+      "type": "event_present",
+      "event": "ladder.detach",
+      "where": {
+        "ladder": "ladder_top",
+        "reason": "top"
+      }
+    },
+    {
+      "id": "A-ATTACH-REJECTED",
+      "type": "event_present",
+      "event": "ladder.attach_rejected",
+      "where": {
+        "ladder": "ladder_top",
+        "reason": "wrong_side"
+      }
+    },
+    {
+      "id": "A-RETURNED",
+      "type": "event_present",
+      "event": "map-editor.returned",
+      "where": {
+        "editor_active": true
+      }
+    },
+    {
+      "id": "A-NO-CRASH",
+      "type": "event_absent",
+      "event": "process.crash"
+    }
+  ],
+  "timeout_seconds": 240
+}

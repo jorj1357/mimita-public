@@ -8,6 +8,7 @@ from pathlib import Path
 import socket
 import time
 import uuid
+from .control_transport import receive_control_message
 
 JOURNAL = Path(__file__).resolve().parents[2] / ".dev" / "build-control-attempts.jsonl"
 
@@ -130,8 +131,7 @@ class BuildControlRetry:
             try:
                 with connection:
                     connection.sendall((json.dumps(request) + "\n").encode("utf-8"))
-                    raw = connection.recv(65536)
-                response = json.loads(raw.decode("utf-8"))
+                    response = receive_control_message(connection)
             except (OSError, ValueError, UnicodeError) as error:
                 self.event("unknown", "Request may have been sent; check daemon status: " + str(error))
                 return None

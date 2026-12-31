@@ -1,0 +1,17 @@
+name: Dashboard startup regression
+
+on:
+  pull_request:
+  push:
+    branches: [main, master]
+
+jobs:
+  missing-console-streams:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Check dashboard startup without console streams
+        run: python -m unittest discover -s devscripts/quality -p test_dashboard_startup.py -v

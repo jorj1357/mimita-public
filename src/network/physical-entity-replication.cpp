@@ -23,6 +23,7 @@
 #include <glm/glm.hpp>
 
 #include "luau/luau-script-host.h"
+#include "luau/luau-session-state.h"
 
 #include "physics/physical-entity.h"
 
@@ -145,7 +146,25 @@ void serverReplicatePhysicalEntities(SOCKET sock,
         auto& known = state.playerKnownCuts[player.id];
         for (const PhysicalEntity* e : replicable)
         {
+            const bool visible = LuauSession::serverPartVisibleToPlayer(
+                player.id, e->networkId);
             auto it = known.find(e->networkId);
+            if (!visible)
+            {
+                if (it != known.end())
+                {
+                    PhysicalEntityDespawnEventPacket despawn{};
+                    despawn.header.type = PACKET_PHYSICAL_ENTITY_DESPAWN;
+                    despawn.header.tick = tick;
+                    despawn.networkId = e->networkId;
+                    const uint32_t eventId = nextReliableGameplayEventId();
+                    queueReliableGameplayEventToPlayer(
+                        sock, player, &despawn, sizeof(despawn), eventId,
+                        session, totalPacketsOut);
+                    known.erase(it);
+                }
+                continue;
+            }
             if (it == known.end())
             {
                 PhysicalEntitySpawnEventPacket spawn{};
@@ -171,10 +190,12 @@ void serverReplicatePhysicalEntities(SOCKET sock,
             }
         }
 
-        // Despawn anything this player knows about that no longer replicates.
+        // Despawn anything this player knows about that no longer replicates
+        // or is filtered out by the session visibility scope.
         for (auto it = known.begin(); it != known.end(); )
         {
-            if (liveNetworkIds.count(it->first) != 0)
+            if (liveNetworkIds.count(it->first) != 0 &&
+                LuauSession::serverPartVisibleToPlayer(player.id, it->first))
             {
                 ++it;
                 continue;
@@ -245,39 +266,43 @@ void serverReplicatePhysicalEntities(SOCKET sock,
     if (!hasArenaBall && (tick & 1u) != 0u)
         return;
 
-    PhysicalEntityStatePacket statePkt{};
-    statePkt.header.type = PACKET_PHYSICAL_ENTITY_STATE;
-    statePkt.header.tick = tick;
-    uint16_t count = 0;
-    for (const PhysicalEntity* e : replicable)
-    {
-        if (count >= MAX_PHYSICAL_ENTITY_STATE_ENTRIES)
-            break;
-        PhysicalEntityStateEntry& entry = statePkt.entities[count++];
-        entry.networkId = e->networkId;
-        const glm::vec3 position(e->transform[3]);
-        entry.position[0] = position.x;
-        entry.position[1] = position.y;
-        entry.position[2] = position.z;
-        entry.orientation[0] = e->orientation.w;
-        entry.orientation[1] = e->orientation.x;
-        entry.orientation[2] = e->orientation.y;
-        entry.orientation[3] = e->orientation.z;
-        entry.velocity[0] = e->velocity.x;
-        entry.velocity[1] = e->velocity.y;
-        entry.velocity[2] = e->velocity.z;
-        entry.angularVelocity[0] = e->angularVelocity.x;
-        entry.angularVelocity[1] = e->angularVelocity.y;
-        entry.angularVelocity[2] = e->angularVelocity.z;
-    }
-    if (count == 0)
-        return;
-    statePkt.entityCount = count;
-
+    // Transform broadcast is built once per player so visibility scopes keep
+    // private arenas out of other players' state stream. The default (no
+    // scope) includes every replicable entity exactly as before.
     for (auto& kv : players)
     {
         if (!kv.second.spawned)
             continue;
+        PhysicalEntityStatePacket statePkt{};
+        statePkt.header.type = PACKET_PHYSICAL_ENTITY_STATE;
+        statePkt.header.tick = tick;
+        uint16_t count = 0;
+        for (const PhysicalEntity* e : replicable)
+        {
+            if (count >= MAX_PHYSICAL_ENTITY_STATE_ENTRIES)
+                break;
+            if (!LuauSession::serverPartVisibleToPlayer(kv.first, e->networkId))
+                continue;
+            PhysicalEntityStateEntry& entry = statePkt.entities[count++];
+            entry.networkId = e->networkId;
+            const glm::vec3 position(e->transform[3]);
+            entry.position[0] = position.x;
+            entry.position[1] = position.y;
+            entry.position[2] = position.z;
+            entry.orientation[0] = e->orientation.w;
+            entry.orientation[1] = e->orientation.x;
+            entry.orientation[2] = e->orientation.y;
+            entry.orientation[3] = e->orientation.z;
+            entry.velocity[0] = e->velocity.x;
+            entry.velocity[1] = e->velocity.y;
+            entry.velocity[2] = e->velocity.z;
+            entry.angularVelocity[0] = e->angularVelocity.x;
+            entry.angularVelocity[1] = e->angularVelocity.y;
+            entry.angularVelocity[2] = e->angularVelocity.z;
+        }
+        if (count == 0)
+            continue;
+        statePkt.entityCount = count;
         if (serverSendToPlayer(sock, kv.second, &statePkt, sizeof(statePkt)))
             ++totalPacketsOut;
     }

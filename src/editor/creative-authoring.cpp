@@ -17,6 +17,7 @@
 
 #include <glm/glm.hpp>
 #include <glm/gtc/matrix_transform.hpp>
+#include <glm/gtc/quaternion.hpp>
 #include <nlohmann/json.hpp>
 
 #include "debug/structured-log.h"
@@ -81,11 +82,22 @@ json blockJson(const AuthoredBlock& block)
                 {"enabled", block.enabled}, {"visible", block.visible}};
 }
 
-json ropeJson(const AuthoredRope& rope)
+json constraintJson(const AuthoredConstraint& constraint)
 {
-    return json{{"kind", "rope"}, {"id", rope.id}, {"name", rope.name},
-                {"from", rope.from}, {"to", rope.to},
-                {"length", rope.length}, {"enabled", rope.enabled}};
+    return json{{"kind", "rope"}, {"type", constraint.kind},
+                {"constraint_type", constraint.kind},
+                {"id", constraint.id}, {"name", constraint.name},
+                {"from", constraint.from}, {"to", constraint.to},
+                {"enabled", constraint.enabled},
+                {"length", constraint.length},
+                {"rest_length", constraint.restLength},
+                {"stiffness", constraint.stiffness},
+                {"damping", constraint.damping},
+                {"max_force", constraint.maxForce},
+                {"axis", vec3Json(constraint.axis)},
+                {"motor_speed", constraint.motorSpeed},
+                {"motor_max_force", constraint.motorMaxForce},
+                {"break_force", constraint.breakForce}};
 }
 
 json attachmentJson(const MapAttachment& attachment)
@@ -508,9 +520,11 @@ bool describeObject(const std::string& kind, const std::string& id, json& out)
             else out["source"] = "authored_entity";
             found = true;
         }
-    } else if (kind == "rope") {
-        if (const AuthoredRope* rope = registry.findRope(id)) {
-            out = ropeJson(*rope);
+    } else if (kind == "rope" || kind == "constraint" ||
+               kind == "point" || kind == "rod" || kind == "spring" ||
+               kind == "hinge" || kind == "motor" || kind == "weld") {
+        if (const AuthoredConstraint* constraint = registry.findConstraint(id)) {
+            out = constraintJson(*constraint);
             found = true;
         }
     } else if (kind == "attachment") {
@@ -651,8 +665,8 @@ bool findIdentityByRawId(const std::string& id, std::string& kind, std::string& 
     const MapObjectiveConfig& config = registry.current();
     for (const MapAttachment& attachment : config.attachments)
         if (attachment.id == id) { kind = "attachment"; foundId = id; return true; }
-    for (const AuthoredRope& rope : config.ropes)
-        if (rope.id == id) { kind = "rope"; foundId = id; return true; }
+    for (const AuthoredConstraint& constraint : config.constraints)
+        if (constraint.id == id) { kind = "rope"; foundId = id; return true; }
     if (id == "cart_origin" && config.payload.hasCartOrigin) {
         kind = "cart"; foundId = id; return true;
     }
@@ -853,15 +867,51 @@ json discoveryResult()
             json{{"op", "buffer.save"}, {"capability", "editor.buffer"},
                  {"description", "Save the open project script buffer through WorldProjectStore"}},
             json{{"op", "world.create"}, {"capability", "editor.world"},
-                 {"description", "Create an authored block/sphere with stable id"},
-                 {"args", {{"id", "string"}, {"shape", "box|sphere"},
+                 {"description", "Create an authored part with stable id"},
+                 {"args", {{"id", "string"},
+                           {"shape", "box|sphere|wedge|cylinder|cone|ladder"},
                            {"position", "vec3 metres"}, {"size", "vec3 metres"},
+                           {"rotation", "vec3 degrees optional"},
                            {"anchored", "bool"}, {"density", "kg/m^3"},
                            {"name", "string optional"}, {"color", "vec4 optional"}}}},
+            json{{"op", "world.shape"}, {"capability", "editor.world"},
+                 {"description", "Change an authored block's shape and optional shape parameters"},
+                 {"args", {{"id", "stable id or canonical path"},
+                           {"path", "canonical path alias for id"},
+                           {"shape", "box|sphere|wedge|cylinder|cone|ladder"},
+                           {"arc", "degrees optional"}, {"segments", "int optional"},
+                           {"convex", "0|1 optional"}, {"axis", "0|1|2 optional"},
+                           {"radius_top", "metres optional"}, {"flip", "0|1 optional"}}}},
             json{{"op", "world.connect"}, {"capability", "editor.world"},
                  {"description", "Create a physical rope constraint between two block ids"},
                  {"args", {{"id", "string"}, {"from", "block id"}, {"to", "block id"},
                            {"length", "metres > 0"}}}},
+            json{{"op", "world.constraint_create"}, {"capability", "editor.world"},
+                 {"description", "Create a physical constraint between two stable block/attachment endpoints"},
+                 {"args", {{"id", "string optional"},
+                           {"type", "rope|point|rod|spring|hinge|motor|weld"},
+                           {"from", "block or attachment id"},
+                           {"to", "block or attachment id"},
+                           {"length", "rope max metres optional"},
+                           {"rest_length", "rod/spring metres; 0 = authored separation"},
+                           {"stiffness", "spring N/m"}, {"damping", "spring N*s/m"},
+                           {"max_force", "spring cap N optional"},
+                           {"axis", "hinge/motor world axis vector"},
+                           {"motor_speed", "rad/s"}, {"motor_max_force", "N*m"},
+                           {"break_force", "spring break force N optional"},
+                           {"enabled", "bool optional"}}}},
+            json{{"op", "world.constraint_set"}, {"capability", "editor.world"},
+                 {"description", "Update endpoints or parameters of an authored constraint through MapEditor with one undo entry"},
+                 {"args", {{"id", "constraint id"}, {"from", "optional"},
+                           {"to", "optional"}, {"enabled", "optional bool"},
+                           {"length", "optional"}, {"rest_length", "optional"},
+                           {"stiffness", "optional"}, {"damping", "optional"},
+                           {"max_force", "optional"}, {"axis", "optional vec3"},
+                           {"motor_speed", "optional"},
+                           {"motor_max_force", "optional"},
+                           {"break_force", "optional"}}}},
+            json{{"op", "world.constraint_delete"}, {"capability", "editor.world"},
+                 {"args", {{"id", "constraint id"}}}},
             json{{"op", "world.inspect"}, {"capability", "editor.world"},
                  {"description", "Inspect any addressable authored, GLB, spawnpoint, child, rope or folder object by id or canonical path"},
                  {"args", {{"id", "stable id or canonical path"},
@@ -890,6 +940,15 @@ json discoveryResult()
                            {"path", "canonical path alias for id"},
                            {"property", "enabled|visible|collision|anchored|name"},
                            {"value", "bool or string"}}}},
+            json{{"op", "world.group_model"}, {"capability", "editor.world"},
+                 {"description", "Group selected object ids into one Model or Folder"},
+                 {"args", {{"id", "model id optional"}, {"name", "string optional"},
+                           {"type", "model|folder optional"},
+                           {"members", "array of stable ids or canonical paths"}}}},
+            json{{"op", "world.set_primary"}, {"capability", "editor.world"},
+                 {"description", "Set a Model primary part by stable member id"},
+                 {"args", {{"id", "model id optional"},
+                           {"member", "member stable id or canonical path"}}}},
             json{{"op", "world.folder_create"}, {"capability", "editor.world"},
                  {"description", "Create an organization folder from selected/member objects through MapEditor"},
                  {"args", {{"name", "string optional"},
@@ -993,6 +1052,7 @@ struct AuthoredRuntimeState
     std::vector<std::uint32_t> constraints;
     std::vector<std::uint32_t> entities;
     std::unordered_map<std::string, std::uint32_t> blockEntities;
+    std::unordered_map<std::string, std::uint32_t> constraintRuntime;
     std::uint32_t resyncTick = 0;
     std::uint32_t sampleCount = 0;
     std::uint32_t generation = 0;
@@ -1013,84 +1073,38 @@ void clearRuntime(AuthoredRuntimeState& state)
     state.constraints.clear();
     state.entities.clear();
     state.blockEntities.clear();
+    state.constraintRuntime.clear();
 }
 
-static bool authoredPointLocalOffset(const MapConfigRegistry& registry,
-                                     const std::string& id,
-                                     const std::string& blockId,
-                                     glm::vec3& out)
+static bool constraintKindSupported(const std::string& kind)
 {
-    if (registry.findBlock(id)) {
-        if (id != blockId) return false;
-        out = glm::vec3(0.0f);
-        return true;
-    }
-    for (const MapAttachment& attachment : registry.attachments()) {
-        if (attachment.id != id) continue;
-        glm::vec3 local = attachment.localPosition;
-        const MapAttachment* current = &attachment;
-        int guard = 0;
-        while (current && guard++ < 64) {
-            if (current->parentKind == "block") {
-                if (current->parentId != blockId) return false;
-                out = local;
-                return true;
-            }
-            if (current->parentKind != "attachment") return false;
-            const MapAttachment* parent = nullptr;
-            for (const MapAttachment& candidate : registry.attachments())
-                if (candidate.id == current->parentId) { parent = &candidate; break; }
-            if (!parent) return false;
-            local += parent->localPosition;
-            current = parent;
-        }
-        return false;
-    }
-    return false;
+    return kind == "rope" || kind == "point" || kind == "rod" ||
+           kind == "spring" || kind == "hinge" || kind == "motor" ||
+           kind == "weld";
 }
 
-static std::string authoredEndpointBlock(const MapConfigRegistry& registry,
-                                         const std::string& id)
+static glm::vec3 runtimeAnchorWorld(const PhysicalEntity* entity,
+                                    const glm::vec3& localAnchor)
 {
-    if (registry.findBlock(id)) return id;
-    const MapAttachment* current = nullptr;
-    for (const MapAttachment& attachment : registry.attachments())
-        if (attachment.id == id) { current = &attachment; break; }
-    int guard = 0;
-    while (current && guard++ < 64) {
-        if (current->parentKind == "block") return current->parentId;
-        if (current->parentKind != "attachment") return {};
-        const MapAttachment* parent = nullptr;
-        for (const MapAttachment& candidate : registry.attachments())
-            if (candidate.id == current->parentId) { parent = &candidate; break; }
-        current = parent;
-    }
-    return {};
+    return entity ? glm::vec3(entity->transform[3]) +
+                        entity->orientation * localAnchor
+                  : localAnchor;
 }
 
-static bool runtimePointPosition(const MapConfigRegistry& registry,
-                                 const AuthoredRuntimeState& state,
-                                 const std::string& id, glm::vec3& out)
+static glm::vec3 runtimeAxisWorld(const PhysicalEntity* entity,
+                                  const glm::vec3& localAxis)
 {
-    const std::string blockId = authoredEndpointBlock(registry, id);
-    if (blockId.empty()) return false;
-    glm::vec3 local(0.0f);
-    if (!authoredPointLocalOffset(registry, id, blockId, local))
-        return false;
-    const auto entityIt = state.blockEntities.find(blockId);
-    if (entityIt != state.blockEntities.end()) {
-        if (const PhysicalEntity* entity =
-                PhysicalEntitySystem::instance().find(entityIt->second))
-            out = glm::vec3(entity->transform[3]) + entity->orientation * local;
-        else
-            out = local;
-        return true;
-    }
-    if (const AuthoredBlock* block = registry.findBlock(blockId)) {
-        out = block->position + local;
-        return true;
-    }
-    return false;
+    glm::vec3 axis = entity ? entity->orientation * localAxis : localAxis;
+    const float lengthSq = glm::dot(axis, axis);
+    return lengthSq > 1.0e-8f ? axis / std::sqrt(lengthSq)
+                              : glm::vec3(0.0f, 1.0f, 0.0f);
+}
+
+static bool blockIsDynamic(const MapConfigRegistry& registry,
+                           const std::string& blockId)
+{
+    const AuthoredBlock* block = registry.findBlock(blockId);
+    return block && block->enabled && !block->anchored && block->collision;
 }
 
 void syncRuntime(AuthoredRuntimeState& state, std::uint32_t tick)
@@ -1128,8 +1142,17 @@ void syncRuntime(AuthoredRuntimeState& state, std::uint32_t tick)
                 entity->friction = block->friction;
                 entity->restitution = block->restitution;
                 if (block->massOverride > 0.0f) entity->mass = block->massOverride;
+                ++it;
+            } else {
+                // Underlying runtime object was cleared (play test, map switch,
+                // network shutdown): drop the stale id so the block respawns at
+                // its authored pose instead of aliasing a reused entity id.
+                const std::uint32_t stale = it->second;
+                state.entities.erase(std::remove(state.entities.begin(),
+                                                 state.entities.end(), stale),
+                                     state.entities.end());
+                it = state.blockEntities.erase(it);
             }
-            ++it;
         }
     }
 
@@ -1142,7 +1165,13 @@ void syncRuntime(AuthoredRuntimeState& state, std::uint32_t tick)
         spec.shape = sphere ? PhysicalEntityShape::Sphere
                             : PhysicalEntityShape::Box;
         spec.motion = PhysicalEntityMotion::Dynamic;
-        spec.transform = glm::translate(glm::mat4(1.0f), block.position);
+        AuthoredEndpointFrame blockFrame;
+        const glm::quat blockRotation =
+            registry.resolveAuthoredEndpoint(block.id, blockFrame)
+                ? glm::normalize(blockFrame.blockRotation)
+                : glm::quat(1.0f, 0.0f, 0.0f, 0.0f);
+        spec.transform = glm::translate(glm::mat4(1.0f), block.position) *
+                         glm::mat4_cast(blockRotation);
         spec.halfExtents = sphere
             ? glm::vec3(std::max(0.05f, block.size.x * 0.5f))
             : glm::vec3(std::max(0.05f, block.size.x * 0.5f),
@@ -1174,51 +1203,133 @@ void syncRuntime(AuthoredRuntimeState& state, std::uint32_t tick)
     }
 
     // Rebuild constraints from current authored data while preserving body
-    // state. Endpoints may be attachment points or legacy block ids.
+    // state. ConstraintsSystem owns all solving; this layer only resolves
+    // stable endpoint ids/frames into runtime bodies and local anchors/axes.
     for (std::uint32_t id : state.constraints)
         ConstraintSystem::instance().remove(id);
     state.constraints.clear();
-    for (const AuthoredRope& rope : config.ropes) {
-        if (!rope.enabled) continue;
-        const std::string fromBlock = authoredEndpointBlock(registry, rope.from);
-        const std::string toBlock = authoredEndpointBlock(registry, rope.to);
-        const auto fromEntity = state.blockEntities.find(fromBlock);
-        const auto toEntity = state.blockEntities.find(toBlock);
+    state.constraintRuntime.clear();
+    for (const AuthoredConstraint& authored : config.constraints) {
+        if (!authored.enabled || !constraintKindSupported(authored.kind))
+            continue;
+        AuthoredEndpointFrame frameA, frameB;
+        if (!registry.resolveAuthoredEndpoint(authored.from, frameA) ||
+            !registry.resolveAuthoredEndpoint(authored.to, frameB) ||
+            frameA.blockId == frameB.blockId)
+            continue;
+        const auto fromEntity = state.blockEntities.find(frameA.blockId);
+        const auto toEntity = state.blockEntities.find(frameB.blockId);
         const bool fromDynamic = fromEntity != state.blockEntities.end();
         const bool toDynamic = toEntity != state.blockEntities.end();
         if (!fromDynamic && !toDynamic) continue;
-        glm::vec3 fromLocal(0.0f), toLocal(0.0f);
-        if (!authoredPointLocalOffset(registry, rope.from, fromBlock, fromLocal) ||
-            !authoredPointLocalOffset(registry, rope.to, toBlock, toLocal))
-            continue;
+        PhysicalEntity* entityA = fromDynamic
+            ? PhysicalEntitySystem::instance().find(fromEntity->second) : nullptr;
+        PhysicalEntity* entityB = toDynamic
+            ? PhysicalEntitySystem::instance().find(toEntity->second) : nullptr;
+        if ((fromDynamic && !entityA) || (toDynamic && !entityB)) continue;
+
         Constraint constraint;
-        constraint.type = ConstraintType::Rope;
-        constraint.ropeLength = rope.length;
+        switch (authored.kind[0]) {
+            case 'r':
+                if (authored.kind == "rope") {
+                    constraint.type = ConstraintType::Rope;
+                    constraint.ropeLength = authored.length;
+                } else {
+                    constraint.type = ConstraintType::Rod;
+                }
+                break;
+            case 'p': constraint.type = ConstraintType::Point; break;
+            case 's':
+                constraint.type = ConstraintType::Spring;
+                constraint.springStiffness = authored.stiffness;
+                constraint.springDamping = authored.damping;
+                constraint.maxForce = authored.maxForce;
+                constraint.breakForce = authored.breakForce;
+                break;
+            case 'h': constraint.type = ConstraintType::Hinge; break;
+            case 'm':
+                constraint.type = ConstraintType::Hinge;
+                constraint.motorEnabled = true;
+                constraint.motorSpeed = authored.motorSpeed;
+                constraint.motorMaxForce = authored.motorMaxForce;
+                break;
+            case 'w': constraint.type = ConstraintType::Fixed; break;
+            default: break;
+        }
+        const float authoredSeparation =
+            glm::length(frameB.worldPosition - frameA.worldPosition);
+        if (constraint.type == ConstraintType::Rod) {
+            constraint.restLength = authored.restLength > 0.0f
+                ? authored.restLength : authoredSeparation;
+        } else if (constraint.type == ConstraintType::Spring) {
+            constraint.restLength = authored.restLength > 0.0f
+                ? authored.restLength : authoredSeparation;
+        }
+
+        const bool welding = constraint.type == ConstraintType::Fixed;
+        const glm::vec3 weldWorldAnchor = frameA.worldPosition;
         if (fromDynamic) {
-            constraint.entityA = fromEntity->second;
-            constraint.localAnchorA = fromLocal;
+            constraint.entityA = entityA->id;
+            constraint.localAnchorA = welding
+                ? inverse(frameA.blockRotation) *
+                      (weldWorldAnchor - frameA.blockPosition)
+                : frameA.localPosition;
         } else {
-            const AuthoredBlock* block = registry.findBlock(fromBlock);
-            if (!block) continue;
             constraint.entityA = 0;
-            constraint.localAnchorA = block->position + fromLocal;
+            constraint.localAnchorA = welding
+                ? weldWorldAnchor : frameA.worldPosition;
         }
         if (toDynamic) {
-            constraint.entityB = toEntity->second;
-            constraint.localAnchorB = toLocal;
+            constraint.entityB = entityB->id;
+            constraint.localAnchorB = welding
+                ? inverse(frameB.blockRotation) *
+                      (weldWorldAnchor - frameB.blockPosition)
+                : frameB.localPosition;
         } else {
-            const AuthoredBlock* block = registry.findBlock(toBlock);
-            if (!block) continue;
             constraint.entityB = 0;
-            constraint.localAnchorB = block->position + toLocal;
+            constraint.localAnchorB = welding
+                ? weldWorldAnchor : frameB.worldPosition;
         }
-        const std::uint32_t id = ConstraintSystem::instance().add(constraint);
-        state.constraints.push_back(id);
+
+        if (constraint.type == ConstraintType::Hinge) {
+            const float axisLength = glm::length(authored.axis);
+            const glm::vec3 worldAxis = axisLength > 1.0e-5f
+                ? authored.axis / axisLength : glm::vec3(0.0f, 1.0f, 0.0f);
+            constraint.localAxisA = fromDynamic
+                ? glm::inverse(frameA.blockRotation) * worldAxis : worldAxis;
+            constraint.localAxisB = toDynamic
+                ? glm::inverse(frameB.blockRotation) * worldAxis : worldAxis;
+        }
+        if (welding) {
+            // Preserve the current relative orientation at reconciliation.
+            if (fromDynamic && toDynamic) {
+                constraint.refOrientationA =
+                    glm::quat(1.0f, 0.0f, 0.0f, 0.0f);
+                constraint.refOrientationB = glm::normalize(
+                    glm::inverse(entityB->orientation) * entityA->orientation);
+            } else if (fromDynamic) {
+                constraint.refOrientationA = glm::normalize(
+                    glm::inverse(entityA->orientation) * frameB.worldRotation);
+                constraint.refOrientationB = frameB.worldRotation;
+            } else {
+                constraint.refOrientationA = frameA.worldRotation;
+                constraint.refOrientationB = glm::normalize(
+                    glm::inverse(entityB->orientation) * frameA.worldRotation);
+            }
+        }
+        const std::uint32_t runtimeId =
+            ConstraintSystem::instance().add(constraint);
+        state.constraints.push_back(runtimeId);
+        state.constraintRuntime[authored.id] = runtimeId;
     }
 
+    json constraints = json::array();
     json ropes = json::array();
-    for (const AuthoredRope& rope : config.ropes)
-        ropes.push_back(ropeJson(rope));
+    for (const AuthoredConstraint& constraint : config.constraints) {
+        json item = constraintJson(constraint);
+        constraints.push_back(item);
+        if (constraint.kind == "rope") ropes.push_back(item);
+    }
     json entities = json::array();
     for (const auto& kv : state.blockEntities) {
         const PhysicalEntity* entity =
@@ -1231,6 +1342,9 @@ void syncRuntime(AuthoredRuntimeState& state, std::uint32_t tick)
                                 {"density_kg_m3", entity->density},
                                 {"position", vec3Json(glm::vec3(entity->transform[3]))}});
     }
+    std::size_t ropeCount = 0;
+    for (const AuthoredConstraint& constraint : config.constraints)
+        if (constraint.kind == "rope") ++ropeCount;
     emitEvent("editor.runtime.spawned", "editor-runtime",
               "authored physics runtime synchronized",
               {{"request_id", "editor-runtime"},
@@ -1241,69 +1355,138 @@ void syncRuntime(AuthoredRuntimeState& state, std::uint32_t tick)
                {"server_tick", tick},
                {"entity_count", state.entities.size()},
                {"constraint_count", state.constraints.size()},
-               {"rope_count", config.ropes.size()},
+               {"rope_count", ropeCount},
                {"entities", entities},
+               {"constraints", constraints},
                {"ropes", ropes}});
 }
 void sampleRuntime(AuthoredRuntimeState& state, std::uint32_t tick)
 {
     MapConfigRegistry& registry = MapConfigRegistry::instance();
     const auto& config = registry.current();
-    if (config.ropes.empty())
+    if (config.constraints.empty())
         return;
     const std::uint32_t sinceSpawn = tick - state.resyncTick;
     const std::uint32_t cadence = sinceSpawn < 1200u ? 6u : 60u;
     if (state.sampleCount > 0 && tick % cadence != 0u)
         return;
-    for (const AuthoredRope& rope : config.ropes) {
-        if (!rope.enabled) continue;
-        glm::vec3 fromPos(0.0f), toPos(0.0f);
-        if (!runtimePointPosition(registry, state, rope.from, fromPos) ||
-            !runtimePointPosition(registry, state, rope.to, toPos))
-            continue;
-        const std::string fromBlock = authoredEndpointBlock(registry, rope.from);
-        const std::string toBlock = authoredEndpointBlock(registry, rope.to);
-        const AuthoredBlock* fromAuthored = registry.findBlock(fromBlock);
-        const AuthoredBlock* toAuthored = registry.findBlock(toBlock);
-        const auto fromIt = state.blockEntities.find(fromBlock);
-        const auto toIt = state.blockEntities.find(toBlock);
-        const PhysicalEntity* dynamic = nullptr;
-        if (toIt != state.blockEntities.end())
-            dynamic = PhysicalEntitySystem::instance().find(toIt->second);
-        else if (fromIt != state.blockEntities.end())
-            dynamic = PhysicalEntitySystem::instance().find(fromIt->second);
+    const auto& runtimeConstraints =
+        ConstraintSystem::instance().constraints();
+    for (const AuthoredConstraint& authored : config.constraints) {
+        if (!authored.enabled) continue;
+        const auto runtimeIt = state.constraintRuntime.find(authored.id);
+        if (runtimeIt == state.constraintRuntime.end()) continue;
+        const auto constraintIt = std::find_if(
+            runtimeConstraints.begin(), runtimeConstraints.end(),
+            [&](const Constraint& candidate) {
+                return candidate.id == runtimeIt->second;
+            });
+        if (constraintIt == runtimeConstraints.end()) continue;
+        const Constraint& runtime = *constraintIt;
+        const PhysicalEntity* entityA = runtime.entityA != 0
+            ? PhysicalEntitySystem::instance().find(runtime.entityA) : nullptr;
+        const PhysicalEntity* entityB = runtime.entityB != 0
+            ? PhysicalEntitySystem::instance().find(runtime.entityB) : nullptr;
+        const glm::vec3 fromPos =
+            runtimeAnchorWorld(entityA, runtime.localAnchorA);
+        const glm::vec3 toPos =
+            runtimeAnchorWorld(entityB, runtime.localAnchorB);
         const float distance = glm::length(toPos - fromPos);
-        const float excess = std::max(0.0f, distance - rope.length);
-        const bool withinLimit = distance <= rope.length + 0.25f;
-        const bool taut = distance >= rope.length - 0.25f;
-        emitEvent("editor.rope.sample", "editor-runtime",
-                  withinLimit ? "rope endpoint distance within limit tolerance"
-                              : "rope endpoint distance exceeds limit tolerance",
-                  {{"request_id", "editor-runtime"},
-                   {"project_id", state.projectId},
-                   {"map_id", registry.mapId()},
-                   {"rope_id", rope.id},
-                   {"from_id", rope.from}, {"to_id", rope.to},
-                   {"from_block", fromBlock}, {"to_block", toBlock},
-                   {"from_anchored", fromAuthored ? fromAuthored->anchored : false},
-                   {"to_anchored", toAuthored ? toAuthored->anchored : false},
-                   {"length_limit_m", rope.length},
-                   {"endpoint_distance_m", distance},
-                   {"excess_m", excess}, {"within_limit", withinLimit},
-                   {"taut", taut},
-                   {"from_position_m", vec3Json(fromPos)},
-                   {"to_position_m", vec3Json(toPos)},
-                   {"dynamic_position_m",
-                    dynamic ? vec3Json(glm::vec3(dynamic->transform[3]))
-                            : json::array()},
-                   {"dynamic_velocity_mps",
-                    dynamic ? vec3Json(dynamic->velocity) : json::array()},
-                   {"dynamic_mass_kg", dynamic ? dynamic->mass : 0.0f},
-                   {"dynamic_density_kg_m3", dynamic ? dynamic->density : 0.0f},
-                   {"dynamic_entity_id", dynamic ? dynamic->id : 0u},
-                   {"simulation_paused", MimitaEditor::simulationPaused()},
-                   {"server_tick", tick},
-                   {"runtime_generation", state.generation}});
+        AuthoredEndpointFrame frameA, frameB;
+        registry.resolveAuthoredEndpoint(authored.from, frameA);
+        registry.resolveAuthoredEndpoint(authored.to, frameB);
+        const AuthoredBlock* fromAuthored =
+            registry.findBlock(frameA.blockId);
+        const AuthoredBlock* toAuthored =
+            registry.findBlock(frameB.blockId);
+
+        float targetDistance = 0.0f;
+        if (authored.kind == "rope") targetDistance = authored.length;
+        else if (authored.kind == "rod" || authored.kind == "spring")
+            targetDistance = runtime.restLength;
+        const float distanceError = distance - targetDistance;
+        const bool anchorKind = authored.kind == "point" ||
+            authored.kind == "hinge" || authored.kind == "motor" ||
+            authored.kind == "weld";
+        const glm::vec3 axisA =
+            runtimeAxisWorld(entityA, runtime.localAxisA);
+        const glm::vec3 axisB =
+            runtimeAxisWorld(entityB, runtime.localAxisB);
+        const float axisDot = std::clamp(glm::dot(axisA, axisB), -1.0f, 1.0f);
+        const float axisErrorDeg = std::acos(axisDot) * 57.2957795f;
+        const glm::vec3 omegaA = entityA ? entityA->angularVelocity : glm::vec3(0.0f);
+        const glm::vec3 omegaB = entityB ? entityB->angularVelocity : glm::vec3(0.0f);
+        const float relativeAngularSpeed = glm::dot(omegaA - omegaB, axisA);
+        float orientationErrorDeg = 0.0f;
+        if (authored.kind == "weld") {
+            const glm::quat frameRotA = entityA
+                ? glm::normalize(entityA->orientation * runtime.refOrientationA)
+                : glm::normalize(runtime.refOrientationA);
+            const glm::quat frameRotB = entityB
+                ? glm::normalize(entityB->orientation * runtime.refOrientationB)
+                : glm::normalize(runtime.refOrientationB);
+            glm::quat error = glm::normalize(frameRotB * glm::inverse(frameRotA));
+            if (error.w < 0.0f) error = -error;
+            orientationErrorDeg = 2.0f * std::acos(
+                std::clamp(error.w, -1.0f, 1.0f)) * 57.2957795f;
+        }
+
+        const PhysicalEntity* dynamic = entityB ? entityB : entityA;
+        const bool withinLimit =
+            authored.kind != "rope" || distance <= authored.length + 0.25f;
+        const bool taut =
+            authored.kind != "rope" || distance >= authored.length - 0.25f;
+        json fields{
+            {"request_id", "editor-runtime"},
+            {"project_id", state.projectId},
+            {"map_id", registry.mapId()},
+            {"constraint_id", authored.id},
+            {"constraint_type", authored.kind},
+            {"type", authored.kind},
+            {"from_id", authored.from}, {"to_id", authored.to},
+            {"from_block", frameA.blockId}, {"to_block", frameB.blockId},
+            {"from_anchored", fromAuthored ? fromAuthored->anchored : false},
+            {"to_anchored", toAuthored ? toAuthored->anchored : false},
+            {"runtime_constraint_id", runtime.id},
+            {"endpoint_distance_m", distance},
+            {"target_distance_m", targetDistance},
+            {"distance_error_m", distanceError},
+            {"anchor_error_m", anchorKind ? distance : 0.0f},
+            {"axis_error_deg", axisErrorDeg},
+            {"relative_angular_speed_radps", relativeAngularSpeed},
+            {"target_angular_speed_radps", authored.motorSpeed},
+            {"orientation_error_deg", orientationErrorDeg},
+            {"within_limit", withinLimit},
+            {"taut", taut},
+            {"from_position_m", vec3Json(fromPos)},
+            {"to_position_m", vec3Json(toPos)},
+            {"dynamic_position_m",
+             dynamic ? vec3Json(glm::vec3(dynamic->transform[3]))
+                     : json::array()},
+            {"dynamic_velocity_mps",
+             dynamic ? vec3Json(dynamic->velocity) : json::array()},
+            {"dynamic_angular_velocity_radps",
+             dynamic ? vec3Json(dynamic->angularVelocity) : json::array()},
+            {"dynamic_mass_kg", dynamic ? dynamic->mass : 0.0f},
+            {"dynamic_density_kg_m3", dynamic ? dynamic->density : 0.0f},
+            {"dynamic_entity_id", dynamic ? dynamic->id : 0u},
+            {"simulation_paused", MimitaEditor::simulationPaused()},
+            {"playtest_active", MapEditor::instance().playtestActive()},
+            {"server_tick", tick},
+            {"runtime_generation", state.generation}};
+        if (authored.kind == "rope") {
+            const float excess = std::max(0.0f, distance - authored.length);
+            fields["rope_id"] = authored.id;
+            fields["length_limit_m"] = authored.length;
+            fields["excess_m"] = excess;
+            emitEvent("editor.rope.sample", "editor-runtime",
+                      withinLimit ? "rope endpoint distance within limit tolerance"
+                                  : "rope endpoint distance exceeds limit tolerance",
+                      fields);
+        }
+        emitEvent("editor.constraint.sample", "editor-runtime",
+                  "authored constraint runtime sample",
+                  fields);
     }
     if (state.sampleCount < 100000)
         ++state.sampleCount;
@@ -1315,6 +1498,20 @@ void tickAuthoredPhysicsRuntime(std::uint32_t tick)
     AuthoredRuntimeState& state = runtimeState();
     syncRuntime(state, tick);
     sampleRuntime(state, tick);
+}
+
+void resetAuthoredPhysicsRuntime(const char* reason)
+{
+    AuthoredRuntimeState& state = runtimeState();
+    state.signature.clear();
+    state.constraints.clear();
+    state.entities.clear();
+    state.blockEntities.clear();
+    state.sampleCount = 0;
+    emitEvent("editor.runtime.reset", "editor-runtime",
+              "authored physics runtime tracking cleared after engine objects cleared",
+              {{"reason", reason ? reason : "unspecified"},
+               {"generation", state.generation}});
 }
 
 void registerCreativeAuthoringCommands()
@@ -1498,6 +1695,12 @@ void registerCreativeAuthoringCommands()
                         request["color"].size() > 3
                             ? request["color"][3].get<float>() : 1.0f);
                 }
+                glm::vec3 rotation(0.0f);
+                const bool hasRotation = request.contains("rotation");
+                if (ok && hasRotation && !readVec3(request["rotation"], rotation)) {
+                    ok = false;
+                    error = "invalid_rotation";
+                }
                 if (ok) {
                     std::string createError;
                     const std::string created =
@@ -1507,34 +1710,200 @@ void registerCreativeAuthoringCommands()
                     if (created.empty()) {
                         ok = false;
                         error = createError;
-                    } else if (const AuthoredBlock* block =
-                                   MapConfigRegistry::instance().findBlock(created)) {
-                        result = blockJson(*block);
+                    } else {
+                        MapEditor& editor = MapEditor::instance();
+                        if (hasRotation)
+                            editor.setSelectedRotation(rotation);
+                        static const struct ParamEntry {
+                            const char* key;
+                            const char* name;
+                        } kParams[] = {
+                            {"arc", "arc"}, {"segments", "segments"},
+                            {"convex", "convex"}, {"axis", "axis"},
+                            {"radius_top", "radius_top"}, {"flip", "flip"}};
+                        for (const ParamEntry& param : kParams)
+                            if (request.contains(param.key) &&
+                                request[param.key].is_number())
+                                editor.setSelectedBlockShapeParam(
+                                    param.name,
+                                    request[param.key].get<float>());
+                        if (const AuthoredBlock* block =
+                                MapConfigRegistry::instance().findBlock(created))
+                            result = blockJson(*block);
+                    }
+                }
+            } else if (op == "world.shape") {
+                std::string target, targetError;
+                if (!readTarget(request, target, targetError)) {
+                    ok = false;
+                    error = targetError;
+                } else {
+                    MapEditor& editor = MapEditor::instance();
+                    const auto saved = snapshotSelection(editor);
+                    std::string resolvedKind, resolvedId;
+                    const bool resolved =
+                        resolveIdentity(target, resolvedKind, resolvedId);
+                    const std::string shape =
+                        request.value("shape", std::string());
+                    if (!editor.selectObject(target)) {
+                        restoreSelection(editor, saved);
+                        ok = false;
+                        error = "not_found";
+                    } else {
+                        if (resolved && resolvedKind == "block") {
+                            editor.moduleSetSelection(
+                                {EditorObjectRef{EditorObjectKind::Block,
+                                                 resolvedId}});
+                        }
+                        if (shape.empty())
+                            ok = false, error = "shape_required";
+                        else if (!editor.setSelectedBlockShape(shape))
+                            ok = false, error = "shape_rejected";
+                        else {
+                            static const struct ParamEntry {
+                                const char* key;
+                                const char* name;
+                            } kParams[] = {
+                                {"arc", "arc"}, {"segments", "segments"},
+                                {"convex", "convex"}, {"axis", "axis"},
+                                {"radius_top", "radius_top"},
+                                {"flip", "flip"}};
+                            for (const ParamEntry& param : kParams)
+                                if (request.contains(param.key) &&
+                                    request[param.key].is_number() &&
+                                    !editor.setSelectedBlockShapeParam(
+                                        param.name,
+                                        request[param.key].get<float>())) {
+                                    ok = false;
+                                    error = "shape_param_rejected";
+                                    break;
+                                }
+                            if (ok) {
+                                const std::string blockId =
+                                    resolved && !resolvedId.empty()
+                                        ? resolvedId : target;
+                                if (const AuthoredBlock* block =
+                                        MapConfigRegistry::instance()
+                                            .findBlock(blockId))
+                                    result = blockJson(*block);
+                                else if (!describeObject("block", blockId,
+                                                         result)) {
+                                    ok = false;
+                                    error = "not_found";
+                                }
+                            }
+                        }
                     }
                 }
             } else if (op == "world.connect") {
-                AuthoredRope rope;
+                AuthoredConstraint rope;
+                rope.kind = "rope";
                 rope.id = request.value("id", std::string());
                 rope.from = request.value("from", std::string());
                 rope.to = request.value("to", std::string());
                 rope.length = request.value("length", 0.0f);
                 rope.name = request.value("name", std::string());
                 rope.enabled = request.value("enabled", true);
-                if (rope.id.empty()) {
-                    int suffix = 1;
-                    do {
-                        rope.id = "rope" + std::to_string(suffix++);
-                    } while (MapConfigRegistry::instance().findRope(rope.id));
-                }
+                if (rope.id.empty())
+                    rope.id = MapConfigRegistry::instance()
+                                  .uniqueConstraintId("rope");
                 std::string createError;
                 const std::string created =
-                    MapEditor::instance().createAuthoredRope(rope, createError);
+                    MapEditor::instance().createAuthoredConstraint(rope, createError);
                 if (created.empty()) {
                     ok = false;
                     error = createError;
-                } else if (const AuthoredRope* stored =
-                               MapConfigRegistry::instance().findRope(created)) {
-                    result = ropeJson(*stored);
+                } else if (const AuthoredConstraint* stored =
+                               MapConfigRegistry::instance().findConstraint(created)) {
+                    result = constraintJson(*stored);
+                }
+            } else if (op == "world.constraint_create") {
+                AuthoredConstraint constraint;
+                constraint.kind = request.value("type",
+                    request.value("kind", std::string("point")));
+                std::transform(constraint.kind.begin(), constraint.kind.end(),
+                    constraint.kind.begin(), [](unsigned char ch) {
+                        return static_cast<char>(std::tolower(ch));
+                    });
+                constraint.id = request.value("id", std::string());
+                constraint.from = request.value("from", std::string());
+                constraint.to = request.value("to", std::string());
+                constraint.name = request.value("name", std::string());
+                constraint.enabled = request.value("enabled", true);
+                constraint.length = request.value("length", 1.0f);
+                constraint.restLength = request.value("rest_length", 0.0f);
+                constraint.stiffness = request.value("stiffness", 0.0f);
+                constraint.damping = request.value("damping", 0.0f);
+                constraint.maxForce = request.value("max_force", 0.0f);
+                constraint.motorSpeed = request.value("motor_speed", 0.0f);
+                constraint.motorMaxForce =
+                    request.value("motor_max_force", 0.0f);
+                constraint.breakForce = request.value("break_force", 0.0f);
+                if (request.contains("axis"))
+                    readVec3(request["axis"], constraint.axis);
+                if (constraint.id.empty())
+                    constraint.id = MapConfigRegistry::instance()
+                                        .uniqueConstraintId(constraint.kind);
+                std::string createError;
+                const std::string created =
+                    MapEditor::instance().createAuthoredConstraint(
+                        constraint, createError);
+                if (created.empty()) {
+                    ok = false;
+                    error = createError;
+                } else if (const AuthoredConstraint* stored =
+                               MapConfigRegistry::instance()
+                                   .findConstraint(created)) {
+                    result = constraintJson(*stored);
+                }
+            } else if (op == "world.constraint_set") {
+                const std::string id = request.value("id", std::string());
+                AuthoredConstraint* current =
+                    MapConfigRegistry::instance().findConstraintMutable(id);
+                if (!current) {
+                    ok = false;
+                    error = "constraint_not_found";
+                } else {
+                    AuthoredConstraint updated = *current;
+                    updated.name = request.value("name", updated.name);
+                    updated.enabled = request.value("enabled", updated.enabled);
+                    updated.length = request.value("length", updated.length);
+                    updated.restLength =
+                        request.value("rest_length", updated.restLength);
+                    updated.stiffness =
+                        request.value("stiffness", updated.stiffness);
+                    updated.damping = request.value("damping", updated.damping);
+                    updated.maxForce =
+                        request.value("max_force", updated.maxForce);
+                    updated.motorSpeed =
+                        request.value("motor_speed", updated.motorSpeed);
+                    updated.motorMaxForce = request.value(
+                        "motor_max_force", updated.motorMaxForce);
+                    updated.breakForce =
+                        request.value("break_force", updated.breakForce);
+                    if (request.contains("axis"))
+                        readVec3(request["axis"], updated.axis);
+                    if (request.contains("from"))
+                        updated.from = request.value("from", updated.from);
+                    if (request.contains("to"))
+                        updated.to = request.value("to", updated.to);
+                    std::string updateError;
+                    if (!MapEditor::instance().updateAuthoredConstraint(
+                            updated, updateError)) {
+                        ok = false;
+                        error = updateError;
+                    } else if (const AuthoredConstraint* stored =
+                                   MapConfigRegistry::instance()
+                                       .findConstraint(id)) {
+                        result = constraintJson(*stored);
+                    }
+                }
+            } else if (op == "world.constraint_delete") {
+                const std::string id = request.value("id", std::string());
+                if (!MapEditor::instance().deleteAuthoredConstraint(id, error)) {
+                    ok = false;
+                } else {
+                    result = json{{"id", id}, {"deleted", true}};
                 }
             } else if (op == "world.create_child") {
                 const std::string parentKind =
@@ -1648,9 +2017,9 @@ void registerCreativeAuthoringCommands()
                 if (!MapEditor::instance().setRopeEndpoints(
                         id, from, to, length, error)) {
                     ok = false;
-                } else if (const AuthoredRope* rope =
+                } else if (const AuthoredConstraint* rope =
                                MapConfigRegistry::instance().findRope(id)) {
-                    result = ropeJson(*rope);
+                    result = constraintJson(*rope);
                 }
             } else if (op == "world.material_set") {
                 const std::string id = request.value("id", std::string());
@@ -1961,6 +2330,90 @@ void registerCreativeAuthoringCommands()
                         restoreSelection(editor, saved);
                     }
                 }
+            } else if (op == "world.group_model") {
+                MapEditor& editor = MapEditor::instance();
+                const auto saved = snapshotSelection(editor);
+                const std::string type =
+                    request.value("type", std::string("model"));
+                const std::string name =
+                    request.value("name", std::string());
+                if ((type != "model" && type != "folder") ||
+                    !request.contains("members") ||
+                    !request["members"].is_array()) {
+                    ok = false;
+                    error = "invalid_members";
+                } else {
+                    std::vector<EditorObjectRef> refs;
+                    for (const auto& item : request["members"]) {
+                        if (!item.is_string() ||
+                            !editor.selectObject(item.get<std::string>())) {
+                            ok = false;
+                            error = "not_found";
+                            break;
+                        }
+                        const auto snap = snapshotSelection(editor);
+                        if (snap.empty()) {
+                            ok = false;
+                            error = "not_found";
+                            break;
+                        }
+                        refs.push_back(snap.front());
+                    }
+                    if (ok) {
+                        if (!editor.moduleSetSelection(refs)) {
+                            restoreSelection(editor, saved);
+                            ok = false;
+                            error = "selection_failed";
+                        } else {
+                            const std::string created =
+                                editor.groupSelection(type, name);
+                            if (created.empty()) {
+                                restoreSelection(editor, saved);
+                                ok = false;
+                                error = "group_rejected";
+                            } else {
+                                const MapObjectGroup* group =
+                                    MapConfigRegistry::instance()
+                                        .findObjectGroup(created);
+                                result = json{{"id", created},
+                                              {"type", type},
+                                              {"name", group ? group->name
+                                                             : name},
+                                              {"member_count",
+                                               refs.size()}};
+                            }
+                        }
+                    }
+                }
+            } else if (op == "world.set_primary") {
+                std::string target, targetError;
+                const std::string member =
+                    request.value("member",
+                                  request.value("member_id", std::string()));
+                if (!readTarget(request, target, targetError)) {
+                    ok = false;
+                    error = targetError;
+                } else if (member.empty()) {
+                    ok = false;
+                    error = "member_required";
+                } else {
+                    MapEditor& editor = MapEditor::instance();
+                    const auto saved = snapshotSelection(editor);
+                    std::string kind, memberId;
+                    if (!resolveIdentity(member, kind, memberId)) {
+                        kind.clear();
+                        memberId = member;
+                    }
+                    if (!editor.setPrimaryPart(memberId)) {
+                        restoreSelection(editor, saved);
+                        ok = false;
+                        error = "primary_rejected";
+                    } else {
+                        result = json{{"id", target},
+                                      {"primary_kind", kind},
+                                      {"primary_id", memberId}};
+                    }
+                }
             } else if (op == "world.folder_create") {
                 const std::string name = request.value("name", std::string());
                 const std::string parentArg = request.value(
@@ -2200,6 +2653,7 @@ void registerCreativeAuthoringCommands()
                 json blocks = json::array();
                 json entities = json::array();
                 json ropes = json::array();
+                json constraints = json::array();
                 json attachmentsJson = json::array();
                 json glbObjects = json::array();
                 json spawnpoints = json::array();
@@ -2306,11 +2760,12 @@ void registerCreativeAuthoringCommands()
                     blocks.push_back(item);
                     addObject("block", block.id, std::move(item));
                 }
-                for (const AuthoredRope& rope : config.ropes) {
-                    json item = ropeJson(rope);
-                    item["path"] = localObjectPath("rope", rope.id);
-                    ropes.push_back(item);
-                    addObject("rope", rope.id, std::move(item));
+                for (const AuthoredConstraint& constraint : config.constraints) {
+                    json item = constraintJson(constraint);
+                    item["path"] = localObjectPath("rope", constraint.id);
+                    if (constraint.kind == "rope") ropes.push_back(item);
+                    constraints.push_back(item);
+                    addObject("rope", constraint.id, std::move(item));
                 }
                 for (const MapVehicleSpawn& vehicle : config.vehicles) {
                     json item = vehicleJson(vehicle);
@@ -2366,7 +2821,8 @@ void registerCreativeAuthoringCommands()
                 }
                 result = json{
                     {"blocks", blocks}, {"entities", entities},
-                    {"ropes", ropes}, {"attachments", attachmentsJson},
+                    {"ropes", ropes}, {"constraints", constraints},
+                    {"attachments", attachmentsJson},
                     {"glb_objects", glbObjects}, {"spawnpoints", spawnpoints},
                     {"folders", folders}, {"vehicles", vehicles},
                     {"bomb_sites", bombSites}, {"routes", routes},
@@ -2428,6 +2884,10 @@ void registerCreativeAuthoringCommands()
                         ok = false;
                         if (error.empty()) error = "project_save_failed";
                     } else {
+                        std::size_t ropeCount = 0;
+                        for (const AuthoredConstraint& c :
+                             MapConfigRegistry::instance().constraints())
+                            if (c.kind == "rope") ++ropeCount;
                         result = json{{"project_id", projectId},
                                       {"version", version},
                                       {"map_hash",
@@ -2436,8 +2896,9 @@ void registerCreativeAuthoringCommands()
                                        MapConfigRegistry::instance().revision()},
                                       {"block_count",
                                        MapConfigRegistry::instance().blocks().size()},
-                                      {"rope_count",
-                                       MapConfigRegistry::instance().ropes().size()}};
+                                      {"constraint_count",
+                                       MapConfigRegistry::instance().constraints().size()},
+                                      {"rope_count", ropeCount}};
                         emitEvent("editor.project.saved", requestId,
                                   "project saved through WorldProjectStore",
                                   {{"request_id", requestId},
@@ -2494,6 +2955,10 @@ void registerCreativeAuthoringCommands()
                                         "shape", "anchored", "density",
                                         "paused", "physics_tick", "constraint_count",
                                         "parent_kind", "parent_id", "type", "value",
+                                        "constraint_type", "constraint_id",
+                                        "rest_length", "stiffness", "damping",
+                                        "max_force", "motor_speed",
+                                        "motor_max_force", "axis", "break_force",
                                         "field", "friction", "restitution", "mass",
                                         "path", "name", "collision", "visible",
                                         "enabled", "deleted", "object_count"}) {

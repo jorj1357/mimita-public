@@ -1,0 +1,314 @@
+{
+  "schema_version": 1,
+  "id": "authored_ladder_npc_v1",
+  "description": "NPC ladder routing Play Test: supported counter_strike role climbs an authored ladder to the top platform; unsupported role cannot route and emits ladder.npc.unsupported.",
+  "launch": {
+    "profile": "rpg-grasslands",
+    "launch_mode": "82",
+    "map": "grasslands",
+    "visibility": "visible",
+    "run_scope": "isolated",
+    "reuse_matching_run": false
+  },
+  "setup": [
+    {
+      "id": "pin_resolution",
+      "command": "resolution",
+      "args": [
+        "2"
+      ],
+      "delay_ms_after": 1200
+    },
+    {
+      "id": "template",
+      "command": "creator_template",
+      "args": [
+        "game_authoring_ladder_npc_g",
+        "gizmo-playground"
+      ],
+      "delay_ms_after": 0
+    },
+    {
+      "id": "wait_editor",
+      "wait_for_event": "map-editor.create.applied",
+      "where": {
+        "result": "applied"
+      },
+      "timeout_seconds": 25
+    }
+  ],
+  "steps": [
+    {
+      "id": "create_platform",
+      "command": "editor",
+      "args": [
+        "{\"op\":\"world.create\",\"id\":\"npc_ladder_platform\",\"shape\":\"box\",\"position\":[12,-7.4,3.0],\"size\":[4.4,5.2,5.0],\"anchored\":true,\"density\":700,\"name\":\"NpcLadderPlatform\"}"
+      ],
+      "delay_ms_after": 300
+    },
+    {
+      "id": "create_ladder",
+      "command": "editor",
+      "args": [
+        "{\"op\":\"world.create\",\"id\":\"npc_ladder\",\"shape\":\"ladder\",\"position\":[12,-10.0,3.0],\"size\":[1.2,0.3,5.0],\"anchored\":true,\"density\":700,\"name\":\"NpcLadder\"}"
+      ],
+      "delay_ms_after": 300
+    },
+    {
+      "id": "save_script",
+      "command": "worldproject",
+      "args": [
+        "script-save",
+        "game_authoring_ladder_npc_g",
+        "npc_ladder",
+        "scripts/npc_ladder.luau",
+        "--\\s@context\\sserver\\n--\\s@capabilities\\sactor.spawn,\\sactor.remove,\\snpc.request_goal,\\slog.event\\n--\\sLadder\\sNPC\\sproof:\\spad\\sIDs\\sso\\sthe\\sclimber\\sis\\san\\simportant-sampled\\n--\\smovement-decision\\sactor,\\sspawn\\sone\\sladder-capable\\srole\\sand\\sone\\srole\\swithout\\n--\\sthe\\sladder\\straversal\\scapability,\\sgive\\sboth\\sa\\snon-weapon\\sloadout\\sso\\scombat\\n--\\scannot\\sperturb\\srouting,\\sand\\srequest\\sthe\\ssame\\stop-platform\\sgoal.\\nlocal\\sticks\\s=\\s0\\nlocal\\ssent\\s=\\sfalse\\nmimita.on_tick(function()\\n\\s\\sif\\ssent\\sthen\\sreturn\\send\\n\\s\\sticks\\s=\\sticks\\s+\\s1\\n\\s\\sif\\sticks\\s<\\s180\\sthen\\sreturn\\send\\n\\s\\ssent\\s=\\strue\\n\\s\\sfor\\si\\s=\\s1,\\s4\\sdo\\n\\s\\s\\s\\slocal\\sdummy\\s=\\smimita.actor.spawn({\\n\\s\\s\\s\\s\\s\\sname\\s=\\s'npc_pad_'\\s..\\si,\\srole\\s=\\s'bloodtest_npc',\\steam\\s=\\s0,\\n\\s\\s\\s\\s\\s\\sloadout\\s=\\s{\\s'nothing'\\s},\\sweapon\\s=\\s'nothing',\\n\\s\\s\\s\\s\\s\\sposition\\s=\\s{\\sx\\s=\\s35.0,\\sy\\s=\\s-35.0,\\sz\\s=\\s2.31\\s}\\n\\s\\s\\s\\s})\\n\\s\\s\\s\\smimita.actor.remove(dummy)\\n\\s\\send\\n\\s\\slocal\\sclimber\\s=\\smimita.actor.spawn({\\n\\s\\s\\s\\sname\\s=\\s'npc_climber',\\srole\\s=\\s'counter_terrorist',\\steam\\s=\\s0,\\n\\s\\s\\s\\sloadout\\s=\\s{\\s'nothing'\\s},\\sweapon\\s=\\s'nothing',\\n\\s\\s\\s\\sposition\\s=\\s{\\sx\\s=\\s12.0,\\sy\\s=\\s-13.0,\\sz\\s=\\s2.31\\s}\\n\\s\\s})\\n\\s\\slocal\\snoladder\\s=\\smimita.actor.spawn({\\n\\s\\s\\s\\sname\\s=\\s'npc_noladder',\\srole\\s=\\s'bloodtest_npc',\\steam\\s=\\s0,\\n\\s\\s\\s\\sloadout\\s=\\s{\\s'nothing'\\s},\\sweapon\\s=\\s'nothing',\\n\\s\\s\\s\\sposition\\s=\\s{\\sx\\s=\\s9.5,\\sy\\s=\\s-13.0,\\sz\\s=\\s2.31\\s}\\n\\s\\s})\\n\\s\\slocal\\sgoal\\s=\\s{\\n\\s\\s\\s\\skind\\s=\\s'reach',\\sx\\s=\\s12.0,\\sy\\s=\\s-7.0,\\sz\\s=\\s7.25,\\n\\s\\s\\s\\stolerance\\s=\\s1.2,\\sduration_seconds\\s=\\s20.0,\\slabel\\s=\\s'ladder_goal'\\n\\s\\s}\\n\\s\\slocal\\sa1\\s=\\smimita.npc.request_goal(climber,\\sgoal)\\n\\s\\slocal\\sa2\\s=\\smimita.npc.request_goal(noladder,\\sgoal)\\n\\s\\smimita.log.event('ladder.npc.script_spawn',\\s{\\n\\s\\s\\s\\sclimber\\s=\\sclimber,\\snoladder\\s=\\snoladder,\\sapplied\\s=\\sa1,\\sapplied2\\s=\\sa2\\n\\s\\s})\\nend)\\n"
+      ],
+      "delay_ms_after": 500
+    },
+    {
+      "id": "save_project",
+      "command": "editor",
+      "args": [
+        "{\"op\":\"project.save\",\"title\":\"Ladder NPC proof G\"}"
+      ],
+      "delay_ms_after": 0
+    },
+    {
+      "id": "wait_saved",
+      "wait_for_event": "editor.project.saved",
+      "where": {
+        "project_id": "game_authoring_ladder_npc_g"
+      },
+      "timeout_seconds": 20
+    },
+    {
+      "id": "reopen_project",
+      "command": "mapeditor",
+      "args": [
+        "open",
+        "game_authoring_ladder_npc_g"
+      ],
+      "delay_ms_after": 0
+    },
+    {
+      "id": "wait_reopened",
+      "wait_for_event": "creator.project.action.applied",
+      "where": {
+        "project_id": "game_authoring_ladder_npc_g",
+        "result": "applied"
+      },
+      "timeout_seconds": 30
+    },
+    {
+      "id": "playtest",
+      "command": "mapeditor",
+      "args": [
+        "playtest"
+      ],
+      "delay_ms_after": 0
+    },
+    {
+      "id": "wait_playtest",
+      "wait_for_event": "map-editor.playtest.started",
+      "where": {
+        "project_id": "game_authoring_ladder_npc_g"
+      },
+      "timeout_seconds": 30
+    },
+    {
+      "id": "wait_runtime",
+      "wait_for_event": "editor.runtime.spawned",
+      "where": {
+        "constraint_count": 0
+      },
+      "timeout_seconds": 30
+    },
+    {
+      "id": "move_player_far",
+      "command": "teleport",
+      "args": [
+        "35",
+        "35",
+        "2.31"
+      ],
+      "delay_ms_after": 600
+    },
+    {
+      "id": "wait_script",
+      "wait_for_event": "luau.script.event",
+      "where": {
+        "script_id": "npc_ladder",
+        "name": "ladder.npc.script_spawn"
+      },
+      "timeout_seconds": 30
+    },
+    {
+      "id": "wait_npc_climb",
+      "wait_seconds": 8.0
+    },
+    {
+      "id": "teleport_spectate",
+      "command": "teleport",
+      "args": [
+        "12",
+        "-16",
+        "2.31"
+      ],
+      "delay_ms_after": 600
+    },
+    {
+      "id": "aim_view",
+      "command": "agent.aim",
+      "args": [
+        "12",
+        "-9",
+        "4.5"
+      ],
+      "delay_ms_after": 400
+    },
+    {
+      "id": "screenshot_climb",
+      "command": "screenshot_at_tick",
+      "args": [
+        "now",
+        "npc_ladder_climb"
+      ],
+      "delay_ms_after": 300
+    },
+    {
+      "id": "screenshot_ladder",
+      "command": "screenshot_at_tick",
+      "args": [
+        "now",
+        "npc_ladder_platform"
+      ],
+      "delay_ms_after": 300
+    },
+    {
+      "id": "return",
+      "command": "mapeditor",
+      "args": [
+        "return"
+      ],
+      "delay_ms_after": 1000
+    }
+  ],
+  "assertions": [
+    {
+      "id": "A-PLATFORM-CREATED",
+      "type": "event_present",
+      "event": "editor.request.completed",
+      "where": {
+        "op": "world.create",
+        "ok": true,
+        "id": "npc_ladder_platform"
+      }
+    },
+    {
+      "id": "A-LADDER-CREATED",
+      "type": "event_present",
+      "event": "editor.request.completed",
+      "where": {
+        "op": "world.create",
+        "ok": true,
+        "id": "npc_ladder",
+        "shape": "ladder"
+      }
+    },
+    {
+      "id": "A-PLAYTEST",
+      "type": "event_present",
+      "event": "map-editor.playtest.started",
+      "where": {
+        "project_id": "game_authoring_ladder_npc_g"
+      }
+    },
+    {
+      "id": "A-SCRIPT-SPAWN",
+      "type": "event_present",
+      "event": "luau.script.event",
+      "where": {
+        "script_id": "npc_ladder",
+        "name": "ladder.npc.script_spawn"
+      }
+    },
+    {
+      "id": "A-NPC-GOAL",
+      "type": "event_present",
+      "event": "luau.world.npc_goal",
+      "where": {
+        "accepted": true
+      }
+    },
+    {
+      "id": "A-NPC-ROUTE",
+      "type": "event_present",
+      "event": "ladder.npc.route",
+      "where": {
+        "ladder": "npc_ladder"
+      }
+    },
+    {
+      "id": "A-NPC-ATTACH",
+      "type": "event_present",
+      "event": "ladder.attach",
+      "where": {
+        "ladder": "npc_ladder",
+        "actor": "npc_climber"
+      }
+    },
+    {
+      "id": "A-NPC-CLIMB",
+      "type": "event_count_at_least",
+      "event": "ladder.climb",
+      "where": {
+        "ladder": "npc_ladder",
+        "actor": "npc_climber"
+      },
+      "minimum": 3
+    },
+    {
+      "id": "A-NPC-TOP",
+      "type": "event_present",
+      "event": "ladder.detach",
+      "where": {
+        "ladder": "npc_ladder",
+        "actor": "npc_climber",
+        "reason": "top"
+      }
+    },
+    {
+      "id": "A-NPC-GOAL-REACHED",
+      "type": "event_present",
+      "event": "npc.goal.outcome",
+      "where": {
+        "label": "ladder_goal",
+        "outcome": "reached"
+      }
+    },
+    {
+      "id": "A-NPC-UNSUPPORTED",
+      "type": "event_present",
+      "event": "ladder.npc.unsupported",
+      "where": {
+        "ladder": "npc_ladder"
+      }
+    },
+    {
+      "id": "A-NOLADDER-NO-ATTACH",
+      "type": "event_absent",
+      "event": "ladder.attach",
+      "where": {
+        "ladder": "npc_ladder",
+        "actor": "npc_noladder"
+      }
+    },
+    {
+      "id": "A-NO-CRASH",
+      "type": "event_absent",
+      "event": "process.crash"
+    }
+  ],
+  "timeout_seconds": 220
+}

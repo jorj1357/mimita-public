@@ -1,0 +1,679 @@
+{
+  "schema_version": 1,
+  "id": "map_editor_actor_primitive_v1",
+  "description": "Primitive-part actor MVP Play Test proof: create one complete actor from editable ActorParts in the editor, edit/reject/undo/redo/save/reopen, preview and pick parts, Play Test as an authored NPC, Luau named-part animation with claim/pose rejection, combat.raycast collision against rendered part bounds, and screenshots.",
+  "launch": {
+    "profile": "rpg-grasslands",
+    "launch_mode": 82,
+    "map": "grasslands",
+    "visibility": "visible",
+    "run_scope": "isolated",
+    "reuse_matching_run": false
+  },
+  "steps": [
+    {
+      "id": "pin_resolution",
+      "command": "resolution",
+      "args": [
+        "2"
+      ],
+      "delay_ms_after": 1200
+    },
+    {
+      "id": "create_project",
+      "command": "mapeditor_create",
+      "args": [
+        "game_authoring_primitive_actor_u",
+        "Primitive actor proof"
+      ],
+      "delay_ms_after": 2500
+    },
+    {
+      "id": "save_script",
+      "command": "worldproject",
+      "args": [
+        "script-save",
+        "game_authoring_primitive_actor_u",
+        "primitive_anim",
+        "scripts/primitive_anim.luau",
+        "--\\s@context\\sserver\\n--\\s@capabilities\\sactor.get_state,\\sanimation.claim,\\sanimation.rig_info,\\sanimation.set_pose,\\scombat.raycast,\\slog.event,\\snpc.set_move_input,\\son_tick,\\sworld.find_actors\\n--\\sR-MAP-EDITOR-AUTHORED-ACTOR-01\\s/\\sR-ANIM-LUA-03\\sprimitive-part\\sactor\\sproof\\nlocal\\sactorId\\s=\\s0\\nlocal\\splayerId\\s=\\s0\\nlocal\\sticks\\s=\\s0\\nlocal\\sclaimed\\s=\\sfalse\\nlocal\\srig\\s=\\snil\\nlocal\\snegativeClaimDone\\s=\\sfalse\\nlocal\\snegativePoseDone\\s=\\sfalse\\nlocal\\srayDone\\s=\\sfalse\\nlocal\\smoveInputSet\\s=\\sfalse\\nlocal\\swalkChecked\\s=\\sfalse\\nlocal\\swalkMinDist\\s=\\s999.0\\nlocal\\swalkMaxLateral\\s=\\s0.0\\n\\nlocal\\sfunction\\sfindActorByName(target)\\n\\s\\slocal\\sids\\s=\\smimita.world.find_actors({\\skind\\s=\\s\"npc\"\\s})\\n\\s\\sfor\\s_,\\sid\\sin\\sipairs(ids)\\sdo\\n\\s\\s\\s\\slocal\\sst\\s=\\smimita.actor.get_state(id)\\n\\s\\s\\s\\sif\\sst\\sand\\sst.name\\s==\\starget\\sthen\\sreturn\\sid\\send\\n\\s\\send\\n\\s\\sreturn\\s0\\nend\\n\\nlocal\\sfunction\\sfindPlayer()\\n\\s\\slocal\\sids\\s=\\smimita.world.find_actors({\\skind\\s=\\s\"player\"\\s})\\n\\s\\sif\\s#ids\\s>\\s0\\sthen\\sreturn\\sids[1]\\send\\n\\s\\sreturn\\s0\\nend\\n\\nlocal\\sfunction\\sfirstHit(result,\\starget)\\n\\s\\sif\\snot\\sresult\\sor\\snot\\sresult.actors\\sthen\\n\\s\\s\\s\\sreturn\\s{\\shit\\s=\\s0,\\spart\\s=\\s\"\",\\sdistance\\s=\\s-1,\\shead\\s=\\s0\\s}\\n\\s\\send\\n\\s\\sfor\\s_,\\sh\\sin\\sipairs(result.actors)\\sdo\\n\\s\\s\\s\\sif\\sh.actor_id\\s==\\starget\\sthen\\n\\s\\s\\s\\s\\s\\sreturn\\s{\\n\\s\\s\\s\\s\\s\\s\\s\\shit\\s=\\s1,\\n\\s\\s\\s\\s\\s\\s\\s\\spart\\s=\\stostring(h.body_part\\sor\\s\"\"),\\n\\s\\s\\s\\s\\s\\s\\s\\shead\\s=\\sh.head\\sand\\s1\\sor\\s0,\\n\\s\\s\\s\\s\\s\\s\\s\\sdistance\\s=\\sh.distance,\\n\\s\\s\\s\\s\\s\\s\\s\\spoint\\s=\\sh.point,\\n\\s\\s\\s\\s\\s\\s}\\n\\s\\s\\s\\send\\n\\s\\send\\n\\s\\sreturn\\s{\\shit\\s=\\s0,\\spart\\s=\\s\"\",\\sdistance\\s=\\s-1,\\shead\\s=\\s0\\s}\\nend\\n\\nmimita.on_tick(function()\\n\\s\\sticks\\s=\\sticks\\s+\\s1\\n\\s\\sif\\sactorId\\s==\\s0\\sthen\\sactorId\\s=\\sfindActorByName(\"prim_actor\")\\send\\n\\s\\sif\\splayerId\\s==\\s0\\sthen\\splayerId\\s=\\sfindPlayer()\\send\\n\\s\\sif\\sactorId\\s==\\s0\\sthen\\sreturn\\send\\n\\s\\sif\\sticks\\s>=\\s430\\sand\\sticks\\s<=\\s520\\sand\\splayerId\\s~=\\s0\\sthen\\n\\s\\s\\s\\slocal\\sast\\s=\\smimita.actor.get_state(actorId)\\n\\s\\s\\s\\slocal\\spstNow\\s=\\smimita.actor.get_state(playerId)\\n\\s\\s\\s\\sif\\sast\\sand\\spstNow\\sthen\\n\\s\\s\\s\\s\\s\\slocal\\sdx\\s=\\spstNow.x\\s-\\sast.x\\n\\s\\s\\s\\s\\s\\slocal\\sdy\\s=\\spstNow.y\\s-\\sast.y\\n\\s\\s\\s\\s\\s\\slocal\\sd\\s=\\smath.sqrt(dx\\s*\\sdx\\s+\\sdy\\s*\\sdy)\\n\\s\\s\\s\\s\\s\\sif\\sd\\s<\\swalkMinDist\\sthen\\swalkMinDist\\s=\\sd\\send\\n\\s\\s\\s\\s\\s\\sif\\smath.abs(dy)\\s>\\swalkMaxLateral\\sthen\\swalkMaxLateral\\s=\\smath.abs(dy)\\send\\n\\s\\s\\s\\s\\s\\sif\\sticks\\s%\\s4\\s==\\s0\\sthen\\n\\s\\s\\s\\s\\s\\s\\s\\smimita.log.event(\"primitive.collision_walk_trace\",\\s{\\n\\s\\s\\s\\s\\s\\s\\s\\s\\s\\stick\\s=\\sticks,\\n\\s\\s\\s\\s\\s\\s\\s\\s\\s\\spx\\s=\\spstNow.x,\\spy\\s=\\spstNow.y,\\spz\\s=\\spstNow.z,\\n\\s\\s\\s\\s\\s\\s\\s\\s\\s\\sax\\s=\\sast.x,\\say\\s=\\sast.y,\\saz\\s=\\sast.z,\\n\\s\\s\\s\\s\\s\\s\\s\\s\\s\\splanar_dist\\s=\\sd,\\n\\s\\s\\s\\s\\s\\s\\s\\s\\s\\slateral\\s=\\sdy,\\n\\s\\s\\s\\s\\s\\s\\s\\s})\\n\\s\\s\\s\\s\\s\\send\\n\\s\\s\\s\\send\\n\\s\\send\\n\\s\\s--\\sKeep\\sthe\\sauthored\\sactor\\sat\\sits\\ssaved\\spose/facing\\sfor\\sanimation\\sand\\n\\s\\s--\\scollision\\sverification.\\sScript\\smove\\sinput\\sowns\\sthe\\sshared\\smovement\\skernel.\\n\\s\\sif\\snot\\smoveInputSet\\sthen\\n\\s\\s\\s\\smoveInputSet\\s=\\strue\\n\\s\\s\\s\\smimita.npc.set_move_input(actorId,\\s{\\n\\s\\s\\s\\s\\s\\sx\\s=\\s0,\\sy\\s=\\s0,\\slook_pitch_deg\\s=\\s0,\\slook_yaw_deg\\s=\\s0,\\n\\s\\s\\s\\s\\s\\sduration_seconds\\s=\\s30,\\n\\s\\s\\s\\s})\\n\\s\\send\\n\\n\\s\\sif\\snot\\srig\\sthen\\n\\s\\s\\s\\srig\\s=\\smimita.animation.rig_info(actorId)\\n\\s\\s\\s\\sif\\srig\\sthen\\n\\s\\s\\s\\s\\s\\slocal\\snames\\s=\\stable.concat(rig.nodes,\\s\",\")\\n\\s\\s\\s\\s\\s\\smimita.log.event(\"primitive.rig_info\",\\s{\\n\\s\\s\\s\\s\\s\\s\\s\\sactor\\s=\\sactorId,\\n\\s\\s\\s\\s\\s\\s\\s\\srig_hash\\s=\\srig.rig_hash,\\n\\s\\s\\s\\s\\s\\s\\s\\skind\\s=\\srig.actor_kind,\\n\\s\\s\\s\\s\\s\\s\\s\\snodes\\s=\\snames,\\n\\s\\s\\s\\s\\s\\s\\s\\snode_count\\s=\\s#rig.nodes,\\n\\s\\s\\s\\s\\s\\s})\\n\\s\\s\\s\\send\\n\\s\\send\\n\\n\\s\\sif\\srig\\sand\\snot\\snegativeClaimDone\\sthen\\n\\s\\s\\s\\snegativeClaimDone\\s=\\strue\\n\\s\\s\\s\\slocal\\sbadRev\\s=\\smimita.animation.claim(actorId,\\s{\\n\\s\\s\\s\\s\\s\\sneutral\\s=\\s{\\sbogusPart\\s=\\s{\\srotation\\s=\\s{\\s0,\\s0,\\s0\\s}\\s}\\s},\\n\\s\\s\\s\\s})\\n\\s\\s\\s\\slocal\\srev\\s=\\smimita.animation.claim(actorId,\\s{\\sneutral\\s=\\s{}\\s})\\n\\s\\s\\s\\sclaimed\\s=\\srev\\s>\\s0\\n\\s\\s\\s\\smimita.log.event(\"primitive.claim\",\\s{\\n\\s\\s\\s\\s\\s\\snegative_rev\\s=\\sbadRev,\\n\\s\\s\\s\\s\\s\\snegative_rejected\\s=\\sbadRev\\s==\\s0\\sand\\s1\\sor\\s0,\\n\\s\\s\\s\\s\\s\\srev\\s=\\srev,\\n\\s\\s\\s\\s\\s\\sclaimed\\s=\\sclaimed\\sand\\s1\\sor\\s0,\\n\\s\\s\\s\\s\\s\\srig_hash\\s=\\srig.rig_hash,\\n\\s\\s\\s\\s\\s\\snode_count\\s=\\s#rig.nodes,\\n\\s\\s\\s\\s})\\n\\s\\send\\n\\n\\s\\sif\\sclaimed\\sthen\\n\\s\\s\\s\\sif\\snot\\snegativePoseDone\\sthen\\n\\s\\s\\s\\s\\s\\snegativePoseDone\\s=\\strue\\n\\s\\s\\s\\s\\s\\slocal\\sbadRev\\s=\\smimita.animation.set_pose(actorId,\\s{\\n\\s\\s\\s\\s\\s\\s\\s\\sparts\\s=\\s{\\sbogusPart\\s=\\s{\\srotation\\s=\\s{\\s0,\\s0,\\s0\\s}\\s}\\s},\\n\\s\\s\\s\\s\\s\\s})\\n\\s\\s\\s\\s\\s\\smimita.log.event(\"primitive.pose_negative\",\\s{\\n\\s\\s\\s\\s\\s\\s\\s\\snegative_rev\\s=\\sbadRev,\\n\\s\\s\\s\\s\\s\\s\\s\\snegative_rejected\\s=\\sbadRev\\s==\\s0\\sand\\s1\\sor\\s0,\\n\\s\\s\\s\\s\\s\\s})\\n\\s\\s\\s\\send\\n\\n\\s\\s\\s\\slocal\\st\\s=\\sticks\\s/\\s60.0\\n\\s\\s\\s\\slocal\\swalk\\s=\\smath.sin(t\\s*\\s7.0)\\n\\s\\s\\s\\slocal\\sattackPhase\\s=\\s(ticks\\s%\\s180)\\s/\\s180.0\\n\\s\\s\\s\\slocal\\sattack\\s=\\s0.0\\n\\s\\s\\s\\sif\\sattackPhase\\s<\\s0.5\\sthen\\n\\s\\s\\s\\s\\s\\sattack\\s=\\sattackPhase\\s*\\s2.0\\n\\s\\s\\s\\selse\\n\\s\\s\\s\\s\\s\\sattack\\s=\\s(1.0\\s-\\sattackPhase)\\s*\\s2.0\\n\\s\\s\\s\\send\\n\\s\\s\\s\\slocal\\sattackSmooth\\s=\\sattack\\s*\\sattack\\s*\\s(3.0\\s-\\s2.0\\s*\\sattack)\\n\\s\\s\\s\\slocal\\srightArmX\\s=\\s38.0\\s*\\swalk\\s-\\s70.0\\s*\\sattackSmooth\\n\\s\\s\\s\\slocal\\sparts\\s=\\s{\\n\\s\\s\\s\\s\\s\\shead\\s=\\s{\\srotation\\s=\\s{\\s4.0\\s*\\smath.sin(t\\s*\\s3.0),\\s10.0\\s*\\smath.sin(t\\s*\\s2.0),\\s0.0\\s}\\s},\\n\\s\\s\\s\\s\\s\\storso\\s=\\s{\\srotation\\s=\\s{\\s5.0\\s*\\smath.sin(t\\s*\\s7.0),\\s0.0,\\s4.0\\s*\\smath.sin(t\\s*\\s3.5)\\s}\\s},\\n\\s\\s\\s\\s\\s\\sleftArm\\s=\\s{\\srotation\\s=\\s{\\s-38.0\\s*\\swalk,\\s0.0,\\s0.0\\s}\\s},\\n\\s\\s\\s\\s\\s\\srightArm\\s=\\s{\\srotation\\s=\\s{\\srightArmX,\\s0.0,\\s0.0\\s}\\s},\\n\\s\\s\\s\\s\\s\\sleftLeg\\s=\\s{\\srotation\\s=\\s{\\s26.0\\s*\\swalk,\\s0.0,\\s0.0\\s}\\s},\\n\\s\\s\\s\\s\\s\\srightLeg\\s=\\s{\\srotation\\s=\\s{\\s-26.0\\s*\\swalk,\\s0.0,\\s0.0\\s}\\s},\\n\\s\\s\\s\\s}\\n\\s\\s\\s\\sif\\sticks\\s==\\s1000\\sthen\\n\\s\\s\\s\\s\\s\\smimita.log.event(\"primitive.hold_start\",\\s{\\stick\\s=\\sticks\\s})\\n\\s\\s\\s\\send\\n\\s\\s\\s\\sif\\sticks\\s==\\s1120\\sthen\\n\\s\\s\\s\\s\\s\\smimita.log.event(\"primitive.hold_end\",\\s{\\stick\\s=\\sticks\\s})\\n\\s\\s\\s\\send\\n\\s\\s\\s\\sif\\sticks\\s%\\s2\\s==\\s0\\sand\\sticks\\s<\\s1000\\sthen\\n\\s\\s\\s\\s\\s\\smimita.animation.set_pose(actorId,\\s{\\sparts\\s=\\sparts\\s})\\n\\s\\s\\s\\send\\n\\n\\s\\s\\s\\sif\\sticks\\s%\\s30\\s==\\s0\\sthen\\n\\s\\s\\s\\s\\s\\slocal\\sst\\s=\\smimita.actor.get_state(actorId)\\n\\s\\s\\s\\s\\s\\slocal\\spst\\s=\\splayerId\\s~=\\s0\\sand\\smimita.actor.get_state(playerId)\\sor\\snil\\n\\s\\s\\s\\s\\s\\smimita.log.event(\"primitive.pose_tick\",\\s{\\n\\s\\s\\s\\s\\s\\s\\s\\stick\\s=\\sticks,\\n\\s\\s\\s\\s\\s\\s\\s\\swalk\\s=\\swalk,\\n\\s\\s\\s\\s\\s\\s\\s\\sattack\\s=\\sattackSmooth,\\n\\s\\s\\s\\s\\s\\s\\s\\sleft_leg_x\\s=\\s26.0\\s*\\swalk,\\n\\s\\s\\s\\s\\s\\s\\s\\sright_leg_x\\s=\\s-26.0\\s*\\swalk,\\n\\s\\s\\s\\s\\s\\s\\s\\sright_arm_x\\s=\\srightArmX,\\n\\s\\s\\s\\s\\s\\s\\s\\sax\\s=\\sst\\sand\\sst.x\\sor\\s-999,\\n\\s\\s\\s\\s\\s\\s\\s\\say\\s=\\sst\\sand\\sst.y\\sor\\s-999,\\n\\s\\s\\s\\s\\s\\s\\s\\saz\\s=\\sst\\sand\\sst.z\\sor\\s-999,\\n\\s\\s\\s\\s\\s\\s\\s\\shealth\\s=\\sst\\sand\\sst.health\\sor\\s-1,\\n\\s\\s\\s\\s\\s\\s\\s\\spx\\s=\\spst\\sand\\spst.x\\sor\\s-999,\\n\\s\\s\\s\\s\\s\\s\\s\\spy\\s=\\spst\\sand\\spst.y\\sor\\s-999,\\n\\s\\s\\s\\s\\s\\s\\s\\spz\\s=\\spst\\sand\\spst.z\\sor\\s-999,\\n\\s\\s\\s\\s\\s\\s})\\n\\s\\s\\s\\send\\n\\n\\s\\s\\s\\sif\\snot\\srayDone\\sand\\sticks\\s>=\\s150\\sand\\splayerId\\s~=\\s0\\sthen\\n\\s\\s\\s\\s\\s\\srayDone\\s=\\strue\\n\\s\\s\\s\\s\\s\\slocal\\sst\\s=\\smimita.actor.get_state(actorId)\\n\\s\\s\\s\\s\\s\\sif\\sst\\sthen\\n\\s\\s\\s\\s\\s\\s\\s\\slocal\\sax,\\say,\\saz\\s=\\sst.x,\\sst.y,\\sst.z\\n\\s\\s\\s\\s\\s\\s\\s\\slocal\\storso\\s=\\smimita.combat.raycast(playerId,\\s20.0,\\s{\\n\\s\\s\\s\\s\\s\\s\\s\\s\\s\\sorigin\\s=\\s{\\sx\\s=\\sax\\s-\\s2.0,\\sy\\s=\\say,\\sz\\s=\\saz\\s+\\s0.40\\s},\\n\\s\\s\\s\\s\\s\\s\\s\\s\\s\\sforward\\s=\\s{\\sx\\s=\\s1.0,\\sy\\s=\\s0.0,\\sz\\s=\\s0.0\\s},\\n\\s\\s\\s\\s\\s\\s\\s\\s})\\n\\s\\s\\s\\s\\s\\s\\s\\slocal\\shead\\s=\\smimita.combat.raycast(playerId,\\s20.0,\\s{\\n\\s\\s\\s\\s\\s\\s\\s\\s\\s\\sorigin\\s=\\s{\\sx\\s=\\sax\\s-\\s2.0,\\sy\\s=\\say,\\sz\\s=\\saz\\s+\\s1.36\\s},\\n\\s\\s\\s\\s\\s\\s\\s\\s\\s\\sforward\\s=\\s{\\sx\\s=\\s1.0,\\sy\\s=\\s0.0,\\sz\\s=\\s0.0\\s},\\n\\s\\s\\s\\s\\s\\s\\s\\s})\\n\\s\\s\\s\\s\\s\\s\\s\\slocal\\smiss\\s=\\smimita.combat.raycast(playerId,\\s20.0,\\s{\\n\\s\\s\\s\\s\\s\\s\\s\\s\\s\\sorigin\\s=\\s{\\sx\\s=\\sax\\s-\\s2.0,\\sy\\s=\\say\\s+\\s1.6,\\sz\\s=\\saz\\s+\\s0.40\\s},\\n\\s\\s\\s\\s\\s\\s\\s\\s\\s\\sforward\\s=\\s{\\sx\\s=\\s1.0,\\sy\\s=\\s0.0,\\sz\\s=\\s0.0\\s},\\n\\s\\s\\s\\s\\s\\s\\s\\s})\\n\\s\\s\\s\\s\\s\\s\\s\\slocal\\sth\\s=\\sfirstHit(torso,\\sactorId)\\n\\s\\s\\s\\s\\s\\s\\s\\slocal\\shh\\s=\\sfirstHit(head,\\sactorId)\\n\\s\\s\\s\\s\\s\\s\\s\\slocal\\smh\\s=\\sfirstHit(miss,\\sactorId)\\n\\s\\s\\s\\s\\s\\s\\s\\smimita.log.event(\"primitive.collision_raycast\",\\s{\\n\\s\\s\\s\\s\\s\\s\\s\\s\\s\\sactor\\s=\\sactorId,\\n\\s\\s\\s\\s\\s\\s\\s\\s\\s\\splayer\\s=\\splayerId,\\n\\s\\s\\s\\s\\s\\s\\s\\s\\s\\sax\\s=\\sax,\\say\\s=\\say,\\saz\\s=\\saz,\\n\\s\\s\\s\\s\\s\\s\\s\\s\\s\\storso_hit\\s=\\sth.hit,\\n\\s\\s\\s\\s\\s\\s\\s\\s\\s\\storso_part\\s=\\sth.part,\\n\\s\\s\\s\\s\\s\\s\\s\\s\\s\\storso_distance\\s=\\sth.distance,\\n\\s\\s\\s\\s\\s\\s\\s\\s\\s\\shead_hit\\s=\\shh.hit,\\n\\s\\s\\s\\s\\s\\s\\s\\s\\s\\shead_part\\s=\\shh.part,\\n\\s\\s\\s\\s\\s\\s\\s\\s\\s\\shead_flag\\s=\\shh.head,\\n\\s\\s\\s\\s\\s\\s\\s\\s\\s\\shead_distance\\s=\\shh.distance,\\n\\s\\s\\s\\s\\s\\s\\s\\s\\s\\smiss_hit\\s=\\smh.hit,\\n\\s\\s\\s\\s\\s\\s\\s\\s\\s\\smiss_part\\s=\\smh.part,\\n\\s\\s\\s\\s\\s\\s\\s\\s})\\n\\s\\s\\s\\s\\s\\send\\n\\s\\s\\s\\send\\n\\n\\s\\s\\s\\sif\\snot\\swalkChecked\\sand\\sticks\\s>=\\s560\\sthen\\n\\s\\s\\s\\s\\s\\swalkChecked\\s=\\strue\\n\\s\\s\\s\\s\\s\\slocal\\sst\\s=\\smimita.actor.get_state(actorId)\\n\\s\\s\\s\\s\\s\\slocal\\spst\\s=\\splayerId\\s~=\\s0\\sand\\smimita.actor.get_state(playerId)\\sor\\snil\\n\\s\\s\\s\\s\\s\\sif\\sst\\sand\\spst\\sthen\\n\\s\\s\\s\\s\\s\\s\\s\\slocal\\ssep\\s=\\spst.x\\s-\\sst.x\\n\\s\\s\\s\\s\\s\\s\\s\\smimita.log.event(\"primitive.collision_walk\",\\s{\\n\\s\\s\\s\\s\\s\\s\\s\\s\\s\\sax\\s=\\sst.x,\\say\\s=\\sst.y,\\saz\\s=\\sst.z,\\n\\s\\s\\s\\s\\s\\s\\s\\s\\s\\spx\\s=\\spst.x,\\spy\\s=\\spst.y,\\spz\\s=\\spst.z,\\n\\s\\s\\s\\s\\s\\s\\s\\s\\s\\sseparation_x\\s=\\ssep,\\n\\s\\s\\s\\s\\s\\s\\s\\s\\s\\smin_planar_dist\\s=\\swalkMinDist,\\n\\s\\s\\s\\s\\s\\s\\s\\s\\s\\smax_lateral\\s=\\swalkMaxLateral,\\n\\s\\s\\s\\s\\s\\s\\s\\s\\s\\sblocked\\s=\\s(walkMinDist\\s>\\s0.35\\sand\\swalkMaxLateral\\s>\\s0.8)\\sand\\s1\\sor\\s0,\\n\\s\\s\\s\\s\\s\\s\\s\\s})\\n\\s\\s\\s\\s\\s\\send\\n\\s\\s\\s\\send\\n\\s\\send\\nend)\\n"
+      ],
+      "delay_ms_after": 800
+    },
+    {
+      "id": "spawn_actor",
+      "command": "mapeditor",
+      "args": [
+        "actor_primitive_spawn",
+        "prim_actor"
+      ],
+      "delay_ms_after": 1000
+    },
+    {
+      "id": "dump_spawn",
+      "command": "mapeditor",
+      "args": [
+        "actor_dump"
+      ],
+      "delay_ms_after": 500
+    },
+    {
+      "id": "select_torso",
+      "command": "mapeditor",
+      "args": [
+        "actor_select",
+        "torso"
+      ],
+      "delay_ms_after": 400
+    },
+    {
+      "id": "edit_torso_size_x",
+      "command": "mapeditor",
+      "args": [
+        "actor_field",
+        "size_x",
+        "0.40"
+      ],
+      "delay_ms_after": 300
+    },
+    {
+      "id": "edit_torso_color_r",
+      "command": "mapeditor",
+      "args": [
+        "actor_field",
+        "color_r",
+        "0.9"
+      ],
+      "delay_ms_after": 300
+    },
+    {
+      "id": "edit_torso_offset_z",
+      "command": "mapeditor",
+      "args": [
+        "actor_field",
+        "offset_z",
+        "0.02"
+      ],
+      "delay_ms_after": 300
+    },
+    {
+      "id": "reject_bad_size",
+      "command": "mapeditor",
+      "args": [
+        "actor_field",
+        "size_y",
+        "0"
+      ],
+      "delay_ms_after": 300
+    },
+    {
+      "id": "reject_bad_color",
+      "command": "mapeditor",
+      "args": [
+        "actor_field",
+        "color_g",
+        "2"
+      ],
+      "delay_ms_after": 300
+    },
+    {
+      "id": "reject_bad_shape",
+      "command": "mapeditor",
+      "args": [
+        "actor_field",
+        "shape",
+        "cone"
+      ],
+      "delay_ms_after": 300
+    },
+    {
+      "id": "undo_color",
+      "command": "mapeditor",
+      "args": [
+        "undo"
+      ],
+      "delay_ms_after": 400
+    },
+    {
+      "id": "redo_color",
+      "command": "mapeditor",
+      "args": [
+        "redo"
+      ],
+      "delay_ms_after": 400
+    },
+    {
+      "id": "select_left_arm",
+      "command": "mapeditor",
+      "args": [
+        "actor_select",
+        "leftArm"
+      ],
+      "delay_ms_after": 400
+    },
+    {
+      "id": "edit_left_arm_size_z",
+      "command": "mapeditor",
+      "args": [
+        "actor_field",
+        "size_z",
+        "0.60"
+      ],
+      "delay_ms_after": 300
+    },
+    {
+      "id": "edit_left_arm_color_g",
+      "command": "mapeditor",
+      "args": [
+        "actor_field",
+        "color_g",
+        "0.55"
+      ],
+      "delay_ms_after": 300
+    },
+    {
+      "id": "select_actor",
+      "command": "mapeditor",
+      "args": [
+        "actor_select",
+        "actor"
+      ],
+      "delay_ms_after": 400
+    },
+    {
+      "id": "place_actor",
+      "command": "mapeditor",
+      "args": [
+        "set_position",
+        "6",
+        "0",
+        "2.75"
+      ],
+      "delay_ms_after": 600
+    },
+    {
+      "id": "dump_edited",
+      "command": "mapeditor",
+      "args": [
+        "actor_dump"
+      ],
+      "delay_ms_after": 500
+    },
+    {
+      "id": "view_right",
+      "command": "mapeditor",
+      "args": [
+        "view",
+        "right"
+      ],
+      "delay_ms_after": 400
+    },
+    {
+      "id": "focus_actor",
+      "command": "mapeditor",
+      "args": [
+        "focus"
+      ],
+      "delay_ms_after": 800
+    },
+    {
+      "id": "pick_torso",
+      "command": "mapeditor",
+      "args": [
+        "actor_pick_probe",
+        "-",
+        "torso"
+      ],
+      "delay_ms_after": 600
+    },
+    {
+      "id": "select_actor_after_pick",
+      "command": "mapeditor",
+      "args": [
+        "actor_select",
+        "actor"
+      ],
+      "delay_ms_after": 400
+    },
+    {
+      "id": "view_iso",
+      "command": "mapeditor",
+      "args": [
+        "view",
+        "iso"
+      ],
+      "delay_ms_after": 400
+    },
+    {
+      "id": "focus_actor_iso",
+      "command": "mapeditor",
+      "args": [
+        "focus"
+      ],
+      "delay_ms_after": 800
+    },
+    {
+      "id": "screenshot_editor",
+      "command": "screenshot_at_tick",
+      "args": [
+        "now",
+        "primitive_actor_editor_ready"
+      ],
+      "delay_ms_after": 1200
+    },
+    {
+      "id": "save_project",
+      "command": "editor",
+      "args": [
+        "{\"request_id\":\"req-primitive-save\",\"op\":\"project.save\",\"capabilities\":[\"editor.project\"],\"title\":\"primitive actor proof\"}"
+      ],
+      "delay_ms_after": 1600
+    },
+    {
+      "id": "reopen_project",
+      "command": "editor",
+      "args": [
+        "{\"request_id\":\"req-primitive-open\",\"op\":\"project.open\",\"capabilities\":[\"editor.project\"],\"project_id\":\"game_authoring_primitive_actor_u\"}"
+      ],
+      "delay_ms_after": 1800
+    },
+    {
+      "id": "dump_reopen",
+      "command": "mapeditor",
+      "args": [
+        "actor_dump"
+      ],
+      "delay_ms_after": 700
+    },
+    {
+      "id": "select_actor_reopen",
+      "command": "mapeditor",
+      "args": [
+        "actor_select",
+        "actor"
+      ],
+      "delay_ms_after": 400
+    },
+    {
+      "id": "view_iso_reopen",
+      "command": "mapeditor",
+      "args": [
+        "view",
+        "iso"
+      ],
+      "delay_ms_after": 400
+    },
+    {
+      "id": "focus_actor_reopen",
+      "command": "mapeditor",
+      "args": [
+        "focus"
+      ],
+      "delay_ms_after": 800
+    },
+    {
+      "id": "screenshot_reopen",
+      "command": "screenshot_at_tick",
+      "args": [
+        "now",
+        "primitive_actor_reopen_ready"
+      ],
+      "delay_ms_after": 1000
+    },
+    {
+      "id": "playtest",
+      "command": "mapeditor",
+      "args": [
+        "playtest"
+      ]
+    },
+    {
+      "id": "wait_playtest",
+      "wait_for_event": "map-editor.playtest.started",
+      "where": {
+        "project_id": "game_authoring_primitive_actor_u"
+      },
+      "timeout_seconds": 30
+    },
+    {
+      "id": "wait_spawned",
+      "wait_for_event": "map-editor.actor.playtest.spawned",
+      "where": {
+        "actor_id": "prim_actor",
+        "primitive": true
+      },
+      "timeout_seconds": 30
+    },
+    {
+      "id": "wait_rig_info",
+      "wait_for_event": "luau.script.event",
+      "where": {
+        "name": "primitive.rig_info"
+      },
+      "timeout_seconds": 30
+    },
+    {
+      "id": "wait_raycast",
+      "wait_for_event": "luau.script.event",
+      "where": {
+        "name": "primitive.collision_raycast"
+      },
+      "timeout_seconds": 45
+    },
+    {
+      "id": "teleport_near",
+      "command": "teleport",
+      "args": [
+        "10",
+        "0",
+        "1.6"
+      ],
+      "delay_ms_after": 1200
+    },
+    {
+      "id": "teleport_near_2",
+      "command": "teleport",
+      "args": [
+        "10",
+        "0",
+        "1.6"
+      ],
+      "delay_ms_after": 1000
+    },
+    {
+      "id": "aim_actor",
+      "command": "agent.aim",
+      "args": [
+        "2",
+        "0.8",
+        "3.12"
+      ],
+      "delay_ms_after": 600
+    },
+    {
+      "id": "snapshot_playtest",
+      "command": "agent.snapshot",
+      "args": [
+        "primitive_actor_playtest"
+      ],
+      "delay_ms_after": 400
+    },
+    {
+      "id": "screenshot_playtest",
+      "command": "screenshot_at_tick",
+      "args": [
+        "now",
+        "primitive_actor_playtest"
+      ],
+      "delay_ms_after": 500
+    },
+    {
+      "id": "move_into_actor",
+      "command": "agent.move",
+      "args": [
+        "1",
+        "0",
+        "40"
+      ],
+      "delay_ms_after": 1200
+    },
+    {
+      "id": "snapshot_collision",
+      "command": "agent.snapshot",
+      "args": [
+        "primitive_actor_collision"
+      ],
+      "delay_ms_after": 400
+    },
+    {
+      "id": "screenshot_collision",
+      "command": "screenshot_at_tick",
+      "args": [
+        "now",
+        "primitive_actor_collision"
+      ],
+      "delay_ms_after": 500
+    },
+    {
+      "id": "wait_walk",
+      "wait_for_event": "luau.script.event",
+      "where": {
+        "name": "primitive.collision_walk"
+      },
+      "timeout_seconds": 20
+    },
+    {
+      "id": "return",
+      "command": "mapeditor",
+      "args": [
+        "return"
+      ],
+      "delay_ms_after": 1800
+    }
+  ],
+  "assertions": [
+    {
+      "id": "A-PRIM-SPAWN",
+      "type": "event_present",
+      "event": "map-editor.actor.primitive.spawned",
+      "where": {
+        "actor_id": "prim_actor",
+        "part_count": 6
+      }
+    },
+    {
+      "id": "A-FIELD-SIZE-X",
+      "type": "event_present",
+      "event": "map-editor.actor.model.field.changed",
+      "where": {
+        "field": "size_x"
+      }
+    },
+    {
+      "id": "A-FIELD-COLOR-R",
+      "type": "event_present",
+      "event": "map-editor.actor.model.field.changed",
+      "where": {
+        "field": "color_r"
+      }
+    },
+    {
+      "id": "A-FIELD-SIZE-Z",
+      "type": "event_present",
+      "event": "map-editor.actor.model.field.changed",
+      "where": {
+        "field": "size_z"
+      }
+    },
+    {
+      "id": "A-REJECT-SIZE",
+      "type": "event_present",
+      "event": "map-editor.actor.field.rejected",
+      "where": {
+        "field": "size_y",
+        "reason": "invalid_size"
+      }
+    },
+    {
+      "id": "A-REJECT-COLOR",
+      "type": "event_present",
+      "event": "map-editor.actor.field.rejected",
+      "where": {
+        "field": "color_g",
+        "reason": "invalid_color"
+      }
+    },
+    {
+      "id": "A-REJECT-SHAPE",
+      "type": "event_present",
+      "event": "map-editor.actor.field.rejected",
+      "where": {
+        "field": "shape",
+        "reason": "unsupported_shape"
+      }
+    },
+    {
+      "id": "A-UNDO",
+      "type": "event_present",
+      "event": "map-editor.undo.applied"
+    },
+    {
+      "id": "A-REDO",
+      "type": "event_present",
+      "event": "map-editor.redo.applied"
+    },
+    {
+      "id": "A-PREVIEW-BUILT",
+      "type": "event_present",
+      "event": "map-editor.actor.primitive.preview.built",
+      "where": {
+        "actor_id": "prim_actor",
+        "parts": 6
+      }
+    },
+    {
+      "id": "A-PREVIEW-RENDERED",
+      "type": "event_present",
+      "event": "map-editor.actor.preview.rendered",
+      "where": {
+        "actor_id": "prim_actor",
+        "primitive": true
+      }
+    },
+    {
+      "id": "A-PICK",
+      "type": "event_present",
+      "event": "map-editor.actor.pick.probe",
+      "where": {
+        "matched": true,
+        "reason": "matched"
+      }
+    },
+    {
+      "id": "A-SAVED",
+      "type": "event_present",
+      "event": "editor.project.saved",
+      "where": {
+        "project_id": "game_authoring_primitive_actor_u"
+      }
+    },
+    {
+      "id": "A-REOPENED",
+      "type": "event_present",
+      "event": "editor.request.completed",
+      "where": {
+        "op": "project.open",
+        "ok": true
+      }
+    },
+    {
+      "id": "A-PLAYTEST-SPAWN",
+      "type": "event_present",
+      "event": "map-editor.actor.playtest.spawned",
+      "where": {
+        "actor_id": "prim_actor",
+        "primitive": true,
+        "primitive_part_count": 6
+      }
+    },
+    {
+      "id": "A-RIG-BUILT",
+      "type": "event_present",
+      "event": "map-editor.actor.primitive.rig.built",
+      "where": {
+        "actor_id": "prim_actor",
+        "built": true,
+        "parts": 6,
+        "source": "server_playtest"
+      }
+    },
+    {
+      "id": "A-RIG-INFO",
+      "type": "event_present",
+      "event": "luau.script.event",
+      "where": {
+        "name": "primitive.rig_info"
+      }
+    },
+    {
+      "id": "A-CLAIM-NEGATIVE",
+      "type": "event_present",
+      "event": "luau.script.event",
+      "where": {
+        "name": "primitive.claim",
+        "fields.negative_rejected": 1
+      }
+    },
+    {
+      "id": "A-CLAIM-POSITIVE",
+      "type": "event_present",
+      "event": "luau.script.event",
+      "where": {
+        "name": "primitive.claim",
+        "fields.claimed": 1
+      }
+    },
+    {
+      "id": "A-POSE-NEGATIVE",
+      "type": "event_present",
+      "event": "luau.script.event",
+      "where": {
+        "name": "primitive.pose_negative",
+        "fields.negative_rejected": 1
+      }
+    },
+    {
+      "id": "A-RAYCAST",
+      "type": "event_present",
+      "event": "luau.script.event",
+      "where": {
+        "name": "primitive.collision_raycast",
+        "fields.torso_hit": 1,
+        "fields.head_hit": 1,
+        "fields.miss_hit": 0
+      }
+    },
+    {
+      "id": "A-WALK-COLLISION",
+      "type": "event_present",
+      "event": "luau.script.event",
+      "where": {
+        "name": "primitive.collision_walk",
+        "fields.blocked": 1
+      }
+    },
+    {
+      "id": "A-CLAIM-REJECTED-EVENT",
+      "type": "event_present",
+      "event": "luau.animation.claim_rejected"
+    },
+    {
+      "id": "A-POSE-REJECTED-EVENT",
+      "type": "event_present",
+      "event": "luau.animation.pose_rejected"
+    },
+    {
+      "id": "A-ANIM-ACTIVATED",
+      "type": "event_present",
+      "event": "anim.script.activated",
+      "where": {
+        "actor_kind": "npc"
+      }
+    },
+    {
+      "id": "A-ANIM-APPLIED",
+      "type": "event_present",
+      "event": "anim.script.pose_applied",
+      "where": {
+        "actor_kind": "npc",
+        "owner_mode": "luau_full"
+      }
+    },
+    {
+      "id": "A-NO-CRASH",
+      "type": "event_absent",
+      "event": "process.crash"
+    }
+  ],
+  "timeout_seconds": 300
+}

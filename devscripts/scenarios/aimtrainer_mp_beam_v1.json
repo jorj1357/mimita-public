@@ -1,0 +1,344 @@
+{
+  "schema_version": 1,
+  "proof_grade": true,
+  "launch": {
+    "profile": "rpg-grasslands",
+    "launch_mode": "82",
+    "map": "grasslands",
+    "visibility": "visible",
+    "run_scope": "isolated",
+    "reuse_matching_run": false
+  },
+  "timeout_seconds": 180,
+  "id": "aimtrainer_mp_beam_v1",
+  "description": "P17/P18: camera-accurate zero-radius beam hits first aligned NPC only, applies 1 damage and consumes 1 clip ammo per held server tick, consumes ammo on misses, emits beam sample/rendered/endpoints, rejects duplicate damage id and invalid config; two NPCs aligned (spawn.separation 0 both at 0,2,1) second takes zero.",
+  "setup": [
+    {
+      "id": "wait_connected",
+      "wait_for_event": "network.client.join.accepted",
+      "timeout_seconds": 60
+    },
+    {
+      "id": "pin_resolution",
+      "command": "resolution",
+      "args": [
+        "2"
+      ],
+      "delay_ms_after": 1000
+    },
+    {
+      "id": "template",
+      "command": "creator_template",
+      "args": [
+        "aimtrainer_mp_beam",
+        "aimtrainer"
+      ],
+      "delay_ms_after": 5000
+    },
+    {
+      "id": "scenario_config",
+      "command": "aimtool",
+      "args": [
+        "scenario",
+        "aimtrainer_mp_beam",
+        "beam2"
+      ],
+      "delay_ms_after": 1000
+    },
+    {
+      "id": "open",
+      "command": "worldproject",
+      "args": [
+        "open",
+        "aimtrainer_mp_beam"
+      ],
+      "delay_ms_after": 6500
+    },
+    {
+      "id": "play_local",
+      "command": "mapeditor",
+      "args": [
+        "play_local",
+        "aimtrainer_mp_beam"
+      ],
+      "delay_ms_after": 12000
+    },
+    {
+      "id": "await_mode",
+      "wait_for_event": "luau.script.event",
+      "where": {
+        "name": "aim.mode.started"
+      },
+      "timeout_seconds": 40
+    },
+    {
+      "id": "await_beam_equipped",
+      "wait_for_event": "luau.tool.equipped",
+      "where": {
+        "tool": "beam",
+        "actor_kind": "player"
+      },
+      "timeout_seconds": 30
+    },
+    {
+      "id": "settle",
+      "wait_seconds": 2.0
+    }
+  ],
+  "steps": [
+    {
+      "id": "aim_first_npc",
+      "command": "agent.aim",
+      "args": [
+        "0",
+        "2",
+        "2.15"
+      ],
+      "delay_ms_after": 1000
+    },
+    {
+      "id": "hold_hit_20",
+      "command": "aimtool",
+      "args": [
+        "hold",
+        "host",
+        "fire",
+        "20"
+      ],
+      "delay_ms_after": 1200
+    },
+    {
+      "id": "aim_miss_sky",
+      "command": "agent.aim",
+      "args": [
+        "-6",
+        "-12",
+        "0.0"
+      ],
+      "delay_ms_after": 800
+    },
+    {
+      "id": "hold_miss_10",
+      "command": "aimtool",
+      "args": [
+        "hold",
+        "host",
+        "fire",
+        "10"
+      ],
+      "delay_ms_after": 1000
+    },
+    {
+      "id": "aim_first_npc_again",
+      "command": "agent.aim",
+      "args": [
+        "0",
+        "2",
+        "2.15"
+      ],
+      "delay_ms_after": 800
+    },
+    {
+      "id": "return_to_player_input",
+      "command": "aimtool",
+      "args": [
+        "input",
+        "host"
+      ],
+      "delay_ms_after": 400
+    },
+    {
+      "id": "player_hold_primary_15",
+      "command": "agent.hold",
+      "args": [
+        "primary",
+        "15"
+      ],
+      "delay_ms_after": 1200
+    },
+    {
+      "id": "duplicate_probe",
+      "command": "aimtool",
+      "args": [
+        "dupe"
+      ],
+      "delay_ms_after": 400
+    },
+    {
+      "id": "bad_config",
+      "command": "aimtool",
+      "args": [
+        "configure",
+        "beam",
+        "{\"range\":-1}"
+      ],
+      "delay_ms_after": 400
+    },
+    {
+      "id": "screenshot",
+      "command": "screenshot_at_tick",
+      "args": [
+        "now",
+        "aimtrainer_mp_beam"
+      ],
+      "delay_ms_after": 400
+    }
+  ],
+  "assertions": [
+    {
+      "id": "A-EQUIPPED",
+      "type": "event_present",
+      "event": "luau.tool.equipped",
+      "where": {
+        "tool": "beam",
+        "actor_kind": "player"
+      }
+    },
+    {
+      "id": "A-SAMPLE",
+      "type": "event_present",
+      "event": "luau.tool.beam.sample",
+      "where": {
+        "tool": "beam",
+        "hit": true,
+        "hit_kind": "npc"
+      }
+    },
+    {
+      "id": "A-HIT-DAMAGE-1",
+      "type": "event_field_equals",
+      "event": "luau.tool.beam.sample",
+      "field": "damage_applied",
+      "equals": 1,
+      "where": {
+        "tool": "beam",
+        "hit": true,
+        "hit_kind": "npc"
+      }
+    },
+    {
+      "id": "A-AMMO-999999",
+      "type": "event_field_equals",
+      "event": "luau.tool.beam.sample",
+      "field": "ammo_before",
+      "equals": 999999,
+      "where": {
+        "tool": "beam"
+      }
+    },
+    {
+      "id": "A-AMMO-DECREMENT",
+      "type": "event_field_equals",
+      "event": "luau.tool.beam.sample",
+      "field": "ammo_after",
+      "equals": 999998,
+      "where": {
+        "tool": "beam"
+      }
+    },
+    {
+      "id": "A-MISS-AMMO",
+      "type": "event_present",
+      "event": "luau.tool.beam.sample",
+      "where": {
+        "tool": "beam",
+        "hit": true,
+        "hit_kind": "world"
+      }
+    },
+    {
+      "id": "A-MISS-AMMO-DAMAGE",
+      "type": "event_field_equals",
+      "event": "luau.tool.beam.sample",
+      "field": "damage_applied",
+      "equals": 0,
+      "where": {
+        "tool": "beam",
+        "hit": true,
+        "hit_kind": "world"
+      }
+    },
+    {
+      "id": "A-MISS-AMMO-FIRST",
+      "type": "event_field_equals",
+      "event": "luau.tool.beam.sample",
+      "field": "ammo_before",
+      "equals": 999979,
+      "where": {
+        "tool": "beam",
+        "hit_kind": "world"
+      }
+    },
+    {
+      "id": "A-MISS-AMMO-LAST",
+      "type": "event_field_equals",
+      "event": "luau.tool.beam.sample",
+      "field": "ammo_after",
+      "equals": 999969,
+      "where": {
+        "tool": "beam",
+        "hit_kind": "world"
+      }
+    },
+    {
+      "id": "A-SAMPLES-MIN",
+      "type": "event_count_at_least",
+      "event": "luau.tool.beam.sample",
+      "minimum": 30,
+      "where": {
+        "tool": "beam",
+        "actor_kind": "player"
+      }
+    },
+    {
+      "id": "A-DAMAGE-OWNER",
+      "type": "event_present",
+      "event": "server.damage.applied",
+      "where": {
+        "tool_id": "beam"
+      }
+    },
+    {
+      "id": "A-DAMAGE-EVENT",
+      "type": "event_present",
+      "event": "luau.tool.damage.applied",
+      "where": {
+        "tool": "beam"
+      }
+    },
+    {
+      "id": "A-RENDERED",
+      "type": "event_present",
+      "event": "luau.tool.beam.rendered",
+      "where": {
+        "tool": "beam"
+      }
+    },
+    {
+      "id": "A-BAD-CONFIG",
+      "type": "event_present",
+      "event": "luau.tool.rejected",
+      "where": {
+        "tool": "beam"
+      }
+    },
+    {
+      "id": "A-DUPLICATE",
+      "type": "event_present",
+      "event": "luau.tool.beam.duplicate_damage",
+      "where": {
+        "tool": "beam"
+      }
+    },
+    {
+      "id": "A-NO-MISMATCH",
+      "type": "event_absent",
+      "event": "luau.tool.beam.mismatch"
+    },
+    {
+      "id": "A-NO-CRASH",
+      "type": "event_absent",
+      "event": "process.crash"
+    }
+  ]
+}

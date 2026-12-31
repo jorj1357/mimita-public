@@ -26,6 +26,7 @@
 #include "config/size-scaling-config.h"
 #include "network/multiplayer-context.h"
 #include "physics/movement/movement-step.h"
+#include "physics/movement/player-movement-state.h"
 #include "physics/movement/physics-collision.h"
 #include "physics/movement/actor-final-pose.h"
 #include "physics/ray-utils.h"
@@ -278,6 +279,9 @@ void registerPlayerCommands()
             player.externalImpulse = glm::vec3(0.0f);
             player.inputWishMove = glm::vec2(0.0f);
             player.ground.onGround = false;
+            player.movementState().ladder.attached = false;
+            player.movementState().ladder.detachReason = 0;
+            player.movementState().ladder.climbVelocityZ = 0.0f;
             player.jump.jumpHeldPrev = false;
             player.dash.moveHeldPrev = false;
             player.dash.dashHeldPrev = false;

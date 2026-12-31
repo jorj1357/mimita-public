@@ -31,6 +31,7 @@
 #include "input/input-poll.h"
 #include "input/gamepad-input.h"
 #include "motion/motion-policy.h"
+#include "tools/aim-tool-runtime.h"
 
 #include <fstream>
 #include <nlohmann/json.hpp>
@@ -2414,9 +2415,16 @@ void engineTickCamera(Engine& engine, float dt)
             VehicleSystem::instance().hasLocalDriver() &&
             !player.ragdollModeActive && !player.dead &&
             !player.voidDeathTriggered;
-        if (!vehicleDriverCamera)
+        if (!vehicleDriverCamera) {
             camera.fov = applyAimFov(fovBase, multiplier,
                                      aimFovEase(easing, aimFovBlend));
+            // Per-actor tool/presentation FOV modifier (scope 0.5x). Identity
+            // when no modifier is active, so all non-trainer modes are unchanged.
+            const float toolFovScale = AimTools::clientFovScaleForLocalPlayer();
+            if (toolFovScale > 0.0f &&
+                std::fabs(toolFovScale - 1.0f) > 1e-4f)
+                camera.fov *= toolFovScale;
+        }
         if (scriptCamera &&
             (scriptCameraTick % 30 == 1 || scriptFovElapsed < scriptFovDuration ||
              scriptPolicyRevision != scriptPolicy->revision))

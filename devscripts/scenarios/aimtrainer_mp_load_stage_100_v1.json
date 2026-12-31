@@ -1,0 +1,143 @@
+{
+  "schema_version": 1,
+  "id": "aimtrainer_mp_load_stage_100_v1",
+  "proof_grade": true,
+  "description": "P32 staged load (100 participants): run the mixed-mode arena with declared hardware, 100 clients joining one server, fixed-tick window samples (aim.load.sample + luau.metrics.load.window), no script failures/crash. Driver attaches participants through root dev-loop clients and records hardware/tick/bandwidth/memory/dropped samples.",
+  "launch": {
+    "profile": "rpg-grasslands",
+    "launch_mode": "82",
+    "map": "grasslands",
+    "visibility": "visible",
+    "visible_reason": "Aim Trainer multiplayer creation proof uses the real client journal, server authority and screenshots when visible.",
+    "run_scope": "isolated",
+    "reuse_matching_run": false
+  },
+  "setup": [
+    {
+      "id": "wait_connected",
+      "wait_for_event": "network.client.join.accepted",
+      "timeout_seconds": 60
+    },
+    {
+      "id": "pin_resolution",
+      "command": "resolution",
+      "args": [
+        "2"
+      ],
+      "delay_ms_after": 800
+    },
+    {
+      "id": "template",
+      "command": "creator_template",
+      "args": [
+        "aimtrainer_mp_load_stage_100_v1",
+        "aimtrainer"
+      ],
+      "delay_ms_after": 4500
+    },
+    {
+      "id": "probe_config",
+      "command": "worldproject",
+      "args": [
+        "script-save",
+        "aimtrainer_mp_load_stage_100_v1",
+        "mp_probe",
+        "scripts/mp_probe.luau",
+        "--\\s@bind\\sworld\\n--\\s@capabilities\\slog.error,\\slog.warn,\\sproject.file_write\\nlocal\\sok\\s=\\smimita.project.file_write(\"aim_trainer/mp_config.json\",\\s[==[{\"schema\":2,\"isolation\":\"mixed\",\"friendly_fire\":false,\"forced_mode\":0,\"default_mode\":2,\"allowed_tools\":[\"beam\",\"rifle\",\"scoped\",\"bow\",\"grapple\"],\"spawn\":{\"separation\":2.0,\"player_y\":-12.0,\"npc_y\":2.0},\"npc\":{\"attacks_enabled\":true,\"aim_error_deg\":0.0,\"attack_rate_hz\":0.5,\"health\":50,\"count\":1,\"loadout\":[\"beam\"],\"movement_profile\":\"left_right\",\"policy\":\"left_right\",\"interval_ticks\":60,\"reaction_ticks\":6,\"speed_scale\":0.5},\"target\":{\"distance_m\":50.0,\"count\":4,\"radius_m\":0.35,\"speed_mps\":2.0,\"axes\":{\"x\":true,\"y\":false,\"z\":true},\"seed\":777,\"sample_ticks\":30,\"bounds\":{\"minX\":-4.0,\"maxX\":4.0,\"minY\":36.0,\"maxY\":37.2,\"minZ\":2.0,\"maxZ\":6.0}},\"metrics\":{\"sample_ticks\":2,\"window_ticks\":60,\"gap_ticks\":12,\"punch_exclusion_ticks\":8,\"target_switch_exclusion_ticks\":6,\"include_raw_samples\":false},\"load_sample_ticks\":120}]==])\\nif\\sok\\sthen\\n\\s\\s\\s\\smimita.log.warn(\"aim.mp.probe.config_written\")\\nelse\\n\\s\\s\\s\\smimita.log.error(\"aim.mp.probe.config_write_failed\")\\nend\\n"
+      ],
+      "delay_ms_after": 1000
+    },
+    {
+      "id": "open",
+      "command": "worldproject",
+      "args": [
+        "open",
+        "aimtrainer_mp_load_stage_100_v1"
+      ],
+      "delay_ms_after": 6000
+    },
+    {
+      "id": "play_local",
+      "command": "mapeditor",
+      "args": [
+        "play_local",
+        "aimtrainer_mp_load_stage_100_v1"
+      ],
+      "delay_ms_after": 14000
+    },
+    {
+      "id": "await_mp_loaded",
+      "wait_for_event": "luau.script.loaded",
+      "where": {
+        "script_id": "multiplayer"
+      },
+      "timeout_seconds": 35
+    },
+    {
+      "id": "await_menu_loaded",
+      "wait_for_event": "luau.script.loaded",
+      "where": {
+        "script_id": "menu"
+      },
+      "timeout_seconds": 20
+    },
+    {
+      "id": "await_mp_ready",
+      "wait_for_event": "luau.script.event",
+      "where": {
+        "script_id": "multiplayer",
+        "name": "aim.mp.script.ready"
+      },
+      "timeout_seconds": 20
+    }
+  ],
+  "steps": [
+    {
+      "id": "settle_load",
+      "wait_seconds": 20
+    },
+    {
+      "id": "screenshot_load",
+      "command": "screenshot_at_tick",
+      "args": [
+        "now",
+        "aimtrainer_mp_load_100"
+      ],
+      "delay_ms_after": 400
+    }
+  ],
+  "assertions": [
+    {
+      "id": "A-AIM-MP-SCRIPT-READY-MIN1",
+      "type": "event_count_at_least",
+      "event": "luau.script.event",
+      "where": {
+        "script_id": "multiplayer",
+        "name": "aim.mp.script.ready"
+      },
+      "minimum": 1
+    },
+    {
+      "id": "A-AIM-LOAD-SAMPLE-MIN2",
+      "type": "event_count_at_least",
+      "event": "luau.script.event",
+      "where": {
+        "script_id": "multiplayer",
+        "name": "aim.load.sample"
+      },
+      "minimum": 2
+    },
+    {
+      "id": "A-NO-PROCESS-CRASH",
+      "type": "event_absent",
+      "event": "process.crash"
+    },
+    {
+      "id": "A-NO-SCRIPT-FAIL",
+      "type": "event_count_at_most",
+      "event": "luau.script.failed",
+      "maximum": 0
+    }
+  ],
+  "timeout_seconds": 300
+}

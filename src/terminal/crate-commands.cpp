@@ -21,7 +21,9 @@
 #include <glm/glm.hpp>
 #include <glm/gtc/matrix_transform.hpp>
 #include <glm/gtx/quaternion.hpp>
+#include <nlohmann/json.hpp>
 
+#include "debug/structured-log.h"
 #include "devtools/terminal.h"
 #include "terminal/terminal-state.h"
 #include "physics/physical-entity.h"
@@ -320,6 +322,7 @@ void registerCrateCommands()
             const auto& entities = PhysicalEntitySystem::instance().entities();
             Terminal::instance().addLog("[PHYS] count=" +
                 std::to_string(entities.size()));
+            nlohmann::json listed = nlohmann::json::array();
             for (const PhysicalEntity& e : entities) {
                 const glm::vec3 pos = glm::vec3(e.transform[3]);
                 const glm::vec3 dim = e.halfExtents * 2.0f;
@@ -331,7 +334,29 @@ void registerCrateCommands()
                     (unsigned)e.shape, pos.x, pos.y, pos.z,
                     dim.x, dim.y, dim.z);
                 Terminal::instance().addLog(buf);
+                listed.push_back({
+                    {"id", e.id}, {"network_id", e.networkId},
+                    {"server_driven", e.serverDriven},
+                    {"server_simulated", e.serverSimulated},
+                    {"replicate", e.replicate},
+                    {"position", {pos.x, pos.y, pos.z}},
+                    {"orientation", {e.orientation.w, e.orientation.x,
+                                     e.orientation.y, e.orientation.z}},
+                    {"velocity", {e.velocity.x, e.velocity.y, e.velocity.z}},
+                    {"angular_velocity", {e.angularVelocity.x,
+                                          e.angularVelocity.y,
+                                          e.angularVelocity.z}},
+                    {"half_extents", {e.halfExtents.x, e.halfExtents.y,
+                                      e.halfExtents.z}},
+                    {"sleeping", e.sleeping}});
             }
+            StructuredLogger::instance().writeEvent(
+                StructuredCategory::Physics, StructuredLevel::Important,
+                "physical_entity.list", "physical-entity",
+                "physical entity state snapshot", 0,
+                nlohmann::json{{"count", entities.size()},
+                               {"entities", listed}},
+                __FILE__, __LINE__, __FUNCTION__);
         }
     });
 

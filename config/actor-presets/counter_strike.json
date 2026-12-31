@@ -96,6 +96,9 @@
     // Allow the planner to create legal navigation jump links.
     "allow_navigation_jumps": true,
 
+    // Allow routing through authored ladders when the map contains one.
+    "allow_ladders": true,
+
     // Never jump directly into a vertical wall.
     "allow_wall_jump": false,
 

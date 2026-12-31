@@ -169,21 +169,28 @@ bool scheduleTerminalGameplayHold(const std::string& action, int durationTicks,
     return true;
 }
 
+bool scheduledGameplayMouseButton(GLFWwindow* window, int button)
+{
+    if (ScenarioInput::active())
+        return ScenarioInput::mouseButton(window, button);
+    const auto& sharedActions = InputCommandSystem::instance();
+    if (button == GLFW_MOUSE_BUTTON_LEFT)
+        return sharedActions.getState("primary").held ||
+            gTerminalPrimaryHold.ticksRemaining > 0 ||
+            gTerminalPrimaryHold.appliedThisTick;
+    if (button == GLFW_MOUSE_BUTTON_RIGHT)
+        return sharedActions.getState("secondary").held ||
+            gTerminalSecondaryHold.ticksRemaining > 0 ||
+            gTerminalSecondaryHold.appliedThisTick;
+    return false;
+}
+
 bool effectiveGameplayMouseButton(GLFWwindow* window, int button)
 {
     if (ScenarioInput::active())
         return ScenarioInput::mouseButton(window, button);
     const bool physical = InputRouter::mouseDown(button);
-    const auto& sharedActions = InputCommandSystem::instance();
-    if (button == GLFW_MOUSE_BUTTON_LEFT)
-        return physical || sharedActions.getState("primary").held ||
-            gTerminalPrimaryHold.ticksRemaining > 0 ||
-            gTerminalPrimaryHold.appliedThisTick;
-    if (button == GLFW_MOUSE_BUTTON_RIGHT)
-        return physical || sharedActions.getState("secondary").held ||
-            gTerminalSecondaryHold.ticksRemaining > 0 ||
-            gTerminalSecondaryHold.appliedThisTick;
-    return physical;
+    return physical || scheduledGameplayMouseButton(window, button);
 }
 
 void scheduleTerminalInteractHold(int durationTicks)
@@ -401,6 +408,10 @@ InputState pollInput(GLFWwindow* win, const Camera& cam)
     in.fisterParryHeld = in.extendRightMouse;
     in.fisterGrabHeld = InputRouter::keyDown(GLFW_KEY_E);
     fisterFistPrev = fisterFist;
+    static bool secondaryPrev = false;
+    in.secondaryHeld = in.extendRightMouse;
+    in.secondaryPressed = in.secondaryHeld && !secondaryPrev;
+    secondaryPrev = in.secondaryHeld;
 
     return in;
 }

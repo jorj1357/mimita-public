@@ -1,0 +1,85 @@
+{
+  "schema_version": 1,
+  "id": "editor_playtest_v1",
+  "description": "Bounded operator: real pointer opens Map Editor context menu, adds and reshapes a block, saves, clicks Play, moves and jumps, then returns.",
+  "steps": [
+    {
+      "id": "template",
+      "command": "creator_template autonomy_operator_proof_v7 gizmo-playground",
+      "expect": {"state_changed": ["map-editor.create.applied"]},
+      "timeout_seconds": 30
+    },
+    {
+      "id": "open_context",
+      "command": "agent.mouse_click 950 700 right",
+      "visible": true,
+      "screenshot_name": "context",
+      "timeout_seconds": 8
+    },
+    {
+      "id": "add_object_menu",
+      "command": "agent.gui_button mapeditor_context_add_object click",
+      "expect": {"consumed": ["map-editor.add_object.opened"]},
+      "visible": true,
+      "screenshot_name": "add_menu",
+      "timeout_seconds": 10
+    },
+    {
+      "id": "add_block",
+      "command": "agent.gui_button mapeditor_add_object_Block click",
+      "expect": {"consumed": ["map-editor.add_object.result"]},
+      "visible": true,
+      "screenshot_name": "block_created",
+      "timeout_seconds": 10
+    },
+    {
+      "id": "cycle_shape",
+      "command": "agent.gui_button mapeditor_block_shape_cycle click",
+      "expect": {"consumed": ["map-editor.block.shape"]},
+      "visible": true,
+      "screenshot_name": "wedge",
+      "timeout_seconds": 10
+    },
+    {
+      "id": "save_project",
+      "command": "editor {\"op\":\"project.save\",\"title\":\"Autonomy operator editor proof\"}",
+      "expect": {"consumed": ["editor.request.completed"], "state_changed": ["editor.project.saved"]},
+      "visible": true,
+      "screenshot_name": "saved",
+      "timeout_seconds": 15
+    },
+    {
+      "id": "play",
+      "command": "mapeditor playtest",
+      "expect": {"consumed": ["map-editor.playtest.started"], "state_changed": ["map-editor.playtest.started"]},
+      "visible": true,
+      "screenshot_name": "playtest_started",
+      "record_frames": 6,
+      "record_interval_seconds": 0.35,
+      "timeout_seconds": 30
+    },
+    {
+      "id": "move_forward",
+      "command": "agent.move 1 0 90",
+      "visible": true,
+      "screenshot_name": "after_move",
+      "record_frames": 8,
+      "record_interval_seconds": 0.22,
+      "timeout_seconds": 20
+    },
+    {
+      "id": "jump",
+      "command": "agent.action jump",
+      "visible": true,
+      "screenshot_name": "after_jump",
+      "timeout_seconds": 8
+    },
+    {
+      "id": "return_to_editor",
+      "command": "mapeditor return",
+      "visible": true,
+      "screenshot_name": "returned",
+      "timeout_seconds": 15
+    }
+  ]
+}

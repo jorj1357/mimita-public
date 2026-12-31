@@ -182,6 +182,9 @@ CompactEntityData compactEntityFromSnapshot(const SnapshotEntity& entity)
     out.godballVelX = quantizeGodballVel(entity.godballVx);
     out.godballVelY = quantizeGodballVel(entity.godballVy);
     out.godballVelZ = quantizeGodballVel(entity.godballVz);
+    out.ladderIdHash = entity.ladderIdHash;
+    out.ladderSerial = entity.ladderSerial;
+    out.ladderState = entity.ladderState;
     std::memset(out.displayName, 0, sizeof(out.displayName));
     std::strncpy(out.displayName, entity.displayName, sizeof(out.displayName) - 1);
     std::memset(out.avatarName, 0, sizeof(out.avatarName));
@@ -245,6 +248,9 @@ SnapshotEntity snapshotEntityFromCompact(const CompactEntityData& entity)
     out.godballVx = dequantizeGodballVel(entity.godballVelX);
     out.godballVy = dequantizeGodballVel(entity.godballVelY);
     out.godballVz = dequantizeGodballVel(entity.godballVelZ);
+    out.ladderIdHash = entity.ladderIdHash;
+    out.ladderSerial = entity.ladderSerial;
+    out.ladderState = entity.ladderState;
     std::memset(out.displayName, 0, sizeof(out.displayName));
     std::strncpy(out.displayName, entity.displayName, sizeof(out.displayName) - 1);
     std::memset(out.avatarName, 0, sizeof(out.avatarName));

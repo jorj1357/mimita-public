@@ -3697,3 +3697,75 @@ Acceptance text correction needed: the issue still says “All 12 unowned tasks�
 ### 2026-12-22T20:41:19.262Z — rpg-creative-cont
 
 Slice 13 shop-flow regression evidence on gen1505 run 20261222_203946 (client PID 27940, server PID 23768, stopped cleanly): rpg-grasslands startup loaded shop and shared profile (revision 1167, gold 1000, xp 18000, item_types 7; path WorldProjects/grasslands/profiles/player26576.json) and logged rpg.profile.sync.applied + interaction.prompt.shown label Open Shop owner world-map-interactions (authored shop interaction exists on grasslands). rpg_buy not_a_real_offer 9001 client rpg.shop.request.sent then client rpg.shop.purchase success=false reason unknown offer; server rpg.shop.purchase.rejected reason unknown offer no state change. rpg_buy mace 9002 -> server rpg.shop.purchase.applied applied=true cost400 gold600 item mace profile_revision1168; client rpg.shop.purchase success=true gold600 revision1168; profile JSON on disk shows gold600 rev1168 items includes mace:1. Replay same request 9002 -> server rpg.shop.purchase.replayed applied=true gold600 no double debit. rpg_buy rocket_homing 9004 server+client rejected already owned reason already owned no state change. Note this shared test profile already owned all other shop weapon/upgrade items (and wooden_sword x9), so insufficient-funds rejection was not exercised in this run; no source change. Remaining Slice 13: project-scoped shop/items, persistent inspectable GUI objects, creator HUD level/gold/health/round-time, encounter->reward->shop->purchase->inventory full chain and two-client isolation; visual acceptance of shop panel not done.
+
+## Attempt
+
+### 2026-12-30T06:51:33.671Z — rpg-spawner-proof
+
+Source: build (build-request-5093c066975d:requested)
+Hypothesis: Expose anchored script parent for RPG spawner live proof
+Result: unknown
+Files: src/luau/luau-script-host.cpp
+Build: build-request-5093c066975d generation=0
+Run: 
+Next: wait for build approval and publish
+
+## Agent suggestion
+
+### 2026-12-30T06:58:30.188Z — rpg-spawner-proof
+
+R-MONSTER-SPAWNER-01 part-bound proof: generation 1719, run 20261230_065347 passed 7/7; visible playtest journal confirms 10 native goblin spawns, outside/active/at_limit transitions. Multiplayer and human acceptance remain open. Build game-dll-20261230T065139865985Z-5adfb8 took 48.535 s, with 37.013 s in luau-script-host.cpp preflight/compile and 3.970 s link; postmortem .dev/build-timings/game-dll-20261230T065139865985Z-5adfb8.json. Avoid concurrent heavy builds during preflight as suggested by postmortem.
+
+## Attempt
+
+### 2026-12-30T07:10:18.702Z — rpg-spawner-proof
+
+Source: run (rpg-spawner-live-070742:registered)
+Hypothesis: runtime rpg-spawner-live-070742 registered in state live-review
+Result: unknown
+Build:  generation=1719
+Run: 20261230_070742
+Evidence: logs/2026-12-30/20261230_070742/server-01/events.jsonl
+Next: exercise the behavior and run invariant-watch
+
+## Attempt
+
+### 2026-12-30T07:40:12.140Z — rpg-npc-health
+
+Source: build (build-request-340b5a885ea8:requested)
+Hypothesis: Preserve explicit NPC team for RPG spawner
+Result: unknown
+Files: src/luau/luau-script-host.cpp
+Build: build-request-340b5a885ea8 generation=0
+Run: 
+Next: wait for build approval and publish
+
+## Agent suggestion
+
+### 2026-12-30T07:42:53.529Z — rpg-npc-health
+
+RPG part spawner reported team=0 and avatar=goblin in run 20261230_070742; explicit team was overwritten by spawn finalization. Corrected override precedence and example team=1. Build game-dll-20261230T074132487911Z-b88b22 failed before compilation due to stale packet-ledger.json. Asked current ledger editors to regenerate. Head billboard proposal tracked in issue-711d17bff3bd.
+
+## Agent suggestion
+
+### 2026-12-30T07:43:45.527Z — rpg-npc-health
+
+No response from signaled ledger editors during the short review window. Regenerated only config/hot-reload/packet-ledger.json from the canonical generator after checking its generated header already matched; --check now passes for 92 packets.
+
+## Attempt
+
+### 2026-12-30T07:43:46.309Z — rpg-npc-health
+
+Source: build (build-request-2d302d70fcde:requested)
+Hypothesis: Retry explicit NPC team for RPG spawner after ledger regeneration
+Result: unknown
+Files: src/luau/luau-script-host.cpp
+Build: build-request-2d302d70fcde generation=0
+Run: 
+Next: wait for build approval and publish
+
+## Agent suggestion
+
+### 2026-12-30T07:52:58.258Z — rpg-npc-health
+
+Generation 1720, run 20261230_075139: native spawn reported role=goblin avatar=goblin team=1, and server damage applied from NPC team 1 to player team 0. Player-to-NPC health decrease was not observed in the automated input attempt; camera was below the map at the shot. Further live acceptance remains open.

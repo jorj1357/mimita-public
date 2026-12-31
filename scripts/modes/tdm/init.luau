@@ -1,38 +1,286 @@
 -- @bind world
--- @capabilities actor.get_state, animation.claim, animation.rig_info, animation.set_pose, game.mode, game.on_round_phase, game.request_map, game.round, log.error, log.info, log.warn, motion.set_policy, npc.set_move_input, world.find_actors
+-- @capabilities actor.get_state, animation.claim, animation.rig_info, animation.set_pose, game.assign_team, game.commit_match, game.finish_map_vote, game.map_vote_state, game.match_state, game.mode, game.on_round_phase, game.request_map, game.round, game.start_map_vote, log.error, log.info, log.warn, motion.clear_policy, npc.set_combat, npc.set_loadout, npc.set_move_input, player.unequip_weapon, player.weapon_state, reward.on_kill, tool.configure, tool.equip, tool.state, weapon.define, world.find_actors
 -- Luau-authored Team Deathmatch control slice (issue-734b62c71cd1).
--- Slice 1 owns shared movement policy, NPC target/move decisions and full rig
--- pose ownership for players and NPCs. Native code supplies the shared
+-- TDM selects the source movement preset in mode.json. This script owns
+-- NPC target/move decisions and rig poses. Native code supplies the shared
 -- movement kernel, collision, validation and final skeleton writer. Lifecycle,
 -- scoring and weapons remain native until their migration slices.
 
 local CONFIG = {
-    movement = {
-        mode = "mimita",
-        ground_speed = 18.0,
-        ground_acceleration = 140.0,
-        ground_deceleration = 90.0,
-        friction = 0.25,
-        air_control = 0.35,
-        air_acceleration = 55.0,
-        jump_velocity = 19.5,
-        gravity = -58.0,
-        max_fall_speed = 400.0,
-        crouch_speed = 9.0,
-        dash = true,
-        down_dash = true,
+    -- R-TDM-LUAU-BEAM-01. Set enabled to false to stop auto-equipping.
+    beam = {
+        enabled = true,
+        range = 80.0,
+        width = 0.03,
+        damage_per_tick = 25,
+        clip = 999999,
+        reserve = 999999,
+        color = { 0.45, 0.8, 1.0 },
     },
     npc_refresh_ticks = 6,
     pose_refresh_ticks = 2,
     engage_distance_m = 4.5,
     separate_distance_m = 1.8,
+    fire_distance_m = 14.0,
     input_seconds = 0.35,
     jump_period_ticks = 180,
     strafe_turn_ticks = 90,
     limb_amplitude_deg = 12.0,
-    -- Editable TDM map picker rotation. The script requests the next map at
-    -- each intermission through the native validated map-change owner.
-    maps = {"atdm", "funworld", "dust2cyberiav4", "mimita-duels-map-v3"},
+    -- Editable TDM map voting candidates. Only maps with authored
+    -- config/maps/<id>.json and assets/maps/<id>.glb can live-swap.
+    maps = {"dust2cyberiav4", "mimita-verticaltdm", "funworld3"},
+    match = {
+        goal_value = 30,
+        time_limit_seconds = 180.0,
+        intermission_seconds = 5.0,
+        countdown_seconds = 3.0,
+        go_seconds = 0.75,
+        results_seconds = 5.0,
+        respawn_seconds = 0.01,
+        map_vote_seconds = 8.0,
+        team_capacity = { red = 5, blue = 5 },
+    },
+    -- R-TDM-LUAU-WEAPON-01: editable Luau weapon definitions. Each table is
+    -- validated by native and replicated with its hash to clients; native
+    -- shared weapon/projectile/damage owners execute the resulting values.
+    weapons = {
+        revolver = {
+            display_name = "Luau Revolver",
+            slot = 1,
+            behavior_type = "hitscan",
+            hitscan = true,
+            damage = 18.0,
+            headshot_multiplier = 2.5,
+            fire_delay = 0.12,
+            reload_time = 1.0,
+            magazine_size = 6,
+            reserve_ammo = 24,
+            pellet_count = 1,
+            spread = 0.0,
+            square_spread = false,
+            recoil = 10.0,
+            beam_thickness = 2.0,
+            model = { path = "assets/objects/weapons/mimita-revolver-v1.glb" },
+            animations = {
+                fire = {
+                    duration = 0.14,
+                    position_offset = { -0.06, 0.02, -0.08 },
+                    rotation_offset = { -6.0, 1.5, 1.0 },
+                    recover = true,
+                },
+                reload_pose = {
+                    position = { 0.04, -0.12, -0.04 },
+                    rotation = { -18.0, 5.0, 8.0 },
+                },
+            },
+            viewmodel = {
+                enabled = true,
+                position = { 0.0, 0.0, 0.0 },
+                rotation_degrees = { 0.0, 0.0, 0.0 },
+                attachment = {
+                    position = { -0.2, 0.0, 0.0 },
+                    rotation_degrees = { 0.0, 0.0, 0.0 },
+                },
+                scale = { 1.0, 1.0, 1.0 },
+            },
+            render = { color = { 1.0, 0.95, 0.85 } },
+            custom_params = {
+                distanceFalloffStart = 240.0,
+                minDamageFraction = 1.0,
+                falloffExponent = 1.1,
+                limbDamageMultiplier = 0.75,
+                minAngleFactor = 0.45,
+                shootPoseTime = 0.14,
+                equipPoseTime = 0.18,
+            },
+            sound = {
+                shoot = "revolvershoot",
+                reload = "revolverreload",
+                hit = "player_hurt",
+                dry_fire = "ui/click",
+                equip = "weapon/revolver/revolverequip",
+                pitch = 0.9,
+                retrigger = true,
+            },
+            shooter_knockback = 1.0,
+            shooter_knockback_vertical = 0.25,
+            victim_knockback = 0.2,
+            victim_knockback_per_damage = 1.0,
+            victim_knockback_vertical_fraction = 0.1,
+        },
+        shotgun = {
+            display_name = "Luau Shotgun",
+            slot = 3,
+            behavior_type = "hitscan",
+            hitscan = true,
+            damage = 6.0,
+            headshot_multiplier = 2.0,
+            fire_delay = 0.14,
+            reload_time = 1.0,
+            magazine_size = 2,
+            reserve_ammo = 16,
+            pellet_count = 12,
+            spread = 9.0,
+            square_spread = true,
+            recoil = 10.0,
+            beam_thickness = 2.0,
+            model = { path = "assets/objects/weapons/mimita-shotgun-v1.glb" },
+            animations = {
+                fire = {
+                    duration = 0.16,
+                    position_offset = { -0.08, 0.03, -0.18 },
+                    rotation_offset = { -8.0, 3.0, 2.0 },
+                    recover = true,
+                },
+                reload_pose = {
+                    position = { 0.15, -0.35, -0.08 },
+                    rotation = { -32.0, 10.0, 22.0 },
+                },
+            },
+            viewmodel = {
+                enabled = true,
+                position = { 0.0, 0.0, 0.5 },
+                rotation_degrees = { 0.0, 0.0, 0.0 },
+                attachment = {
+                    position = { 0.0, 0.05, -1.5 },
+                    rotation_degrees = { 0.0, 0.0, -90.0 },
+                },
+                scale = { 1.0, 1.0, 1.0 },
+            },
+            render = { color = { 1.0, 0.9, 0.8 } },
+            custom_params = {
+                distanceFalloffStart = 30.0,
+                minDamageFraction = 0.02,
+                falloffExponent = 2.0,
+                limbDamageMultiplier = 0.75,
+                minAngleFactor = 0.15,
+                shootPoseTime = 0.16,
+                equipPoseTime = 0.22,
+            },
+            sound = {
+                shoot = "shotgunshoot",
+                reload = "shotgunreload",
+                hit = "player_hurt",
+                dry_fire = "ui/click",
+                equip = "weapon/shotgun/shotgunequip",
+                pitch = 0.8,
+                start_seconds = 0.01,
+                end_seconds = 0.1,
+                retrigger = true,
+            },
+            shooter_knockback = 20.0,
+            victim_knockback = 0.1,
+            victim_knockback_per_damage = 0.2,
+            victim_knockback_vertical_fraction = 0.01,
+        },
+        rocket_launcher = {
+            display_name = "Luau Rocket Launcher",
+            slot = 7,
+            behavior_type = "rocket_launcher",
+            hitscan = false,
+            damage = 0.0,
+            fire_delay = 0.75,
+            reload_time = 1.5,
+            magazine_size = 8,
+            reserve_ammo = 16,
+            pellet_count = 1,
+            spread = 0.0,
+            projectile_speed = 45.0,
+            projectile_radius = 0.7,
+            projectile_lifetime = 5.0,
+            projectile_mass = 5.0,
+            recoil = 50.0,
+            model = { path = "assets/objects/weapons/mimita-rpg-v3.glb" },
+            animations = {
+                fire = {
+                    duration = 0.2,
+                    position_offset = { -0.08, 0.03, -0.18 },
+                    rotation_offset = { -8.0, 3.0, 2.0 },
+                    recover = true,
+                },
+                reload_pose = {
+                    position = { 0.15, -0.45, -0.1 },
+                    rotation = { -40.0, 15.0, 35.0 },
+                },
+            },
+            viewmodel = {
+                enabled = true,
+                position = { 0.2, 0.0, -1.5 },
+                rotation_degrees = { 0.0, 0.0, -90.0 },
+                scale = { 1.5, 1.5, 1.5 },
+            },
+            render = {
+                projectile = {
+                    model = "assets/objects/weapons/weapon-objects/mimita-rocket-model-v1.glb",
+                    facingAxis = "+X",
+                    scale = { 1.0, 1.0, 1.0 },
+                    rotationDegrees = { 0.0, 0.0, 0.0 },
+                    offset = { 0.0, 0.0, 0.0 },
+                    smokeTexture = "assets/textureshq/rocketsmokev1.png",
+                },
+                explosion = {
+                    markTexture = "assets/textureshq/explosionmarkv1.png",
+                    shockwaveModel = "assets/objects/things/effects-objects/shockwave-v1.glb",
+                    shockwaveTexture = "assets/textureshq/clouds1.png",
+                    shockwaveScale = 2.0,
+                    shockwaveLifetimeSeconds = 0.3,
+                    shockwaveEndRotationDeg = 360.0,
+                    shockwaveStartScale = 0.1,
+                    shockwaveEndScale = 30.0,
+                    shockwaveStartAlpha = 1.0,
+                    shockwaveEndAlpha = 0.2,
+                    shockwaveRandomRotationMaxDeg = 30.0,
+                },
+            },
+            custom_params = {
+                rocketSpeed = 45.0,
+                rocketRadius = 1.0,
+                splashRadius = 12.0,
+                splashExponent = 2.0,
+                rocketDirectDamage = 150.0,
+                knockbackStrength = 20.0,
+                selfKnockbackMultiplier = 1.3,
+                selfDamageMultiplier = 0.01,
+                knockbackHorizontalMultiplier = 1.0,
+                knockbackVerticalMultiplier = 1.0,
+                firingRecoilStrength = 5.0,
+                reserveAmmo = 16.0,
+                gravity = 0.0,
+                drag = 0.0,
+                maxBounceCount = 0.0,
+                explodeOnPlayerImpact = 1.0,
+                explodeOnWorldImpact = 1.0,
+                explodeOnLifetime = 1.0,
+                shootPoseTime = 0.2,
+                equipPoseTime = 0.04,
+                projectileVisualLength = 1.5,
+                projectileVisualRadius = 0.18,
+                smokeEnabled = 1.0,
+                smokeEmissionRate = 50.0,
+                smokeParticlesPerEmission = 3,
+                smokeLifetime = 0.1,
+                smokeSize = 0.2,
+                smokeEndSize = 1.0,
+                smokeColorR = 0.8,
+                smokeColorG = 0.7,
+                smokeColorB = 0.5,
+                smokeColorA = 0.8,
+                smokeEndColorR = 0.2,
+                smokeEndColorG = 0.2,
+                smokeEndColorB = 0.2,
+                smokeEndColorA = 0.0,
+                flightSoundVolumeDb = 15.0,
+            },
+            sound = {
+                shoot = "rocketlauncher/rocketshoot",
+                reload = "rocketlauncher/rocketlauncherreload",
+                hit = "",
+                dry_fire = "ui/click",
+                equip = "",
+            },
+            shooter_knockback = 0.0,
+        },
+    },
 }
 
 local POSE_NODES = {
@@ -40,7 +288,6 @@ local POSE_NODES = {
 }
 
 local tick = 0
-local policyRevision = 0
 local nextDecisionTick = 0
 local nextPoseTick = 0
 local targets = {}
@@ -53,13 +300,53 @@ local function clamp(v, lo, hi)
     return v
 end
 
+local movementPolicyCleared = false
 local function ensurePolicy()
-    if policyRevision > 0 then return end
-    policyRevision = mimita.motion.set_policy({ movement = CONFIG.movement })
-    if policyRevision <= 0 then
-        mimita.log.error("TDM Luau movement policy rejected")
-    else
-        mimita.log.info("TDM Luau movement policy active revision=" .. tostring(policyRevision))
+    if movementPolicyCleared then return end
+    mimita.motion.clear_policy()
+    movementPolicyCleared = true
+end
+
+local weaponsDefined = false
+local function ensureWeapons()
+    if weaponsDefined then return end
+    weaponsDefined = true
+    for id, spec in pairs(CONFIG.weapons) do
+        local ok = mimita.weapon.define(id, spec)
+        if ok then
+            mimita.log.info("TDM Luau weapon definition active id=" .. tostring(id))
+        else
+            mimita.log.error("TDM Luau weapon definition rejected id=" .. tostring(id))
+        end
+    end
+end
+
+local beamConfigured = false
+local function ensureBeam(living, states)
+    if not CONFIG.beam.enabled then return end
+    if not beamConfigured then
+        local ok, err = mimita.tool.configure("beam", CONFIG.beam)
+        beamConfigured = ok and true or false
+        if not ok then
+            mimita.log.error("TDM beam configuration rejected: " .. tostring(err))
+        end
+        if not beamConfigured then return end
+    end
+    for i = 1, #living do
+        local id = living[i]
+        if states[id].kind == "player" then
+            local tool = mimita.tool.state(id)
+            if not tool or not tool.equipped or tool.tool ~= "beam" then
+                local ok, err = mimita.tool.equip(id, "beam")
+                if not ok then
+                    mimita.log.warn("TDM beam equip rejected: " .. tostring(err))
+                end
+            end
+            local weapon = mimita.player.weapon_state(id)
+            if weapon and weapon.equipped ~= "" then
+                mimita.player.unequip_weapon(id)
+            end
+        end
     end
 end
 
@@ -100,11 +387,20 @@ local function nearestHostile(actor, living, states)
     return bestId
 end
 
+local npcLoadoutGenerations = {}
 local function updateNpcDecisions(living, states)
     for i = 1, #living do
         local id = living[i]
         local actor = states[id]
         if actor and actor.kind == "npc" then
+            local generation = tonumber(actor.spawn_generation) or 0
+            if npcLoadoutGenerations[id] ~= generation then
+                local ok = mimita.npc.set_loadout(
+                    id,
+                    { "revolver", "shotgun", "rocket_launcher" },
+                    "revolver")
+                npcLoadoutGenerations[id] = ok and generation or nil
+            end
             local targetId = targets[id]
             local target = targetId and states[targetId] or nil
             if not target or target.team == actor.team then
@@ -142,6 +438,17 @@ local function updateNpcDecisions(living, states)
                     jump = jump,
                     look_pitch_deg = -4.0,
                     look_yaw_deg = 0.0,
+                    duration_seconds = CONFIG.input_seconds,
+                })
+                mimita.npc.set_combat(id, {
+                    target_id = targetId,
+                    fire = distance <= CONFIG.fire_distance_m,
+                    duration_seconds = CONFIG.input_seconds,
+                })
+            else
+                mimita.npc.set_combat(id, {
+                    target_id = 0,
+                    fire = false,
                     duration_seconds = CONFIG.input_seconds,
                 })
             end
@@ -221,36 +528,276 @@ local function applyLimbPoses(living)
     end
 end
 
-local mapPickIndex = 0
-local lastMapRound = nil
-local function pickMapForPhase(phase)
-    if not phase or phase.phase ~= "intermission" then return end
-    local round = tonumber(phase.round) or 0
-    if lastMapRound == round then return end
-    lastMapRound = round
-    if #CONFIG.maps == 0 then return end
-    mapPickIndex = (mapPickIndex % #CONFIG.maps) + 1
-    local chosen = CONFIG.maps[mapPickIndex]
-    local applied = mimita.game.request_map(chosen)
-    mimita.log.info("TDM Luau map pick " .. tostring(chosen) ..
-        " round=" .. tostring(round) .. " applied=" .. tostring(applied))
+-- Luau-owned team assignment and capacity (R-TDM-LUAU-LIFECYCLE-01).
+local teamAssignments = {}
+local function syncTeamAssignments()
+    local ids = mimita.world.find_actors({ kind = "actor" })
+    table.sort(ids)
+    local present = {}
+    for i = 1, #ids do present[ids[i]] = true end
+    for id, _ in pairs(teamAssignments) do
+        if not present[id] then teamAssignments[id] = nil end
+    end
+    local cap = CONFIG.match.team_capacity
+    local redCap = tonumber(cap.red) or 5
+    local blueCap = tonumber(cap.blue) or 5
+    local counts = { [0] = 0, [1] = 0 }
+    for _, team in pairs(teamAssignments) do
+        counts[team] = (counts[team] or 0) + 1
+    end
+    for i = 1, #ids do
+        local id = ids[i]
+        if teamAssignments[id] == nil then
+            local redRoom = counts[0] < redCap
+            local blueRoom = counts[1] < blueCap
+            local team
+            if redRoom and blueRoom then
+                team = counts[0] <= counts[1] and 0 or 1
+            elseif blueRoom then
+                team = 1
+            elseif redRoom then
+                team = 0
+            else
+                team = counts[0] <= counts[1] and 0 or 1
+            end
+            teamAssignments[id] = team
+            counts[team] = (counts[team] or 0) + 1
+        end
+    end
 end
+
+local function teamAssignmentPayload()
+    local payload = {}
+    for id, team in pairs(teamAssignments) do
+        payload[tostring(id)] = team
+    end
+    return payload
+end
+
+-- Luau-owned TDM match lifecycle, team score, timer, result and respawn
+-- policy. Native code applies roster/spawn/freeze/replication primitives.
+local match = {
+    phase = "intermission",
+    timer = CONFIG.match.intermission_seconds,
+    red = 0,
+    blue = 0,
+    round = 0,
+    winner = -1,
+    over = false,
+    dirty = true,
+}
+
+local function commitMatch(dirtyOnly)
+    if dirtyOnly and not match.dirty then return end
+    mimita.game.commit_match({
+        phase = match.phase,
+        red_score = match.red,
+        blue_score = match.blue,
+        round = match.round,
+        phase_timer_seconds = match.timer,
+        winner_team = match.winner,
+        match_over = match.over,
+        respawn_seconds = CONFIG.match.respawn_seconds,
+        goal_value = CONFIG.match.goal_value,
+        time_limit_seconds = CONFIG.match.time_limit_seconds,
+        team_capacity = CONFIG.match.team_capacity,
+        team_assignments = teamAssignmentPayload(),
+    })
+    match.dirty = false
+end
+
+local function hasHumanPlayer()
+    local players = mimita.world.find_actors({ kind = "player" })
+    return #players > 0
+end
+
+local function setMatchPhase(phase, timer)
+    match.phase = phase
+    match.timer = timer
+    match.dirty = true
+end
+
+local function scoreKill(killerId, victimId)
+    if match.phase ~= "active" then return end
+    local killer = mimita.actor.get_state(killerId)
+    local victim = mimita.actor.get_state(victimId)
+    if not killer or not victim then return end
+    local kt, vt = killer.team, victim.team
+    if kt == nil or vt == nil or kt < 0 or vt < 0 or kt == vt then return end
+    if kt == 0 then match.red = match.red + 1
+    elseif kt == 1 then match.blue = match.blue + 1
+    else return end
+    match.dirty = true
+    if match.red >= CONFIG.match.goal_value or match.blue >= CONFIG.match.goal_value then
+        match.winner = match.red >= CONFIG.match.goal_value and 0 or 1
+        match.over = true
+        setMatchPhase("results", CONFIG.match.results_seconds)
+    end
+    commitMatch(false)
+end
+
+mimita.reward.on_kill(function(record)
+    if mimita.game.mode() ~= "tdm" or not record then return end
+    scoreKill(tonumber(record.killer) or 0, tonumber(record.victim) or 0)
+end)
+
+local function stepMatch(dt)
+    match.timer = math.max(0.0, match.timer - dt)
+    if match.phase == "intermission" then
+        if match.timer <= 0.0 and hasHumanPlayer() then
+            match.red = 0
+            match.blue = 0
+            match.winner = -1
+            match.over = false
+            match.round = match.round + 1
+            setMatchPhase("countdown", CONFIG.match.countdown_seconds)
+        end
+    elseif match.phase == "countdown" then
+        if match.timer <= 0.0 then
+            setMatchPhase("go", CONFIG.match.go_seconds)
+        end
+    elseif match.phase == "go" then
+        if match.timer <= 0.0 then
+            setMatchPhase("active", CONFIG.match.time_limit_seconds)
+        end
+    elseif match.phase == "active" then
+        if match.timer <= 0.0 or match.red >= CONFIG.match.goal_value or match.blue >= CONFIG.match.goal_value then
+            match.winner = match.red > match.blue and 0 or (match.blue > match.red and 1 or -1)
+            match.over = true
+            setMatchPhase("results", CONFIG.match.results_seconds)
+        end
+    elseif match.phase == "results" then
+        if match.timer <= 0.0 then
+            match.winner = -1
+            match.over = false
+            setMatchPhase("intermission", CONFIG.match.intermission_seconds)
+        end
+    end
+end
+
+-- Luau-owned map selection/voting (R-TDM-LUAU-LIFECYCLE-01). The script
+-- opens a vote each intermission, reads the native tally, chooses the
+-- plurality winner (candidate order breaks ties), records the result and
+-- requests the authoritative map change. Clients vote through the client
+-- script UI and replicated snapshot.
+local lastMapVoteRound = nil
+-- Keep the bundled creation on its authored map across public rounds.
+local function isHostedTdmCreation()
+    local state = mimita.game.match_state()
+    return state and state.map == "tdm-luau"
+end
+local function ensureMapVote()
+    if isHostedTdmCreation() then return end
+    if match.phase ~= "intermission" then return end
+    if #CONFIG.maps == 0 then return end
+    -- Keep the startup map for the pre-match intermission so joining clients
+    -- share the launch map; vote for the next map after each completed round.
+    if match.round < 1 then return end
+    if lastMapVoteRound == match.round then return end
+    lastMapVoteRound = match.round
+    local ok = mimita.game.start_map_vote(CONFIG.maps, CONFIG.match.map_vote_seconds)
+    mimita.log.info("TDM Luau map vote open round=" .. tostring(match.round) ..
+        " maps=" .. tostring(#CONFIG.maps) .. " accepted=" .. tostring(ok))
+    if not ok then
+        local fallback = CONFIG.maps[((match.round or 0) % #CONFIG.maps) + 1]
+        local applied = mimita.game.request_map(fallback)
+        mimita.log.warn("TDM Luau map vote fallback pick " .. tostring(fallback) ..
+            " round=" .. tostring(match.round) .. " applied=" .. tostring(applied))
+    end
+end
+
+local function updateMapVote()
+    if isHostedTdmCreation() then return end
+    if match.phase ~= "intermission" then return end
+    local state = mimita.game.map_vote_state()
+    if not state or not state.active then return end
+    local remaining = tonumber(state.remaining_seconds) or 0.0
+    if not state.expired and remaining > 0.0 then return end
+    local candidates = state.candidates or {}
+    local tally = state.tally or {}
+    local currentMap = nil
+    local matchState = mimita.game.match_state()
+    if matchState then currentMap = matchState.map end
+    local bestCount = -1
+    for i = 1, #candidates do
+        local count = tonumber(tally[candidates[i]]) or 0
+        if count > bestCount then bestCount = count end
+    end
+    local bestMap = nil
+    if bestCount <= 0 then
+        -- No votes: rotate to the next configured map instead of re-loading
+        -- the current map. Candidate order remains the deterministic policy.
+        local currentIndex = nil
+        for i = 1, #CONFIG.maps do
+            if CONFIG.maps[i] == currentMap then currentIndex = i break end
+        end
+        local nextMap = currentIndex
+            and CONFIG.maps[(currentIndex % #CONFIG.maps) + 1]
+            or CONFIG.maps[1]
+        for i = 1, #candidates do
+            if candidates[i] == nextMap then bestMap = nextMap break end
+        end
+        if not bestMap and #candidates > 0 then
+            bestMap = candidates[1]
+            if bestMap == currentMap and #candidates > 1 then
+                bestMap = candidates[2]
+            end
+        end
+        bestCount = 0
+    else
+        -- Lowest candidate index wins ties, preferring a map different from
+        -- the current map so a tie does not trigger a redundant reload.
+        for i = 1, #candidates do
+            local mapId = candidates[i]
+            if (tonumber(tally[mapId]) or 0) == bestCount and mapId ~= currentMap then
+                bestMap = mapId
+                break
+            end
+        end
+        if not bestMap then
+            for i = 1, #candidates do
+                if (tonumber(tally[candidates[i]]) or 0) == bestCount then
+                    bestMap = candidates[i]
+                    break
+                end
+            end
+        end
+    end
+    if not bestMap then bestMap = CONFIG.maps[1] end
+    local finished = mimita.game.finish_map_vote(bestMap, "plurality")
+    local applied = false
+    if bestMap ~= currentMap then
+        applied = mimita.game.request_map(bestMap)
+    end
+    mimita.log.info("TDM Luau map vote selected " .. tostring(bestMap) ..
+        " current=" .. tostring(currentMap) ..
+        " votes=" .. tostring(bestCount) ..
+        " round=" .. tostring(match.round) ..
+        " finish=" .. tostring(finished) .. " applied=" .. tostring(applied))
+end
+
 mimita.game.on_round_phase(function(phase)
-    if mimita.game.mode() ~= "tdm" then return end
-    pickMapForPhase(phase)
+    if mimita.game.mode() ~= "tdm" or not phase then return end
+    mimita.log.info("TDM Luau phase " .. tostring(phase.phase) ..
+        " round=" .. tostring(phase.round))
 end)
 
 mimita.on_tick(function()
     if mimita.game.mode() ~= "tdm" then return end
     tick = tick + 1
-    -- Catch the intermission already in progress when the script first loads.
-    pickMapForPhase(mimita.game.round())
+    syncTeamAssignments()
+    stepMatch(1.0 / 60.0)
+    ensureMapVote()
+    updateMapVote()
+    commitMatch(not (tick % 6 == 0))
     ensurePolicy()
+    ensureWeapons()
     local living, states = livingActors()
-    if not loggedReady and #living > 0 and policyRevision > 0 then
+    if tick % 6 == 0 then ensureBeam(living, states) end
+    if not loggedReady and #living > 0 and movementPolicyCleared then
         loggedReady = true
         mimita.log.info("TDM Luau control active actors=" .. tostring(#living) ..
-            " policy_revision=" .. tostring(policyRevision))
+            " movement_preset=source")
     end
     if tick >= nextDecisionTick then
         nextDecisionTick = tick + CONFIG.npc_refresh_ticks

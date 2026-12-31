@@ -135,6 +135,28 @@ and do as much thru lua  as possible like done almost all thru ingame map editor
 liek we need espeiccally events to prove that  the gui buttons work like i watch the button get pressed live and i see it wokrs and i can pres it too
 ```
 
+### 3. ctx-6cb8d6fd1bfa (primary) — 2026-12-28T18:53:24.195Z
+Source reference: `aimtrainer-decisions-user-3`
+
+```text
+1. optional up to the host, all can share one, all can have their own , some can share oethers private etc
+2. plrs can choose individually , host i think can force everuone but plauers can vote to not do that 
+3. no just 1 npc
+4. yes just fires at min charge bc ur not aimed in
+5. on first contact
+6. feedback that cen be shared later 
+
+
+
+where is prompt for agent to expadn the issue
+
+
+
+and confirming we are proving things work thru exhaustive events.jsonl events
+
+like we know exactlt what we trying to do and how events prove that it workoed
+```
+
 ## Related issues
 
 _None recorded._
@@ -148,6 +170,10 @@ _Pending._
 ### finding-61296d0d8a03 — observed — aimtrainer-duel-spec — 2026-12-28T18:40:59.821Z
 
 Creator wants a Luau-first multiplayer trainer, reusable tools, NPC parity and a visible clickable menu.
+
+### finding-063d6daaa764 — observed — aimtrainer-decisions — 2026-12-28T18:56:40.918Z
+
+Creator decisions ctx-6cb8d6fd1bfa: host-selectable shared/private/mixed spaces, individual mode choice with host override subject to voting, one NPC per beam, minimum-charge unscoped fire, first-contact grapple attachment, personal feedback shareable later.
 
 ## User-visible outcome and first-person walkthrough
 
@@ -241,6 +267,16 @@ Proposed proof maps actual GUI click to request, server decision and client revi
 }
 ```
 
+### finding-b9e9a76e57f1 — hypothesized — aimtrainer-decisions — 2026-12-28T18:56:42.326Z
+
+The planned proof contract maps P01-P33 to event chains, negative cases and visible checks. Each row needs actual owner and journal evidence. Existing GUI event names are distinguished from proposed events.
+
+```json
+{
+  "planned": true
+}
+```
+
 ## External references
 
 ### finding-4587e028e867 — observed — aimtrainer-duel-spec — 2026-12-28T18:41:06.665Z
@@ -281,7 +317,11 @@ _Pending._
 ## Missing evidence
 
 - research_complete
+- stale_source:finding-7bba93a3a5ed
+- stale_source:finding-c2cefd69ded8
+- stale_source:finding-2218352a9aa9
 
 ## History
 
 - 2026-12-28T18:36:20.200Z `issue.created` aimtrainer-duel-spec: Specify and research multiplayer Luau Aim Trainer and reusable tools
+- 2026-12-28T18:53:00.938Z `work.start` aimtrainer-decisions: session=work-752183a400e9 phase=received

@@ -538,3 +538,17 @@
 .portfolio-landing .portfolio-video-actions { justify-content: center; }
 .portfolio-landing .portfolio-title h1 { font-size: clamp(20px, min(6vw, 8svh), 67px); }
 .portfolio-landing .portfolio-title p { font-size: clamp(15px, min(3vw, 4svh), 32px); }
+
+.portfolio-code-examples details { margin: 10px 0; }
+.portfolio-code-examples pre {
+  max-height: 28rem;
+  overflow: auto;
+  padding: 12px;
+  background: #111;
+  color: #eee;
+  text-align: left;
+  font-size: 0.85rem;
+  line-height: 1.5;
+  tab-size: 4;
+}
+.portfolio-code-examples pre code { font-family: Consolas, monospace; }

@@ -644,7 +644,8 @@ void registerMapEditorCommands()
                 return;
             }
             if (command == "playtest") {
-                editor.playTest();
+                // R-TDM-LUAU-HOST-01: exercise the public hosting owner from the game.
+                editor.playTest(args.size() > 1 && args[1] == "public");
                 return;
             }
             if (command == "return") {
@@ -1198,6 +1199,17 @@ void registerMapEditorCommands()
                 Terminal::instance().addLog(id.empty()
                     ? "[MAPEDIT] actor_spawn rejected"
                     : "[MAPEDIT] actor spawned " + id);
+                return;
+            }
+            if (command == "actor_primitive_spawn") {
+                if (!editor.active() && !editor.setActive(true)) return;
+                const std::string requestedId =
+                    args.size() > 1 ? args[1] : std::string();
+                const std::string id =
+                    editor.spawnPrimitiveActorModel(requestedId);
+                Terminal::instance().addLog(id.empty()
+                    ? "[MAPEDIT] actor_primitive_spawn rejected"
+                    : "[MAPEDIT] primitive actor spawned " + id);
                 return;
             }
             if (command == "actor_field") {

@@ -1,12 +1,13 @@
 import json
 import struct
 from pathlib import Path
+from types import SimpleNamespace
 import tempfile
 import unittest
 from unittest.mock import patch
 
 from devscripts.dev_loop import gui
-from devscripts.dev_loop.dashboard_host import is_hostable_client, same_process_identity
+from devscripts.dev_loop.dashboard_host import ClientHost, is_hostable_client, same_process_identity
 
 
 class DashboardThemeTests(unittest.TestCase):
@@ -54,6 +55,18 @@ class DashboardThemeTests(unittest.TestCase):
         self.assertFalse(same_process_identity(process, {
             **process, "process_started_utc": "2026-12-19T12:00:01.123Z"}))
         self.assertFalse(same_process_identity(process, {**process, "executable": "other.exe"}))
+
+    def test_attach_compares_start_time_at_launcher_precision(self):
+        identity = {"executable": "mimita.exe", "process_started_utc": "2026-12-19T12:00:00.123Z"}
+        host = ClientHost()
+        with patch.dict("sys.modules", {"devscripts.dev_loop.parallel_test_runs":
+                                        SimpleNamespace(_process_identity=lambda pid: identity)}), \
+             patch.object(host, "_api", return_value=None), \
+             patch.object(host, "_find", side_effect=OSError("window lookup reached")):
+            with self.assertRaisesRegex(OSError, "window lookup reached"):
+                host.attach(42, "2026-12-19T12:00:00.123456Z", 0, 1, 1)
+            with self.assertRaisesRegex(OSError, "Client process identity changed"):
+                host.attach(42, "2026-12-19T12:00:00.124000Z", 0, 1, 1)
 
 
 if __name__ == "__main__":

@@ -20,6 +20,7 @@
 #include <string>
 #include <unordered_map>
 #include <unordered_set>
+#include <utility>
 #include <vector>
 
 #include <glm/glm.hpp>
@@ -270,6 +271,36 @@ struct ServerGamemodeState
 
     // Intermission/results phase timers
     float phaseTimer = 0.0f;
+    // Luau-owned TDM match policy handoff. The script commits phase, scores,
+    // timer, round, winner and respawn policy; native code validates and
+    // applies the physical spawn/freeze state and replication.
+    bool luauMatchControlled = false;
+    std::uint32_t luauCommitSerial = 0;
+    std::uint32_t luauAppliedSerial = 0;
+    std::string luauPhase;
+    int luauRedScore = 0;
+    int luauBlueScore = 0;
+    std::uint32_t luauRound = 0;
+    float luauPhaseTimer = 0.0f;
+    int luauWinnerTeam = -1;
+    bool luauMatchOver = false;
+    float luauRespawnSeconds = 0.01f;
+    // Luau-owned TDM team capacity and explicit actor assignments. Native
+    // roster/spawn primitives use these values while Luau controls the match.
+    int luauTeamCapacity[2] = {0, 0};
+    std::unordered_map<std::uint32_t, int> luauTeamAssignments;
+    // Luau-owned map voting: script opens/finishes a vote and chooses the
+    // selected map; native validates candidates, records one vote per player,
+    // tallies and replicates state through LUAU_SNAPSHOT_KIND_MAP_VOTE.
+    bool luauMapVoteActive = false;
+    bool luauMapVoteExpired = false;
+    std::vector<std::string> luauMapVoteCandidates;
+    std::unordered_map<std::uint32_t, std::string> luauMapVoteVotes;
+    float luauMapVoteRemaining = 0.0f;
+    std::string luauMapVoteSelectedMap;
+    std::string luauMapVoteSelectedReason;
+    std::uint64_t luauMapVoteRevision = 0;
+    std::uint64_t luauMapVoteBroadcastRevision = 0;
     bool startCountdownImmediately = false;
     float intermissionSeconds = 15.0f;
     float resultsSeconds = 8.0f;
@@ -738,6 +769,11 @@ void serverSendLuauClientProjectToPlayer(SOCKET sock, ServerPlayer& player,
 void serverSendLuauInteractionsToPlayer(SOCKET sock, ServerPlayer& player,
                                         uint32_t tick,
                                         uint64_t& totalPacketsOut);
+// A session authority: queue one reliable bounded result to the requester.
+void serverSendLuauSessionResultToPlayer(
+    SOCKET sock, ServerPlayer& player, uint32_t requestId, bool accepted,
+    const std::string& reason, const std::string& resultJson,
+    uint64_t revision, uint32_t tick, uint64_t& totalPacketsOut);
 void serverTickLuauSnapshots(
     SOCKET sock, std::unordered_map<uint32_t, ServerPlayer>& players,
     uint32_t tick, uint64_t& totalPacketsOut);
@@ -836,6 +872,37 @@ void serverGamemodeRematchNow();
 
 // Host-only changemap command: reload the given map live on the next tick.
 void serverGamemodeRequestMapChange(const std::string& mapId);
+
+// R-TDM-LUAU-LIFECYCLE-01: Luau-owned map voting. The script opens and closes
+// the vote and chooses the authoritative selected map; native validates the
+// candidate list, records one vote per connected player, tallies and
+// replicates the state to clients.
+struct ServerMapVoteView
+{
+    bool active = false;
+    bool expired = false;
+    std::vector<std::string> candidates;
+    std::vector<std::pair<std::string, int>> tally;
+    int totalVotes = 0;
+    float remainingSeconds = 0.0f;
+    std::string selectedMap;
+    std::string selectedReason;
+    std::uint64_t revision = 0;
+};
+ServerMapVoteView serverGamemodeMapVoteView();
+bool serverGamemodeStartMapVote(const std::vector<std::string>& candidates,
+                                float durationSeconds, std::string& error);
+bool serverGamemodeFinishMapVote(const std::string& selectedMap,
+                                 const std::string& reason,
+                                 std::string& error);
+bool serverGamemodeRecordMapVote(std::uint32_t playerId,
+                                 const std::string& mapId);
+void serverGamemodeSendLuauMapVoteToPlayer(
+    SOCKET sock, ServerPlayer& player, uint32_t tick,
+    uint64_t& totalPacketsOut);
+void serverGamemodeSendLuauWeaponDefinitionsToPlayer(
+    SOCKET sock, ServerPlayer& player, uint32_t tick,
+    uint64_t& totalPacketsOut);
 // Debug-only: assign the objective carrier on the next authoritative tick.
 // targetActorId 0 means the requester.
 void serverGamemodeRequestObjectiveGive(uint32_t requesterActorId,

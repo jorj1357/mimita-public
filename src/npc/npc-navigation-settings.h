@@ -38,6 +38,11 @@ struct NpcNavigationSettings
     // Allow the planner to create legal navigation jump links.
     bool allowNavigationJumps = true;
 
+    // Role/traversal profile permission for routing through authored ladders.
+    // Off by default; enabling it lets the local planner add NavCapability::Ladder
+    // links between floor and top surfaces spanned by a ladder block.
+    bool allowLadders = false;
+
     // Never jump directly into a vertical wall.
     bool allowWallJump = false;
 

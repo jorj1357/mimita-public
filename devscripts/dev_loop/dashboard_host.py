@@ -183,7 +183,10 @@ class ClientHost:
 
         if self.window:
             raise OSError("Detach the current client first")
-        if not started or _process_identity(pid).get("process_started_utc") != started:
+        identity = _process_identity(pid)
+        expected = {"pid": pid, "executable": identity.get("executable"),
+                    "process_started_utc": started}
+        if not same_process_identity(expected, {"pid": pid, **identity}):
             raise OSError("Client process identity changed")
         api = self._api()
         hwnd = self._find(api, pid)

@@ -18,6 +18,8 @@
 #include <unordered_set>
 
 #include <nlohmann/json.hpp>
+#include <glm/gtc/quaternion.hpp>
+#include <glm/gtx/quaternion.hpp>
 
 #include "gamemode/match-roles.h"
 #include "debug/debug-log.h"
@@ -268,12 +270,32 @@ json buildAuthoredDocument(const MapObjectiveConfig& current, const json& base)
         root.erase("geometry_format_version");
         root.erase("required_features");
     }
+    root["constraints"] = json::array();
+    for (const auto& constraint : current.constraints) {
+        root["constraints"].push_back({
+            {"id", constraint.id}, {"name", constraint.name},
+            {"type", constraint.kind},
+            {"from", constraint.from}, {"to", constraint.to},
+            {"enabled", constraint.enabled},
+            {"length", constraint.length},
+            {"rest_length", constraint.restLength},
+            {"stiffness", constraint.stiffness},
+            {"damping", constraint.damping},
+            {"max_force", constraint.maxForce},
+            {"axis", {constraint.axis.x, constraint.axis.y, constraint.axis.z}},
+            {"motor_speed", constraint.motorSpeed},
+            {"motor_max_force", constraint.motorMaxForce},
+            {"break_force", constraint.breakForce}
+        });
+    }
+    // Compatibility mirror for readers that still inspect the legacy rope list.
     root["ropes"] = json::array();
-    for (const auto& rope : current.ropes) {
+    for (const auto& constraint : current.constraints) {
+        if (constraint.kind != "rope") continue;
         root["ropes"].push_back({
-            {"id", rope.id}, {"name", rope.name},
-            {"from", rope.from}, {"to", rope.to},
-            {"length", rope.length}, {"enabled", rope.enabled}
+            {"id", constraint.id}, {"name", constraint.name},
+            {"from", constraint.from}, {"to", constraint.to},
+            {"length", constraint.length}, {"enabled", constraint.enabled}
         });
     }
     // R-MAP-EDITOR-OBJECT-01: authored object tree attachment/child nodes are
@@ -1083,22 +1105,46 @@ bool MapConfigRegistry::loadFromStream(const std::string& mapId,
                 return false;
             }
         }
-        if (root.contains("ropes") && root["ropes"].is_array()) {
-            for (const auto& item : root["ropes"]) {
-                if (!item.is_object()) continue;
-                AuthoredRope rope;
-                rope.id = item.value("id", std::string{});
-                if (rope.id.empty()) continue;
-                rope.name = item.value("name", std::string{});
-                rope.from = item.value("from", std::string{});
-                rope.to = item.value("to", std::string{});
-                rope.length = item.value("length", 1.0f);
-                rope.enabled = item.value("enabled", true);
-                if (!rope.from.empty() && !rope.to.empty() &&
-                    std::isfinite(rope.length) && rope.length > 0.0f)
-                    next.ropes.push_back(std::move(rope));
+        const auto parseConstraint = [&](const json& item,
+                                         const std::string& fallbackKind) {
+            if (!item.is_object()) return;
+            AuthoredConstraint constraint;
+            constraint.id = item.value("id", std::string{});
+            if (constraint.id.empty()) return;
+            for (const AuthoredConstraint& existing : next.constraints)
+                if (existing.id == constraint.id) return;
+            constraint.name = item.value("name", std::string{});
+            constraint.kind = item.value("type", item.value("kind",
+                                                           fallbackKind));
+            if (constraint.kind.empty()) constraint.kind = fallbackKind;
+            constraint.from = item.value("from", std::string{});
+            constraint.to = item.value("to", std::string{});
+            constraint.enabled = item.value("enabled", true);
+            constraint.length = item.value("length", 1.0f);
+            constraint.restLength = item.value("rest_length", 0.0f);
+            constraint.stiffness = item.value("stiffness", 0.0f);
+            constraint.damping = item.value("damping", 0.0f);
+            constraint.maxForce = item.value("max_force", 0.0f);
+            constraint.motorSpeed = item.value("motor_speed", 0.0f);
+            constraint.motorMaxForce = item.value("motor_max_force", 0.0f);
+            constraint.breakForce = item.value("break_force", 0.0f);
+            if (item.contains("axis") && item["axis"].is_array() &&
+                item["axis"].size() >= 3) {
+                constraint.axis = glm::vec3(
+                    item["axis"][0].get<float>(),
+                    item["axis"][1].get<float>(),
+                    item["axis"][2].get<float>());
             }
-        }
+            // Load preserves dangling references and malformed values so the
+            // editor can report and repair them instead of silently deleting.
+            next.constraints.push_back(std::move(constraint));
+        };
+        if (root.contains("constraints") && root["constraints"].is_array())
+            for (const auto& item : root["constraints"])
+                parseConstraint(item, "point");
+        if (root.contains("ropes") && root["ropes"].is_array())
+            for (const auto& item : root["ropes"])
+                parseConstraint(item, "rope");
 
         if (root.contains("vehicles") && root["vehicles"].is_array()) {
             for (const auto& item : root["vehicles"]) {
@@ -1365,7 +1411,10 @@ bool MapConfigRegistry::loadFromStream(const std::string& mapId,
                     next.spawnManifest.push_back(std::move(entry));
                 }
             }
-            if (next.spawnManifest.empty())
+            // An explicitly empty complete manifest means all inherited
+            // spawns were removed. Only malformed manifests need fallback.
+            if (!manifest.contains("entries") || !manifest["entries"].is_array() ||
+                (next.spawnManifest.empty() && !manifest["entries"].empty()))
                 next.spawnManifestComplete = false;
         }
 
@@ -2012,8 +2061,8 @@ std::string MapConfigRegistry::uniqueId(const std::string& prefix) const
             if (preset.id == id) return true;
         for (const auto& interaction : mCurrent.interactions)
             if (interaction.id == id) return true;
-        for (const auto& rope : mCurrent.ropes)
-            if (rope.id == id) return true;
+        for (const auto& constraint : mCurrent.constraints)
+            if (constraint.id == id) return true;
         for (const auto& attachment : mCurrent.attachments)
             if (attachment.id == id) return true;
         return false;
@@ -2325,62 +2374,200 @@ bool MapConfigRegistry::deleteBlock(const std::string& id)
         [&](const AuthoredBlock& block) { return block.id == id; });
     if (it == mCurrent.blocks.end()) return false;
     mCurrent.blocks.erase(it, mCurrent.blocks.end());
-    mCurrent.ropes.erase(std::remove_if(mCurrent.ropes.begin(), mCurrent.ropes.end(),
-        [&](const AuthoredRope& rope) {
-            return rope.from == id || rope.to == id;
-        }), mCurrent.ropes.end());
+    mCurrent.constraints.erase(std::remove_if(
+        mCurrent.constraints.begin(), mCurrent.constraints.end(),
+        [&](const AuthoredConstraint& constraint) {
+            return constraint.from == id || constraint.to == id;
+        }), mCurrent.constraints.end());
     markChanged();
     return true;
 }
 
-const AuthoredRope* MapConfigRegistry::findRope(const std::string& id) const
+namespace {
+glm::quat blockEulerQuat(const glm::vec3& degrees)
 {
-    for (const auto& rope : mCurrent.ropes)
-        if (rope.id == id) return &rope;
+    const glm::vec3 rad = glm::radians(degrees);
+    const glm::quat qx = glm::angleAxis(rad.x, glm::vec3(1, 0, 0));
+    const glm::quat qy = glm::angleAxis(rad.y, glm::vec3(0, 1, 0));
+    const glm::quat qz = glm::angleAxis(rad.z, glm::vec3(0, 0, 1));
+    return qz * qy * qx;
+}
+
+glm::quat attachmentEulerQuat(const glm::vec3& degrees)
+{
+    const glm::vec3 rad = glm::radians(degrees);
+    const glm::quat qx = glm::angleAxis(rad.x, glm::vec3(1, 0, 0));
+    const glm::quat qy = glm::angleAxis(rad.y, glm::vec3(0, 1, 0));
+    const glm::quat qz = glm::angleAxis(rad.z, glm::vec3(0, 0, 1));
+    return qx * qy * qz;
+}
+} // namespace
+
+const AuthoredConstraint* MapConfigRegistry::findConstraint(
+    const std::string& id) const
+{
+    for (const auto& constraint : mCurrent.constraints)
+        if (constraint.id == id) return &constraint;
     return nullptr;
 }
 
-AuthoredRope* MapConfigRegistry::findRopeMutable(const std::string& id)
+AuthoredConstraint* MapConfigRegistry::findConstraintMutable(
+    const std::string& id)
 {
-    for (auto& rope : mCurrent.ropes)
-        if (rope.id == id) return &rope;
+    for (auto& constraint : mCurrent.constraints)
+        if (constraint.id == id) return &constraint;
     return nullptr;
 }
 
-std::string MapConfigRegistry::createRope(const AuthoredRope& requested)
+const AuthoredConstraint* MapConfigRegistry::findRope(
+    const std::string& id) const
 {
-    const auto endpointExists = [&](const std::string& id) {
-        if (id.empty() || findBlock(id)) return !id.empty();
+    const AuthoredConstraint* constraint = findConstraint(id);
+    return constraint && constraint->kind == "rope" ? constraint : nullptr;
+}
+
+AuthoredConstraint* MapConfigRegistry::findRopeMutable(
+    const std::string& id)
+{
+    AuthoredConstraint* constraint = findConstraintMutable(id);
+    return constraint && constraint->kind == "rope" ? constraint : nullptr;
+}
+
+std::string MapConfigRegistry::uniqueConstraintId(
+    const std::string& kind) const
+{
+    const std::string prefix = kind.empty() ? "constraint" : kind;
+    for (int suffix = 1; suffix < 100000; ++suffix) {
+        const std::string candidate = prefix + std::to_string(suffix);
+        if (findConstraint(candidate) || findBlock(candidate)) continue;
+        bool usedByAttachment = false;
         for (const MapAttachment& attachment : mCurrent.attachments)
-            if (attachment.id == id) return true;
-        return false;
-    };
-    if (requested.id.empty() || findRope(requested.id) ||
+            if (attachment.id == candidate) { usedByAttachment = true; break; }
+        if (!usedByAttachment) return candidate;
+    }
+    return prefix + "1";
+}
+
+bool MapConfigRegistry::resolveAuthoredEndpoint(
+    const std::string& endpointId, AuthoredEndpointFrame& out) const
+{
+    out = AuthoredEndpointFrame{};
+    if (endpointId.empty()) return false;
+    const AuthoredBlock* block = findBlock(endpointId);
+    if (block) {
+        out.blockId = block->id;
+        out.blockPosition = block->position;
+        out.blockRotation = blockEulerQuat(block->rotationEuler);
+        out.localPosition = glm::vec3(0.0f);
+        out.localRotation = glm::quat(1.0f, 0.0f, 0.0f, 0.0f);
+        out.worldPosition = block->position;
+        out.worldRotation = out.blockRotation;
+        out.valid = true;
+        return true;
+    }
+    const MapAttachment* start = nullptr;
+    for (const MapAttachment& attachment : mCurrent.attachments) {
+        if (attachment.id == endpointId) { start = &attachment; break; }
+    }
+    if (!start) return false;
+    std::vector<const MapAttachment*> chain;
+    const MapAttachment* current = start;
+    int guard = 0;
+    while (current && guard++ < 64) {
+        chain.push_back(current);
+        if (current->parentKind == "block") {
+            block = findBlock(current->parentId);
+            break;
+        }
+        if (current->parentKind != "attachment") return false;
+        const MapAttachment* parent = nullptr;
+        for (const MapAttachment& candidate : mCurrent.attachments)
+            if (candidate.id == current->parentId) { parent = &candidate; break; }
+        current = parent;
+        if (!current) return false;
+    }
+    if (!block) return false;
+    glm::vec3 localPos(0.0f);
+    glm::quat localRot(1.0f, 0.0f, 0.0f, 0.0f);
+    for (auto it = chain.rbegin(); it != chain.rend(); ++it) {
+        localPos += localRot * (*it)->localPosition;
+        localRot = glm::normalize(localRot * attachmentEulerQuat((*it)->localRotation));
+    }
+    out.blockId = block->id;
+    out.blockPosition = block->position;
+    out.blockRotation = blockEulerQuat(block->rotationEuler);
+    out.localPosition = localPos;
+    out.localRotation = localRot;
+    out.worldPosition = block->position + out.blockRotation * localPos;
+    out.worldRotation = glm::normalize(out.blockRotation * localRot);
+    out.valid = true;
+    return true;
+}
+
+bool MapConfigRegistry::constraintEndpointCycle(
+    const std::string& from, const std::string& to,
+    const std::string& excludeId) const
+{
+    if (from.empty() || to.empty()) return false;
+    // Endpoints are stable object ids, not constraint ids. A hierarchy cycle is
+    // checked by MapEditor parenting; this checks a constraint-graph loop for
+    // the initial two-body constraint set.
+    std::unordered_map<std::string, std::vector<std::string>> adjacency;
+    for (const AuthoredConstraint& constraint : mCurrent.constraints) {
+        if (!constraint.enabled || constraint.id == excludeId) continue;
+        adjacency[constraint.from].push_back(constraint.to);
+        adjacency[constraint.to].push_back(constraint.from);
+    }
+    std::vector<std::string> stack{from};
+    std::unordered_set<std::string> visited;
+    while (!stack.empty()) {
+        std::string node = stack.back();
+        stack.pop_back();
+        if (node == to) return true;
+        if (!visited.insert(node).second) continue;
+        for (const std::string& next : adjacency[node]) stack.push_back(next);
+    }
+    return false;
+}
+
+std::string MapConfigRegistry::createConstraint(
+    const AuthoredConstraint& requested)
+{
+    if (requested.id.empty() || findConstraint(requested.id) ||
         requested.from.empty() || requested.to.empty() ||
-        requested.from == requested.to || !endpointExists(requested.from) ||
-        !endpointExists(requested.to) || !std::isfinite(requested.length) ||
-        requested.length <= 0.0f) {
+        requested.from == requested.to || !std::isfinite(requested.length) ||
+        !std::isfinite(requested.restLength) ||
+        !std::isfinite(requested.stiffness) ||
+        !std::isfinite(requested.damping) ||
+        !std::isfinite(requested.maxForce) ||
+        !std::isfinite(requested.motorSpeed) ||
+        !std::isfinite(requested.motorMaxForce) ||
+        !std::isfinite(requested.axis.x) ||
+        !std::isfinite(requested.axis.y) ||
+        !std::isfinite(requested.axis.z)) {
         return {};
     }
-    mCurrent.ropes.push_back(requested);
+    mCurrent.constraints.push_back(requested);
     markChanged();
     StructuredLogger::instance().writeEvent(
         StructuredCategory::World, StructuredLevel::Important,
-        "map-rope.created", requested.id, "authored rope created", 0,
-        nlohmann::json{{"map", mCurrent.mapId}, {"rope_id", requested.id},
+        "map-constraint.created", requested.id, "authored constraint created", 0,
+        nlohmann::json{{"map", mCurrent.mapId},
+                       {"constraint_id", requested.id},
+                       {"constraint_type", requested.kind},
                        {"from", requested.from}, {"to", requested.to},
-                       {"length_m", requested.length},
                        {"revision", mRevision}},
         __FILE__, __LINE__, __FUNCTION__);
     return requested.id;
 }
 
-bool MapConfigRegistry::deleteRope(const std::string& id)
+bool MapConfigRegistry::deleteConstraint(const std::string& id)
 {
-    const auto it = std::remove_if(mCurrent.ropes.begin(), mCurrent.ropes.end(),
-        [&](const AuthoredRope& rope) { return rope.id == id; });
-    if (it == mCurrent.ropes.end()) return false;
-    mCurrent.ropes.erase(it, mCurrent.ropes.end());
+    const auto it = std::remove_if(
+        mCurrent.constraints.begin(), mCurrent.constraints.end(),
+        [&](const AuthoredConstraint& constraint) { return constraint.id == id; });
+    if (it == mCurrent.constraints.end()) return false;
+    mCurrent.constraints.erase(it, mCurrent.constraints.end());
     markChanged();
     return true;
 }

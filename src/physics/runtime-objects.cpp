@@ -1,6 +1,7 @@
 // 2026-10-27
 
 #include "physics/runtime-objects.h"
+#include "editor/creative-authoring.h"
 
 #include <nlohmann/json.hpp>
 
@@ -29,6 +30,7 @@ RuntimeObjectCounts clearRuntimeObjects(const char* reason)
     PersistentPhysicsSystem::instance().clear();
     RagdollModeSystem::instance().clearCorpses();
     PhysicalEntitySystem::instance().clear();
+    MimitaEditor::resetAuthoredPhysicsRuntime(reason);
 
     nlohmann::json fields;
     fields["reason"] = reason ? reason : "unspecified";

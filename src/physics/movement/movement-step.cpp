@@ -12,9 +12,11 @@
 #include "physics/collision-tuning.h"
 #include "debug/structured-log.h"
 #include "motion/motion-policy.h"
+#include "gamemode/map-config.h"
 
 #include <algorithm>
 #include <cmath>
+#include <cstring>
 
 namespace {
 
@@ -1790,12 +1792,398 @@ void applyPreCollisionBasicMovement(MovementState& state,
     applyBasicFastFall(state, command, config, fixedDt);
 }
 
+namespace {
+
+// Keep the climber outside the ladder volume's blocking clearance. The local
+// collision capsule pushes players out of the marker box to about 1.2 m; a
+// face offset below that would make collision and the ladder snap fight.
+constexpr float kLadderActorFaceOffset = 1.15f;
+constexpr float kLadderDefaultClimbSpeed = 4.0f;
+constexpr float kLadderActorHalfHeight = 1.75f;
+
+void setFixedId(std::array<char, 64>& out, const std::string& id)
+{
+    out.fill('\0');
+    const size_t count = std::min(id.size(), out.size() - 1);
+    std::copy_n(id.begin(), count, out.begin());
+}
+
+uint32_t ladderSerialFor(const std::string& id)
+{
+    return movementLadderIdHash(id.c_str());
+}
+
+struct LadderHit
+{
+    const AuthoredBlock* block = nullptr;
+    float yawRadians = 0.0f;
+    float localX = 0.0f;
+    float localY = 0.0f;
+    float sideSign = -1.0f;
+    float bottomZ = 0.0f;
+    float topZ = 0.0f;
+    float width = 1.2f;
+    float thickness = 0.3f;
+    glm::vec3 outward{0.0f, -1.0f, 0.0f};
+};
+
+glm::vec2 ladderRotate(const glm::vec2& v, float radians)
+{
+    const float c = std::cos(radians);
+    const float s = std::sin(radians);
+    return {v.x * c - v.y * s, v.x * s + v.y * c};
+}
+
+bool ladderHitForBlock(const AuthoredBlock& block, const glm::vec3& position,
+                       float reach, LadderHit& out)
+{
+    if (block.shape != "ladder" || !block.enabled) return false;
+    LadderHit hit;
+    hit.block = &block;
+    hit.yawRadians = glm::radians(block.rotationEuler.z);
+    const float c = std::cos(hit.yawRadians);
+    const float s = std::sin(hit.yawRadians);
+    const glm::vec2 delta(position.x - block.position.x,
+                          position.y - block.position.y);
+    hit.localX = delta.x * c + delta.y * s;
+    hit.localY = -delta.x * s + delta.y * c;
+    hit.width = std::max(0.1f, block.size.x);
+    hit.thickness = std::max(0.05f, block.size.y);
+    hit.bottomZ = block.position.z - std::max(0.1f, block.size.z) * 0.5f;
+    hit.topZ = block.position.z + std::max(0.1f, block.size.z) * 0.5f;
+    if (std::fabs(hit.localX) > hit.width * 0.5f + 0.6f) return false;
+    if (std::fabs(hit.localY) > hit.thickness * 0.5f + reach) return false;
+    const float feetZ = position.z - kLadderActorHalfHeight;
+    if (feetZ < hit.bottomZ - 0.25f || feetZ > hit.topZ - 0.05f)
+        return false;
+    hit.sideSign = hit.localY >= 0.0f ? 1.0f : -1.0f;
+    if (std::fabs(hit.localY) < 0.05f) hit.sideSign = -1.0f;
+    // Ladder local +Y rotated by yaw gives the outward face normal.
+    const glm::vec2 outwardLocal(0.0f, hit.sideSign);
+    const glm::vec2 outward = ladderRotate(outwardLocal, hit.yawRadians);
+    hit.outward = glm::vec3(outward.x, outward.y, 0.0f);
+    out = hit;
+    return true;
+}
+
+void updateLadderGeometry(MovementLadderState& ladder, const AuthoredBlock& block)
+{
+    ladder.yawDegrees = block.rotationEuler.z;
+    ladder.center = block.position;
+    ladder.width = std::max(0.1f, block.size.x);
+    ladder.thickness = std::max(0.05f, block.size.y);
+    ladder.bottomZ = block.position.z - std::max(0.1f, block.size.z) * 0.5f;
+    ladder.topZ = block.position.z + std::max(0.1f, block.size.z) * 0.5f;
+    const float yaw = glm::radians(ladder.yawDegrees);
+    const float c = std::cos(yaw);
+    const float s = std::sin(yaw);
+    const glm::vec2 outwardLocal(0.0f, ladder.sideSign);
+    const glm::vec2 outward = ladderRotate(outwardLocal, yaw);
+    ladder.outward = glm::vec3(outward.x, outward.y, 0.0f);
+    ladder.localX = std::clamp(ladder.localX,
+                               -ladder.width * 0.5f, ladder.width * 0.5f);
+    (void)c;
+    (void)s;
+}
+
+void attachLadder(MovementState& state, const MovementLadderState& ladder,
+                  MovementStepEvents& events, glm::vec3 outward)
+{
+    state.ladder = ladder;
+    state.ladder.attached = true;
+    state.ladder.outward = outward;
+    state.ladder.detachReason = 0;
+    state.externalImpulse = glm::vec3(0.0f);
+    state.ground.onGround = false;
+    state.ground.stableOnGround = false;
+    state.ground.wasOnGround = false;
+    state.ground.hasWorldContact = false;
+    state.ground.realWorldContactThisFrame = false;
+    state.dash.dashMovementTicks = 0;
+    events.ladderAttached = true;
+    events.ladderId = state.ladder.ladderId;
+    events.ladderHeight = std::max(
+        0.0f, state.position.z - kLadderActorHalfHeight - state.ladder.bottomZ);
+    events.ladderSpeed = state.ladder.climbVelocityZ;
+}
+
+void detachLadder(MovementState& state, int reason, MovementStepEvents& events)
+{
+    events.ladderId = state.ladder.ladderId;
+    events.ladderDetachReason = reason;
+    events.ladderDetached = true;
+    events.ladderHeight = state.position.z - state.ladder.bottomZ;
+    state.ladder.attached = false;
+    state.ladder.detachReason = static_cast<uint32_t>(reason);
+    state.ladder.climbVelocityZ = 0.0f;
+}
+
+void applyLadderMovement(MovementState& state, const MovementCommand& command,
+                         const MovementConfig& config, float fixedDt,
+                         MovementStepEvents& events)
+{
+    events.ladderAttached = false;
+    events.ladderDetached = false;
+    events.ladderJumpedOff = false;
+    events.ladderClimbing = false;
+    events.ladderAttachRejected = false;
+    events.ladderRejectReason = 0;
+    events.ladderDetachReason = 0;
+
+    const auto& blocks = MapConfigRegistry::instance().blocks();
+    if (state.ladder.attached)
+    {
+        const AuthoredBlock* block = nullptr;
+        for (const AuthoredBlock& candidate : blocks)
+        {
+            if (std::strcmp(candidate.id.c_str(),
+                            state.ladder.ladderId.data()) == 0)
+            {
+                block = &candidate;
+                break;
+            }
+        }
+        if (!block || block->shape != "ladder" || !block->enabled)
+        {
+            detachLadder(state, 1, events);
+            state.baseVelocity = glm::vec3(0.0f);
+            state.externalImpulse = glm::vec3(0.0f);
+            return;
+        }
+        // Keep the authored side/attachment. Network reconciliation can move the
+        // local prediction by a fraction of a metre for one tick; snapping back
+        // is preferable to detaching every other tick.
+        const float yawNow = glm::radians(block->rotationEuler.z);
+        const float cNow = std::cos(yawNow);
+        const float sNow = std::sin(yawNow);
+        const glm::vec2 deltaNow(state.position.x - block->position.x,
+                                 state.position.y - block->position.y);
+        const float localXNow = deltaNow.x * cNow + deltaNow.y * sNow;
+        const float localYNow = -deltaNow.x * sNow + deltaNow.y * cNow;
+        const float feetNow = state.position.z - kLadderActorHalfHeight;
+        if (std::fabs(localXNow) > block->size.x * 0.5f + 3.0f ||
+            std::fabs(localYNow) > 4.0f ||
+            feetNow < block->position.z - block->size.z * 0.5f - 1.5f ||
+            feetNow > block->position.z + block->size.z * 0.5f + 2.0f)
+        {
+            detachLadder(state, 5, events);
+            state.baseVelocity = state.ladder.outward * 2.0f;
+            return;
+        }
+        state.ladder.localX = std::clamp(localXNow,
+            -block->size.x * 0.5f, block->size.x * 0.5f);
+        updateLadderGeometry(state.ladder, *block);
+
+        if (command.jumpPressed ||
+            (command.jumpHeld && !state.jump.jumpHeldPreviously))
+        {
+            detachLadder(state, 4, events);
+            events.ladderJumpedOff = true;
+            const float jumpZ = config.jumpVerticalSpeed > 0.0f
+                ? config.jumpVerticalSpeed : 8.0f;
+            state.baseVelocity = state.ladder.outward * 4.5f +
+                                 glm::vec3(0.0f, 0.0f, jumpZ);
+            state.externalImpulse = glm::vec3(0.0f);
+            state.ground.onGround = false;
+            state.ground.stableOnGround = false;
+            state.jump.jumpHeldPreviously = command.jumpHeld;
+            state.jump.jumpIntentTimerSeconds = 0.0f;
+            state.jump.coyoteTimerSeconds = 0.0f;
+            return;
+        }
+        // Movement input is world-space. Project it onto the ladder frame so
+        // climb and lateral detach do not depend on camera facing.
+        const glm::vec2 ladderTangent(std::cos(yawNow), std::sin(yawNow));
+        const glm::vec2 ladderOutward(state.ladder.outward.x,
+                                      state.ladder.outward.y);
+        const float approach = -(command.moveAxes.x * ladderOutward.x +
+                                 command.moveAxes.y * ladderOutward.y);
+        const float lateral = command.moveAxes.x * ladderTangent.x +
+                              command.moveAxes.y * ladderTangent.y;
+        if (std::fabs(lateral) > 0.6f)
+        {
+            detachLadder(state, 5, events);
+            state.baseVelocity = state.ladder.outward * 3.0f;
+            state.externalImpulse = glm::vec3(0.0f);
+            return;
+        }
+
+        const float climb = std::clamp(approach, -1.0f, 1.0f);
+        const float speed = state.ladder.climbSpeed > 0.1f
+            ? state.ladder.climbSpeed : kLadderDefaultClimbSpeed;
+        const float feetZ = state.position.z - kLadderActorHalfHeight;
+        if (feetZ >= state.ladder.topZ - 0.06f && climb > 0.1f)
+        {
+            // Mount the top surface across the ladder plane. The actor climbs
+            // on the outward face; the platform/top surface is on the inward
+            // side, so crossing by the face offset plus actor radius lands on
+            // it instead of falling back down the approach side.
+            const float topInward = state.ladder.thickness * 0.5f +
+                kLadderActorFaceOffset + 0.85f;
+            state.position.z = state.ladder.topZ + kLadderActorHalfHeight + 0.12f;
+            state.position -= state.ladder.outward * topInward;
+            detachLadder(state, 2, events);
+            state.baseVelocity =
+                state.ladder.outward * -0.4f + glm::vec3(0.0f, 0.0f, 0.8f);
+            state.externalImpulse = glm::vec3(0.0f);
+            return;
+        }
+        if (feetZ <= state.ladder.bottomZ + 0.12f && climb < -0.1f)
+        {
+            state.position.z =
+                state.ladder.bottomZ + kLadderActorHalfHeight;
+            detachLadder(state, 3, events);
+            state.baseVelocity = glm::vec3(0.0f);
+            state.externalImpulse = glm::vec3(0.0f);
+            return;
+        }
+        state.position.z = std::clamp(state.position.z,
+            state.ladder.bottomZ + kLadderActorHalfHeight + 0.01f,
+            state.ladder.topZ + kLadderActorHalfHeight - 0.02f);
+        // Snap the actor to the ladder face each tick while preserving yaw.
+        const float yaw = glm::radians(state.ladder.yawDegrees);
+        const float c = std::cos(yaw);
+        const float s = std::sin(yaw);
+        const float faceY = state.ladder.sideSign *
+            (state.ladder.thickness * 0.5f + kLadderActorFaceOffset);
+        state.position.x = state.ladder.center.x +
+                           state.ladder.localX * c - faceY * s;
+        state.position.y = state.ladder.center.y +
+                           state.ladder.localX * s + faceY * c;
+        state.ladder.climbVelocityZ = climb * speed;
+        state.baseVelocity = glm::vec3(0.0f, 0.0f,
+                                       state.ladder.climbVelocityZ);
+        state.externalImpulse = glm::vec3(0.0f);
+        state.ground.onGround = false;
+        state.ground.stableOnGround = false;
+        state.ground.hasWorldContact = false;
+        state.ground.realWorldContactThisFrame = false;
+        events.ladderClimbing = true;
+        events.ladderId = state.ladder.ladderId;
+        events.ladderHeight = std::max(
+            0.0f, state.position.z - kLadderActorHalfHeight -
+                  state.ladder.bottomZ);
+        events.ladderSpeed = state.ladder.climbVelocityZ;
+        return;
+    }
+
+    // Climb input: forward/up or backward/down while inside the authored
+    // ladder volume. Jump alone never attaches.
+    if (std::fabs(command.moveAxes.y) <= 0.15f &&
+        std::fabs(command.moveAxes.x) <= 0.15f)
+        return;
+    const AuthoredBlock* best = nullptr;
+    LadderHit bestHit;
+    float bestApproach = 0.0f;
+    float bestDistance = 9999.0f;
+    int rejectReason = 0;
+    std::array<char, 64> rejectId{};
+    const bool allowRejectEvent = command.movementDirectionFreshPressed;
+    for (const AuthoredBlock& block : blocks)
+    {
+        if (block.shape != "ladder" || !block.enabled)
+            continue;
+        LadderHit hit;
+        const bool hitValid = ladderHitForBlock(block, state.position, 1.10f, hit);
+        if (!hitValid)
+            continue;
+        const glm::vec2 hitTangent(std::cos(hit.yawRadians),
+                                   std::sin(hit.yawRadians));
+        const float approach = -(command.moveAxes.x * hit.outward.x +
+                                 command.moveAxes.y * hit.outward.y);
+        const float lateral = command.moveAxes.x * hitTangent.x +
+                              command.moveAxes.y * hitTangent.y;
+        const float distance = std::fabs(hit.localY);
+        // Climb input must approach the ladder face. Negative approach moves
+        // away from the face, and after the inward top exit the actor is on
+        // the opposite side; accepting it would immediately reattach backwards.
+        if (approach <= 0.15f) {
+            if (allowRejectEvent && distance < bestDistance) {
+                rejectReason = 1; // wrong_side
+                setFixedId(rejectId, block.id);
+                bestDistance = distance;
+            }
+            continue;
+        }
+        if (std::fabs(lateral) > 0.6f) {
+            if (allowRejectEvent && distance < bestDistance) {
+                rejectReason = 3; // lateral
+                setFixedId(rejectId, block.id);
+                bestDistance = distance;
+            }
+            continue;
+        }
+        if (distance < bestDistance)
+        {
+            best = &block;
+            bestHit = hit;
+            bestApproach = approach;
+            bestDistance = distance;
+            rejectReason = 0;
+        }
+    }
+    if (!best) {
+        // Bound the rejected-entry diagnostic to a fresh movement press so a
+        // held input never spams the journal. Record the nearest rejected
+        // ladder when climb input was clearly present.
+        if (allowRejectEvent && rejectReason != 0 &&
+            (std::fabs(command.moveAxes.x) > 0.15f ||
+             std::fabs(command.moveAxes.y) > 0.15f)) {
+            events.ladderAttachRejected = true;
+            events.ladderRejectReason = rejectReason;
+            events.ladderId = rejectId;
+        }
+        return;
+    }
+    MovementLadderState ladder;
+    setFixedId(ladder.ladderId, best->id);
+    ladder.ladderSerial = ladderSerialFor(best->id);
+    // Per-actor attachment generation: carry the previous serial across
+    // detach/reattach and never emit 0 on the wire.
+    ladder.attachSerial = state.ladder.attachSerial;
+    do {
+        ladder.attachSerial = static_cast<uint16_t>(ladder.attachSerial + 1);
+    } while ((ladder.attachSerial & 0xFFu) == 0u);
+    ladder.yawDegrees = best->rotationEuler.z;
+    ladder.center = best->position;
+    ladder.width = bestHit.width;
+    ladder.thickness = bestHit.thickness;
+    ladder.bottomZ = bestHit.bottomZ;
+    ladder.topZ = bestHit.topZ;
+    ladder.sideSign = bestHit.sideSign;
+    ladder.localX = std::clamp(bestHit.localX,
+                               -bestHit.width * 0.5f, bestHit.width * 0.5f);
+    ladder.outward = bestHit.outward;
+    ladder.climbSpeed = kLadderDefaultClimbSpeed;
+    ladder.climbVelocityZ = std::clamp(bestApproach, -1.0f, 1.0f) *
+                            ladder.climbSpeed;
+    const float yaw = glm::radians(ladder.yawDegrees);
+    const float c = std::cos(yaw);
+    const float s = std::sin(yaw);
+    const float faceY = ladder.sideSign *
+        (ladder.thickness * 0.5f + kLadderActorFaceOffset);
+    state.position.x = ladder.center.x + ladder.localX * c - faceY * s;
+    state.position.y = ladder.center.y + ladder.localX * s + faceY * c;
+    state.position.z = std::clamp(state.position.z,
+        ladder.bottomZ + kLadderActorHalfHeight + 0.01f,
+        ladder.topZ + kLadderActorHalfHeight - 0.02f);
+    state.baseVelocity = glm::vec3(0.0f, 0.0f, ladder.climbVelocityZ);
+    attachLadder(state, ladder, events, ladder.outward);
+    events.ladderClimbing = true;
+    events.ladderHeight = std::max(
+        0.0f, state.position.z - kLadderActorHalfHeight - state.ladder.bottomZ);
+    events.ladderSpeed = state.ladder.climbVelocityZ;
+}
+
+} // namespace
+
 void applySpecialMovementPreCollision(MovementState& state,
                                       const MovementCommand& command,
                                       const MovementConfig& config,
                                       float fixedDt,
                                       MovementStepEvents& events)
 {
+    applyLadderMovement(state, command, config, fixedDt, events);
     updateFreeze(state, command, config, fixedDt, events);
     tryActivateDownDash(state, command, config, events);
 }
@@ -1828,6 +2216,33 @@ static MovementStepResult applyPostCollisionMovementInternal(
     // can measure per-tick camera rotation deterministically on client+server.
     state.previousYaw = state.yaw;
     state.yaw = command.lookYaw;
+
+    // R-LADDER-01: while attached the ladder owner controls vertical velocity;
+    // skip gravity, walking, jump and friction for this tick. Collision has
+    // already applied the climb velocity to position.
+    if (state.ladder.attached)
+    {
+        state.ground.onGround = false;
+        state.ground.stableOnGround = false;
+        state.ground.wasOnGround = false;
+        state.ground.hasWorldContact = false;
+        state.ground.realWorldContactThisFrame = false;
+        state.externalImpulse = glm::vec3(0.0f);
+        state.baseVelocity = glm::vec3(0.0f, 0.0f,
+                                       state.ladder.climbVelocityZ);
+        state.jump.jumpHeldPreviously = command.jumpHeld;
+        state.jump.didGroundJump = false;
+        state.jump.didAirJump = false;
+        events.didGroundJump = false;
+        events.didAirJump = false;
+        events.didDash = false;
+        events.didDownDash = false;
+        events.didFreeze = false;
+        MovementStepResult result;
+        result.state = state;
+        result.events = events;
+        return result;
+    }
 
     state.ground.onGround = collision.onGround;
     events.touchedGround = collision.onGround;

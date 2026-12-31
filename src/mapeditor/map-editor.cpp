@@ -1051,10 +1051,10 @@ const MapAttachment* MapEditor::attachmentFor(const EditorObjectRef& ref) const
     return nullptr;
 }
 
-const AuthoredRope* MapEditor::ropeFor(const EditorObjectRef& ref) const
+const AuthoredConstraint* MapEditor::ropeFor(const EditorObjectRef& ref) const
 {
     return ref.kind == EditorObjectKind::Rope
-        ? MapConfigRegistry::instance().findRope(ref.id) : nullptr;
+        ? MapConfigRegistry::instance().findConstraint(ref.id) : nullptr;
 }
 
 static glm::mat4 attachmentLocalTransformMatrix(const MapAttachment& attachment)
@@ -1171,6 +1171,8 @@ bool MapEditor::editorObjectRefAvailable(const EditorObjectRef& ref) const
     case EditorObjectKind::PayloadCartOrigin:
         return config.payload.hasCartOrigin;
     case EditorObjectKind::MapGLBObject:
+        if (const auto* override = registry.findGLBObjectOverride(ref.id))
+            if (override->deleted) return false;
         return mapObjectFor(ref) != nullptr;
     case EditorObjectKind::ChunkPart:
         return chunkPartFor(ref) != nullptr;
@@ -1241,25 +1243,13 @@ glm::vec3 MapEditor::objectPosition(const EditorObjectRef& ref) const
         return attachment ? attachmentWorldPosition(*attachment) : glm::vec3(0.0f);
     }
     if (ref.kind == EditorObjectKind::Rope) {
-        const AuthoredRope* rope = ropeFor(ref);
-        if (!rope) return glm::vec3(0.0f);
-        const auto endpointPos = [&](const std::string& id, glm::vec3& out) {
-            for (const MapAttachment& attachment :
-                 MapConfigRegistry::instance().attachments())
-                if (attachment.id == id) {
-                    out = attachmentWorldPosition(attachment);
-                    return true;
-                }
-            if (const AuthoredBlock* block =
-                    MapConfigRegistry::instance().findBlock(id)) {
-                out = block->position;
-                return true;
-            }
-            return false;
-        };
-        glm::vec3 a(0.0f), b(0.0f);
-        if (endpointPos(rope->from, a) && endpointPos(rope->to, b))
-            return (a + b) * 0.5f;
+        const AuthoredConstraint* constraint = ropeFor(ref);
+        if (!constraint) return glm::vec3(0.0f);
+        AuthoredEndpointFrame a, b;
+        const MapConfigRegistry& registry = MapConfigRegistry::instance();
+        if (registry.resolveAuthoredEndpoint(constraint->from, a) &&
+            registry.resolveAuthoredEndpoint(constraint->to, b))
+            return (a.worldPosition + b.worldPosition) * 0.5f;
         return glm::vec3(0.0f);
     }
     if (ref.kind == EditorObjectKind::SpawnPoint) {
@@ -4164,15 +4154,14 @@ void MapEditor::deleteSelection()
             }
         } else if (ref.kind == EditorObjectKind::Rope) {
             MapConfigRegistry& registry = MapConfigRegistry::instance();
-            const size_t before = registry.ropes().size();
-            auto& ropes = registry.ropesMutable();
-            ropes.erase(std::remove_if(ropes.begin(), ropes.end(),
-                [&](const AuthoredRope& rope) { return rope.id == ref.id; }),
-                ropes.end());
-            if (ropes.size() != before) {
-                registry.markChanged();
-                deleted.push_back({"rope", ref.id, "", 0, 0, 0});
+            const AuthoredConstraint* existing =
+                registry.findConstraint(ref.id);
+            const std::string deletedKind =
+                existing ? existing->kind : std::string("constraint");
+            if (registry.deleteConstraint(ref.id)) {
+                deleted.push_back({deletedKind, ref.id, "", 0, 0, 0});
                 registry.pruneObjectGroupMembers("rope", ref.id);
+                registry.pruneObjectGroupMembers(deletedKind, ref.id);
             }
         } else if (ref.kind == EditorObjectKind::Block) {
             MapConfigRegistry& registry = MapConfigRegistry::instance();
@@ -4198,16 +4187,19 @@ void MapEditor::deleteSelection()
                                          removeAttachmentIds.end(),
                                          attachment.id) != removeAttachmentIds.end();
                     }), attachments.end());
-                auto& ropes = registry.ropesMutable();
-                ropes.erase(std::remove_if(ropes.begin(), ropes.end(),
-                    [&](const AuthoredRope& rope) {
+                auto& constraints = registry.constraintsMutable();
+                constraints.erase(std::remove_if(
+                    constraints.begin(), constraints.end(),
+                    [&](const AuthoredConstraint& constraint) {
                         return std::find(removeAttachmentIds.begin(),
-                                         removeAttachmentIds.end(), rope.from) !=
+                                         removeAttachmentIds.end(),
+                                         constraint.from) !=
                                    removeAttachmentIds.end() ||
                                std::find(removeAttachmentIds.begin(),
-                                         removeAttachmentIds.end(), rope.to) !=
+                                         removeAttachmentIds.end(),
+                                         constraint.to) !=
                                    removeAttachmentIds.end();
-                    }), ropes.end());
+                    }), constraints.end());
                 for (const std::string& id : removeAttachmentIds) {
                     registry.pruneObjectGroupMembers("attachment", id);
                     deleted.push_back({"attachment", id, "", 0, 0, 0});
@@ -4222,8 +4214,9 @@ void MapEditor::deleteSelection()
             MapSpawnManifestEntry* entry = ensureEditorSpawnEntry(
                 reg, mimita::game::worldPtr(), spawn, ref.id,
                 [this](size_t i) { return spawnPointId(i); });
-            entry->enabled = false;
-            entry->orphaned = false;
+            auto& entries = reg.spawnManifestMutable();
+            const size_t index = static_cast<size_t>(entry - entries.data());
+            entries.erase(entries.begin() + index);
             reg.markChanged();
             deleted.push_back({"spawnpoint", ref.id, "", 0, 0, 0});
         } else if (ref.kind == EditorObjectKind::MapGLBObject) {
@@ -4586,8 +4579,13 @@ const SpawnPoint* MapEditor::spawnPointFor(const EditorObjectRef& ref,
     if (!world) return nullptr;
     for (size_t i = 0; i < world->spawnPoints.size(); ++i) {
         if (spawnPointId(i) != ref.id) continue;
+        const SpawnPoint& spawn = world->spawnPoints[i];
+        const auto& registry = MapConfigRegistry::instance();
+        if (registry.hasCompleteSpawnManifest() &&
+            !registry.findSpawnManifestEntry(spawn.stableId, ref.id))
+            return nullptr;
         if (outIndex) *outIndex = i;
-        return &world->spawnPoints[i];
+        return &spawn;
     }
     return nullptr;
 }
@@ -4838,7 +4836,8 @@ bool MapEditor::resolveObjectPath(const std::string& rawInput,
         addMatch(EditorObjectKind::Vehicle, vehicle.id);
     for (const MapAttachment& attachment : config.attachments)
         addMatch(EditorObjectKind::Attachment, attachment.id);
-    for (const AuthoredRope& rope : config.ropes) addMatch(EditorObjectKind::Rope, rope.id);
+    for (const AuthoredConstraint& constraint : config.constraints)
+        addMatch(EditorObjectKind::Rope, constraint.id);
     for (const GenerationZone& zone : config.generationZones)
         addMatch(EditorObjectKind::GenerationZone, zone.id);
     for (const AuthoredChunk& chunk : config.chunks) {
@@ -5031,10 +5030,13 @@ bool MapEditor::inspectObject(const std::string& pathOrId,
         }
         break;
     case EditorObjectKind::Rope:
-        if (const AuthoredRope* rope = ropeFor(ref)) {
-            state = std::string("enabled=") + (rope->enabled ? "1" : "0");
-            properties = "from=" + rope->from + " to=" + rope->to +
-                " length=" + std::to_string(rope->length);
+        if (const AuthoredConstraint* constraint = ropeFor(ref)) {
+            state = std::string("enabled=") +
+                (constraint->enabled ? "1" : "0");
+            properties = "type=" + constraint->kind +
+                " from=" + constraint->from + " to=" + constraint->to +
+                " length=" + std::to_string(constraint->length) +
+                " rest_length=" + std::to_string(constraint->restLength);
         }
         break;
     default:
@@ -5440,8 +5442,8 @@ bool MapEditor::applyNameToRef(const EditorObjectRef& ref,
             return false;
         }
     } else if (ref.kind == EditorObjectKind::Rope) {
-        for (AuthoredRope& rope : registry.ropesMutable())
-            if (rope.id == ref.id) { updateName(rope.name); break; }
+        for (AuthoredConstraint& constraint : registry.constraintsMutable())
+            if (constraint.id == ref.id) { updateName(constraint.name); break; }
     } else if (ref.kind == EditorObjectKind::Attachment) {
         for (MapAttachment& attachment : registry.attachmentsMutable())
             if (attachment.id == ref.id) { updateName(attachment.name); break; }
@@ -5563,6 +5565,7 @@ void MapEditor::buildEditorObjectsUncached(std::vector<EditorObjectRef>& out) co
             const MapGLBObjectOverride* override =
                 MapConfigRegistry::instance().findGLBObjectOverride(object.id);
             const bool deleted = override && override->deleted;
+            if (deleted) continue;
             const bool hidden = (override && !override->visible) || object.hidden;
             const std::string state = std::string(deleted ? " deleted" : "") +
                 (hidden ? " hidden" : "") + (deleted ? " disabled" : "");
@@ -5603,6 +5606,8 @@ void MapEditor::buildEditorObjectsUncached(std::vector<EditorObjectRef>& out) co
             const MapSpawnManifestEntry* manifestEntry =
                 MapConfigRegistry::instance().findSpawnManifestEntry(
                     spawn.stableId, id);
+            if (MapConfigRegistry::instance().hasCompleteSpawnManifest() &&
+                !manifestEntry) continue;
             const bool spawnEnabled = !manifestEntry ||
                 (manifestEntry->enabled && !manifestEntry->orphaned);
             const std::string haystack = id + " " + spawn.tag +
@@ -5658,11 +5663,12 @@ void MapEditor::buildEditorObjectsUncached(std::vector<EditorObjectRef>& out) co
                     attachment.type + " " + attachment.value + " attachment"))
             append(EditorObjectKind::Attachment, attachment.id);
     }
-    for (const AuthoredRope& rope : config.ropes) {
-        const std::string state = rope.enabled ? "" : " disabled hidden";
-        if (matches(rope.id + " " + rope.name + " " + rope.from + " " +
-                    rope.to + state + " rope"))
-            append(EditorObjectKind::Rope, rope.id);
+    for (const AuthoredConstraint& constraint : config.constraints) {
+        const std::string state = constraint.enabled ? "" : " disabled hidden";
+        if (matches(constraint.id + " " + constraint.name + " " +
+                    constraint.kind + " " + constraint.from + " " +
+                    constraint.to + state + " constraint rope"))
+            append(EditorObjectKind::Rope, constraint.id);
     }
     for (const auto& vehicle : config.vehicles) {
         const std::string state = vehicle.enabled ? "" : " disabled hidden";
@@ -6189,8 +6195,10 @@ bool MapEditor::setSelectedEnabled(bool enabled)
             if (AuthoredActor* actor = reg.findAuthoredActorMutable(ref.id))
                 value = &actor->enabled;
         } else if (ref.kind == EditorObjectKind::Rope) {
-            for (AuthoredRope& rope : reg.ropesMutable())
-                if (rope.id == ref.id) { value = &rope.enabled; break; }
+            for (AuthoredConstraint& constraint : reg.constraintsMutable())
+                if (constraint.id == ref.id) {
+                    value = &constraint.enabled; break;
+                }
         } else if (ref.kind == EditorObjectKind::GoalVolume) {
             if (ArenaGoalConfig* goal = findArenaGoalMutable(reg.currentMutable(), ref.id))
                 value = &goal->enabled;
@@ -6327,8 +6335,15 @@ bool MapEditor::setSelectedBlockShape(const std::string& shape)
         return false;
     }
     if (block->shape == next) return true;
+    const bool wasLadder = block->shape == "ladder";
     pushUndo("block shape");
     block->shape = next;
+    if (next == "ladder") {
+        block->anchored = true;
+        block->collision = false;
+    } else if (wasLadder) {
+        block->collision = true;
+    }
     reg.markChanged();
     rebuildAuthoredRenderGeometry();
     mCollisionDirty = true;
@@ -6488,10 +6503,10 @@ bool MapEditor::booleanApply(std::string& appliedId, std::string& error)
     if (!base || !operand) return reject("operand_missing");
     if (!base->enabled || !base->visible || !operand->enabled || !operand->visible)
         return reject("operand_disabled_or_hidden");
-    for (const AuthoredRope& rope : registry.ropes())
-        if (rope.from == baseId || rope.to == baseId ||
-            rope.from == operandId || rope.to == operandId)
-            return reject("operand_referenced_by_rope");
+    for (const AuthoredConstraint& constraint : registry.constraints())
+        if (constraint.from == baseId || constraint.to == baseId ||
+            constraint.from == operandId || constraint.to == operandId)
+            return reject("operand_referenced_by_constraint");
     for (const MapAttachment& attachment : registry.attachments())
         if (attachment.parentKind == "block" &&
             (attachment.parentId == baseId || attachment.parentId == operandId))
@@ -12810,8 +12825,36 @@ void MapEditor::updateInput(GLFWwindow* window, float dt)
                 }
                 const float panelX = screenWidth() -
                     MapEditorConfig::instance().data().outlinerWidth;
+                // Share the drawn row indent calculation with the arrow hit
+                // zone so project rows and nested children stay clickable.
+                auto clickedArrowHit = [&](const EditorObjectRef& ref) {
+                    int depth = 0;
+                    if (ref.kind == EditorObjectKind::Attachment) {
+                        std::string parentId = ref.id;
+                        std::string parentKind = "attachment";
+                        int guard = 0;
+                        while (parentKind == "attachment" && guard++ < 64) {
+                            const MapAttachment* node = nullptr;
+                            for (const MapAttachment& candidate :
+                                 MapConfigRegistry::instance().attachments())
+                                if (candidate.id == parentId) {
+                                    node = &candidate;
+                                    break;
+                                }
+                            if (!node) break;
+                            parentId = node->parentId;
+                            parentKind = node->parentKind;
+                            ++depth;
+                        }
+                    }
+                    const float rowX = panelX + 12.0f +
+                        (!currentWorldProjectId().empty() ? 28.0f : 0.0f) +
+                        (ref.indent + depth) * 16.0f;
+                    return screenCursor.x >= rowX - 2.0f &&
+                           screenCursor.x <= rowX + 42.0f;
+                };
                 if (clicked.kind == EditorObjectKind::Folder &&
-                    screenCursor.x <= panelX + 46.0f) {
+                    clickedArrowHit(clicked)) {
                     setFolderExpanded(clicked.id, !folderExpanded(clicked.id));
                     mLeftPrev = left;
                     return;
@@ -12828,9 +12871,10 @@ void MapEditor::updateInput(GLFWwindow* window, float dt)
                             break;
                         }
                     }
-                    if (hasChildren && screenCursor.x <= panelX + 46.0f) {
+                    if (hasChildren && clickedArrowHit(clicked)) {
                         const auto it = mExpandedObjects.find(clicked.id);
-                        const bool wasExpanded = it != mExpandedObjects.end() && it->second;
+                        const bool wasExpanded = it != mExpandedObjects.end()
+                            ? it->second : !mOutlinerFilter.empty();
                         mExpandedObjects[clicked.id] = !wasExpanded;
                         ++mExplorerExpandVersion;
                         mLeftPrev = left;
@@ -13475,6 +13519,10 @@ void MapEditor::focusSelection()
         } else if (ref.kind == EditorObjectKind::BombSite) {
             if (const BombSite* site = MapConfigRegistry::instance().findSite(ref.id))
                 objectRadius = std::max(site->radius, 0.5f);
+        } else if (ref.kind == EditorObjectKind::AuthoredActor) {
+            // Frame the full centered actor body (primitive or avatar) rather
+            // than a 0.5 m point, so preview and viewport picking can see it.
+            objectRadius = 2.0f;
         } else if (const ArenaGoalConfig* goal = goalFor(ref)) {
             objectRadius = glm::length(goal->halfExtents) * 0.5f;
         } else if (const PayloadRoutePoint* route = routeFor(ref)) {
@@ -13955,7 +14003,9 @@ std::string MapEditor::createAuthoredBlock(
         return {};
     }
     const std::string normalizedShape = shape.empty() ? "box" : shape;
-    if (normalizedShape != "box" && normalizedShape != "sphere") {
+    if (normalizedShape != "box" && normalizedShape != "sphere" &&
+        normalizedShape != "wedge" && normalizedShape != "cylinder" &&
+        normalizedShape != "cone" && normalizedShape != "ladder") {
         error = "unsupported shape";
         return {};
     }
@@ -13983,19 +14033,23 @@ std::string MapEditor::createAuthoredBlock(
         block->density = density;
         block->name = name;
         block->color = color;
-        block->collision = true;
+        // R-LADDER-01: a ladder is an authored climb volume, not solid world
+        // collision. It is always anchored and rendered as a marker volume.
+        block->anchored = normalizedShape == "ladder" ? true : anchored;
+        block->collision = normalizedShape != "ladder";
         block->enabled = true;
         block->visible = true;
         registry.markChanged();
     }
     selectOnly({EditorObjectKind::Block, created});
     rebuildGeometry();
+    const bool effectiveAnchored = normalizedShape == "ladder" ? true : anchored;
     emitEditorOperation("map-editor.block.created", mapId(),
         "authored block created through shared editor owner", started,
         {{"block_id", created}, {"shape", normalizedShape},
          {"position", {position.x, position.y, position.z}},
          {"size", {size.x, size.y, size.z}},
-         {"anchored", anchored}, {"density", density},
+         {"anchored", effectiveAnchored}, {"density", density},
          {"name", name}, {"revision", registry.revision()}});
     notify("created " + normalizedShape + " " + created);
     return created;
@@ -14021,64 +14075,281 @@ static bool attachmentRopeHasBlockEndpoint(const MapConfigRegistry& registry,
     return false;
 }
 
-std::string MapEditor::createAuthoredRope(const AuthoredRope& rope,
-                                          std::string& error)
+std::string MapEditor::createAuthoredConstraint(
+    const AuthoredConstraint& requested, std::string& error)
 {
     MapConfigRegistry& registry = MapConfigRegistry::instance();
-    if (rope.id.empty() || registry.findRope(rope.id)) {
-        error = "rope id is required and must be unique";
-        return {};
-    }
-    if (rope.from.empty() || rope.to.empty() || rope.from == rope.to) {
-        error = "rope endpoints must be two distinct attachment or block ids";
-        return {};
-    }
-    const auto endpointExists = [&](const std::string& id) {
-        if (registry.findBlock(id)) return true;
-        for (const MapAttachment& attachment : registry.attachments())
-            if (attachment.id == id) return true;
-        return false;
-    };
-    if (!endpointExists(rope.from) || !endpointExists(rope.to)) {
-        error = "rope endpoint does not exist";
-        return {};
-    }
-    if (!attachmentRopeHasBlockEndpoint(registry, rope.from) ||
-        !attachmentRopeHasBlockEndpoint(registry, rope.to)) {
-        error = "rope_requires_block_endpoint";
+    const std::string kind = requested.kind.empty() ? "point" : requested.kind;
+    const auto reject = [&](const std::string& reason,
+                            const std::string& detail) {
+        error = detail;
         StructuredLogger::instance().writeEvent(
             StructuredCategory::World, StructuredLevel::Errors,
-            "map-editor.rope.rejected", rope.id,
-            "rope endpoint is not attached to an authored block", 0,
-            nlohmann::json{{"map", mapId()}, {"rope_id", rope.id},
-                           {"from", rope.from}, {"to", rope.to},
-                           {"reason", "rope_requires_block_endpoint"}},
+            "map-editor.constraint.rejected", requested.id,
+            detail, 0,
+            nlohmann::json{{"map", mapId()}, {"constraint_id", requested.id},
+                           {"constraint_type", kind},
+                           {"from", requested.from}, {"to", requested.to},
+                           {"reason", reason},
+                           {"revision", registry.revision()}},
             __FILE__, __LINE__, __FUNCTION__);
-        return {};
-    }
-    if (!std::isfinite(rope.length) || rope.length <= 0.0f) {
-        error = "rope length must be a finite positive number of metres";
-        return {};
-    }
-    pushUndo("connect rope " + rope.id);
-    const std::string created = registry.createRope(rope);
+        if (kind == "rope") {
+            StructuredLogger::instance().writeEvent(
+                StructuredCategory::World, StructuredLevel::Errors,
+                "map-editor.rope.rejected", requested.id, detail, 0,
+                nlohmann::json{{"map", mapId()}, {"rope_id", requested.id},
+                               {"from", requested.from}, {"to", requested.to},
+                               {"reason", reason}},
+                __FILE__, __LINE__, __FUNCTION__);
+        }
+        return std::string();
+    };
+    static const char* kKinds[] = {"rope", "point", "rod", "spring",
+                                   "hinge", "motor", "weld"};
+    if (std::find(std::begin(kKinds), std::end(kKinds), kind) ==
+        std::end(kKinds))
+        return reject("unsupported_constraint_type",
+                      "unsupported constraint type: " + kind);
+    if (requested.id.empty() || registry.findConstraint(requested.id))
+        return reject("constraint_id_required",
+                      "constraint id is required and must be unique");
+    if (requested.from.empty() || requested.to.empty() ||
+        requested.from == requested.to)
+        return reject("invalid_constraint_endpoints",
+                      "constraint endpoints must be two distinct object ids");
+
+    AuthoredEndpointFrame fromFrame, toFrame;
+    if (!registry.resolveAuthoredEndpoint(requested.from, fromFrame) ||
+        !registry.resolveAuthoredEndpoint(requested.to, toFrame))
+        return reject("constraint_endpoint_not_found",
+                      "constraint endpoint does not resolve to an authored block");
+    if (fromFrame.blockId == toFrame.blockId)
+        return reject("self_endpoint",
+                      "constraint endpoints must belong to two distinct blocks");
+    const auto blockDynamic = [&](const std::string& blockId) {
+        const AuthoredBlock* block = registry.findBlock(blockId);
+        return block && block->enabled && !block->anchored && block->collision;
+    };
+    if (!blockDynamic(fromFrame.blockId) && !blockDynamic(toFrame.blockId))
+        return reject("no_dynamic_endpoint",
+                      "constraint requires at least one dynamic endpoint");
+    if (registry.constraintEndpointCycle(requested.from, requested.to))
+        return reject("constraint_cycle",
+                      "constraint would form a closed constraint loop");
+
+    const float finiteAxis = glm::length(requested.axis);
+    if (kind == "rope" &&
+        (!std::isfinite(requested.length) || requested.length <= 0.0f))
+        return reject("invalid_constraint_param",
+                      "rope length must be a finite positive number of metres");
+    if ((kind == "rod" || kind == "spring") &&
+        (!std::isfinite(requested.restLength) || requested.restLength < 0.0f))
+        return reject("invalid_constraint_param",
+                      "rest length must be a finite non-negative number of metres");
+    if (kind == "spring" &&
+        (!std::isfinite(requested.stiffness) || requested.stiffness <= 0.0f ||
+         !std::isfinite(requested.damping) || requested.damping < 0.0f ||
+         !std::isfinite(requested.maxForce) || requested.maxForce < 0.0f ||
+         !std::isfinite(requested.breakForce) || requested.breakForce < 0.0f))
+        return reject("invalid_constraint_param",
+                      "spring requires positive stiffness and finite non-negative damping/force limits");
+    if ((kind == "hinge" || kind == "motor") &&
+        (!std::isfinite(finiteAxis) || finiteAxis <= 1.0e-5f))
+        return reject("invalid_constraint_param",
+                      "hinge/motor axis must be a finite non-zero vector");
+    if (kind == "motor" &&
+        (!std::isfinite(requested.motorSpeed) ||
+         !std::isfinite(requested.motorMaxForce) ||
+         requested.motorMaxForce <= 0.0f))
+        return reject("invalid_constraint_param",
+                      "motor requires finite speed and positive maximum force");
+
+    AuthoredConstraint stored = requested;
+    stored.kind = kind;
+    if (stored.name.empty())
+        stored.name = kind == "rope" ? "Rope"
+                     : kind == "point" ? "Point"
+                     : kind == "rod" ? "Rod"
+                     : kind == "spring" ? "Spring"
+                     : kind == "hinge" ? "Hinge"
+                     : kind == "motor" ? "Motor"
+                     : "Weld";
+    pushUndo("connect " + kind + " " + stored.id);
+    const std::string created = registry.createConstraint(stored);
     if (created.empty()) {
         mUndo.pop_back();
         mUndoLabels.pop_back();
-        error = "rope registry rejected the request";
-        return {};
+        return reject("constraint_registry_rejected",
+                      "constraint registry rejected the request");
     }
     StructuredLogger::instance().writeEvent(
         StructuredCategory::World, StructuredLevel::Important,
-        "map-editor.rope.created", created,
-        "authored rope created through shared editor owner", 0,
-        nlohmann::json{{"map", mapId()}, {"rope_id", created},
-                       {"from", rope.from}, {"to", rope.to},
-                       {"length_m", rope.length},
+        "map-editor.constraint.created", created,
+        "authored constraint created through shared editor owner", 0,
+        nlohmann::json{{"map", mapId()}, {"constraint_id", created},
+                       {"constraint_type", kind},
+                       {"from", stored.from}, {"to", stored.to},
+                       {"length_m", stored.length},
+                       {"rest_length_m", stored.restLength},
                        {"revision", registry.revision()}},
         __FILE__, __LINE__, __FUNCTION__);
-    notify("created rope " + created);
+    if (kind == "rope") {
+        StructuredLogger::instance().writeEvent(
+            StructuredCategory::World, StructuredLevel::Important,
+            "map-editor.rope.created", created,
+            "authored rope created through shared editor owner", 0,
+            nlohmann::json{{"map", mapId()}, {"rope_id", created},
+                           {"from", stored.from}, {"to", stored.to},
+                           {"length_m", stored.length},
+                           {"revision", registry.revision()}},
+            __FILE__, __LINE__, __FUNCTION__);
+    }
+    notify("created " + kind + " " + created);
     return created;
+}
+
+bool MapEditor::updateAuthoredConstraint(const AuthoredConstraint& requested,
+                                         std::string& error)
+{
+    MapConfigRegistry& registry = MapConfigRegistry::instance();
+    const AuthoredConstraint* existing = registry.findConstraint(requested.id);
+    if (!existing) { error = "constraint_not_found"; return false; }
+    AuthoredConstraint updated = requested;
+    updated.id = existing->id;
+    updated.kind = existing->kind;
+    const std::string& kind = updated.kind;
+    const auto reject = [&](const std::string& reason,
+                            const std::string& detail) {
+        error = detail;
+        StructuredLogger::instance().writeEvent(
+            StructuredCategory::World, StructuredLevel::Errors,
+            "map-editor.constraint.rejected", updated.id, detail, 0,
+            nlohmann::json{{"map", mapId()},
+                           {"constraint_id", updated.id},
+                           {"constraint_type", kind},
+                           {"from", updated.from}, {"to", updated.to},
+                           {"reason", reason},
+                           {"revision", registry.revision()}},
+            __FILE__, __LINE__, __FUNCTION__);
+        if (kind == "rope") {
+            StructuredLogger::instance().writeEvent(
+                StructuredCategory::World, StructuredLevel::Errors,
+                "map-editor.rope.rejected", updated.id, detail, 0,
+                nlohmann::json{{"map", mapId()}, {"rope_id", updated.id},
+                               {"from", updated.from}, {"to", updated.to},
+                               {"reason", reason}},
+                __FILE__, __LINE__, __FUNCTION__);
+        }
+        return false;
+    };
+    if (updated.from.empty() || updated.to.empty() ||
+        updated.from == updated.to)
+        return reject("invalid_constraint_endpoints",
+                      "constraint endpoints must be two distinct object ids");
+    AuthoredEndpointFrame fromFrame, toFrame;
+    if (!registry.resolveAuthoredEndpoint(updated.from, fromFrame) ||
+        !registry.resolveAuthoredEndpoint(updated.to, toFrame))
+        return reject("constraint_endpoint_not_found",
+                      "constraint endpoint does not resolve to an authored block");
+    if (fromFrame.blockId == toFrame.blockId)
+        return reject("self_endpoint",
+                      "constraint endpoints must belong to two distinct blocks");
+    const auto blockDynamic = [&](const std::string& blockId) {
+        const AuthoredBlock* block = registry.findBlock(blockId);
+        return block && block->enabled && !block->anchored && block->collision;
+    };
+    if (!blockDynamic(fromFrame.blockId) && !blockDynamic(toFrame.blockId))
+        return reject("no_dynamic_endpoint",
+                      "constraint requires at least one dynamic endpoint");
+    if (registry.constraintEndpointCycle(updated.from, updated.to, updated.id))
+        return reject("constraint_cycle",
+                      "constraint would form a closed constraint loop");
+    const float axisLength = glm::length(updated.axis);
+    if (kind == "rope" &&
+        (!std::isfinite(updated.length) || updated.length <= 0.0f))
+        return reject("invalid_constraint_param",
+                      "rope length must be a finite positive number of metres");
+    if ((kind == "rod" || kind == "spring") &&
+        (!std::isfinite(updated.restLength) || updated.restLength < 0.0f))
+        return reject("invalid_constraint_param",
+                      "rest length must be a finite non-negative number of metres");
+    if (kind == "spring" &&
+        (!std::isfinite(updated.stiffness) || updated.stiffness <= 0.0f ||
+         !std::isfinite(updated.damping) || updated.damping < 0.0f ||
+         !std::isfinite(updated.maxForce) || updated.maxForce < 0.0f ||
+         !std::isfinite(updated.breakForce) || updated.breakForce < 0.0f))
+        return reject("invalid_constraint_param",
+                      "spring requires positive stiffness and finite non-negative damping/force limits");
+    if ((kind == "hinge" || kind == "motor") &&
+        (!std::isfinite(axisLength) || axisLength <= 1.0e-5f))
+        return reject("invalid_constraint_param",
+                      "hinge/motor axis must be a finite non-zero vector");
+    if (kind == "motor" &&
+        (!std::isfinite(updated.motorSpeed) ||
+         !std::isfinite(updated.motorMaxForce) ||
+         updated.motorMaxForce <= 0.0f))
+        return reject("invalid_constraint_param",
+                      "motor requires finite speed and positive maximum force");
+    pushUndo("edit " + kind + " " + updated.id);
+    AuthoredConstraint* target = registry.findConstraintMutable(updated.id);
+    if (!target) { error = "constraint_not_found"; return false; }
+    *target = updated;
+    registry.markChanged();
+    StructuredLogger::instance().writeEvent(
+        StructuredCategory::World, StructuredLevel::Important,
+        "map-editor.constraint.updated", updated.id,
+        "authored constraint properties updated", 0,
+        nlohmann::json{{"map", mapId()}, {"constraint_id", updated.id},
+                       {"constraint_type", kind},
+                       {"from", updated.from}, {"to", updated.to},
+                       {"enabled", updated.enabled},
+                       {"length_m", updated.length},
+                       {"rest_length_m", updated.restLength},
+                       {"stiffness", updated.stiffness},
+                       {"damping", updated.damping},
+                       {"revision", registry.revision()}},
+        __FILE__, __LINE__, __FUNCTION__);
+    if (kind == "rope") {
+        StructuredLogger::instance().writeEvent(
+            StructuredCategory::World, StructuredLevel::Important,
+            "map-editor.rope.updated", updated.id,
+            "rope endpoints and length updated", 0,
+            nlohmann::json{{"map", mapId()}, {"rope_id", updated.id},
+                           {"from", updated.from}, {"to", updated.to},
+                           {"length_m", updated.length},
+                           {"revision", registry.revision()}},
+            __FILE__, __LINE__, __FUNCTION__);
+    }
+    notify("updated " + kind + " " + updated.id);
+    return true;
+}
+
+bool MapEditor::deleteAuthoredConstraint(const std::string& id,
+                                         std::string& error)
+{
+    MapConfigRegistry& registry = MapConfigRegistry::instance();
+    const AuthoredConstraint* existing = registry.findConstraint(id);
+    if (!existing) { error = "constraint_not_found"; return false; }
+    const std::string kind = existing->kind;
+    pushUndo("delete " + kind + " " + id);
+    if (!registry.deleteConstraint(id)) {
+        mUndo.pop_back();
+        mUndoLabels.pop_back();
+        error = "constraint_delete_rejected";
+        return false;
+    }
+    registry.pruneObjectGroupMembers("rope", id);
+    registry.pruneObjectGroupMembers(kind, id);
+    StructuredLogger::instance().writeEvent(
+        StructuredCategory::World, StructuredLevel::Important,
+        "map-editor.constraint.removed", id,
+        "authored constraint removed through shared editor owner", 0,
+        nlohmann::json{{"map", mapId()}, {"constraint_id", id},
+                       {"constraint_type", kind},
+                       {"revision", registry.revision()}},
+        __FILE__, __LINE__, __FUNCTION__);
+    notify("removed " + kind + " " + id);
+    return true;
 }
 
 std::string MapEditor::addPlayerSpawn(const std::string& tag)
@@ -14790,6 +15061,146 @@ std::string MapEditor::addAuthoredActor(const std::string& presetId)
     return spawnActorModel({}, presetId);
 }
 
+std::string MapEditor::spawnPrimitiveActorModel(const std::string& requestedId)
+{
+    MapConfigRegistry& registry = MapConfigRegistry::instance();
+    pushUndo("add primitive actor");
+    const glm::vec3 position = THE_CAMERA.pos + THE_CAMERA.front * 8.0f;
+    std::string resolvedPreset;
+    for (const NpcPreset& preset : registry.npcPresets()) {
+        if (!preset.enabled) continue;
+        resolvedPreset = preset.id;
+        break;
+    }
+    const std::string created = registry.createAuthoredActor(
+        resolvedPreset, position, 0.0f, requestedId);
+    if (created.empty()) {
+        notify("actor id already exists or invalid: " + requestedId);
+        return {};
+    }
+    AuthoredActor* createdActor = registry.findAuthoredActorMutable(created);
+    if (!createdActor) return {};
+    if (BehaviorProfileRegistry::instance().get("idle"))
+        createdActor->behaviorProfile = "idle";
+
+    std::string actorObjectId;
+    {
+        MapAttachment child;
+        child.id = uniqueActorChildId(registry, created, "ActorObject");
+        actorObjectId = child.id;
+        child.name = "ActorObject";
+        child.type = "ActorObject";
+        child.parentKind = "authored_actor";
+        child.parentId = created;
+        child.value = nlohmann::json{
+            {"health", {{"maxhp", nullptr}, {"starting_hp", nullptr},
+                        {"heal_delay_ticks", 0}, {"heal_amount", 0},
+                        {"heal_interval_ticks", 0}}}}.dump();
+        registry.attachmentsMutable().push_back(std::move(child));
+    }
+    std::string defaultWeapon = WeaponRegistry::instance().get("revolver")
+        ? "revolver" : std::string();
+    if (!defaultWeapon.empty()) {
+        MapAttachment entry;
+        entry.id = uniqueActorChildId(registry, created, "inventory_1");
+        entry.name = defaultWeapon;
+        entry.type = "InventoryEntry";
+        entry.parentKind = "attachment";
+        entry.parentId = actorObjectId;
+        int slot = 0;
+        if (const WeaponDefinition* def =
+                WeaponRegistry::instance().get(defaultWeapon))
+            slot = def->slot;
+        entry.value = nlohmann::json{{"weapon_id", defaultWeapon},
+                                     {"count", 1}, {"slot", slot}}.dump();
+        registry.attachmentsMutable().push_back(std::move(entry));
+    }
+    struct PrimitivePartSpec {
+        const char* role;
+        glm::vec3 joint;
+        glm::vec3 size;
+        glm::vec3 offset;
+        glm::vec4 color;
+    };
+    // Z-up humanoid actor centred on the shared Player capsule origin (height
+    // ~3.4 m, feet at z=-1.62, head top z=+1.70) so Play Test containment and
+    // editor preview agree with the avatar skeleton convention. Joint =
+    // attachment localPosition; offset = box centre from joint (limbs hang
+    // from shoulder/hip so Luau rotation swings the rendered/colliding box).
+    const PrimitivePartSpec specs[] = {
+        {"torso", {0.0f, 0.0f, 0.40f}, {0.68f, 1.08f, 1.24f},
+         {0.0f, 0.0f, 0.0f}, {0.20f, 0.45f, 0.90f, 1.0f}},
+        {"head", {0.0f, 0.0f, 1.02f}, {0.68f, 0.68f, 0.68f},
+         {0.0f, 0.0f, 0.34f}, {0.95f, 0.80f, 0.65f, 1.0f}},
+        {"leftArm", {0.0f, 0.72f, 0.94f}, {0.36f, 0.36f, 1.16f},
+         {0.0f, 0.0f, -0.58f}, {0.20f, 0.45f, 0.90f, 1.0f}},
+        {"rightArm", {0.0f, -0.72f, 0.94f}, {0.36f, 0.36f, 1.16f},
+         {0.0f, 0.0f, -0.58f}, {0.20f, 0.45f, 0.90f, 1.0f}},
+        {"leftLeg", {0.0f, 0.32f, -0.14f}, {0.44f, 0.44f, 1.48f},
+         {0.0f, 0.0f, -0.74f}, {0.15f, 0.20f, 0.35f, 1.0f}},
+        {"rightLeg", {0.0f, -0.32f, -0.14f}, {0.44f, 0.44f, 1.48f},
+         {0.0f, 0.0f, -0.74f}, {0.15f, 0.20f, 0.35f, 1.0f}},
+    };
+    nlohmann::json partSummaries = nlohmann::json::array();
+    int partCount = 0;
+    for (const PrimitivePartSpec& spec : specs) {
+        MapAttachment part;
+        part.id = uniqueActorChildId(registry, created, spec.role);
+        part.name = spec.role;
+        part.type = "ActorPart";
+        part.parentKind = "authored_actor";
+        part.parentId = created;
+        part.localPosition = spec.joint;
+        part.localRotation = glm::vec3(0.0f);
+        part.localScale = glm::vec3(1.0f);
+        part.value = nlohmann::json{
+            {"primitive", true},
+            {"shape", "box"},
+            {"size", {spec.size.x, spec.size.y, spec.size.z}},
+            {"offset", {spec.offset.x, spec.offset.y, spec.offset.z}},
+            {"color", {spec.color.r, spec.color.g, spec.color.b, spec.color.a}},
+            {"visible", true},
+            {"collision", true},
+            {"part_name", std::string(spec.role)},
+            {"role", std::string(spec.role)}}.dump();
+        const std::string partId = part.id;
+        registry.attachmentsMutable().push_back(std::move(part));
+        partSummaries.push_back({{"id", partId}, {"role", spec.role},
+                                 {"size", {spec.size.x, spec.size.y,
+                                           spec.size.z}},
+                                 {"joint", {spec.joint.x, spec.joint.y,
+                                            spec.joint.z}}});
+        ++partCount;
+    }
+    registry.markChanged();
+    selectOnly({EditorObjectKind::AuthoredActor, created});
+    notify("spawned primitive actor " + created);
+    StructuredLogger::instance().writeEvent(
+        StructuredCategory::World, StructuredLevel::Important,
+        "map-editor.actor.primitive.spawned", created,
+        "authored primitive-part actor hierarchy created", 0,
+        nlohmann::json{{"map", mapId()}, {"actor_id", created},
+                       {"preset_id", resolvedPreset},
+                       {"actor_object_id", actorObjectId},
+                       {"part_count", partCount},
+                       {"parts", partSummaries},
+                       {"position", {position.x, position.y, position.z}},
+                       {"revision", registry.revision()}},
+        __FILE__, __LINE__, __FUNCTION__);
+    StructuredLogger::instance().writeEvent(
+        StructuredCategory::World, StructuredLevel::Important,
+        "map-editor.actor.model.spawned", created,
+        "authored actor model hierarchy created", 0,
+        nlohmann::json{{"map", mapId()}, {"actor_id", created},
+                       {"preset_id", resolvedPreset}, {"avatar", ""},
+                       {"limb_count", partCount}, {"primitive", true},
+                       {"actor_object_id", actorObjectId},
+                       {"inventory_count", defaultWeapon.empty() ? 0 : 1},
+                       {"revision", registry.revision()}},
+        __FILE__, __LINE__, __FUNCTION__);
+    return created;
+}
+
 bool MapEditor::isActorModelSelection() const
 {
     if (mSelection.size() != 1) return false;
@@ -14874,6 +15285,78 @@ bool MapEditor::setSelectedActorChildField(const std::string& field,
                 value == "off" || value == "hidden" || value.empty();
             if (!visible && !off) return reject("invalid_visible");
             doc["visible"] = visible;
+        } else if (field == "shape" || field == "size_x" ||
+                   field == "size_y" || field == "size_z" ||
+                   field == "color_r" || field == "color_g" ||
+                   field == "color_b" || field == "offset_x" ||
+                   field == "offset_y" || field == "offset_z" ||
+                   field == "collision") {
+            const bool primitive = doc.value("primitive", false) ||
+                (doc.contains("shape") && doc.contains("size"));
+            if (!primitive) return reject("not_primitive_part");
+            auto parseFloat = [&](float& out) {
+                if (value.empty()) return false;
+                char* end = nullptr;
+                errno = 0;
+                out = std::strtof(value.c_str(), &end);
+                return errno == 0 && end && *end == '\0' &&
+                       std::isfinite(out);
+            };
+            auto readVec = [&](const char* key, glm::vec3 fallback) {
+                if (!doc.contains(key) || !doc[key].is_array() ||
+                    doc[key].size() < 3)
+                    return fallback;
+                return glm::vec3(doc[key][0].get<float>(),
+                                 doc[key][1].get<float>(),
+                                 doc[key][2].get<float>());
+            };
+            if (field == "shape") {
+                if (value != "box") return reject("unsupported_shape");
+                doc["shape"] = value;
+                doc["primitive"] = true;
+            } else if (field.rfind("size_", 0) == 0) {
+                glm::vec3 size = readVec("size", glm::vec3(0.25f));
+                float parsed = 0.0f;
+                if (!parseFloat(parsed) || parsed < 0.02f || parsed > 20.0f)
+                    return reject("invalid_size");
+                size[field == "size_x" ? 0 : (field == "size_y" ? 1 : 2)] =
+                    parsed;
+                doc["size"] = {size.x, size.y, size.z};
+            } else if (field.rfind("color_", 0) == 0) {
+                auto readColor = [&]() {
+                    if (!doc.contains("color") || !doc["color"].is_array() ||
+                        doc["color"].size() < 3)
+                        return glm::vec4(1.0f);
+                    return glm::vec4(doc["color"][0].get<float>(),
+                                     doc["color"][1].get<float>(),
+                                     doc["color"][2].get<float>(),
+                                     doc["color"].size() >= 4
+                                         ? doc["color"][3].get<float>() : 1.0f);
+                };
+                glm::vec4 color = readColor();
+                float parsed = 0.0f;
+                if (!parseFloat(parsed) || parsed < 0.0f || parsed > 1.0f)
+                    return reject("invalid_color");
+                const int axis = field == "color_r" ? 0
+                    : (field == "color_g" ? 1 : 2);
+                color[axis] = parsed;
+                doc["color"] = {color.r, color.g, color.b, color.a};
+            } else if (field.rfind("offset_", 0) == 0) {
+                glm::vec3 offset = readVec("offset", glm::vec3(0.0f));
+                float parsed = 0.0f;
+                if (!parseFloat(parsed) || parsed < -20.0f || parsed > 20.0f)
+                    return reject("invalid_offset");
+                offset[field == "offset_x" ? 0
+                    : (field == "offset_y" ? 1 : 2)] = parsed;
+                doc["offset"] = {offset.x, offset.y, offset.z};
+            } else {
+                const bool on = value == "1" || value == "true" ||
+                    value == "on";
+                const bool off = value == "0" || value == "false" ||
+                    value == "off";
+                if (!on && !off) return reject("invalid_collision");
+                doc["collision"] = on;
+            }
         } else if (field == "pivot_x" || field == "pivot_y" || field == "pivot_z") {
             float parsed = 0.0f;
             try { parsed = std::stof(value); } catch (...) {
@@ -15228,7 +15711,7 @@ std::string MapEditor::addActorChildForSelected(const std::string& type)
     const std::string normalized = normalizeChildType(type);
     if (parentRef.kind != EditorObjectKind::Attachment &&
         !(parentRef.kind == EditorObjectKind::AuthoredActor &&
-          normalized == "WeaponModel"))
+          (normalized == "WeaponModel" || normalized == "ActorPart")))
         return {};
     std::string error;
     std::string parentType;
@@ -15302,6 +15785,42 @@ std::string MapEditor::addActorChildForSelected(const std::string& type)
         const std::string value = nlohmann::json{{"role", role}}.dump();
         const std::string created = createAuthoredChild(
             "attachment", parentRef.id, "WeaponPart", {}, glm::vec3(0.0f),
+            value, error);
+        if (!created.empty()) selectOnly({EditorObjectKind::Attachment, created});
+        return created;
+    }
+    if (normalized == "ActorPart") {
+        // Primitive-part authoring default: one editable box ActorPart under
+        // the selected actor/part, unique node name.
+        std::string partName = "part_1";
+        for (int n = 1; n < 256; ++n) {
+            partName = "part_" + std::to_string(n);
+            bool taken = false;
+            for (const MapAttachment& attachment : registry.attachments()) {
+                if (!actorPartIsPrimitive(attachment)) continue;
+                nlohmann::json doc = nlohmann::json::parse(
+                    attachment.value, nullptr, false);
+                if (!doc.is_discarded() && doc.is_object() &&
+                    (doc.value("part_name", std::string()) == partName ||
+                     doc.value("role", std::string()) == partName)) {
+                    taken = true;
+                    break;
+                }
+            }
+            if (!taken) break;
+        }
+        const std::string value = nlohmann::json{
+            {"primitive", true}, {"shape", "box"},
+            {"size", {0.25, 0.25, 0.25}},
+            {"offset", {0.0, 0.0, 0.0}},
+            {"color", {0.8, 0.3, 0.3, 1.0}},
+            {"visible", true}, {"collision", true},
+            {"part_name", partName}}.dump();
+        const std::string parentKind =
+            parentRef.kind == EditorObjectKind::AuthoredActor
+                ? "authored_actor" : "attachment";
+        const std::string created = createAuthoredChild(
+            parentKind, parentRef.id, "ActorPart", {}, glm::vec3(0.0f, 0.0f, 1.0f),
             value, error);
         if (!created.empty()) selectOnly({EditorObjectKind::Attachment, created});
         return created;
@@ -15779,7 +16298,7 @@ std::string MapEditor::createAuthoredChild(const std::string& parentKind,
     std::string id = requestedId;
     const auto idExists = [&](const std::string& candidate) {
         if (candidate.empty() || registry.findBlock(candidate) ||
-            registry.findRope(candidate) || registry.findEntity(candidate) ||
+            registry.findConstraint(candidate) || registry.findEntity(candidate) ||
             registry.findVehicle(candidate) || registry.findObjectGroup(candidate) ||
             registry.findPayloadRoutePoint(candidate) ||
             registry.findSite(candidate) ||
@@ -15980,61 +16499,114 @@ bool MapEditor::setAuthoredChildTransform(const std::string& id,
     return false;
 }
 
+bool MapEditor::setConstraintEndpoints(const std::string& id,
+                                       const std::string& from,
+                                       const std::string& to,
+                                       std::string& error)
+{
+    MapConfigRegistry& registry = MapConfigRegistry::instance();
+    AuthoredConstraint* constraint = registry.findConstraintMutable(id);
+    if (!constraint) { error = "constraint_not_found"; return false; }
+    const std::string kind = constraint->kind;
+    const auto reject = [&](const std::string& reason,
+                            const std::string& detail) {
+        error = detail;
+        StructuredLogger::instance().writeEvent(
+            StructuredCategory::World, StructuredLevel::Errors,
+            "map-editor.constraint.rejected", id, detail, 0,
+            nlohmann::json{{"map", mapId()}, {"constraint_id", id},
+                           {"constraint_type", kind},
+                           {"from", from}, {"to", to},
+                           {"reason", reason},
+                           {"revision", registry.revision()}},
+            __FILE__, __LINE__, __FUNCTION__);
+        if (kind == "rope") {
+            StructuredLogger::instance().writeEvent(
+                StructuredCategory::World, StructuredLevel::Errors,
+                "map-editor.rope.rejected", id, detail, 0,
+                nlohmann::json{{"map", mapId()}, {"rope_id", id},
+                               {"from", from}, {"to", to},
+                               {"reason", reason}},
+                __FILE__, __LINE__, __FUNCTION__);
+        }
+        return false;
+    };
+    if (from.empty() || to.empty() || from == to)
+        return reject("invalid_constraint_endpoints",
+                      "constraint endpoints must be two distinct object ids");
+    AuthoredEndpointFrame fromFrame, toFrame;
+    if (!registry.resolveAuthoredEndpoint(from, fromFrame) ||
+        !registry.resolveAuthoredEndpoint(to, toFrame))
+        return reject("constraint_endpoint_not_found",
+                      "constraint endpoint does not resolve to an authored block");
+    if (fromFrame.blockId == toFrame.blockId)
+        return reject("self_endpoint",
+                      "constraint endpoints must belong to two distinct blocks");
+    const auto blockDynamic = [&](const std::string& blockId) {
+        const AuthoredBlock* block = registry.findBlock(blockId);
+        return block && block->enabled && !block->anchored && block->collision;
+    };
+    if (!blockDynamic(fromFrame.blockId) && !blockDynamic(toFrame.blockId))
+        return reject("no_dynamic_endpoint",
+                      "constraint requires at least one dynamic endpoint");
+    if (registry.constraintEndpointCycle(from, to, id))
+        return reject("constraint_cycle",
+                      "constraint would form a closed constraint loop");
+    pushUndo("edit " + kind + " " + id);
+    constraint = registry.findConstraintMutable(id);
+    constraint->from = from;
+    constraint->to = to;
+    registry.markChanged();
+    const nlohmann::json fields{
+        {"map", mapId()}, {"constraint_id", id},
+        {"constraint_type", kind}, {"from", from}, {"to", to},
+        {"revision", registry.revision()}};
+    StructuredLogger::instance().writeEvent(
+        StructuredCategory::World, StructuredLevel::Important,
+        "map-editor.constraint.updated", id,
+        "constraint endpoints updated", 0, fields,
+        __FILE__, __LINE__, __FUNCTION__);
+    if (kind == "rope") {
+        StructuredLogger::instance().writeEvent(
+            StructuredCategory::World, StructuredLevel::Important,
+            "map-editor.rope.updated", id,
+            "rope endpoints updated", 0,
+            nlohmann::json{{"map", mapId()}, {"rope_id", id},
+                           {"from", from}, {"to", to},
+                           {"length_m", constraint->length},
+                           {"revision", registry.revision()}},
+            __FILE__, __LINE__, __FUNCTION__);
+    }
+    return true;
+}
+
 bool MapEditor::setRopeEndpoints(const std::string& id, const std::string& from,
                                  const std::string& to, float length,
                                  std::string& error)
 {
     MapConfigRegistry& registry = MapConfigRegistry::instance();
-    const auto endpointExists = [&](const std::string& endpoint) {
-        if (endpoint.empty()) return false;
-        if (registry.findBlock(endpoint)) return true;
-        for (const MapAttachment& attachment : registry.attachments())
-            if (attachment.id == endpoint) return true;
-        return false;
-    };
-    if (!registry.findRope(id)) { error = "rope_not_found"; return false; }
-    if (from.empty() || to.empty() || from == to) {
-        error = "invalid_rope_endpoints"; return false;
-    }
-    if (!endpointExists(from) || !endpointExists(to)) {
-        error = "rope_endpoint_not_found"; return false;
-    }
-    if (!attachmentRopeHasBlockEndpoint(registry, from) ||
-        !attachmentRopeHasBlockEndpoint(registry, to)) {
-        error = "rope_requires_block_endpoint";
-        StructuredLogger::instance().writeEvent(
-            StructuredCategory::World, StructuredLevel::Errors,
-            "map-editor.rope.rejected", id,
-            "rope endpoint is not attached to an authored block", 0,
-            nlohmann::json{{"map", mapId()}, {"rope_id", id},
-                           {"from", from}, {"to", to},
-                           {"reason", "rope_requires_block_endpoint"}},
-            __FILE__, __LINE__, __FUNCTION__);
-        return false;
+    const AuthoredConstraint* existing = registry.findConstraint(id);
+    if (!existing || existing->kind != "rope") {
+        error = "rope_not_found"; return false;
     }
     if (!std::isfinite(length) || length <= 0.0f || length > 100000.0f) {
         error = "invalid_rope_length"; return false;
     }
-    pushUndo("edit rope " + id);
-    for (AuthoredRope& rope : registry.ropesMutable()) {
-        if (rope.id != id) continue;
-        rope.from = from;
-        rope.to = to;
-        rope.length = length;
-        registry.markChanged();
-        StructuredLogger::instance().writeEvent(
-            StructuredCategory::World, StructuredLevel::Important,
-            "map-editor.rope.updated", id,
-            "rope endpoints and length updated", 0,
-            nlohmann::json{{"map", mapId()}, {"rope_id", id},
-                           {"from", from}, {"to", to},
-                           {"length_m", length},
-                           {"revision", registry.revision()}},
-            __FILE__, __LINE__, __FUNCTION__);
-        return true;
-    }
-    error = "rope_not_found";
-    return false;
+    if (!setConstraintEndpoints(id, from, to, error)) return false;
+    AuthoredConstraint* rope = registry.findConstraintMutable(id);
+    if (!rope) { error = "rope_not_found"; return false; }
+    rope->length = length;
+    registry.markChanged();
+    StructuredLogger::instance().writeEvent(
+        StructuredCategory::World, StructuredLevel::Important,
+        "map-editor.rope.updated", id,
+        "rope endpoints and length updated", 0,
+        nlohmann::json{{"map", mapId()}, {"rope_id", id},
+                       {"from", from}, {"to", to},
+                       {"length_m", length},
+                       {"revision", registry.revision()}},
+        __FILE__, __LINE__, __FUNCTION__);
+    return true;
 }
 
 bool MapEditor::setSimulationPaused(bool paused)
@@ -16209,15 +16781,16 @@ bool MapEditor::removeAttachmentForSelection()
                                             attachment.id) != removeIds.end();
                        }),
         attachments.end());
-    // Remove ropes that referenced any removed attachment endpoint.
-    auto& ropes = registry.ropesMutable();
-    ropes.erase(std::remove_if(ropes.begin(), ropes.end(),
-        [&](const AuthoredRope& rope) {
-            return std::find(removeIds.begin(), removeIds.end(), rope.from) !=
-                       removeIds.end() ||
-                   std::find(removeIds.begin(), removeIds.end(), rope.to) !=
-                       removeIds.end();
-        }), ropes.end());
+    // Remove constraints that referenced any removed attachment endpoint.
+    auto& constraints = registry.constraintsMutable();
+    constraints.erase(std::remove_if(
+        constraints.begin(), constraints.end(),
+        [&](const AuthoredConstraint& constraint) {
+            return std::find(removeIds.begin(), removeIds.end(),
+                             constraint.from) != removeIds.end() ||
+                   std::find(removeIds.begin(), removeIds.end(),
+                             constraint.to) != removeIds.end();
+        }), constraints.end());
     const bool changed = attachments.size() != before;
     if (changed) {
         registry.markChanged();
@@ -17403,6 +17976,91 @@ void MapEditor::renderWorld(Camera& camera)
                 previewBody->yaw = actor->yaw;
             MenuAvatarPreview& preview = MenuAvatarPreview::instance();
             preview.update(1.0f / 60.0f, facing);
+            if (ActorParts::actorHasPrimitiveParts(registry.attachments(),
+                                                   actor->id)) {
+                if (Player* body = avatarEditorPreviewPlayer()) {
+                    const std::string sig = "primitive/" + actor->id + "/" +
+                        std::to_string(registry.revision());
+                    if (body->renderModelKey() != sig || !body->modelLoaded ||
+                        !ActorParts::isPrimitiveRig(*body)) {
+                        ActorParts::PrimitiveRigStats stats;
+                        if (ActorParts::buildPrimitiveRig(
+                                *body, *actor, registry.attachments(), sig,
+                                &stats)) {
+                            StructuredLogger::instance().writeEvent(
+                                StructuredCategory::World,
+                                StructuredLevel::Important,
+                                "map-editor.actor.primitive.preview.built",
+                                actor->id,
+                                "primitive actor rig built for editor preview",
+                                0,
+                                nlohmann::json{{"actor_id", actor->id},
+                                               {"parts", stats.parts},
+                                               {"names", stats.names},
+                                               {"revision", registry.revision()},
+                                               {"source", "map_editor_preview"}},
+                                __FILE__, __LINE__, __FUNCTION__);
+                        }
+                    }
+                    body->pos = actor->position;
+                    body->yaw = actor->yaw;
+                    body->username = actor->name.empty()
+                        ? actor->id : actor->name;
+                    body->updateModelWorldTransforms();
+                    const auto& primitiveAttachments = registry.attachments();
+                    for (const PhysicalBodyPart& part :
+                         body->geometry().physicalBody.parts) {
+                        if (part.nodeIndex < 0) continue;
+                        if (glm::any(glm::lessThanEqual(
+                                part.collider.localMax,
+                                part.collider.localMin)))
+                            continue;
+                        const MapAttachment* source = nullptr;
+                        for (const MapAttachment& child :
+                             primitiveAttachments) {
+                            if (!actorPartIsPrimitive(child)) continue;
+                            if (ActorParts::primitivePartNodeName(child) ==
+                                part.name) { source = &child; break; }
+                        }
+                        if (!source) continue;
+                        sActorLimbPickBounds.push_back(
+                            {actor->id, source->id, part.worldTransform,
+                             part.collider.localMin,
+                             part.collider.localMax});
+                    }
+                    renderNetworkPlayer(*body, camera, 0, false, -1, -1);
+                    static std::uint64_t lastPrimitivePreviewMs = 0;
+                    const std::uint64_t nowPrimMs = static_cast<std::uint64_t>(
+                        std::chrono::duration_cast<std::chrono::milliseconds>(
+                            std::chrono::steady_clock::now()
+                                .time_since_epoch()).count());
+                    if (nowPrimMs - lastPrimitivePreviewMs >= 1000) {
+                        lastPrimitivePreviewMs = nowPrimMs;
+                        StructuredLogger::instance().writeEvent(
+                            StructuredCategory::World,
+                            StructuredLevel::Important,
+                            "map-editor.actor.preview.rendered", actor->id,
+                            "primitive authored actor body rendered in world preview",
+                            0,
+                            nlohmann::json{{"actor_id", actor->id},
+                                           {"preset_id", preset ? preset->id
+                                               : actor->presetId},
+                                           {"avatar", body->avatarName()},
+                                           {"primitive", true},
+                                           {"part_count",
+                                            body->geometry().physicalBody.parts.size()},
+                                           {"position",
+                                            {actor->position.x,
+                                             actor->position.y,
+                                             actor->position.z}},
+                                           {"yaw", actor->yaw},
+                                           {"model_loaded", body->modelLoaded},
+                                           {"source", "map_editor_preview"}},
+                            __FILE__, __LINE__, __FUNCTION__);
+                    }
+                }
+                continue;
+            }
             if (Player* body = avatarEditorPreviewPlayer()) {
                 static std::unordered_map<std::string, double> nextAttempt;
                 static std::unordered_map<std::string, bool> lastFailed;
@@ -17735,39 +18393,29 @@ void MapEditor::renderWorld(Camera& camera)
                 selectedPoint ? glm::vec4(0.45f, 1.0f, 0.55f, 1.0f)
                               : glm::vec4(0.15f, 0.85f, 0.30f, 0.95f)));
     }
-    for (const AuthoredRope& rope : config.ropes) {
-        glm::vec3 fromPos(0.0f), toPos(0.0f);
-        bool haveFrom = false, haveTo = false;
-        for (const MapAttachment& attachment : config.attachments) {
-            if (attachment.id == rope.from) {
-                fromPos = attachmentWorldPosition(attachment);
-                haveFrom = true;
-            }
-            if (attachment.id == rope.to) {
-                toPos = attachmentWorldPosition(attachment);
-                haveTo = true;
-            }
-        }
-        if (!haveFrom) {
-            if (const AuthoredBlock* block = MapConfigRegistry::instance().findBlock(rope.from)) {
-                fromPos = block->position;
-                haveFrom = true;
-            }
-        }
-        if (!haveTo) {
-            if (const AuthoredBlock* block = MapConfigRegistry::instance().findBlock(rope.to)) {
-                toPos = block->position;
-                haveTo = true;
-            }
-        }
-        if (haveFrom && haveTo) {
-            const bool ropeSelected =
-                isSelected({EditorObjectKind::Rope, rope.id});
-            drawEditorLine(camera, fromPos, toPos,
-                               fadeMapOverlay(ropeSelected, fromPos,
-                                   ropeSelected
-                                       ? glm::vec4(1.0f, 0.9f, 0.3f, 1.0f)
-                                       : glm::vec4(0.9f, 0.75f, 0.25f, 0.8f)));
+    for (const AuthoredConstraint& constraint : config.constraints) {
+        AuthoredEndpointFrame fromFrame, toFrame;
+        const MapConfigRegistry& registry = MapConfigRegistry::instance();
+        if (!registry.resolveAuthoredEndpoint(constraint.from, fromFrame) ||
+            !registry.resolveAuthoredEndpoint(constraint.to, toFrame))
+            continue;
+        const bool selected =
+            isSelected({EditorObjectKind::Rope, constraint.id});
+        const glm::vec4 color = selected
+            ? glm::vec4(1.0f, 0.9f, 0.3f, 1.0f)
+            : constraint.kind == "rope"
+                ? glm::vec4(0.9f, 0.75f, 0.25f, 0.8f)
+                : glm::vec4(0.35f, 0.85f, 1.0f, 0.8f);
+        drawEditorLine(camera, fromFrame.worldPosition, toFrame.worldPosition,
+                       fadeMapOverlay(selected, fromFrame.worldPosition, color));
+        if (constraint.kind == "hinge" || constraint.kind == "motor") {
+            const glm::vec3 axis = glm::length(constraint.axis) > 1e-4f
+                ? glm::normalize(constraint.axis)
+                : glm::vec3(0.0f, 1.0f, 0.0f);
+            drawEditorLine(camera, fromFrame.worldPosition,
+                           fromFrame.worldPosition + axis * 1.25f,
+                           fadeMapOverlay(selected, fromFrame.worldPosition,
+                                          glm::vec4(1.0f, 0.45f, 0.25f, 0.9f)));
         }
     }
 
@@ -19426,9 +20074,11 @@ void MapEditor::renderUI(GLFWwindow* window)
             details = attachment->type + " parent=" + attachment->parentKind +
                 ":" + attachment->parentId +
                 (attachment->value.empty() ? "" : " value=" + attachment->value);
-        } else if (const AuthoredRope* rope = ropeFor(ref)) {
-            details = "from=" + rope->from + " to=" + rope->to +
-                " length_m=" + std::to_string(rope->length);
+        } else if (const AuthoredConstraint* constraint = ropeFor(ref)) {
+            details = "type=" + constraint->kind +
+                " from=" + constraint->from + " to=" + constraint->to +
+                " length_m=" + std::to_string(constraint->length) +
+                " rest_m=" + std::to_string(constraint->restLength);
         } else if (ref.kind == EditorObjectKind::Folder) {
             const MapObjectGroup* folder =
                 MapConfigRegistry::instance().findObjectGroup(ref.id);
@@ -19496,9 +20146,32 @@ void MapEditor::renderUI(GLFWwindow* window)
             }
         }
         // Keep the summary inside its row, above the material input.
-        while (!details.empty() && uiMeasureText(details.c_str(), cfg.rowScale) > pw - 24.0f)
+        const AuthoredBlock* shapeBlock =
+            ref.kind == EditorObjectKind::Block ? blockFor(ref) : nullptr;
+        const float detailsWidth = shapeBlock ? pw - 156.0f : pw - 24.0f;
+        while (!details.empty() &&
+               uiMeasureText(details.c_str(), cfg.rowScale) > detailsWidth)
             details.pop_back();
         uiDrawText(details.c_str(), px + 10.0f, propY + 145.0f, cfg.rowScale, dim);
+        if (shapeBlock) {
+            const std::string shapeLabel = "Shape: " + shapeBlock->shape;
+            if (uiButton(window, shapeLabel.c_str(),
+                         GuiCoordinateSystem::instance().screenToDesign(
+                             {px + pw - 136.0f, propY + 140.0f, 126.0f, 24.0f}),
+                         {0.18f, 0.30f, 0.48f, 0.95f},
+                         "mapeditor_block_shape_cycle", nullptr, nullptr,
+                         nullptr, nullptr, 0.22f).clicked) {
+                static const char* kShapeCycle[] = {
+                    "box", "wedge", "sphere", "cylinder", "cone", "ladder"};
+                int next = 0;
+                for (int i = 0; i < 6; ++i)
+                    if (shapeBlock->shape == kShapeCycle[i]) {
+                        next = (i + 1) % 6;
+                        break;
+                    }
+                setSelectedBlockShape(kShapeCycle[next]);
+            }
+        }
         if (ref.kind == EditorObjectKind::AuthoredActor) {
             if (const AuthoredActor* actor =
                     MapConfigRegistry::instance().findAuthoredActor(ref.id)) {
@@ -19556,32 +20229,39 @@ void MapEditor::renderUI(GLFWwindow* window)
                 }
             }
         } else if (ref.kind == EditorObjectKind::Rope) {
-            const AuthoredRope* rope = ropeFor(ref);
-            if (rope) {
+            const AuthoredConstraint* constraint = ropeFor(ref);
+            if (constraint) {
                 if (uiButton(window, "Use Selected Endpoints",
                              {px + 12.0f, propY + 166.0f, 170.0f, 24.0f},
                              {0.16f, 0.34f, 0.24f, 0.95f},
                              "mapeditor_rope_use_selected", nullptr, nullptr,
                              nullptr, nullptr, 0.22f).clicked) {
                     std::vector<std::string> endpoints;
-                    for (const EditorObjectRef& selected : mSelection)
-                        if (selected.kind == EditorObjectKind::Attachment)
+                    for (const EditorObjectRef& selected : mSelection) {
+                        if (selected.kind != EditorObjectKind::Attachment &&
+                            selected.kind != EditorObjectKind::Block)
+                            continue;
+                        if (std::find(endpoints.begin(), endpoints.end(),
+                                      selected.id) == endpoints.end())
                             endpoints.push_back(selected.id);
+                    }
                     std::string error;
                     if (endpoints.size() != 2)
-                        notify("select exactly two attachment points");
-                    else if (!setRopeEndpoints(rope->id, endpoints[0], endpoints[1],
-                                               rope->length, error))
-                        notify("rope rejected: " + error);
+                        notify("select exactly two block or attachment endpoints");
+                    else if (!setConstraintEndpoints(constraint->id,
+                                                     endpoints[0], endpoints[1],
+                                                     error))
+                        notify(constraint->kind + " rejected: " + error);
                 }
-                if (uiButton(window, "Length 20 m",
+                if (constraint->kind == "rope" &&
+                    uiButton(window, "Length 20 m",
                              {px + 188.0f, propY + 166.0f, 100.0f, 24.0f},
                              {0.18f, 0.28f, 0.42f, 0.95f},
                              "mapeditor_rope_length_20", nullptr, nullptr,
                              nullptr, nullptr, 0.22f).clicked) {
                     std::string error;
-                    if (!setRopeEndpoints(rope->id, rope->from, rope->to, 20.0f,
-                                          error))
+                    if (!setRopeEndpoints(constraint->id, constraint->from,
+                                          constraint->to, 20.0f, error))
                         notify("rope rejected: " + error);
                 }
             }
@@ -19824,15 +20504,21 @@ void MapEditor::renderUI(GLFWwindow* window)
         const char* items[] = {"Add Object  >", "Anchor", "Unanchor",
                                "Remove Attachment", "Copy Path", "Close"};
         const float contextFont = fontOf("map-editor.context-button", 0.28f);
+        static const char* const kContextIds[] = {
+            "mapeditor_context_add_object", "mapeditor_context_anchor",
+            "mapeditor_context_unanchor", "mapeditor_context_remove_attachment",
+            "mapeditor_context_copy_path", "mapeditor_context_close"};
         for (int i = 0; i < itemCount; ++i) {
             const char* label = (mContextMenuRoot && i == 1) ? "Close" : items[i];
+            const char* itemId = (mContextMenuRoot && i == 1)
+                ? "mapeditor_context_close" : kContextIds[i];
             if (uiButton(window, label,
                          GuiCoordinateSystem::instance().screenToDesign(
                              {mx + 5.0f, my + 5.0f + i * rowH,
                               menuW - 10.0f, rowH - 2.0f}),
                          bgOf("map-editor.context-button",
                               {0.14f, 0.20f, 0.28f, 0.95f}),
-                         label, nullptr, nullptr, nullptr, nullptr,
+                         itemId, nullptr, nullptr, nullptr, nullptr,
                          contextFont).clicked) {
                 if (i == 0) {
                     mAddObjectMenuOpen = true;
@@ -19910,7 +20596,8 @@ void MapEditor::renderUI(GLFWwindow* window)
             [](unsigned char ch) { return (char)std::tolower(ch); });
         struct MenuEntry { const char* group; const char* type; };
         static const MenuEntry kEntries[] = {
-            {"Constraints", "Attachment"}, {"Constraints", "Motor"},
+            {"Constraints", "Attachment"}, {"Constraints", "Hinge"},
+            {"Constraints", "Motor"}, {"Constraints", "Point"},
             {"Constraints", "Rod"}, {"Constraints", "Rope"},
             {"Constraints", "Spring"}, {"Constraints", "Weld"},
             {"GUI", "Button"}, {"GUI", "Frame"}, {"GUI", "Label"},
@@ -19920,7 +20607,11 @@ void MapEditor::renderUI(GLFWwindow* window)
             {"Utilities", "Script"}, {"Utilities", "StringValue"},
             {"Utilities", "Tag"}};
         static const MenuEntry kRootEntries[] = {
-            {"Create", "Block"}, {"Create", "Spawn Point"},
+            {"Constraints", "Hinge"}, {"Constraints", "Motor"},
+            {"Constraints", "Point"}, {"Constraints", "Rod"},
+            {"Constraints", "Rope"}, {"Constraints", "Spring"},
+            {"Constraints", "Weld"},
+            {"Create", "Block"}, {"Create", "Ladder"}, {"Create", "Spawn Point"},
             {"Create", "Monster Zone"}, {"Create", "Actor"}, {"Create", "Rig"},
             {"Utilities", "Folder"}};
         struct MenuRow { const char* group; const char* type; bool header; };
@@ -19973,6 +20664,12 @@ void MapEditor::renderUI(GLFWwindow* window)
                          nullptr, nullptr, nullptr, nullptr, 0.25f).clicked) {
                 std::string error;
                 std::string created;
+                const std::string rowType = row.type;
+                const bool constraintRow =
+                    rowType == "Point" || rowType == "Rod" ||
+                    rowType == "Spring" || rowType == "Hinge" ||
+                    rowType == "Motor" || rowType == "Weld" ||
+                    rowType == "Rope";
                 if (std::strcmp(row.type, "Folder") == 0) {
                     std::string parentFolder;
                     if (!mContextMenuRoot) {
@@ -19982,9 +20679,83 @@ void MapEditor::renderUI(GLFWwindow* window)
                             parentFolder = folderIdForMember(mContextMenuTarget);
                     }
                     created = createFolder("Folder", parentFolder, &error);
+                } else if (constraintRow) {
+                    std::vector<std::string> endpoints;
+                    MapConfigRegistry& registry = MapConfigRegistry::instance();
+                    for (const EditorObjectRef& ref : mSelection) {
+                        if (ref.kind != EditorObjectKind::Block &&
+                            ref.kind != EditorObjectKind::Attachment)
+                            continue;
+                        AuthoredEndpointFrame frame;
+                        if (registry.resolveAuthoredEndpoint(ref.id, frame) &&
+                            std::find(endpoints.begin(), endpoints.end(), ref.id) ==
+                                endpoints.end())
+                            endpoints.push_back(ref.id);
+                    }
+                    if (rowType == "Rope" && endpoints.size() < 2) {
+                        for (const MapAttachment& attachment :
+                             registry.attachments()) {
+                            if (endpoints.size() >= 2) break;
+                            if (std::find(endpoints.begin(), endpoints.end(),
+                                          attachment.id) == endpoints.end())
+                                endpoints.push_back(attachment.id);
+                        }
+                    }
+                    if (endpoints.size() != 2) {
+                        error = rowType == "Rope"
+                            ? "rope requires two attachment endpoints"
+                            : "select exactly two block or attachment endpoints";
+                    } else {
+                        const std::string kind = [&]() {
+                            std::string lower = rowType;
+                            std::transform(lower.begin(), lower.end(),
+                                lower.begin(), [](unsigned char ch) {
+                                    return static_cast<char>(std::tolower(ch));
+                                });
+                            return lower;
+                        }();
+                        AuthoredConstraint constraint;
+                        constraint.id = registry.uniqueConstraintId(kind);
+                        constraint.kind = kind;
+                        constraint.from = endpoints[0];
+                        constraint.to = endpoints[1];
+                        if (kind == "rope")
+                            constraint.length = mRopeDraftLength;
+                        if (kind == "spring") {
+                            constraint.stiffness = 80.0f;
+                            constraint.damping = 8.0f;
+                        }
+                        if (kind == "motor") {
+                            constraint.motorSpeed = 1.0f;
+                            constraint.motorMaxForce = 1000.0f;
+                        }
+                        created = createAuthoredConstraint(constraint, error);
+                        if (!created.empty() &&
+                            registry.findConstraint(created))
+                            selectOnly({EditorObjectKind::Rope, created});
+                    }
                 } else if (mContextMenuRoot) {
                     if (std::strcmp(row.type, "Block") == 0) {
                         created = addBlock();
+                    } else if (std::strcmp(row.type, "Ladder") == 0) {
+                        MapConfigRegistry& registry =
+                            MapConfigRegistry::instance();
+                        const glm::vec3 ladderSize(1.2f, 0.3f, 4.5f);
+                        bool surfaceHit = false;
+                        glm::vec3 hitNormal(0.0f, 0.0f, 1.0f);
+                        glm::vec3 snapPoint(0.0f);
+                        const glm::vec3 ladderPos = editorPlacementPosition(
+                            10.0f, ladderSize * 0.5f, &surfaceHit,
+                            &hitNormal, &snapPoint);
+                        std::string ladderId = "ladder1";
+                        for (int suffix = 1;
+                             registry.findBlock(ladderId) && suffix < 10000;
+                             ++suffix)
+                            ladderId = "ladder" + std::to_string(suffix + 1);
+                        created = createAuthoredBlock(
+                            ladderId, "ladder", ladderPos, ladderSize, true,
+                            700.0f, "Ladder",
+                            glm::vec4(0.25f, 0.65f, 1.0f, 1.0f), error);
                     } else if (std::strcmp(row.type, "Spawn Point") == 0) {
                         created = addPlayerSpawn();
                     } else if (std::strcmp(row.type, "Monster Zone") == 0) {
@@ -20022,15 +20793,15 @@ void MapEditor::renderUI(GLFWwindow* window)
                     if (endpoints.size() < 2) {
                         error = "rope requires two attachment endpoints";
                     } else {
-                        AuthoredRope rope;
+                        AuthoredConstraint rope;
                         int suffix = 1;
                         do { rope.id = "rope" + std::to_string(suffix++); }
-                        while (MapConfigRegistry::instance().findRope(rope.id));
+                        while (MapConfigRegistry::instance().findConstraint(rope.id));
                         rope.from = endpoints[0];
                         rope.to = endpoints[1];
                         rope.length = mRopeDraftLength;
                         rope.name = "Rope";
-                        created = createAuthoredRope(rope, error);
+                        created = createAuthoredConstraint(rope, error);
                         if (!created.empty())
                             selectOnly({EditorObjectKind::Rope, created});
                     }

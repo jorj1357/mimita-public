@@ -52,6 +52,7 @@
 #include "npc/npc-avatar.h"
 #include "entities/player.h"
 #include "entities/actor-part-transforms.h"
+#include "entities/luau-animation-authoring.h"
 #include "entities/player-avatar-animations.h"
 #include "world/world.h"
 #include "world/world-collision.h"
@@ -3191,6 +3192,9 @@ static AuthoredActorPlaytestState gAuthoredActorPlaytest;
 static void applyAuthoredActorPartRuntimeTransforms(
     Npc& npc, const AuthoredActor& actor, const MapObjectiveConfig& map, uint32_t tick)
 {
+    // Primitive-part actors are built directly by ActorParts::buildPrimitiveRig;
+    // the GLB pivot delta path must not run on top of them.
+    if (ActorParts::actorHasPrimitiveParts(map.attachments, actor.id)) return;
     // Runtime position/rotation share the exact authored part math used by the
     // editor preview. Scale, collision and skinning runtime remain follow-ups.
     if (!npc.body.modelLoaded ||
@@ -3297,10 +3301,15 @@ static void syncAuthoredMapActorsForPlaytest(
             preset && !preset->roleId.empty()
                 ? MatchRoleRegistry::instance().get(preset->roleId)
                 : nullptr;
+        const bool primitiveActor =
+            ActorParts::actorHasPrimitiveParts(map.attachments, actor.id);
 
-        std::string avatar = actor.avatar;
-        if (avatar.empty() && preset) avatar = preset->appearance;
-        if (avatar.empty() && role) avatar = role->avatarName;
+        std::string avatar = primitiveActor
+            ? std::string("primitive_actor") : actor.avatar;
+        if (!primitiveActor && avatar.empty() && preset)
+            avatar = preset->appearance;
+        if (!primitiveActor && avatar.empty() && role)
+            avatar = role->avatarName;
         std::string behavior = actor.behaviorProfile;
         if (behavior.empty() && role) behavior = role->behaviorProfile;
         if (!behavior.empty() &&
@@ -3490,6 +3499,12 @@ static void syncAuthoredMapActorsForPlaytest(
             npc->body.pos = actor.position;
             npc->body.respawnPosition = actor.position;
             npc->body.yaw = actor.yaw;
+            if (primitiveActor) {
+                // The shared spawn impulse is for combat/mode spawns; an
+                // authored primitive actor must start at its saved pose.
+                npc->body.vel = glm::vec3(0.0f);
+                npc->body.externalImpulse = glm::vec3(0.0f);
+            }
             const float yawRadians = glm::radians(actor.yaw);
             npc->currentFacing = glm::vec3(std::cos(yawRadians),
                                            std::sin(yawRadians), 0.0f);
@@ -3522,6 +3537,31 @@ static void syncAuthoredMapActorsForPlaytest(
                                {"animation", preset->animation},
                                {"update_mode", preset->updateMode},
                                {"source", "map_editor_authored_actor"}},
+                __FILE__, __LINE__, __FUNCTION__);
+        }
+        if (primitiveActor) {
+            ActorParts::PrimitiveRigStats rigStats;
+            const std::string rigSignature = "primitive/" + actor.id + "/" +
+                std::to_string(MapConfigRegistry::instance().revision());
+            const bool built = ActorParts::buildPrimitiveRig(
+                npc->body, actor, map.attachments, rigSignature, &rigStats);
+            npc->body.pos = actor.position;
+            npc->body.yaw = actor.yaw;
+            npc->body.updateModelWorldTransforms();
+            StructuredLogger::instance().writeEvent(
+                StructuredCategory::World, StructuredLevel::Important,
+                "map-editor.actor.primitive.rig.built", actor.id,
+                built ? "server playtest primitive actor rig built"
+                      : "server playtest primitive actor rig rejected",
+                tick,
+                nlohmann::json{{"actor_id", actor.id},
+                               {"npc_id", id},
+                               {"built", built},
+                               {"parts", rigStats.parts},
+                               {"rejected", rigStats.rejected},
+                               {"error", rigStats.error},
+                               {"names", rigStats.names},
+                               {"source", "server_playtest"}},
                 __FILE__, __LINE__, __FUNCTION__);
         }
         admitServerNpc(npcs, *npc, "map_editor_authored_actor");
@@ -3557,6 +3597,11 @@ static void syncAuthoredMapActorsForPlaytest(
                 {"starting_hp", startingHealth},
                 {"maxhp", health},
                 {"inventory_weapons", inventoryWeapons},
+                {"primitive", primitiveActor},
+                {"primitive_part_count",
+                 ActorParts::actorHasPrimitiveParts(map.attachments, actor.id)
+                     ? npc->body.geometry().physicalBody.parts.size()
+                     : static_cast<std::size_t>(0)},
                 {"heal_delay_ticks", healthRuntime.config.healDelayTicks},
                 {"heal_amount", healthRuntime.config.healAmount},
                 {"heal_interval_ticks", healthRuntime.config.healIntervalTicks},
@@ -3564,6 +3609,80 @@ static void syncAuthoredMapActorsForPlaytest(
                 {"map", map.mapId},
                 {"source", "playtest"}},
             __FILE__, __LINE__, __FUNCTION__);
+    }
+
+    // Primitive-part actors: keep the shared server NPC skeleton in sync with
+    // the active Luau pose before snapshot body-part samples/collision are
+    // built. Rebuild only when the authored map revision changes the rig.
+    for (auto& entry : gAuthoredActorPlaytest.spawned) {
+        const AuthoredActor* actor =
+            MapConfigRegistry::instance().findAuthoredActor(entry.first);
+        if (!actor || !ActorParts::actorHasPrimitiveParts(map.attachments,
+                                                          actor->id))
+            continue;
+        Npc* npc = nullptr;
+        for (Npc& candidate : npcSystem.all())
+            if (candidate.id == entry.second) { npc = &candidate; break; }
+        if (!npc) continue;
+        const std::string rigSignature = "primitive/" + actor->id + "/" +
+            std::to_string(MapConfigRegistry::instance().revision());
+        if (npc->body.renderModelKey() != rigSignature ||
+            !npc->body.modelLoaded ||
+            !ActorParts::isPrimitiveRig(npc->body)) {
+            ActorParts::PrimitiveRigStats rigStats;
+            const bool built = ActorParts::buildPrimitiveRig(
+                npc->body, *actor, map.attachments, rigSignature, &rigStats);
+            StructuredLogger::instance().writeEvent(
+                StructuredCategory::World, StructuredLevel::Important,
+                "map-editor.actor.primitive.rig.built", actor->id,
+                built ? "server primitive actor rig refreshed"
+                      : "server primitive actor rig refresh rejected",
+                tick,
+                nlohmann::json{{"actor_id", actor->id},
+                               {"npc_id", npc->id},
+                               {"built", built},
+                               {"parts", rigStats.parts},
+                               {"rejected", rigStats.rejected},
+                               {"error", rigStats.error},
+                               {"names", rigStats.names},
+                               {"refresh", true},
+                               {"source", "server_playtest_tick"}},
+                __FILE__, __LINE__, __FUNCTION__);
+        }
+        npc->body.movementSimulationTick = tick;
+        LuauAnim::applyOwnedPoseForActor(npc->id, npc->body, tick);
+        npc->body.updateModelWorldTransforms();
+        if (tick % 30u == 0u) {
+            nlohmann::json partSamples = nlohmann::json::array();
+            for (const PhysicalBodyPart& part :
+                 npc->body.geometry().physicalBody.parts) {
+                const glm::vec3 center = glm::vec3(
+                    part.worldTransform *
+                    glm::vec4((part.collider.localMin +
+                               part.collider.localMax) * 0.5f, 1.0f));
+                partSamples.push_back({
+                    {"name", part.name},
+                    {"center", {center.x, center.y, center.z}},
+                    {"half", {(part.collider.localMax.x -
+                                   part.collider.localMin.x) * 0.5f,
+                              (part.collider.localMax.y -
+                                   part.collider.localMin.y) * 0.5f,
+                              (part.collider.localMax.z -
+                                   part.collider.localMin.z) * 0.5f}}});
+            }
+            StructuredLogger::instance().writeEvent(
+                StructuredCategory::World, StructuredLevel::Important,
+                "map-editor.actor.primitive.server_parts", actor->id,
+                "server primitive actor collision body sample", tick,
+                nlohmann::json{{"actor_id", actor->id},
+                               {"npc_id", npc->id},
+                               {"position",
+                                {npc->body.pos.x, npc->body.pos.y,
+                                 npc->body.pos.z}},
+                               {"yaw_deg", glm::degrees(npc->body.yaw)},
+                               {"parts", std::move(partSamples)}},
+                __FILE__, __LINE__, __FUNCTION__);
+        }
     }
 
     // Authoritative fixed-tick authored actor healing (Slice 2). Damage resets
@@ -3800,6 +3919,11 @@ void simulateSharedNpcs(SOCKET sock,
         for (Npc& n : npcSystem.all())
         {
             if (!n.actorPresetId.empty())
+                continue;
+            // Runtime-owned NPCs (authored Play Test actors, Luau/disaster
+            // spawns) have explicit authored behavior and must not be
+            // overwritten by the mode fallback profile.
+            if (gRuntimeOwnedNpcIds.count(n.id))
                 continue;
             MimitaNpcTemplate::Binding templateBinding;
             if (MimitaNpcTemplate::getBinding(n.id, templateBinding))
@@ -4184,6 +4308,37 @@ void simulateSharedNpcs(SOCKET sock,
             return false;
         };
 
+        // R-TDM-LUAU-NPC-01: an active script combat decision owns target
+        // selection for this NPC; native still validates the target exists and
+        // is hostile, and shared weapon owners execute firing/damage.
+        uint32_t scriptCombatTargetId = 0;
+        bool scriptCombatFire = false;
+        const bool scriptCombatActive = npcScriptCombatInputActive(
+            n.id, tick, scriptCombatTargetId, scriptCombatFire);
+        bool scriptTargetApplied = false;
+        if (scriptCombatActive)
+        {
+            if (scriptCombatTargetId == 0)
+            {
+                nearestPlayer = nullptr;
+                nearestNpc = nullptr;
+                scriptTargetApplied = true;
+                targetReason = "script_none";
+            }
+            else if (resolveHostileActor(scriptCombatTargetId))
+            {
+                scriptTargetApplied = true;
+                targetReason = "script";
+            }
+            else
+            {
+                nearestPlayer = nullptr;
+                nearestNpc = nullptr;
+                scriptTargetApplied = true;
+                targetReason = "script_invalid_target";
+            }
+        }
+
         // Target priority for ultra TDM:
         //   1. personal retaliation (the NPC that was just damaged)
         //   2. proximity awareness (a hostile human inside the awareness radius)
@@ -4257,7 +4412,11 @@ void simulateSharedNpcs(SOCKET sock,
 
         // Off-phase ticks reuse the resolved snapshot below. Target validity
         // is checked above, so death/disconnect still causes immediate search.
-        if (thinkingDue && focusApplied)
+        if (scriptTargetApplied)
+        {
+            // The script target selection is authoritative for this NPC.
+        }
+        else if (thinkingDue && focusApplied)
         {
             // The shared squad focus is authoritative for this thinking tick.
         }
@@ -4514,7 +4673,7 @@ void simulateSharedNpcs(SOCKET sock,
             if (nearestNpc && !payloadTargetAllowed(nearestNpc->body.pos))
                 nearestNpc = nullptr;
         }
-        if (thinkingDue || !n.hasTargetScanSnapshot) {
+        if (thinkingDue || scriptTargetApplied || !n.hasTargetScanSnapshot) {
             n.serverTargetId = nearestPlayer ? nearestPlayer->id
                             : (nearestNpc ? nearestNpc->id : 0);
             n.hasTargetScanSnapshot = true;

@@ -3801,3 +3801,22 @@ CPU and I/O. Reuse the scoped stop control and capture evidence before signallin
 it. Killing the daemon would affect unrelated sessions. Phase duration alone
 cannot establish a deadlock. Check the journal for matching identity, progress,
 stop context, and rejection of stale tokens.
+
+### Control messages and recoverable failures
+
+Rules R-DEVLOOP-STATUS-01 and R-DEVLOOP-UNRESPONSIVE-01 apply.
+
+The local control endpoint exchanges one newline-terminated UTF-8 JSON object
+in each direction. Both endpoints read through the newline across TCP packet
+boundaries, with a bounded maximum message size and socket timeout. A truncated
+or oversized message is rejected with a transport diagnostic. A queued mutation
+must never be blindly retried after transmission because it may have executed.
+Read-only health probes remain independent of large status responses.
+
+Decision 2026-12-29, context ctx-6cec230a0707. Single recv calls can truncate valid replies, including
+large command acknowledgements. Use shared framing in the existing control
+transport. Reject retrying every failed command because a mutation may already
+have been queued. Verify fragmented and greater-than-64-KiB messages, incomplete
+frames, and a live client snapshot when the daemon is available. A process can
+still be stopped by the OS. The watchdog and explicit recovery remain responsible
+for restoring the single daemon while preserving healthy game processes.

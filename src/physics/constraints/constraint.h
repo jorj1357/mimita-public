@@ -12,6 +12,7 @@
 #include <cstdint>
 
 #include <glm/glm.hpp>
+#include <glm/gtc/quaternion.hpp>
 
 #include "physics/physical-entity.h"
 
@@ -21,7 +22,11 @@ enum class ConstraintType : uint8_t {
     Slider,
     Spring,
     // R-EDITOR-AGENT-03: one-sided maximum-distance constraint (rope).
-    Rope
+    Rope,
+    // R-MAP-EDITOR-CONSTRAINT-01: rigid two-sided distance (rod) and
+    // position+orientation locking (weld/fixed).
+    Rod,
+    Fixed
 };
 
 // entityA/entityB are PhysicalEntity ids. An id of 0 means a fixed world
@@ -55,6 +60,12 @@ struct Constraint {
 
     float breakForce = 0.0f;
     float breakTorque = 0.0f;
+
+    // Fixed/Weld reference frames in each body's local space. World frames
+    // bodyA.orientation * refOrientationA and bodyB.orientation *
+    // refOrientationB are kept equal.
+    glm::quat refOrientationA{1.0f, 0.0f, 0.0f, 0.0f};
+    glm::quat refOrientationB{1.0f, 0.0f, 0.0f, 0.0f};
 
     bool enabled = true;
 };

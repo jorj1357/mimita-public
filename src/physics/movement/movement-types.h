@@ -217,6 +217,44 @@ struct MovementSprintState {
     float targetSpeedMps = 0.0f;
 };
 
+// Stable FNV-1a hash of an authored ladder id. Shared by the movement kernel
+// and snapshot replication so a joining client can resolve the ladder block.
+inline uint32_t movementLadderIdHash(const char* id)
+{
+    if (!id)
+        return 0;
+    uint32_t hash = 2166136261u;
+    for (const unsigned char* p =
+             reinterpret_cast<const unsigned char*>(id); *p; ++p) {
+        hash ^= *p;
+        hash *= 16777619u;
+    }
+    return hash;
+}
+
+// R-LADDER-01: persistent authored-ladder attachment state shared by the
+// client prediction and server simulation kernels.
+struct MovementLadderState {
+    bool attached = false;
+    std::array<char, 64> ladderId{};
+    uint32_t ladderSerial = 0;
+    // Per-actor attachment generation, incremented on each new attach. Carried
+    // over snapshots so observers reject stale/duplicate attach state.
+    uint16_t attachSerial = 0;
+    glm::vec3 center{0.0f};
+    float yawDegrees = 0.0f;
+    float width = 1.2f;
+    float thickness = 0.3f;
+    float bottomZ = 0.0f;
+    float topZ = 0.0f;
+    glm::vec3 outward{0.0f, -1.0f, 0.0f};
+    float localX = 0.0f;
+    float sideSign = -1.0f;
+    float climbSpeed = 4.0f;
+    float climbVelocityZ = 0.0f;
+    uint32_t detachReason = 0;
+};
+
 struct MovementState {
     MovementLifecycleIdentity lifecycle;
     bool movementEnabled = true;
@@ -243,6 +281,7 @@ struct MovementState {
     MovementDashMomentumProtectionState dashMomentumProtection;
     MovementContactHistory contactHistory;
     MovementAirDebug airDebug;
+    MovementLadderState ladder;
 };
 
 enum class MovementExternalEventType : uint8_t {
@@ -294,6 +333,17 @@ struct MovementStepEvents {
     bool downDashRestored = false;
     bool freezeRestored = false;
     bool groundReturnRestored = false;
+    // R-LADDER-01 transitions for caller-owned event emission.
+    bool ladderAttached = false;
+    bool ladderDetached = false;
+    bool ladderJumpedOff = false;
+    bool ladderClimbing = false;
+    bool ladderAttachRejected = false;
+    int ladderRejectReason = 0; // 1 wrong_side, 2 out_of_bounds, 3 lateral
+    int ladderDetachReason = 0; // 1 removed, 2 top, 3 bottom, 4 jump, 5 strafe
+    std::array<char, 64> ladderId{};
+    float ladderHeight = 0.0f;
+    float ladderSpeed = 0.0f;
     uint8_t qualifyingContactCount = 0;
     uint8_t dedupedContactCount = 0;
     uint16_t contactOverflowCount = 0;

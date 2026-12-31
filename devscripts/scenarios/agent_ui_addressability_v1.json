@@ -1,0 +1,314 @@
+{
+  "schema_version": 1,
+  "id": "agent_ui_addressability_v1",
+  "description": "Stage 0.2: real-pointer agent.gui_scan/gui_button on Map Editor Add Object->Block and a Luau client button/checkbox/slider/text_input; negative locked cursor/outside click.",
+  "launch": {
+    "profile": "rpg-grasslands",
+    "launch_mode": "82",
+    "map": "grasslands",
+    "visibility": "visible",
+    "run_scope": "isolated"
+  },
+  "setup": [
+    {
+      "id": "pin_resolution",
+      "command": "resolution",
+      "args": [
+        "2"
+      ],
+      "delay_ms_after": 1200
+    },
+    {
+      "id": "template",
+      "command": "creator_template",
+      "args": [
+        "game_authoring_ui_proof_k",
+        "gizmo-playground"
+      ],
+      "delay_ms_after": 0
+    },
+    {
+      "id": "wait_editor",
+      "wait_for_event": "map-editor.create.applied",
+      "where": {
+        "result": "applied"
+      },
+      "timeout_seconds": 25
+    },
+    {
+      "id": "save_script",
+      "command": "worldproject",
+      "args": [
+        "script-save",
+        "game_authoring_ui_proof_k",
+        "ui_proof",
+        "scripts/ui_proof.luau",
+        "--\\s@context\\sclient\\n--\\s@capabilities\\sgui.begin,\\sgui.button,\\sgui.checkbox,\\sgui.slider,\\sgui.text_input,\\sgui.label,\\slog.event\\nlocal\\sclicks\\s=\\s0\\nlocal\\schecked\\s=\\sfalse\\nlocal\\samount\\s=\\s0.2\\nlocal\\styped\\s=\\s''\\nmimita.on_tick(function()\\n\\s\\smimita.gui.begin({\\sapp\\s=\\s'ui-proof'\\s})\\n\\s\\slocal\\sb\\s=\\smimita.gui.button({\\sid\\s=\\s'ui_proof_button',\\stext\\s=\\s'UI\\sProof',\\sx\\s=\\s700,\\sy\\s=\\s300,\\sw\\s=\\s180,\\sh\\s=\\s44,\\scolor\\s=\\s{\\sr\\s=\\s0.2,\\sg\\s=\\s0.5,\\sb\\s=\\s0.8,\\sa\\s=\\s1\\s}\\s})\\n\\s\\sif\\sb.clicked\\sthen\\n\\s\\s\\s\\sclicks\\s=\\sclicks\\s+\\s1\\n\\s\\s\\s\\smimita.log.event('ui_proof.clicked',\\s{\\scount\\s=\\sclicks\\s})\\n\\s\\send\\n\\s\\slocal\\scb\\s=\\smimita.gui.checkbox({\\sid\\s=\\s'ui_proof_check',\\stext\\s=\\s'Check',\\sx\\s=\\s700,\\sy\\s=\\s360,\\sw\\s=\\s180,\\sh\\s=\\s36,\\schecked\\s=\\schecked\\s})\\n\\s\\sif\\scb.checked\\s~=\\schecked\\sthen\\n\\s\\s\\s\\schecked\\s=\\scb.checked\\n\\s\\s\\s\\smimita.log.event('ui_proof.checked',\\s{\\schecked\\s=\\schecked\\s})\\n\\s\\send\\n\\s\\slocal\\ssl\\s=\\smimita.gui.slider({\\sid\\s=\\s'ui_proof_slider',\\stext\\s=\\s'Amount',\\sx\\s=\\s700,\\sy\\s=\\s410,\\sw\\s=\\s180,\\sh\\s=\\s24,\\svalue\\s=\\samount,\\smin\\s=\\s0,\\smax\\s=\\s1\\s})\\n\\s\\sif\\smath.abs((sl.value\\sor\\samount)\\s-\\samount)\\s>\\s0.001\\sthen\\n\\s\\s\\s\\samount\\s=\\ssl.value\\n\\s\\s\\s\\smimita.log.event('ui_proof.slider',\\s{\\svalue\\s=\\samount\\s})\\n\\s\\send\\n\\s\\slocal\\sti\\s=\\smimita.gui.text_input({\\sid\\s=\\s'ui_proof_input',\\stext\\s=\\styped,\\sx\\s=\\s700,\\sy\\s=\\s460,\\sw\\s=\\s180,\\sh\\s=\\s32,\\splaceholder\\s=\\s'type'\\s})\\n\\s\\sif\\sti.text\\s~=\\snil\\sand\\sti.text\\s~=\\styped\\sthen\\n\\s\\s\\s\\styped\\s=\\sti.text\\n\\s\\s\\s\\smimita.log.event('ui_proof.text',\\s{\\stext\\s=\\styped\\s})\\n\\s\\send\\n\\s\\smimita.gui.label({\\sid\\s=\\s'ui_proof_label',\\stext\\s=\\s'Clicks\\s'\\s..\\stostring(clicks),\\sx\\s=\\s700,\\sy\\s=\\s510,\\sw\\s=\\s180,\\sh\\s=\\s30\\s})\\nend)\\n"
+      ],
+      "delay_ms_after": 0
+    },
+    {
+      "id": "wait_script",
+      "wait_for_event": "luau.script.loaded",
+      "where": {
+        "script_id": "ui_proof"
+      },
+      "timeout_seconds": 20
+    },
+    {
+      "id": "wait_button",
+      "wait_for_event": "gui.rendered",
+      "where": {
+        "script_id": "ui_proof",
+        "widget_id": "ui_proof_button"
+      },
+      "timeout_seconds": 20
+    }
+  ],
+  "steps": [
+    {
+      "id": "scan",
+      "command": "agent.gui_scan",
+      "delay_ms_after": 500
+    },
+    {
+      "id": "click_luau_button",
+      "command": "agent.gui_button",
+      "args": [
+        "ui_proof:ui-proof:ui_proof_button",
+        "click"
+      ],
+      "delay_ms_after": 800
+    },
+    {
+      "id": "click_luau_checkbox",
+      "command": "agent.gui_button",
+      "args": [
+        "ui_proof:ui-proof:ui_proof_check",
+        "click"
+      ],
+      "delay_ms_after": 700
+    },
+    {
+      "id": "slider_down",
+      "command": "agent.gui_button",
+      "args": [
+        "ui_proof:ui-proof:ui_proof_slider",
+        "down"
+      ],
+      "delay_ms_after": 200
+    },
+    {
+      "id": "slider_up",
+      "command": "agent.gui_button",
+      "args": [
+        "ui_proof:ui-proof:ui_proof_slider",
+        "up"
+      ],
+      "delay_ms_after": 600
+    },
+    {
+      "id": "focus_luau_input",
+      "command": "agent.gui_button",
+      "args": [
+        "ui_proof:ui-proof:ui_proof_input",
+        "click"
+      ],
+      "delay_ms_after": 500
+    },
+    {
+      "id": "type_luau_input",
+      "command": "agent.input",
+      "args": [
+        "key",
+        "a",
+        "tap"
+      ],
+      "delay_ms_after": 500
+    },
+    {
+      "id": "type_luau_input_b",
+      "command": "agent.input",
+      "args": [
+        "key",
+        "b",
+        "tap"
+      ],
+      "delay_ms_after": 500
+    },
+    {
+      "id": "neg_missing_id",
+      "command": "agent.gui_button",
+      "args": [
+        "ui_proof:ui-proof:missing",
+        "click"
+      ],
+      "delay_ms_after": 300
+    },
+    {
+      "id": "screenshot_luau",
+      "command": "screenshot_at_tick",
+      "args": [
+        "now",
+        "agent_ui_luau_clicked"
+      ],
+      "delay_ms_after": 700
+    },
+    {
+      "id": "open_root_ctx",
+      "command": "agent.mouse_click",
+      "args": [
+        "950",
+        "700",
+        "right"
+      ],
+      "delay_ms_after": 700
+    },
+    {
+      "id": "scan_ctx",
+      "command": "agent.gui_scan",
+      "delay_ms_after": 300
+    },
+    {
+      "id": "click_ctx_add",
+      "command": "agent.gui_button",
+      "args": [
+        "mapeditor_context_add_object",
+        "click"
+      ],
+      "delay_ms_after": 700
+    },
+    {
+      "id": "scan_submenu",
+      "command": "agent.gui_scan",
+      "delay_ms_after": 300
+    },
+    {
+      "id": "click_add_block",
+      "command": "agent.gui_button",
+      "args": [
+        "mapeditor_add_object_Block",
+        "click"
+      ],
+      "delay_ms_after": 900
+    },
+    {
+      "id": "cycle_shape",
+      "command": "agent.gui_button",
+      "args": [
+        "mapeditor_block_shape_cycle",
+        "click"
+      ],
+      "delay_ms_after": 800
+    },
+    {
+      "id": "screenshot_editor",
+      "command": "screenshot_at_tick",
+      "args": [
+        "now",
+        "agent_ui_editor_block"
+      ],
+      "delay_ms_after": 700
+    }
+  ],
+  "assertions": [
+    {
+      "id": "A-SCRIPT",
+      "type": "event_present",
+      "event": "luau.script.loaded",
+      "where": {
+        "script_id": "ui_proof",
+        "context": "client"
+      }
+    },
+    {
+      "id": "A-LUAU-CLICK",
+      "type": "event_count_at_least",
+      "event": "luau.script.event",
+      "where": {
+        "script_id": "ui_proof",
+        "name": "ui_proof.clicked"
+      },
+      "minimum": 1
+    },
+    {
+      "id": "A-CHECK",
+      "type": "event_count_at_least",
+      "event": "luau.script.event",
+      "where": {
+        "script_id": "ui_proof",
+        "name": "ui_proof.checked"
+      },
+      "minimum": 1
+    },
+    {
+      "id": "A-SLIDER",
+      "type": "event_count_at_least",
+      "event": "luau.script.event",
+      "where": {
+        "script_id": "ui_proof",
+        "name": "ui_proof.slider"
+      },
+      "minimum": 1
+    },
+    {
+      "id": "A-FOCUS",
+      "type": "event_present",
+      "event": "gui.widget.focus",
+      "where": {
+        "script_id": "ui_proof",
+        "widget_id": "ui_proof_input",
+        "focused": true
+      }
+    },
+    {
+      "id": "A-GUI-CLICK",
+      "type": "event_count_at_least",
+      "event": "gui.button.clicked",
+      "where": {
+        "script_id": "ui_proof",
+        "widget_id": "ui_proof_button",
+        "input": "pointer"
+      },
+      "minimum": 1
+    },
+    {
+      "id": "A-MAP-BLOCK",
+      "type": "event_present",
+      "event": "map-editor.add_object.result",
+      "where": {
+        "type": "Block",
+        "ok": true
+      }
+    },
+    {
+      "id": "A-NO-CRASH",
+      "type": "event_absent",
+      "event": "process.crash"
+    },
+    {
+      "id": "A-SHAPE",
+      "type": "event_present",
+      "event": "map-editor.block.shape"
+    },
+    {
+      "id": "A-MISSING-ID",
+      "type": "event_present",
+      "event": "agent.gui.button.failed",
+      "where": {
+        "element_id": "ui_proof:ui-proof:missing"
+      }
+    },
+    {
+      "id": "A-TEXT",
+      "type": "event_count_at_least",
+      "event": "luau.script.event",
+      "where": {
+        "script_id": "ui_proof",
+        "name": "ui_proof.text"
+      },
+      "minimum": 1
+    }
+  ],
+  "timeout_seconds": 180
+}

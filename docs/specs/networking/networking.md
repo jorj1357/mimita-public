@@ -212,9 +212,12 @@ save writes `config/maps/<mapId>.json`; the authoritative server polls that
 file, rebuilds its headless collision and NPC world at the next fixed-tick safe
 boundary, and applies the same authored blocks, chunk parts, and GLB object
 overrides. A successful rebuild increments the server geometry revision and
-publishes a chunked map-config snapshot to non-host clients. Clients apply the
-snapshot independently at their next safe frame boundary; no client waits for
-another client. A brief geometry-transition correction is allowed and must be
+publishes a chunked map-config snapshot to every connected client except an
+integrated listen-server host that already shares this process's registry. In
+a dedicated-server process the first joiner carries host administration rights
+but owns no local project, so it receives the snapshot like every other client.
+Clients apply the snapshot independently at their next safe frame boundary; no
+client waits for another client. A brief geometry-transition correction is allowed and must be
 labeled with the applied geometry revision rather than treated as an ordinary
 movement failure.
 

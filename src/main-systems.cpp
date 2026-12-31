@@ -44,6 +44,7 @@
 #include "world/world-loader.h"
 #include "world/world-gltf-loader.h"
 #include "entities/player.h"
+#include "physics/movement/player-movement-state.h"
 #include "npc/npc.h"
 #include "npc/npc-combat.h"
 #include "camera.h"
@@ -530,6 +531,15 @@ void registerAgentCommands()
                 {"stable_on_ground", gpPlayer->ground.stableOnGround},
                 {"has_world_contact", gpPlayer->ground.hasWorldContact},
                 {"size_scale", gpPlayer->sizeScale},
+                {"ladder_attached", gpPlayer->movementState().ladder.attached},
+                {"ladder_id", std::string(gpPlayer->movementState().ladder.ladderId.data())},
+                {"ladder_id_hash", gpPlayer->movementState().ladder.ladderSerial},
+                {"ladder_attach_serial", gpPlayer->movementState().ladder.attachSerial},
+                {"ladder_detach_reason", gpPlayer->movementState().ladder.detachReason},
+                {"server_ladder_attached", gpMpContext ? gpMpContext->localServerLadderAttached : false},
+                {"server_ladder_id_hash", gpMpContext ? gpMpContext->localServerLadderIdHash : 0u},
+                {"server_ladder_attach_serial", gpMpContext ? gpMpContext->localServerLadderSerial : 0u},
+                {"server_ladder_detach_reason", gpMpContext ? gpMpContext->localServerLadderDetachReason : 0u},
                 {"model_loaded", gpPlayer->modelLoaded},
                 {"freeze_active", gpPlayer->freeze.freezeActive},
                 {"procedural_frozen", gpPlayer->proceduralFrozen},
@@ -554,6 +564,39 @@ void registerAgentCommands()
             writeAgentCommandEvent("avatar.command.assert", "agent.snapshot captured", fields);
             Terminal::instance().addLog("[AGENT] snapshot captured: " + label);
         }, "2026-10-13", CommandCategory::Debug
+    });
+
+    Terminal::instance().registerCommand({
+        "agent.remote_players", "Record remote player positions and velocities",
+        "agent.remote_players [label]",
+        [](const std::vector<std::string>& args) {
+            const std::string label = args.empty() ? "unnamed" : args[0];
+            nlohmann::json listed = nlohmann::json::array();
+            if (gpMpContext) {
+                for (const auto& entry : gpMpContext->remotePlayers) {
+                    const Player& remote = entry.second;
+                    const MovementLadderState& ladder =
+                        remote.movementState().ladder;
+                    listed.push_back({
+                        {"actor", entry.first}, {"name", remote.username},
+                        {"position", {remote.pos.x, remote.pos.y, remote.pos.z}},
+                        {"velocity", {remote.vel.x, remote.vel.y, remote.vel.z}},
+                        {"yaw", remote.yaw},
+                        {"ladder_attached", ladder.attached},
+                        {"ladder_id", std::string(ladder.ladderId.data())},
+                        {"ladder_id_hash", ladder.ladderSerial},
+                        {"ladder_attach_serial", ladder.attachSerial},
+                        {"ladder_detach_reason", ladder.detachReason},
+                        {"ladder_climb_velocity_z", ladder.climbVelocityZ}});
+                }
+            }
+            writeAgentCommandEvent(
+                "network.remote_player.list",
+                "remote player state snapshot",
+                {{"label", label},
+                 {"server_tick", gpMpContext ? gpMpContext->latestServerTick : 0},
+                 {"count", listed.size()}, {"players", listed}});
+        }, "2026-12-31", CommandCategory::Debug
     });
 
     Terminal::instance().registerCommand({
@@ -789,7 +832,7 @@ void registerAgentCommands()
                 return;
             }
             nlohmann::json widgets = nlohmann::json::array();
-            const auto& tracked = uiGetTrackedWidgets();
+            const auto& tracked = uiGetStableTrackedWidgets();
             const std::size_t count = std::min<std::size_t>(tracked.size(), 256);
             for (std::size_t i = 0; i < count; ++i) {
                 const auto& widget = tracked[i];
@@ -830,7 +873,7 @@ void registerAgentCommands()
                     "[AGENT] Usage: agent.gui_button <element_id> <click|down|up>");
                 return;
             }
-            const auto& widgets = uiGetTrackedWidgets();
+            const auto& widgets = uiGetStableTrackedWidgets();
             const auto found = std::find_if(widgets.rbegin(), widgets.rend(),
                 [&](const UITrackedWidget& widget) { return widget.id == args[0]; });
             if (found == widgets.rend()) {
@@ -987,6 +1030,28 @@ void registerAgentCommands()
                 // physical key event instead of only updating held state.
                 mimita::game::handleAgentKeyInput(
                     key, down ? GLFW_PRESS : GLFW_RELEASE, mods);
+                if (down) {
+                    const bool shift = (mods & GLFW_MOD_SHIFT) != 0;
+                    unsigned int codepoint = 0;
+                    if (key >= GLFW_KEY_A && key <= GLFW_KEY_Z) {
+                        codepoint = static_cast<unsigned int>(
+                            shift ? ('A' + (key - GLFW_KEY_A))
+                                  : ('a' + (key - GLFW_KEY_A)));
+                    } else if (key >= GLFW_KEY_0 && key <= GLFW_KEY_9) {
+                        codepoint = static_cast<unsigned int>(
+                            '0' + (key - GLFW_KEY_0));
+                    } else if (key == GLFW_KEY_SPACE) {
+                        codepoint = ' ';
+                    } else if (key == GLFW_KEY_PERIOD) {
+                        codepoint = '.';
+                    } else if (key == GLFW_KEY_MINUS) {
+                        codepoint = shift ? '_' : '-';
+                    } else if (key == GLFW_KEY_COMMA) {
+                        codepoint = ',';
+                    }
+                    if (codepoint != 0)
+                        mimita::game::handleGameInputChar(codepoint);
+                }
                 writeAgentCommandEvent("input.normalized", "agent.input key applied",
                     {{"source", "agent"}, {"action", "key"}, {"key", args[1]},
                      {"down", down}});

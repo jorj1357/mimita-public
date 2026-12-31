@@ -171,6 +171,15 @@ enum PacketType : uint8_t
     // scripts, kind 2 = script interaction targets. Presentation only;
     // the server owns activation and every server-context script.
     PACKET_LUAU_SNAPSHOT = 91,
+    // ── Luau client request (client -> server) ────────────────────────
+    // Bounded client-script request (kind 1 = map vote). The server
+    // validates the sender connection and active authority before applying.
+    PACKET_LUAU_CLIENT_REQUEST = 92,
+    // ── Luau session authority request / accepted result ──────────────
+    // Chunked client script request to the server session owner and the
+    // reliable server response addressed to the requesting player.
+    PACKET_LUAU_SESSION_REQUEST = 93,
+    PACKET_LUAU_SESSION_RESULT = 94,
 };
 
 
