@@ -1,4 +1,5 @@
 import { startYoutubeAnnouncements } from "./youtube-announcements.js"
+import { startYoutubeLiveAlerts } from "./youtube-live-alerts.js"
 import { mirrorBugReport } from "./bug-report-mirror.js"
 import dotenv from "dotenv"
 dotenv.config()
@@ -1654,6 +1655,7 @@ async function start() {
     }, 7000)
 
     startYoutubeAnnouncements()
+    startYoutubeLiveAlerts()
 
     app.listen(port, () => {
         const elapsed = Date.now() - startTime
