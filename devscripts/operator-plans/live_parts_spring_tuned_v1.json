@@ -1,0 +1,19 @@
+{
+  "schema_version": 1,
+  "id": "live_parts_spring_tuned_v1",
+  "description": "Connected physics spring tolerance proof on a light hanging sphere with tuned stiffness/damping and Play Test sampling.",
+  "steps": [
+    {"id":"template","command":"creator_template operator_live_parts_spring_20270101a gizmo-playground","expect":{"state_changed":["map-editor.create.applied"]},"visible":true,"timeout_seconds":35},
+    {"id":"make_support","command":"editor {\"request_id\":\"spring-support\",\"op\":\"world.create\",\"id\":\"spring_support\",\"shape\":\"box\",\"position\":[0,0,24],\"size\":[2,2,2],\"anchored\":true,\"density\":1000}","expect":{"consumed":["editor.request.completed"]},"timeout_seconds":12},
+    {"id":"make_bob","command":"editor {\"request_id\":\"spring-bob\",\"op\":\"world.create\",\"id\":\"spring_bob\",\"shape\":\"sphere\",\"position\":[0,0,16],\"size\":[0.5,0.5,0.5],\"anchored\":false,\"density\":10}","expect":{"consumed":["editor.request.completed"]},"timeout_seconds":12},
+    {"id":"att_support","command":"editor {\"request_id\":\"spring-att-s\",\"op\":\"world.create_child\",\"parent_kind\":\"block\",\"parent_id\":\"spring_support\",\"type\":\"Attachment\",\"id\":\"spring_support_att\",\"position\":[0,0,-1]}","expect":{"consumed":["editor.request.completed"]},"timeout_seconds":12},
+    {"id":"att_bob","command":"editor {\"request_id\":\"spring-att-b\",\"op\":\"world.create_child\",\"parent_kind\":\"block\",\"parent_id\":\"spring_bob\",\"type\":\"Attachment\",\"id\":\"spring_bob_att\",\"position\":[0,0,0.5]}","expect":{"consumed":["editor.request.completed"]},"timeout_seconds":12},
+    {"id":"connect_spring","command":"editor {\"request_id\":\"spring-connect\",\"op\":\"world.constraint_create\",\"id\":\"spring_main\",\"type\":\"spring\",\"from\":\"spring_support_att\",\"to\":\"spring_bob_att\",\"rest_length\":6.1,\"stiffness\":120,\"damping\":6}","expect":{"consumed":["editor.request.completed"]},"timeout_seconds":12},
+    {"id":"save","command":"editor {\"request_id\":\"spring-save\",\"op\":\"project.save\",\"title\":\"Spring tolerance proof\"}","expect":{"consumed":["editor.request.completed","editor.project.saved"]},"visible":true,"timeout_seconds":15},
+    {"id":"start_playtest","command":"agent.gui_button mapeditor_playtest_button click","expect":{"consumed":["map-editor.playtest.started"]},"visible":true,"screenshot_name":"spring_playtest_start","record_frames":10,"record_interval_seconds":0.3,"timeout_seconds":30},
+    {"id":"observe_a","command":"agent.input look 0 0","visible":true,"screenshot_name":"spring_playtest_a","record_frames":20,"record_interval_seconds":0.35,"timeout_seconds":12},
+    {"id":"observe_b","command":"agent.input look 0 0","visible":true,"screenshot_name":"spring_playtest_b","record_frames":20,"record_interval_seconds":0.35,"timeout_seconds":12},
+    {"id":"inspect","command":"editor {\"request_id\":\"spring-inspect\",\"op\":\"simulation.inspect\"}","expect":{"consumed":["editor.request.completed"]},"visible":true,"timeout_seconds":12},
+    {"id":"return","command":"mapeditor return","visible":true,"timeout_seconds":15}
+  ]
+}

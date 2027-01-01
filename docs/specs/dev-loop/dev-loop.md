@@ -1532,7 +1532,7 @@ building a larger scenario around it:
 | Adapter | Current owner path to trace | Minimum live-journal proof |
 |---|---|---|
 | `agent.move` | `src/main-systems.cpp` registration -> scheduled input -> `src/input/input-poll.cpp` -> fixed-tick application in `src/engine/engine-tick-net.cpp` -> movement state | request/dispatch, accepted axes and tick window, applied axes/tick, before/after position or velocity, then release after requested ticks |
-| `agent.aim` | command registration -> shared aim/camera owner -> player aim state | requested world target, accepted target, resulting direction/state and tick |
+| `agent.aim` | command registration -> shared aim/camera owner -> player aim state | requested world target, `requested_direction`, accepted target, resulting `camera_front`/`camera_position`/yaw/pitch and tick; invalid input emits `avatar.command.rejected` and leaves the previous aim state unchanged |
 | `agent.action` | command registration -> shared action-edge/input owner -> fixed-tick action handler | action name, accepted edge, consuming owner and result/state at the corresponding tick |
 | `agent.shoot` | command registration -> normal weapon input -> attack request -> authoritative server validation/result | equipped stable identity plus generation/revision, attempt, server accept/reject reason, ammo/cooldown/result; command acceptance alone is insufficient |
 | `agent.snapshot` | command registration -> state sampler -> StructuredLogger | labeled sample with tick and the fields needed by the scenario; it is observation, not proof that prior actions succeeded |
@@ -1615,6 +1615,7 @@ The implementation must therefore add bounded terminal evidence:
 | `terminal.command.unknown` | lookup failed | request ID, command name, build ID |
 | `terminal.command.completed` | handler returned | request ID, command name, success/failure, client tick |
 | `avatar.command.dispatch` | the agent adapter accepted validated arguments | request ID, normalized arguments |
+| `avatar.command.rejected` | the agent adapter rejected invalid arguments or blocked state | request ID, command, reason, raw arguments |
 | `avatar.command.assert` | the requested gameplay state was checked | request ID, assertion, expected, actual, tolerance, passed |
 
 All records must use the same request ID. The first absent event is the first
@@ -3820,3 +3821,23 @@ have been queued. Verify fragmented and greater-than-64-KiB messages, incomplete
 frames, and a live client snapshot when the daemon is available. A process can
 still be stopped by the OS. The watchdog and explicit recovery remain responsible
 for restoring the single daemon while preserving healthy game processes.
+
+## Decision log — agent.aim direction proof (2027-01-01)
+
+Decision: `agent.aim` is the shared camera/player aim adapter; validate finite
+arguments and reject a target at the camera position with
+`avatar.command.rejected` without mutating previous aim state, and record
+`requested_direction` plus camera position/front on its accepted events. Keep
+the existing `computeAim` owner as the single firing solution; CamForward uses
+normalized camera forward from the muzzle, and server attack events record the
+requested aim origin/direction on the existing `weapon.attack.received` and
+`weapon.attack.result` records so AI requested direction, client trace and
+server-authoritative result correlate by request ID. Rationale: the bug
+observed in run `20270101_052613` was uninitialized `AimSolution.direction` in
+the existing owner, not a missing AI aim path; a second aim owner would create
+divergent direction sources. Evidence/context: `issue-eb474eb43715`, context
+`ctx-ce23b4975590`. Agreed by: mimita-continuation (owner). Falsifiable check:
+rotated-camera, moving, and invalid-input operator runs show requested direction
+matches `weapon.attack.command.fired_direction`, local request `aim_dir`, and
+server received/result `aim_dir`, with server accepted/hit verdict agreeing
+with the client trace.

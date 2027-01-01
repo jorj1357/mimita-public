@@ -47,6 +47,40 @@ std::string trimCommandText(std::string text)
     return text.substr(first, last - first + 1);
 }
 
+// issue-eb1310e3795e: command evidence must stay inside the host 16 KB log
+// payload while preserving command name and correlation fields. Keep short
+// arguments verbatim and summarize oversized ones deterministically.
+nlohmann::json boundedTerminalArguments(const std::vector<std::string>& args)
+{
+    constexpr size_t kMaxArgChars = 256;
+    constexpr size_t kMaxTotalChars = 4096;
+    nlohmann::json out = nlohmann::json::array();
+    size_t used = 0;
+    for (const std::string& arg : args)
+    {
+        if (arg.size() <= kMaxArgChars && used + arg.size() <= kMaxTotalChars)
+        {
+            out.push_back(arg);
+            used += arg.size();
+            continue;
+        }
+        uint64_t hash = 1469598103934665603ull;
+        for (unsigned char c : arg)
+        {
+            hash ^= static_cast<uint64_t>(c);
+            hash *= 1099511628211ull;
+        }
+        char summary[160];
+        std::snprintf(summary, sizeof(summary),
+                      "<omitted %zu bytes fnv1a64=%016llx>",
+                      arg.size(), static_cast<unsigned long long>(hash));
+        const std::string text(summary);
+        out.push_back(text);
+        used += text.size();
+    }
+    return out;
+}
+
 uint32_t gNextBookmarkNumber = 1;
 
 struct RuntimeTickSnapshot {
@@ -870,7 +904,7 @@ void Terminal::executeInternal(const std::string& input, int aliasDepth) {
                         static_cast<uint32_t>(commandTicks.clientTick),
                         {{"request_id", mCurrentRequestId},
                          {"command", cmdName},
-                         {"arguments", safeArgs},
+                         {"arguments", boundedTerminalArguments(safeArgs)},
                          {"client_tick", commandTicks.clientTick}},
                         __FILE__, __LINE__, __func__);
                 }
@@ -932,7 +966,7 @@ void Terminal::executeInternal(const std::string& input, int aliasDepth) {
                         static_cast<uint32_t>(commandTicks.clientTick),
                         {{"request_id", mCurrentRequestId},
                          {"command", cmdName},
-                         {"arguments", args},
+                         {"arguments", boundedTerminalArguments(args)},
                          {"client_tick", commandTicks.clientTick}},
                         __FILE__, __LINE__, __func__);
                 }

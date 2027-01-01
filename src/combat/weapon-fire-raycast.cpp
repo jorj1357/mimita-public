@@ -62,9 +62,28 @@ AimSolution computeAim(
     const std::unordered_map<uint32_t, Player>* remotePlayers,
     std::unordered_map<uint32_t, Player>* remoteNpcs)
 {
-    AimSolution result;
+    // R-AIM-DIRECTION-01: every aim mode must produce a finite normalized
+    // direction. Start from the validated camera forward so CamForward (the
+    // agent.aim mode) never reads an uninitialized AimSolution.direction.
+    const auto safeNormalize = [](const glm::vec3& value,
+                                  const glm::vec3& fallback) -> glm::vec3 {
+        if (!std::isfinite(value.x) || !std::isfinite(value.y) ||
+            !std::isfinite(value.z) || glm::length(value) <= 0.001f)
+            return fallback;
+        const glm::vec3 normalized = glm::normalize(value);
+        if (!std::isfinite(normalized.x) || !std::isfinite(normalized.y) ||
+            !std::isfinite(normalized.z))
+            return fallback;
+        return normalized;
+    };
+    const glm::vec3 cameraForward =
+        safeNormalize(camera.front, glm::vec3(1.0f, 0.0f, 0.0f));
+    AimSolution result{};
     result.origin = muzzlePos;
+    result.direction = cameraForward;
+    result.aimPoint = muzzlePos + cameraForward * kMaxShotDistance;
     result.cameraDistance = kMaxShotDistance;
+    result.modeName = "unset";
 
     const GameplayConfig& cfg = GameplayConfig::instance();
     const GameplayAimMode mode = cfg.aimMode();
@@ -78,7 +97,7 @@ AimSolution computeAim(
         result.usesCameraTarget = true;
     } else if (mode == GameplayAimMode::Farpoint) {
         float farDist = cfg.farpointDistance();
-        result.aimPoint = camera.pos + camera.front * farDist;
+        result.aimPoint = camera.pos + cameraForward * farDist;
         result.cameraDistance = farDist;
         result.modeName = "farpoint";
         result.cameraHitKind = AimHitKind::None;
@@ -87,7 +106,8 @@ AimSolution computeAim(
         // Beam travels exactly along camera forward from the muzzle, parallel to
         // the camera. It never aims at the crosshair/world point; world and entity
         // collision still run in collideBeam (usesCameraTarget = false).
-        result.aimPoint = camera.pos + camera.front * kMaxShotDistance;
+        result.direction = cameraForward;
+        result.aimPoint = camera.pos + cameraForward * kMaxShotDistance;
         result.cameraDistance = kMaxShotDistance;
         result.modeName = "camforward";
         result.cameraHitKind = AimHitKind::None;
@@ -96,15 +116,14 @@ AimSolution computeAim(
         // The weapon is a physical object: it always shoots along its own barrel
         // forward (the gun's real transform direction), never at the crosshair or
         // along the camera line. World and entity collision run normally.
-        result.direction = glm::length(weaponForward) > 0.001f
-            ? glm::normalize(weaponForward) : camera.front;
+        result.direction = safeNormalize(weaponForward, cameraForward);
         result.aimPoint = muzzlePos + result.direction * kMaxShotDistance;
         result.cameraDistance = kMaxShotDistance;
         result.modeName = "physical";
         result.cameraHitKind = AimHitKind::None;
         result.usesCameraTarget = false;
     } else {
-        result.aimPoint = camera.pos + camera.front * kMaxShotDistance;
+        result.aimPoint = camera.pos + cameraForward * kMaxShotDistance;
         result.modeName = "world_hit";
         result.cameraHitKind = AimHitKind::None;
         result.usesCameraTarget = false;
@@ -112,13 +131,12 @@ AimSolution computeAim(
 
     if (mode == GameplayAimMode::CamForward || mode == GameplayAimMode::Physical) {
         // 1:1 along the weapon/camera look direction, full 3D, never aimed at a point.
-        if (glm::length(result.direction) <= 0.001f)
-            result.direction = camera.front;
+        result.direction = safeNormalize(result.direction, cameraForward);
     } else {
         glm::vec3 direction = result.aimPoint - muzzlePos;
         if (glm::length(direction) <= 0.001f)
-            direction = camera.front;
-        result.direction = glm::normalize(direction);
+            direction = cameraForward;
+        result.direction = safeNormalize(direction, cameraForward);
     }
     return result;
 }
@@ -169,6 +187,7 @@ AimTarget computeAimTarget(
     for (Npc& npc : npcs.all()) {
         if (npc.body.currentHp <= 0) continue;
         for (const PhysicalBodyPart& part : npc.body.geometry().physicalBody.parts) {
+            if (part.collider.triangles.empty()) continue;
             glm::vec3 localCenter = (part.collider.localMin + part.collider.localMax) * 0.5f;
             glm::vec3 center = glm::vec3(part.worldTransform * glm::vec4(localCenter, 1.0f));
             glm::vec3 half = glm::max((part.collider.localMax - part.collider.localMin) * 0.5f, glm::vec3(0.12f));
@@ -196,6 +215,7 @@ AimTarget computeAimTarget(
                 continue;
             const_cast<Player&>(remote).updateModelWorldTransforms();
             for (const PhysicalBodyPart& part : remote.geometry().physicalBody.parts) {
+                if (part.collider.triangles.empty()) continue;
                 glm::vec3 localCenter = (part.collider.localMin + part.collider.localMax) * 0.5f;
                 glm::vec3 center = glm::vec3(part.worldTransform * glm::vec4(localCenter, 1.0f));
                 glm::vec3 half = glm::max((part.collider.localMax - part.collider.localMin) * 0.5f, glm::vec3(0.12f));
@@ -219,6 +239,7 @@ AimTarget computeAimTarget(
                 continue;
             remote.updateModelWorldTransforms();
             for (const PhysicalBodyPart& part : remote.geometry().physicalBody.parts) {
+                if (part.collider.triangles.empty()) continue;
                 glm::vec3 localCenter = (part.collider.localMin + part.collider.localMax) * 0.5f;
                 glm::vec3 center = glm::vec3(part.worldTransform * glm::vec4(localCenter, 1.0f));
                 glm::vec3 half = glm::max((part.collider.localMax - part.collider.localMin) * 0.5f, glm::vec3(0.12f));
@@ -389,6 +410,7 @@ BeamCollisionResult collideBeam(
             if (npc.body.currentHp <= 0) continue;
             npc.body.updateModelWorldTransforms();
             for (const PhysicalBodyPart& part : npc.body.geometry().physicalBody.parts) {
+                if (part.collider.triangles.empty()) continue;
                 glm::vec3 localCenter = (part.collider.localMin + part.collider.localMax) * 0.5f;
                 glm::vec3 center = glm::vec3(part.worldTransform * glm::vec4(localCenter, 1.0f));
                 glm::vec3 half = glm::max((part.collider.localMax - part.collider.localMin) * 0.5f, glm::vec3(0.12f));
@@ -430,6 +452,7 @@ BeamCollisionResult collideBeam(
             if (remote.geometry().physicalBody.parts.empty()) continue;
             const_cast<Player&>(remote).updateModelWorldTransforms();
             for (const PhysicalBodyPart& part : remote.geometry().physicalBody.parts) {
+                if (part.collider.triangles.empty()) continue;
                 glm::vec3 localCenter = (part.collider.localMin + part.collider.localMax) * 0.5f;
                 glm::vec3 center = glm::vec3(part.worldTransform * glm::vec4(localCenter, 1.0f));
                 glm::vec3 half = glm::max((part.collider.localMax - part.collider.localMin) * 0.5f, glm::vec3(0.12f));
@@ -484,6 +507,7 @@ BeamCollisionResult collideBeam(
             remote.updateModelWorldTransforms();
             auto traceParts = [&](const std::vector<PhysicalBodyPart>& parts) {
                 for (const PhysicalBodyPart& part : parts) {
+                    if (part.collider.triangles.empty()) continue;
                     glm::vec3 localCenter = (part.collider.localMin + part.collider.localMax) * 0.5f;
                     glm::vec3 center = glm::vec3(part.worldTransform * glm::vec4(localCenter, 1.0f));
                     glm::vec3 half = glm::max((part.collider.localMax - part.collider.localMin) * 0.5f, glm::vec3(0.12f));
@@ -614,6 +638,7 @@ BeamCollisionResult collideBeam(
         const_cast<Player*>(targetPlayer)->updateModelWorldTransforms();
         auto traceParts = [&](const std::vector<PhysicalBodyPart>& parts) {
             for (const PhysicalBodyPart& part : parts) {
+                if (part.collider.triangles.empty()) continue;
                 glm::vec3 localCenter = (part.collider.localMin + part.collider.localMax) * 0.5f;
                 glm::vec3 center = glm::vec3(part.worldTransform * glm::vec4(localCenter, 1.0f));
                 glm::vec3 half = glm::max((part.collider.localMax - part.collider.localMin) * 0.5f, glm::vec3(0.12f));

@@ -829,3 +829,133 @@ enter Play Test, observe collisions, and verify the result.
 Continue through routine implementation and testing autonomously.
 Ask me only when a genuine product decision is needed.
 ```
+
+## Attempt
+
+### 2027-01-01T00:57:49.479Z — plan-parts-live
+
+Source: build (build-request-fc1879da1f53:requested)
+Hypothesis: Exact authored shape picking, stable authored dynamic Part identity/gating, exact shape dynamic render/collision
+Result: unknown
+Files: src/map/map-authored-geometry.h, src/map/map-authored-geometry.cpp, src/mapeditor/map-editor.cpp, src/physics/physical-entity.h, src/physics/physical-entity.cpp, src/editor/creative-authoring.cpp, docs/specs/entity-editor/entity-editor.md
+Build: build-request-fc1879da1f53 generation=0
+Run: 
+Next: wait for build approval and publish
+
+## Agent suggestion
+
+### 2027-01-01T00:58:33.424Z — plan-parts-live
+
+Confirmed 2027-01-01: authored block pick used rayOBB for every shape; fixed to AABB broadphase + shared buildAuthoredBlockWorldTriangles/mapBooleanTriangles exact raycast. Confirmed dynamic path converted every non-sphere block to PhysicalEntityShape::Box and ran during editor preview, creating a duplicate generated crate body; fixed to gate on active simulation, TriangleMesh with shared local triangles, stable persistenceId authored-block:<id>, same runtime body id updated on authored transform/size edits, and mesh rendering. Spec R-MAP-EDITOR-LIVE-PART-01 added. Build request build-request-fc1879da1f53 waiting behind active creator-authoring build.
+
+## User context
+
+### 2027-01-01T00:58:49.717Z — plan-parts-live
+
+<!-- user-context:ctx-c1add7e4095c -->
+Context: `ctx-c1add7e4095c`
+Source reference: `ses_d315055e4ffewh4M29vessV7ju:msg_2cebb18d10015lOFgkNWyiypN2`
+
+```text
+Proceed with implementation using the proposed plan. Start with exact-shape picking, then live transforms and stable unanchoring. Coordinate shared files with active agents. Prove connected physics using a real hanging assembly, screenshots, clips, tick measurements and two-client evidence. Fix confirmed failures and rerun through the existing dev-loop.
+```
+
+## Attempt
+
+### 2027-01-01T01:03:09.335Z — plan-parts-live
+
+Source: build (build-request-bd369d02c78e:requested)
+Hypothesis: Exact authored shape picking, stable authored dynamic Part identity/gating, exact shape dynamic render/collision, mirrored shape identity
+Result: unknown
+Files: src/map/map-authored-geometry.h, src/map/map-authored-geometry.cpp, src/mapeditor/map-editor.cpp, src/physics/physical-entity.h, src/physics/physical-entity.cpp, src/editor/creative-authoring.cpp, src/network/multiplayer-physical-entities.cpp, docs/specs/entity-editor/entity-editor.md
+Build: build-request-bd369d02c78e generation=0
+Run: 
+Next: wait for build approval and publish
+
+## Attempt
+
+### 2027-01-01T01:23:50.161Z — plan-parts-live
+
+Source: build (build-request-3b0ca8e14f7d:requested)
+Hypothesis: Fix listen-host duplicate authored mirror, return-transition stray spawn, shared inspector rotation/scale events
+Result: unknown
+Files: src/mapeditor/map-editor.cpp, src/editor/creative-authoring.cpp, src/network/multiplayer-physical-entities.cpp
+Build: build-request-3b0ca8e14f7d generation=0
+Run: 
+Next: wait for build approval and publish
+
+## Attempt
+
+### 2027-01-01T01:56:11.280Z — plan-parts-live
+
+Source: build (build-request-9aed61949782:requested)
+Hypothesis: Replicate authored Part compact shape descriptor so late-joining clients build exact mirrors before map snapshot
+Result: unknown
+Files: src/editor/creative-authoring.cpp, src/network/multiplayer-physical-entities.cpp
+Build: build-request-9aed61949782 generation=0
+Run: 
+Next: wait for build approval and publish
+
+## Attempt
+
+### 2027-01-01T02:17:35.089Z — plan-parts-live
+
+Source: build (build-request-e0e6c983f26d:requested)
+Hypothesis: Replicate authored id/shape for box/sphere, skip listen-host duplicates for all shapes
+Result: unknown
+Files: src/editor/creative-authoring.cpp, src/network/multiplayer-physical-entities.cpp, src/network/physical-entity-replication.cpp
+Build: build-request-e0e6c983f26d generation=0
+Run: 
+Next: wait for build approval and publish
+
+## Agent suggestion
+
+### 2027-01-01T02:26:47.802Z — plan-parts-live
+
+2027-01-01 proof: generation 1787 two-client run 20270101_022303: host exactly 4 authored bodies (cone/cylinder/sphere/box) no duplicates, client-02 4 authored mirrors persistence authored-block:<id> triangles 64/60/0/12, position diffs 0.00056/0.00056/0.02836/0.00000 m; clips docs/evidence/live-parts/20270101-022303-two-client-*.mp4. Single-client gen 1784 run 20270101_014004: real UI cone edits pos [0,0,8] rot30 scale[1.5,2.5,4], non-finite rejected, Play Test cone TriangleMesh fell from [0,0,8] to settled [0.804,-1.023,2.732], probe re-anchor wrote_back_pose=true then re-unanchor respawned same authored id; hanging rope/rod/spring/point finite (rope 8.014-8.019, rod max err .0202, point settled .00486). Picking run 20270101_014739: click (472,333) inside AABB corner miss, (515,380) surface hit pick_cone dist 6.493. Evidence docs/evidence/live-parts/20270101-live-parts-physics-proof.md. Human visual review open; spring heavy-load settled range 0.17 m not claimed; Boolean/profile late-join mirrors need map config.
+
+## Agent suggestion
+
+### 2027-01-01T02:26:59.363Z — plan-parts-live
+
+Build postmortem action (gate 6): gen 1784 attempt game-dll-20270101T012909419917Z-dbd295 compiled 53 TUs with slowest map-editor.cpp 119.2s, creative-authoring.cpp 77.4s, physical-entity.cpp 76.0s; max per-TU queue wait 534s under concurrent creator-authoring build; peak CPU 100%, min free RAM 427MB. Gen 1787 attempt game-dll-20270101T021856174641Z-665511 took 601s against 45s expectation, compile 516.6s under host contention. Suggestion: avoid parallel whole-game builds, reduce map-editor/creative-authoring include cost in a separate slice; no source fix in this task because compile timing is not the functional defect.
+
+## Context
+
+### 2027-01-01T02:27:10.319Z — plan-parts-live
+
+paths: ['src/map/map-authored-geometry.h', 'src/map/map-authored-geometry.cpp', 'src/mapeditor/map-editor.cpp', 'src/editor/creative-authoring.cpp', 'src/physics/physical-entity.h', 'src/physics/physical-entity.cpp', 'src/network/multiplayer-physical-entities.cpp', 'src/network/physical-entity-replication.cpp', 'docs/specs/entity-editor/entity-editor.md']
+related_build: generation 1787 final; 1784 single-client/picking
+related_run: 20270101_022303
+evidence: {'text': 'docs/evidence/live-parts/20270101-live-parts-physics-proof.md'}
+proof_expectation: Single-client real UI cone edits, non-finite rejection, Play Test gravity/rest, probe re-anchor writeback and re-unanchor stable id; real-click cone corner miss and surface hit; hanging rope/rod/spring/point finite and within rope/rod/point tolerances; two-client four authored mirrors matching within 0.03m. Human visual review open.
+
+## Attempt
+
+### 2027-01-01T02:35:29.287Z — plan-parts-live
+
+Source: build (build-request-5bed5166efc2:requested)
+Hypothesis: Defer late-join authored spawns until map config and clear authored preview before playtest shutdown
+Result: unknown
+Files: src/network/multiplayer-context.h, src/network/multiplayer-context.cpp, src/network/multiplayer-physical-entities.cpp, src/mapeditor/map-editor.cpp
+Build: build-request-5bed5166efc2 generation=0
+Run: 
+Next: wait for build approval and publish
+
+## Attempt
+
+### 2027-01-01T02:55:44.643Z — plan-parts-live
+
+Source: build (build-request-5e7646a649b1:requested)
+Hypothesis: Defer late-join authored spawns until map config, clear authored preview before shutdown; refreshed stale packet ledger
+Result: unknown
+Files: src/network/multiplayer-context.h, src/network/multiplayer-context.cpp, src/network/multiplayer-physical-entities.cpp, src/mapeditor/map-editor.cpp, config/hot-reload/packet-ledger.json
+Build: build-request-5e7646a649b1 generation=0
+Run: 
+Next: wait for build approval and publish
+
+## Agent suggestion
+
+### 2027-01-01T04:03:26.723Z — plan-parts-live
+
+2027-01-01 gap closure: gen 1787 run 20270101_023641 dynamic world.transform during Play Test updated same runtime body id dyn_part=2 in place (mass 320->1080, updated event, no duplicate); tuned spring 216 samples 73 reversals settled range 0.0321m <=0.05; gen 1788 run 20270101_033423 shutdown race fixed (no spawn between network-shutdown and listen-server-stop resets) and late-join Boolean block boolean_d303... deferred then mirrors after map config with local_triangles=28 and authored persistence id. Evidence docs/evidence/live-parts/20270101-033423-*.json and 20270101-023641-targeted-measure.json.

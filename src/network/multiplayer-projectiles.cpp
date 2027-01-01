@@ -424,6 +424,8 @@ bool playerSplashBodyPoint(const Player& p, const glm::vec3& blast, glm::vec3& o
         {
             if (count >= 16)
                 break;
+            if (part.collider.triangles.empty())
+                continue;
             const glm::vec3 localCenter =
                 (part.collider.localMin + part.collider.localMax) * 0.5f;
             boxes[count].center =

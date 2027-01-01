@@ -1343,6 +1343,14 @@ bool runActorTriangleCollisionStep(
     // griever's spike ball) has its geometry in extraParts.
     if (player.geometry().physicalBody.parts.empty() && player.geometry().physicalBody.extraParts.empty())
         return false;
+    bool hasBodyTriangles = false;
+    for (const PhysicalBodyPart& part : player.geometry().physicalBody.parts)
+        if (!part.collider.triangles.empty()) { hasBodyTriangles = true; break; }
+    if (!hasBodyTriangles)
+        for (const PhysicalBodyPart& part : player.geometry().physicalBody.extraParts)
+            if (!part.collider.triangles.empty()) { hasBodyTriangles = true; break; }
+    if (!hasBodyTriangles)
+        return false;
 
     const auto stepStart = std::chrono::steady_clock::now();
     const GroundState groundBeforeSolve = player.ground;

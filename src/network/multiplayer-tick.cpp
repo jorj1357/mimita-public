@@ -27,6 +27,7 @@
 #include "network/schema/packet-gamemode.h"
 #include "network/schema/packet-common.h"
 #include "network/schema/packet-combat.h"
+#include "entities/luau-rig-replication.h"
 #include "ragdoll/ragdoll-replication.h"
 #include "network/schema/packet-chat.h"
 #include "network/schema/packet-avatar.h"
@@ -421,22 +422,25 @@ void processMapConfigSnapshotPacket(
     assembly = MultiplayerContext::MapConfigSnapshotAssembly{};
 }
 
-// R-LUAU-PROMPT-01 / R-LUAU-REMOTE-01 receive side. Assembly state is
+// R-LUAU-PROMPT-01 / R-LUAU-REMOTE-01 receive side. Reassembly state is
 // file-static (one client context per process) so multiplayer-context.h
 // does not change. Mirrors processMapConfigSnapshotPacket validation.
+// issue-968b4a30abcf: snapshot kinds may interleave on map-ready and reliable
+// chunks may be retransmitted; keep one bounded incomplete assembly per kind
+// and count unique byte coverage so a kind cannot be superseded by another
+// kind or completed early by duplicates.
 struct LuauSnapshotAssembly
 {
-    bool active = false;
-    uint8_t kind = 0;
     uint32_t eventSessionId = 0;
     uint64_t revision = 0;
     uint64_t contentHash = 0;
     uint32_t totalBytes = 0;
     uint32_t receivedBytes = 0;
     std::string bytes;
+    std::vector<uint8_t> receivedBits;
 };
 
-LuauSnapshotAssembly gLuauSnapshotAssembly;
+std::map<uint8_t, LuauSnapshotAssembly> gLuauSnapshotAssemblies;
 
 void applyCompletedLuauSnapshot(MultiplayerContext& ctx, uint8_t kind,
                                 uint64_t revision,
@@ -589,45 +593,64 @@ void processLuauSnapshotPacket(MultiplayerContext& ctx,
             __FILE__, __LINE__, __FUNCTION__);
         return;
     }
-    LuauSnapshotAssembly& assembly = gLuauSnapshotAssembly;
-    const bool sameSnapshot =
-        assembly.active && assembly.kind == packet.snapshotKind &&
-        assembly.eventSessionId == packet.eventSessionId &&
-        assembly.revision == packet.revision &&
-        assembly.contentHash == packet.contentHash &&
-        assembly.totalBytes == totalBytes;
-    if (!sameSnapshot)
+    auto& assemblies = gLuauSnapshotAssemblies;
+    auto found = assemblies.find(packet.snapshotKind);
+    if (found != assemblies.end())
     {
-        if (assembly.active)
+        LuauSnapshotAssembly& existing = found->second;
+        const bool sameSnapshot =
+            existing.eventSessionId == packet.eventSessionId &&
+            existing.revision == packet.revision &&
+            existing.contentHash == packet.contentHash &&
+            existing.totalBytes == totalBytes;
+        if (!sameSnapshot)
         {
             StructuredLogger::instance().writeEvent(
                 StructuredCategory::World, StructuredLevel::Important,
                 "luau.snapshot.superseded", "client",
                 "newer luau snapshot replaced an incomplete one", ctx.tick,
                 {{"kind", static_cast<int>(packet.snapshotKind)},
-                 {"old_hash", assembly.contentHash},
-                 {"new_hash", packet.contentHash}},
+                 {"old_hash", existing.contentHash},
+                 {"new_hash", packet.contentHash},
+                 {"old_revision", existing.revision},
+                 {"new_revision", packet.revision}},
                 __FILE__, __LINE__, __FUNCTION__);
+            assemblies.erase(found);
+            found = assemblies.end();
         }
-        assembly = LuauSnapshotAssembly{};
-        assembly.active = true;
-        assembly.kind = packet.snapshotKind;
-        assembly.eventSessionId = packet.eventSessionId;
-        assembly.revision = packet.revision;
-        assembly.contentHash = packet.contentHash;
-        assembly.totalBytes = totalBytes;
-        assembly.bytes.assign(totalBytes, 0);
     }
+    if (found == assemblies.end())
+    {
+        LuauSnapshotAssembly fresh;
+        fresh.eventSessionId = packet.eventSessionId;
+        fresh.revision = packet.revision;
+        fresh.contentHash = packet.contentHash;
+        fresh.totalBytes = totalBytes;
+        fresh.bytes.assign(totalBytes, '\0');
+        fresh.receivedBits.assign((totalBytes + 7u) / 8u, 0u);
+        found = assemblies.emplace(packet.snapshotKind, std::move(fresh)).first;
+    }
+    LuauSnapshotAssembly& assembly = found->second;
     std::memcpy(assembly.bytes.data() + packet.offset, packet.data,
                 chunkBytes);
-    assembly.receivedBytes += chunkBytes;
+    for (uint32_t i = packet.offset;
+         i < packet.offset + chunkBytes; ++i)
+    {
+        uint8_t& bits = assembly.receivedBits[i >> 3];
+        const uint8_t mask = static_cast<uint8_t>(1u << (i & 7u));
+        if ((bits & mask) == 0)
+        {
+            bits |= mask;
+            ++assembly.receivedBytes;
+        }
+    }
     if (assembly.receivedBytes < assembly.totalBytes)
         return;
     const std::string jsonText = assembly.bytes;
     const uint64_t actualHash = mapConfigContentHash(jsonText);
-    const uint8_t kind = assembly.kind;
+    const uint8_t kind = packet.snapshotKind;
     const uint64_t revision = assembly.revision;
-    assembly = LuauSnapshotAssembly{};
+    assemblies.erase(found);
     if (actualHash != packet.contentHash)
     {
         StructuredLogger::instance().writeEvent(
@@ -2303,6 +2326,8 @@ void mpTick(MultiplayerContext& ctx, const std::string& playerName, float dt, co
             ctx.approvedLocalName = welcome->approvedName;
             ctx.reconnectToken = welcome->reconnectToken;
             ctx.reliableEventSessionId = welcome->reliableEventSessionId;
+            // A new session cannot complete chunks from the previous one.
+            gLuauSnapshotAssemblies.clear();
             ctx.requiredMapId = welcome->mapId;
             ctx.transformEpoch = welcome->header.transformEpoch;
             ctx.nextMovementSequence = 1;
@@ -3695,57 +3720,98 @@ void mpTick(MultiplayerContext& ctx, const std::string& playerName, float dt, co
             if (rs->ownerPlayerId != ctx.localPlayerId ||
                 rs->mode == RAGDOLL_NET_LUAU)
             {
-                RagdollReplicationPose pose;
-                pose.active = rs->active != 0;
-                pose.mode = rs->mode;
-                pose.sourceTick = rs->sourceTick;
-                pose.serverTick = rs->header.tick;
-                pose.ownershipRevision = rs->ownershipRevision;
-                pose.ownedMask = rs->ownedMask;
-                pose.rootPosition = {rs->rootX, rs->rootY, rs->rootZ};
-                pose.rootYaw = rs->rootYaw;
-                pose.count = rs->count > 6 ? 6 : rs->count;
-                for (int i = 0; i < pose.count; ++i) {
-                    pose.limbs[i].position =
-                        {rs->limbs[i].px, rs->limbs[i].py, rs->limbs[i].pz};
-                    pose.limbs[i].orientation = glm::normalize(glm::quat(
-                        rs->limbs[i].qw, rs->limbs[i].qx,
-                        rs->limbs[i].qy, rs->limbs[i].qz));
-                    pose.limbs[i].hitCenter =
-                        {rs->limbs[i].hx, rs->limbs[i].hy, rs->limbs[i].hz};
-                    pose.limbs[i].hitHalf =
-                        {rs->limbs[i].hhx, rs->limbs[i].hhy, rs->limbs[i].hhz};
+                const bool luauMode = rs->mode == RAGDOLL_NET_LUAU;
+                const std::uint8_t chunkIndex = header->reserved;
+                const int totalCount = luauMode
+                    ? static_cast<int>(std::min<int>(rs->count, kMaxLuauRigParts))
+                    : static_cast<int>(rs->count > 6 ? 6 : rs->count);
+                if (luauMode && rs->active != 0 && totalCount > 0) {
+                    const int base = static_cast<int>(chunkIndex) *
+                                     kLuauRigPartsPerChunk;
+                    const int available = std::max(
+                        0, std::min(kLuauRigPartsPerChunk,
+                                    totalCount - base));
+                    if (chunkIndex * kLuauRigPartsPerChunk < totalCount &&
+                        available > 0) {
+                        LuauRigLimbPose chunkLimbs[kLuauRigPartsPerChunk]{};
+                        for (int i = 0; i < available; ++i) {
+                            chunkLimbs[i].translation =
+                                {rs->limbs[i].px, rs->limbs[i].py,
+                                 rs->limbs[i].pz};
+                            chunkLimbs[i].orientation = glm::normalize(glm::quat(
+                                rs->limbs[i].qw, rs->limbs[i].qx,
+                                rs->limbs[i].qy, rs->limbs[i].qz));
+                            chunkLimbs[i].scale =
+                                {rs->limbs[i].hx, rs->limbs[i].hy,
+                                 rs->limbs[i].hz};
+                        }
+                        LuauRigReplication::acceptChunk(
+                            rs->ownerPlayerId, chunkIndex,
+                            static_cast<std::uint8_t>(totalCount),
+                            rs->sourceTick, rs->header.tick,
+                            rs->ownershipRevision, rs->ownedMask,
+                            chunkLimbs, available);
+                    }
                 }
-                if (rs->mode == RAGDOLL_NET_LUAU &&
-                    rs->ownerPlayerId == ctx.localPlayerId) {
-                    const std::uint32_t mask = pose.ownedMask != 0
-                        ? pose.ownedMask
-                        : (pose.count >= kRagdollLimbCount
-                            ? 0x3fu : ((1u << pose.count) - 1u));
-                    LuauAnim::noteReplicatedLocalOwnership(
-                        pose.active, mask, pose.count);
-                }
-                ctx.remoteRagdoll[rs->ownerPlayerId].push(pose, (double)nowMs());
-                if (rs->mode == RAGDOLL_NET_LUAU)
-                {
-                    static std::unordered_map<uint32_t, uint32_t> lastLogTick;
-                    uint32_t& logged = lastLogTick[rs->ownerPlayerId];
-                    if (logged == 0 || ctx.tick >= logged + 60u)
+                // Chunk 0 carries the legacy six-limb view used by ownership
+                // gating and first-six presentation; extension chunks only feed
+                // the full-rig buffer.
+                if (!luauMode || chunkIndex == 0) {
+                    RagdollReplicationPose pose;
+                    pose.active = rs->active != 0;
+                    pose.mode = rs->mode;
+                    pose.sourceTick = rs->sourceTick;
+                    pose.serverTick = rs->header.tick;
+                    pose.ownershipRevision = rs->ownershipRevision;
+                    pose.ownedMask = rs->ownedMask;
+                    pose.rootPosition = {rs->rootX, rs->rootY, rs->rootZ};
+                    pose.rootYaw = rs->rootYaw;
+                    pose.count = static_cast<uint8_t>(
+                        totalCount > 6 ? 6 : totalCount);
+                    for (int i = 0; i < pose.count; ++i) {
+                        pose.limbs[i].position =
+                            {rs->limbs[i].px, rs->limbs[i].py, rs->limbs[i].pz};
+                        pose.limbs[i].orientation = glm::normalize(glm::quat(
+                            rs->limbs[i].qw, rs->limbs[i].qx,
+                            rs->limbs[i].qy, rs->limbs[i].qz));
+                        pose.limbs[i].hitCenter =
+                            {rs->limbs[i].hx, rs->limbs[i].hy, rs->limbs[i].hz};
+                        pose.limbs[i].hitHalf =
+                            {rs->limbs[i].hhx, rs->limbs[i].hhy, rs->limbs[i].hhz};
+                    }
+                    if (luauMode && rs->ownerPlayerId == ctx.localPlayerId) {
+                        const std::uint32_t count = static_cast<std::uint32_t>(
+                            totalCount > 0 ? totalCount : pose.count);
+                        const std::uint32_t mask = pose.ownedMask != 0
+                            ? pose.ownedMask
+                            : (count >= 32
+                                ? 0xffffffffu : ((1u << count) - 1u));
+                        LuauAnim::noteReplicatedLocalOwnership(
+                            pose.active, mask, count);
+                    }
+                    ctx.remoteRagdoll[rs->ownerPlayerId].push(pose, (double)nowMs());
+                    if (luauMode)
                     {
-                        logged = ctx.tick == 0 ? 1u : ctx.tick;
-                        StructuredLogger::instance().writeEvent(
-                            StructuredCategory::Avatar, StructuredLevel::Important,
-                            "luau.pose.received", std::to_string(rs->ownerPlayerId),
-                            "client received server-authored Luau limb pose",
-                            ctx.tick,
-                            {{"actor_id", rs->ownerPlayerId},
-                             {"source_tick", rs->sourceTick},
-                             {"server_tick", pose.serverTick},
-                             {"ownership_revision", pose.ownershipRevision},
-                             {"owned_mask", pose.ownedMask},
-                             {"limb_count", pose.count},
-                             {"mode", rs->mode},
-                             {"active", pose.active}});
+                        static std::unordered_map<uint32_t, uint32_t> lastLogTick;
+                        uint32_t& logged = lastLogTick[rs->ownerPlayerId];
+                        if (logged == 0 || ctx.tick >= logged + 60u)
+                        {
+                            logged = ctx.tick == 0 ? 1u : ctx.tick;
+                            StructuredLogger::instance().writeEvent(
+                                StructuredCategory::Avatar, StructuredLevel::Important,
+                                "luau.pose.received", std::to_string(rs->ownerPlayerId),
+                                "client received server-authored Luau limb pose",
+                                ctx.tick,
+                                {{"actor_id", rs->ownerPlayerId},
+                                 {"source_tick", rs->sourceTick},
+                                 {"server_tick", pose.serverTick},
+                                 {"ownership_revision", pose.ownershipRevision},
+                                 {"owned_mask", pose.ownedMask},
+                                 {"limb_count", totalCount},
+                                 {"wire_count", pose.count},
+                                 {"mode", rs->mode},
+                                 {"active", pose.active}});
+                        }
                     }
                 }
             }

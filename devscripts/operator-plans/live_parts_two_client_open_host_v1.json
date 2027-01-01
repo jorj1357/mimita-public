@@ -1,0 +1,9 @@
+{
+  "schema_version": 1,
+  "id": "live_parts_two_client_open_host_v1",
+  "description": "Open the saved live-parts hanging assembly project and start Play Test listen server for two-client comparison.",
+  "steps": [
+    {"id":"open_saved_project","command":"mapeditor open operator_live_parts_assembly_final_20270101","expect":{"consumed":["world-project.opened"]},"visible":true,"screenshot_name":"assembly_reopened","timeout_seconds":20},
+    {"id":"host_start_playtest","command":"agent.gui_button mapeditor_playtest_button click","expect":{"consumed":["map-editor.playtest.started"]},"visible":true,"screenshot_name":"host_playtest_started","record_frames":8,"record_interval_seconds":0.3,"timeout_seconds":30}
+  ]
+}

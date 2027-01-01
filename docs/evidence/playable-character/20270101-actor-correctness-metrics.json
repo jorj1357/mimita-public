@@ -1,0 +1,244 @@
+{
+  "single_run": "20270101_013103",
+  "single_generation": 1783,
+  "single_dll_sha256": "d224a040159e942e285520c9eaeab779889d9fe435efd55304ab420e54273196",
+  "single": {
+    "operator_status": "complete",
+    "operator_steps": 42,
+    "binds": 11,
+    "bind_last": [
+      51978,
+      "2027-01-01T01:33:12.463Z",
+      "client_local_player",
+      8,
+      [
+        "antenna",
+        "ghost_hat",
+        "head",
+        "leftArm",
+        "leftLeg",
+        "rightArm",
+        "rightLeg",
+        "torso"
+      ]
+    ],
+    "cosmetic_renders": 10,
+    "cosmetic_last_wall": "2027-01-01T01:32:07.237Z",
+    "bind_first_wall": "2027-01-01T01:32:07.745Z",
+    "claim_events": 1,
+    "pose_events": 61,
+    "rig_pose_events": 55,
+    "first6_pose_events": 650,
+    "luau_pose_received": 41,
+    "stable_position_windows_ge_5s": [
+      [
+        120,
+        1020,
+        [
+          12.161,
+          -12,
+          2.31
+        ],
+        930
+      ]
+    ],
+    "pose_positions": [
+      [
+        990,
+        12.161,
+        -12,
+        2.31
+      ],
+      [
+        1020,
+        12.161,
+        -12,
+        2.31
+      ],
+      [
+        1050,
+        12.162,
+        -11.839,
+        2.31
+      ],
+      [
+        1200,
+        12.162,
+        -11.839,
+        2.31
+      ],
+      [
+        1290,
+        12.164,
+        -11.678,
+        2.31
+      ],
+      [
+        1500,
+        12.164,
+        -11.678,
+        2.31
+      ],
+      [
+        1530,
+        12.164,
+        -13.654,
+        2.31
+      ],
+      [
+        1650,
+        12.164,
+        -26.994,
+        2.31
+      ],
+      [
+        1830,
+        12.164,
+        -26.994,
+        2.31
+      ]
+    ],
+    "tool_use": [
+      {
+        "tick": 1028,
+        "amount": 40,
+        "effect": "wound",
+        "health_after": 60,
+        "health_before": 100,
+        "player": 1,
+        "sequence": 1,
+        "tool": "primitive_pulse"
+      },
+      {
+        "tick": 1261,
+        "amount": 25,
+        "effect": "heal",
+        "health_after": 85,
+        "health_before": 60,
+        "player": 1,
+        "sequence": 2,
+        "tool": "primitive_pulse"
+      }
+    ]
+  },
+  "two_client_run": "20270101_020804",
+  "two_client_generation": 1785,
+  "two_client_dll_sha256": "fdf3577a9588cb8c0f53fde3c7bd755bff114f68084d8b823ec75430c3f74140",
+  "two_client": {
+    "operator_status": "complete",
+    "operator_steps": 11,
+    "client01_binds": 4,
+    "client01_bind_sources": [
+      "client_local_player",
+      "client_remote_player"
+    ],
+    "client02_bind": [
+      "2027-01-01T02:09:22.256Z",
+      "client_local_player",
+      8,
+      [
+        "antenna",
+        "ghost_hat",
+        "head",
+        "leftArm",
+        "leftLeg",
+        "rightArm",
+        "rightLeg",
+        "torso"
+      ]
+    ],
+    "client02_join": {
+      "server_address": "127.0.0.1:24567",
+      "assigned_player_id": 2,
+      "server_run_id": "20270101_020804",
+      "required_map_id": "game_authoring_actor_correctness_v1"
+    },
+    "client01_last_cosmetic": "2027-01-01T02:08:51.091Z",
+    "client02_last_cosmetic": "2027-01-01T02:09:21.170Z",
+    "rig_pose_events_unique_server_ticks": [
+      391,
+      336
+    ],
+    "matching_server_ticks": 51,
+    "max_local_translation_diff_m": 0.0,
+    "max_local_quat_diff_deg": 0.03599562124179774,
+    "max_quat_node": "leftLeg",
+    "claims": [
+      [
+        1,
+        8,
+        "antenna,ghost_hat,head,leftArm,leftLeg,rightArm,rightLeg,torso",
+        "8aac5c082f0f5687"
+      ],
+      [
+        2,
+        8,
+        "antenna,ghost_hat,head,leftArm,leftLeg,rightArm,rightLeg,torso",
+        "8aac5c082f0f5687"
+      ]
+    ],
+    "tool_hud": [
+      31,
+      24
+    ],
+    "tool_use_count": 4,
+    "server_boxes": [
+      {
+        "tick": 2498,
+        "player_id": 2,
+        "box_count": 7,
+        "names": [
+          "antenna",
+          "head",
+          "leftArm",
+          "leftLeg",
+          "rightArm",
+          "rightLeg",
+          "torso"
+        ]
+      },
+      {
+        "tick": 3309,
+        "player_id": 2,
+        "box_count": 7,
+        "names": [
+          "antenna",
+          "head",
+          "leftArm",
+          "leftLeg",
+          "rightArm",
+          "rightLeg",
+          "torso"
+        ]
+      },
+      {
+        "tick": 3734,
+        "player_id": 1,
+        "box_count": 7,
+        "names": [
+          "antenna",
+          "head",
+          "leftArm",
+          "leftLeg",
+          "rightArm",
+          "rightLeg",
+          "torso"
+        ]
+      },
+      {
+        "tick": 4646,
+        "player_id": 1,
+        "box_count": 7,
+        "names": [
+          "antenna",
+          "head",
+          "leftArm",
+          "leftLeg",
+          "rightArm",
+          "rightLeg",
+          "torso"
+        ]
+      }
+    ]
+  }
+}

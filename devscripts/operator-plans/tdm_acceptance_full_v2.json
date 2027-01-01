@@ -1,0 +1,273 @@
+{
+  "schema_version": 1,
+  "id": "tdm_acceptance_full_v2",
+  "description": "Gen 1790 full acceptance: normal-menu TDM preset launch, client-02 join, Luau HUD/scoreboard, live client script edit with vote-open notification, authored-project map vote via tdm_vote_4 pointer, project map switch.",
+  "steps": [
+    {
+      "id": "menu_fixture_mainmenu",
+      "command": "mainmenu",
+      "expect": {
+        "consumed": [
+          "terminal\\.command\\.resolved"
+        ]
+      },
+      "visible": true,
+      "screenshot_name": "tdm_main_menu",
+      "timeout_seconds": 10
+    },
+    {
+      "id": "menu_scan_main",
+      "command": "agent.gui_scan",
+      "expect": {
+        "consumed": [
+          "agent\\.gui\\.scan"
+        ]
+      },
+      "visible": true,
+      "screenshot_name": "tdm_main_menu_scan",
+      "timeout_seconds": 10
+    },
+    {
+      "id": "menu_click_play",
+      "command": "agent.mouse_click 350 406 left",
+      "visible": true,
+      "screenshot_name": "tdm_play_menu",
+      "record_frames": 2,
+      "record_interval_seconds": 0.4,
+      "timeout_seconds": 8
+    },
+    {
+      "id": "menu_click_community",
+      "command": "agent.mouse_click 517 490 left",
+      "visible": true,
+      "screenshot_name": "tdm_community_menu",
+      "record_frames": 3,
+      "record_interval_seconds": 0.4,
+      "timeout_seconds": 8
+    },
+    {
+      "id": "menu_open_category",
+      "command": "agent.mouse_click 811 270 left",
+      "visible": true,
+      "screenshot_name": "tdm_category_open",
+      "timeout_seconds": 8
+    },
+    {
+      "id": "menu_select_competitive_plus",
+      "command": "agent.mouse_click 811 348 left",
+      "expect": {
+        "consumed": [
+          "community\\.preset\\.selected"
+        ]
+      },
+      "visible": true,
+      "screenshot_name": "tdm_category_competitive_plus",
+      "timeout_seconds": 8
+    },
+    {
+      "id": "menu_open_presets",
+      "command": "agent.mouse_click 811 316 left",
+      "visible": true,
+      "screenshot_name": "tdm_preset_open",
+      "timeout_seconds": 8
+    },
+    {
+      "id": "menu_select_tdm_preset",
+      "command": "agent.mouse_click 811 445 left",
+      "expect": {
+        "consumed": [
+          "community\\.preset\\.selected"
+        ]
+      },
+      "visible": true,
+      "screenshot_name": "tdm_preset_selected",
+      "timeout_seconds": 8
+    },
+    {
+      "id": "menu_launch_tdm_preset",
+      "command": "agent.mouse_click 752 412 left",
+      "expect": {
+        "consumed": [
+          "community\\.preset\\.launch_requested"
+        ]
+      },
+      "visible": true,
+      "screenshot_name": "tdm_preset_launch",
+      "record_frames": 4,
+      "record_interval_seconds": 0.45,
+      "timeout_seconds": 10
+    },
+    {
+      "id": "menu_wait_hosted_tdm_active",
+      "command": "agent.input look 0 0",
+      "client": "client-01",
+      "expect": {
+        "consumed": [
+          "network\\.mode\\.active"
+        ]
+      },
+      "visible": true,
+      "visible_clients": [
+        "client-01"
+      ],
+      "screenshot_name": "tdm_normal_menu_hosted_active",
+      "timeout_seconds": 45
+    },
+    {
+      "id": "client02_join_host",
+      "command": "agent.join 127.0.0.1:1357",
+      "client": "client-02",
+      "expect": {
+        "consumed": [
+          "network\\.mode\\.active"
+        ]
+      },
+      "timeout_seconds": 30
+    },
+    {
+      "id": "tdm_two_client_hud_capture",
+      "command": "agent.input look 0 0",
+      "client": "client-01",
+      "visible": true,
+      "visible_clients": [
+        "client-01",
+        "client-02"
+      ],
+      "screenshot_name": "tdm_hud_active_both",
+      "record_frames": 8,
+      "record_interval_seconds": 0.4,
+      "record_clients": [
+        "client-01",
+        "client-02"
+      ],
+      "timeout_seconds": 10
+    },
+    {
+      "id": "tdm_scoreboard_open",
+      "command": "agent.input key TAB down",
+      "client": "client-01",
+      "expect": {
+        "consumed": [
+          "luau\\.script\\.event"
+        ]
+      },
+      "visible": true,
+      "visible_clients": [
+        "client-01",
+        "client-02"
+      ],
+      "screenshot_name": "tdm_scoreboard_open",
+      "record_frames": 4,
+      "record_interval_seconds": 0.3,
+      "record_clients": [
+        "client-01",
+        "client-02"
+      ],
+      "timeout_seconds": 10
+    },
+    {
+      "id": "tdm_scoreboard_close",
+      "command": "agent.input key TAB up",
+      "client": "client-01",
+      "expect": {
+        "consumed": [
+          "luau\\.script\\.event"
+        ]
+      },
+      "visible": true,
+      "visible_clients": [
+        "client-01",
+        "client-02"
+      ],
+      "screenshot_name": "tdm_scoreboard_closed",
+      "timeout_seconds": 10
+    },
+    {
+      "id": "tdm_live_edit_save",
+      "command": "worldproject script-save tdm-luau tdm-client scripts/tdm-client.luau -- --\\s@context\\sclient\\n--\\s@state_schema\\s1\\n--\\s@capabilities\\sapp.register,\\sgame.map_vote_state,\\sgame.match_state,\\sgame.vote_map,\\sgui.begin,\\sgui.button,\\sgui.draw_rect,\\sgui.label,\\sgui.panel,\\sgui.window,\\sinput.key_down,\\sinput.key_pressed,\\slog.event,\\slog.info,\\sui.notify\\n--\\sLuau-authored\\sTDM\\sHUD,\\sscoreboard,\\sresults\\sand\\smap-vote\\sUI\\n--\\s(issue-734b62c71cd1\\sR-TDM-LUAU-HUD-01,\\sissue-abf78ac324d9).\\n--\\sReads\\sread-only\\sreplicated\\sgame.match_state()\\sand\\sgame.map_vote_state().\\n--\\sWidgets/input\\sreuse\\sLuauAppUi\\sand\\svotes\\sreuse\\sthe\\sserver-authoritative\\svote\\sowner.\\n\\nlocal\\sAPP\\s=\\s\"tdm-hud\"\\nlocal\\sHUD_TITLE\\s=\\s\"TEAM\\sDEATHMATCH\\sLIVE\\s1790\"\\nlocal\\sKEYS\\s=\\s{\\s\"1\",\\s\"2\",\\s\"3\",\\s\"4\",\\s\"5\",\\s\"6\",\\s\"7\",\\s\"8\"\\s}\\nlocal\\sMAX_ROWS\\s=\\s10\\n\\nlocal\\sCOLORS\\s=\\s{\\n\\s\\s\\s\\spanel\\s=\\s{\\sr\\s=\\s0.035,\\sg\\s=\\s0.055,\\sb\\s=\\s0.10,\\sa\\s=\\s0.90\\s},\\n\\s\\s\\s\\swindow\\s=\\s{\\sr\\s=\\s0.04,\\sg\\s=\\s0.065,\\sb\\s=\\s0.12,\\sa\\s=\\s0.96\\s},\\n\\s\\s\\s\\sred\\s=\\s{\\sr\\s=\\s1.0,\\sg\\s=\\s0.36,\\sb\\s=\\s0.32,\\sa\\s=\\s1.0\\s},\\n\\s\\s\\s\\sblue\\s=\\s{\\sr\\s=\\s0.38,\\sg\\s=\\s0.62,\\sb\\s=\\s1.0,\\sa\\s=\\s1.0\\s},\\n\\s\\s\\s\\swhite\\s=\\s{\\sr\\s=\\s0.95,\\sg\\s=\\s0.97,\\sb\\s=\\s1.0,\\sa\\s=\\s1.0\\s},\\n\\s\\s\\s\\smuted\\s=\\s{\\sr\\s=\\s0.68,\\sg\\s=\\s0.76,\\sb\\s=\\s0.88,\\sa\\s=\\s1.0\\s},\\n\\s\\s\\s\\syellow\\s=\\s{\\sr\\s=\\s1.0,\\sg\\s=\\s0.86,\\sb\\s=\\s0.30,\\sa\\s=\\s1.0\\s},\\n\\s\\s\\s\\sdim\\s=\\s{\\sr\\s=\\s0.55,\\sg\\s=\\s0.60,\\sb\\s=\\s0.68,\\sa\\s=\\s1.0\\s},\\n\\s\\s\\s\\sbutton\\s=\\s{\\sr\\s=\\s0.14,\\sg\\s=\\s0.30,\\sb\\s=\\s0.52,\\sa\\s=\\s1.0\\s},\\n}\\n\\nlocal\\slastRevision\\s=\\s-1\\nlocal\\slastNotifiedSelected\\s=\\snil\\nlocal\\scurrentVote\\s=\\snil\\nlocal\\slocalTick\\s=\\s0\\nlocal\\sresultUntilTick\\s=\\s0\\nlocal\\slastHudKey\\s=\\s\"\"\\nlocal\\slastScoreboardOpen\\s=\\sfalse\\nlocal\\slastResultsKey\\s=\\s\"\"\\n\\nmimita.app.register({\\n\\s\\s\\s\\sid\\s=\\sAPP,\\n\\s\\s\\s\\stitle\\s=\\s\"TDM\\sHUD\",\\n\\s\\s\\s\\swidth\\s=\\s1920,\\n\\s\\s\\s\\sheight\\s=\\s1080,\\n\\s\\s\\s\\snav\\s=\\sfalse,\\n})\\n\\nlocal\\sfunction\\sasNumber(value,\\sfallback)\\n\\s\\s\\s\\slocal\\snumber\\s=\\stonumber(value)\\n\\s\\s\\s\\sif\\snumber\\s==\\snil\\sor\\snumber\\s~=\\snumber\\sthen\\sreturn\\sfallback\\send\\n\\s\\s\\s\\sreturn\\snumber\\nend\\n\\nlocal\\sfunction\\steamName(state,\\steam)\\n\\s\\s\\s\\slocal\\snames\\s=\\sstate.team_names\\n\\s\\s\\s\\slocal\\sname\\s=\\snames\\sand\\snames[team\\s+\\s1]\\n\\s\\s\\s\\sif\\sname\\s==\\snil\\sor\\stostring(name)\\s==\\s\"\"\\sthen\\n\\s\\s\\s\\s\\s\\s\\s\\sreturn\\steam\\s==\\s0\\sand\\s\"RED\"\\sor\\s\"BLUE\"\\n\\s\\s\\s\\send\\n\\s\\s\\s\\sreturn\\stostring(name)\\nend\\n\\nlocal\\sfunction\\steamColor(team)\\n\\s\\s\\s\\sif\\steam\\s==\\s0\\sthen\\sreturn\\sCOLORS.red\\send\\n\\s\\s\\s\\sif\\steam\\s==\\s1\\sthen\\sreturn\\sCOLORS.blue\\send\\n\\s\\s\\s\\sreturn\\sCOLORS.muted\\nend\\n\\nlocal\\sfunction\\sformatClock(seconds)\\n\\s\\s\\s\\slocal\\stotal\\s=\\smath.max(0,\\smath.floor(seconds\\sor\\s0))\\n\\s\\s\\s\\sreturn\\sstring.format(\"%02d:%02d\",\\smath.floor(total\\s/\\s60),\\stotal\\s%\\s60)\\nend\\n\\nlocal\\sfunction\\sphaseName(state)\\n\\s\\s\\s\\slocal\\sphase\\s=\\stostring(state.phase\\sor\\s\"waiting\")\\n\\s\\s\\s\\sif\\sphase\\s==\\s\"active\"\\sthen\\sreturn\\s\"ACTIVE\"\\send\\n\\s\\s\\s\\sif\\sphase\\s==\\s\"countdown\"\\sthen\\sreturn\\s\"GET\\sREADY\"\\send\\n\\s\\s\\s\\sif\\sphase\\s==\\s\"go\"\\sthen\\sreturn\\s\"GO\"\\send\\n\\s\\s\\s\\sif\\sphase\\s==\\s\"intermission\"\\sthen\\sreturn\\s\"INTERMISSION\"\\send\\n\\s\\s\\s\\sif\\sphase\\s==\\s\"results\"\\sthen\\sreturn\\s\"RESULTS\"\\send\\n\\s\\s\\s\\sreturn\\sstring.upper(phase)\\nend\\n\\nlocal\\sfunction\\splayerStateText(state)\\n\\s\\s\\s\\slocal\\svalue\\s=\\sasNumber(state,\\s0)\\n\\s\\s\\s\\sif\\svalue\\s==\\s0\\sthen\\sreturn\\s\"ALIVE\"\\send\\n\\s\\s\\s\\sif\\svalue\\s==\\s1\\sthen\\sreturn\\s\"DEAD\"\\send\\n\\s\\s\\s\\sif\\svalue\\s==\\s2\\sthen\\sreturn\\s\"RESPAWNING\"\\send\\n\\s\\s\\s\\sif\\svalue\\s==\\s3\\sthen\\sreturn\\s\"SPECTATING\"\\send\\n\\s\\s\\s\\sif\\svalue\\s==\\s4\\sthen\\sreturn\\s\"DOWNED\"\\send\\n\\s\\s\\s\\sreturn\\s\"UNKNOWN\"\\nend\\n\\nlocal\\sfunction\\smapLabel(mapId)\\n\\s\\s\\s\\slocal\\stext\\s=\\stostring(mapId\\sor\\s\"\")\\n\\s\\s\\s\\slocal\\sprojectId\\s=\\stext:match(\"^project:(.+)$\")\\n\\s\\s\\s\\sif\\sprojectId\\sthen\\sreturn\\s\"AUTHORED\\sPROJECT:\\s\"\\s..\\sprojectId\\send\\n\\s\\s\\s\\sreturn\\stext\\nend\\n\\nlocal\\sfunction\\svoteFor(index)\\n\\s\\s\\s\\slocal\\sstate\\s=\\scurrentVote\\n\\s\\s\\s\\sif\\snot\\sstate\\sor\\snot\\sstate.active\\sthen\\sreturn\\send\\n\\s\\s\\s\\slocal\\scandidates\\s=\\sstate.candidates\\sor\\s{}\\n\\s\\s\\s\\slocal\\smapId\\s=\\scandidates[index]\\n\\s\\s\\s\\sif\\snot\\smapId\\sthen\\sreturn\\send\\n\\s\\s\\s\\slocal\\ssent\\s=\\smimita.game.vote_map(mapId)\\n\\s\\s\\s\\smimita.log.info(\"TDM\\smap\\svote\\sclient\\srequest\\smap=\"\\s..\\stostring(mapId)\\s..\\n\\s\\s\\s\\s\\s\\s\\s\\s\"\\ssent=\"\\s..\\stostring(sent))\\n\\s\\s\\s\\smimita.log.event(\"tdm.vote.requested\",\\s{\\n\\s\\s\\s\\s\\s\\s\\s\\smap\\s=\\stostring(mapId),\\n\\s\\s\\s\\s\\s\\s\\s\\scandidate_index\\s=\\sindex,\\n\\s\\s\\s\\s\\s\\s\\s\\ssent\\s=\\ssent\\s==\\strue,\\n\\s\\s\\s\\s})\\nend\\n\\nlocal\\sfunction\\semitHudState(state,\\sscoreboardOpen)\\n\\s\\s\\s\\slocal\\sphase\\s=\\stostring(state.phase\\sor\\s\"waiting\")\\n\\s\\s\\s\\slocal\\sred\\s=\\sasNumber(state.red_score,\\s0)\\n\\s\\s\\s\\slocal\\sblue\\s=\\sasNumber(state.blue_score,\\s0)\\n\\s\\s\\s\\slocal\\sgoal\\s=\\sasNumber(state.goal,\\s0)\\n\\s\\s\\s\\slocal\\sround\\s=\\sasNumber(state.round,\\s0)\\n\\s\\s\\s\\slocal\\swinner\\s=\\sasNumber(state.winner_team,\\s-1)\\n\\s\\s\\s\\slocal\\slocalTeam\\s=\\sasNumber(state.local_team,\\s-1)\\n\\s\\s\\s\\slocal\\splayers\\s=\\sstate.players\\sor\\s{}\\n\\s\\s\\s\\slocal\\stimerBucket\\s=\\smath.floor(asNumber(state.phase_timer_seconds,\\s0))\\n\\s\\s\\s\\slocal\\stimeLeftBucket\\s=\\smath.floor(asNumber(state.time_left_seconds,\\s0))\\n\\s\\s\\s\\slocal\\skey\\s=\\stable.concat({\\n\\s\\s\\s\\s\\s\\s\\s\\sphase,\\sred,\\sblue,\\sgoal,\\sround,\\swinner,\\n\\s\\s\\s\\s\\s\\s\\s\\stostring(state.match_over\\s==\\strue),\\slocalTeam,\\s#players,\\n\\s\\s\\s\\s\\s\\s\\s\\stimerBucket,\\stimeLeftBucket,\\stostring(scoreboardOpen),\\sHUD_TITLE,\\n\\s\\s\\s\\s},\\s\"|\")\\n\\s\\s\\s\\sif\\skey\\s==\\slastHudKey\\sthen\\sreturn\\send\\n\\s\\s\\s\\slastHudKey\\s=\\skey\\n\\s\\s\\s\\smimita.log.event(\"tdm.hud.state\",\\s{\\n\\s\\s\\s\\s\\s\\s\\s\\sphase\\s=\\sphase,\\n\\s\\s\\s\\s\\s\\s\\s\\sred_name\\s=\\steamName(state,\\s0),\\n\\s\\s\\s\\s\\s\\s\\s\\sblue_name\\s=\\steamName(state,\\s1),\\n\\s\\s\\s\\s\\s\\s\\s\\sred_score\\s=\\sred,\\n\\s\\s\\s\\s\\s\\s\\s\\sblue_score\\s=\\sblue,\\n\\s\\s\\s\\s\\s\\s\\s\\sgoal\\s=\\sgoal,\\n\\s\\s\\s\\s\\s\\s\\s\\stime_limit_seconds\\s=\\sasNumber(state.time_limit_seconds,\\s0),\\n\\s\\s\\s\\s\\s\\s\\s\\stime_left_seconds\\s=\\smath.floor(asNumber(state.time_left_seconds,\\s0)),\\n\\s\\s\\s\\s\\s\\s\\s\\sphase_timer_seconds\\s=\\sasNumber(state.phase_timer_seconds,\\s0),\\n\\s\\s\\s\\s\\s\\s\\s\\sround\\s=\\sround,\\n\\s\\s\\s\\s\\s\\s\\s\\swinner_team\\s=\\swinner,\\n\\s\\s\\s\\s\\s\\s\\s\\smatch_over\\s=\\sstate.match_over\\s==\\strue,\\n\\s\\s\\s\\s\\s\\s\\s\\slocal_team\\s=\\slocalTeam,\\n\\s\\s\\s\\s\\s\\s\\s\\slocal_player_id\\s=\\sasNumber(state.local_player_id,\\s0),\\n\\s\\s\\s\\s\\s\\s\\s\\splayer_count\\s=\\s#players,\\n\\s\\s\\s\\s\\s\\s\\s\\sscoreboard_open\\s=\\sscoreboardOpen,\\n\\s\\s\\s\\s\\s\\s\\s\\smap\\s=\\stostring(state.map\\sor\\s\"\"),\\n\\s\\s\\s\\s\\s\\s\\s\\sserver_tick\\s=\\sasNumber(state.server_tick,\\s0),\\n\\s\\s\\s\\s\\s\\s\\s\\smatch_start_tick\\s=\\sasNumber(state.match_start_tick,\\s0),\\n\\s\\s\\s\\s\\s\\s\\s\\scountdown_seconds_left\\s=\\sasNumber(state.countdown_seconds_left,\\s0),\\n\\s\\s\\s\\s\\s\\s\\s\\sgo_visible\\s=\\sstate.go_visible\\s==\\strue,\\n\\s\\s\\s\\s\\s\\s\\s\\stitle\\s=\\sHUD_TITLE,\\n\\s\\s\\s\\s})\\nend\\n\\nlocal\\sfunction\\sdrawHud(state)\\n\\s\\s\\s\\slocal\\sred\\s=\\sasNumber(state.red_score,\\s0)\\n\\s\\s\\s\\slocal\\sblue\\s=\\sasNumber(state.blue_score,\\s0)\\n\\s\\s\\s\\slocal\\sgoal\\s=\\sasNumber(state.goal,\\s0)\\n\\s\\s\\s\\slocal\\sround\\s=\\sasNumber(state.round,\\s0)\\n\\s\\s\\s\\slocal\\sphase\\s=\\stostring(state.phase\\sor\\s\"waiting\")\\n\\s\\s\\s\\slocal\\sredName\\s=\\steamName(state,\\s0)\\n\\s\\s\\s\\slocal\\sblueName\\s=\\steamName(state,\\s1)\\n\\s\\s\\s\\slocal\\slocalTeam\\s=\\sasNumber(state.local_team,\\s-1)\\n\\s\\s\\s\\slocal\\slocalLabel\\s=\\slocalTeam\\s==\\s0\\sand\\sredName\\sor\\s(localTeam\\s==\\s1\\sand\\sblueName\\sor\\s\"SPECTATOR\")\\n\\s\\s\\s\\slocal\\stimerText\\s=\\s\"\"\\n\\s\\s\\s\\slocal\\sphaseText\\s=\\s\"\"\\n\\s\\s\\s\\sif\\sphase\\s==\\s\"active\"\\sthen\\n\\s\\s\\s\\s\\s\\s\\s\\stimerText\\s=\\sformatClock(asNumber(state.time_left_seconds,\\s0))\\n\\s\\s\\s\\s\\s\\s\\s\\sphaseText\\s=\\s\"ACTIVE\\s\\s-\\s\\sFIRST\\sTO\\s\"\\s..\\stostring(goal)\\n\\s\\s\\s\\selseif\\sphase\\s==\\s\"countdown\"\\sthen\\n\\s\\s\\s\\s\\s\\s\\s\\stimerText\\s=\\stostring(math.max(1,\\smath.ceil(asNumber(state.countdown_seconds_left,\\s0))))\\n\\s\\s\\s\\s\\s\\s\\s\\sphaseText\\s=\\s\"GET\\sREADY\\s\\s-\\s\\s\"\\s..\\stimerText\\n\\s\\s\\s\\selseif\\sphase\\s==\\s\"go\"\\sthen\\n\\s\\s\\s\\s\\s\\s\\s\\stimerText\\s=\\s\"GO!\"\\n\\s\\s\\s\\s\\s\\s\\s\\sphaseText\\s=\\s\"GO!\"\\n\\s\\s\\s\\selseif\\sphase\\s==\\s\"intermission\"\\sthen\\n\\s\\s\\s\\s\\s\\s\\s\\stimerText\\s=\\stostring(math.max(0,\\smath.ceil(asNumber(state.phase_timer_seconds,\\s0))))\\n\\s\\s\\s\\s\\s\\s\\s\\sphaseText\\s=\\s\"INTERMISSION\\s\\s-\\s\\sNEXT\\sROUND\\sIN\\s\"\\s..\\stimerText\\s..\\s\"s\"\\n\\s\\s\\s\\selse\\n\\s\\s\\s\\s\\s\\s\\s\\stimerText\\s=\\sphaseName(state)\\n\\s\\s\\s\\s\\s\\s\\s\\sphaseText\\s=\\sphaseName(state)\\n\\s\\s\\s\\send\\n\\n\\s\\s\\s\\smimita.gui.draw_rect({\\sid\\s=\\s\"tdm_hud_panel\",\\sx\\s=\\s560,\\sy\\s=\\s10,\\sw\\s=\\s800,\\sh\\s=\\s144,\\n\\s\\s\\s\\s\\s\\s\\s\\scolor\\s=\\sCOLORS.panel\\s})\\n\\s\\s\\s\\smimita.gui.draw_rect({\\sid\\s=\\s\"tdm_hud_red_bar\",\\sx\\s=\\s560,\\sy\\s=\\s10,\\sw\\s=\\s22,\\sh\\s=\\s144,\\n\\s\\s\\s\\s\\s\\s\\s\\scolor\\s=\\sCOLORS.red\\s})\\n\\s\\s\\s\\smimita.gui.draw_rect({\\sid\\s=\\s\"tdm_hud_blue_bar\",\\sx\\s=\\s1338,\\sy\\s=\\s10,\\sw\\s=\\s22,\\sh\\s=\\s144,\\n\\s\\s\\s\\s\\s\\s\\s\\scolor\\s=\\sCOLORS.blue\\s})\\n\\s\\s\\s\\smimita.gui.label({\\sid\\s=\\s\"tdm_hud_title\",\\sx\\s=\\s600,\\sy\\s=\\s16,\\sw\\s=\\s720,\\sh\\s=\\s28,\\n\\s\\s\\s\\s\\s\\s\\s\\stext\\s=\\sHUD_TITLE\\s..\\s\"\\s\\s-\\s\\sROUND\\s\"\\s..\\stostring(round),\\n\\s\\s\\s\\s\\s\\s\\s\\sfont_size\\s=\\s0.20,\\stext_color\\s=\\sCOLORS.muted\\s})\\n\\s\\s\\s\\smimita.gui.label({\\sid\\s=\\s\"tdm_hud_red_score\",\\sx\\s=\\s600,\\sy\\s=\\s46,\\sw\\s=\\s260,\\sh\\s=\\s42,\\n\\s\\s\\s\\s\\s\\s\\s\\stext\\s=\\sredName\\s..\\s\"\\s\\s\"\\s..\\stostring(red),\\n\\s\\s\\s\\s\\s\\s\\s\\sfont_size\\s=\\s0.34,\\stext_color\\s=\\sCOLORS.red\\s})\\n\\s\\s\\s\\smimita.gui.label({\\sid\\s=\\s\"tdm_hud_timer\",\\sx\\s=\\s900,\\sy\\s=\\s46,\\sw\\s=\\s140,\\sh\\s=\\s42,\\n\\s\\s\\s\\s\\s\\s\\s\\stext\\s=\\stimerText,\\sfont_size\\s=\\s0.32,\\stext_color\\s=\\sCOLORS.white\\s})\\n\\s\\s\\s\\smimita.gui.label({\\sid\\s=\\s\"tdm_hud_blue_score\",\\sx\\s=\\s1050,\\sy\\s=\\s46,\\sw\\s=\\s260,\\sh\\s=\\s42,\\n\\s\\s\\s\\s\\s\\s\\s\\stext\\s=\\sblueName\\s..\\s\"\\s\\s\"\\s..\\stostring(blue),\\n\\s\\s\\s\\s\\s\\s\\s\\sfont_size\\s=\\s0.34,\\stext_color\\s=\\sCOLORS.blue\\s})\\n\\s\\s\\s\\smimita.gui.label({\\sid\\s=\\s\"tdm_hud_phase\",\\sx\\s=\\s600,\\sy\\s=\\s94,\\sw\\s=\\s720,\\sh\\s=\\s28,\\n\\s\\s\\s\\s\\s\\s\\s\\stext\\s=\\sphaseText,\\sfont_size\\s=\\s0.20,\\stext_color\\s=\\sCOLORS.white\\s})\\n\\s\\s\\s\\smimita.gui.label({\\sid\\s=\\s\"tdm_hud_hint\",\\sx\\s=\\s600,\\sy\\s=\\s124,\\sw\\s=\\s720,\\sh\\s=\\s22,\\n\\s\\s\\s\\s\\s\\s\\s\\stext\\s=\\s\"YOU:\\s\"\\s..\\slocalLabel\\s..\\s\"\\s\\s|\\s\\sTAB:\\sSCOREBOARD\\s\\s|\\s\\sGOAL\\s\"\\s..\\stostring(goal),\\n\\s\\s\\s\\s\\s\\s\\s\\sfont_size\\s=\\s0.16,\\stext_color\\s=\\sCOLORS.dim\\s})\\n\\n\\s\\s\\s\\slocal\\sgoVisible\\s=\\sstate.go_visible\\s==\\strue\\sor\\sphase\\s==\\s\"go\"\\n\\s\\s\\s\\sif\\sphase\\s==\\s\"countdown\"\\sthen\\n\\s\\s\\s\\s\\s\\s\\s\\smimita.gui.draw_rect({\\sid\\s=\\s\"tdm_countdown_panel\",\\sx\\s=\\s840,\\sy\\s=\\s176,\\sw\\s=\\s240,\\sh\\s=\\s110,\\n\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\scolor\\s=\\s{\\sr\\s=\\s0.02,\\sg\\s=\\s0.03,\\sb\\s=\\s0.06,\\sa\\s=\\s0.72\\s}\\s})\\n\\s\\s\\s\\s\\s\\s\\s\\smimita.gui.label({\\sid\\s=\\s\"tdm_countdown_label\",\\sx\\s=\\s940,\\sy\\s=\\s188,\\sw\\s=\\s80,\\sh\\s=\\s88,\\n\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\stext\\s=\\stostring(math.max(1,\\smath.ceil(asNumber(state.countdown_seconds_left,\\s0)))),\\n\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\sfont_size\\s=\\s0.66,\\stext_color\\s=\\sCOLORS.white\\s})\\n\\s\\s\\s\\selseif\\sgoVisible\\sthen\\n\\s\\s\\s\\s\\s\\s\\s\\smimita.gui.draw_rect({\\sid\\s=\\s\"tdm_countdown_panel\",\\sx\\s=\\s840,\\sy\\s=\\s176,\\sw\\s=\\s240,\\sh\\s=\\s110,\\n\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\scolor\\s=\\s{\\sr\\s=\\s0.02,\\sg\\s=\\s0.03,\\sb\\s=\\s0.06,\\sa\\s=\\s0.72\\s}\\s})\\n\\s\\s\\s\\s\\s\\s\\s\\smimita.gui.label({\\sid\\s=\\s\"tdm_countdown_label\",\\sx\\s=\\s898,\\sy\\s=\\s188,\\sw\\s=\\s140,\\sh\\s=\\s88,\\n\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\stext\\s=\\s\"GO!\",\\sfont_size\\s=\\s0.66,\\stext_color\\s=\\sCOLORS.yellow\\s})\\n\\s\\s\\s\\send\\nend\\n\\nlocal\\sfunction\\sdrawResults(state)\\n\\s\\s\\s\\slocal\\sred\\s=\\sasNumber(state.red_score,\\s0)\\n\\s\\s\\s\\slocal\\sblue\\s=\\sasNumber(state.blue_score,\\s0)\\n\\s\\s\\s\\slocal\\sgoal\\s=\\sasNumber(state.goal,\\s0)\\n\\s\\s\\s\\slocal\\sround\\s=\\sasNumber(state.round,\\s0)\\n\\s\\s\\s\\slocal\\swinner\\s=\\sasNumber(state.winner_team,\\s-1)\\n\\s\\s\\s\\slocal\\sredName\\s=\\steamName(state,\\s0)\\n\\s\\s\\s\\slocal\\sblueName\\s=\\steamName(state,\\s1)\\n\\s\\s\\s\\slocal\\swinnerText\\s=\\s\"STALEMATE\"\\n\\s\\s\\s\\slocal\\swinnerColor\\s=\\sCOLORS.yellow\\n\\s\\s\\s\\sif\\swinner\\s==\\s0\\sthen\\n\\s\\s\\s\\s\\s\\s\\s\\swinnerText\\s=\\sredName\\s..\\s\"\\sWINS\"\\n\\s\\s\\s\\s\\s\\s\\s\\swinnerColor\\s=\\sCOLORS.red\\n\\s\\s\\s\\selseif\\swinner\\s==\\s1\\sthen\\n\\s\\s\\s\\s\\s\\s\\s\\swinnerText\\s=\\sblueName\\s..\\s\"\\sWINS\"\\n\\s\\s\\s\\s\\s\\s\\s\\swinnerColor\\s=\\sCOLORS.blue\\n\\s\\s\\s\\send\\n\\s\\s\\s\\slocal\\sremaining\\s=\\smath.max(0,\\smath.ceil(asNumber(state.phase_timer_seconds,\\s0)))\\n\\s\\s\\s\\slocal\\sresultsKey\\s=\\stable.concat({round,\\sred,\\sblue,\\swinner,\\sgoal},\\s\"|\")\\n\\s\\s\\s\\sif\\sresultsKey\\s~=\\slastResultsKey\\sthen\\n\\s\\s\\s\\s\\s\\s\\s\\slastResultsKey\\s=\\sresultsKey\\n\\s\\s\\s\\s\\s\\s\\s\\smimita.log.event(\"tdm.results.shown\",\\s{\\n\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\sround\\s=\\sround,\\n\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\sred_score\\s=\\sred,\\n\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\sblue_score\\s=\\sblue,\\n\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\sgoal\\s=\\sgoal,\\n\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\swinner_team\\s=\\swinner,\\n\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\swinner_text\\s=\\swinnerText,\\n\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\smatch_over\\s=\\sstate.match_over\\s==\\strue,\\n\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\sremaining_seconds\\s=\\sremaining,\\n\\s\\s\\s\\s\\s\\s\\s\\s})\\n\\s\\s\\s\\send\\n\\n\\s\\s\\s\\smimita.gui.window({\\sid\\s=\\s\"tdm_results_window\",\\stitle\\s=\\s\"TDM\\sMATCH\\sRESULTS\",\\n\\s\\s\\s\\s\\s\\s\\s\\sx\\s=\\s430,\\sy\\s=\\s150,\\sw\\s=\\s1060,\\sh\\s=\\s570,\\n\\s\\s\\s\\s\\s\\s\\s\\sdraggable\\s=\\sfalse,\\sresizable\\s=\\sfalse,\\scolor\\s=\\sCOLORS.window\\s})\\n\\s\\s\\s\\smimita.gui.draw_rect({\\sid\\s=\\s\"tdm_results_accent\",\\sx\\s=\\s460,\\sy\\s=\\s206,\\sw\\s=\\s1000,\\sh\\s=\\s4,\\n\\s\\s\\s\\s\\s\\s\\s\\scolor\\s=\\swinnerColor\\s})\\n\\s\\s\\s\\smimita.gui.label({\\sid\\s=\\s\"tdm_results_title\",\\sx\\s=\\s720,\\sy\\s=\\s226,\\sw\\s=\\s500,\\sh\\s=\\s38,\\n\\s\\s\\s\\s\\s\\s\\s\\stext\\s=\\s\"ROUND\\s\"\\s..\\stostring(round)\\s..\\s\"\\sCOMPLETE\",\\n\\s\\s\\s\\s\\s\\s\\s\\sfont_size\\s=\\s0.28,\\stext_color\\s=\\sCOLORS.muted\\s})\\n\\s\\s\\s\\smimita.gui.label({\\sid\\s=\\s\"tdm_results_winner\",\\sx\\s=\\s700,\\sy\\s=\\s278,\\sw\\s=\\s600,\\sh\\s=\\s74,\\n\\s\\s\\s\\s\\s\\s\\s\\stext\\s=\\swinnerText,\\sfont_size\\s=\\s0.58,\\stext_color\\s=\\swinnerColor\\s})\\n\\s\\s\\s\\smimita.gui.label({\\sid\\s=\\s\"tdm_results_score\",\\sx\\s=\\s650,\\sy\\s=\\s370,\\sw\\s=\\s700,\\sh\\s=\\s60,\\n\\s\\s\\s\\s\\s\\s\\s\\stext\\s=\\sredName\\s..\\s\"\\s\\s\"\\s..\\stostring(red)\\s..\\s\"\\s\\s\\s-\\s\\s\\s\"\\s..\\stostring(blue)\\s..\\s\"\\s\\s\"\\s..\\sblueName,\\n\\s\\s\\s\\s\\s\\s\\s\\sfont_size\\s=\\s0.46,\\stext_color\\s=\\sCOLORS.white\\s})\\n\\s\\s\\s\\smimita.gui.label({\\sid\\s=\\s\"tdm_results_goal\",\\sx\\s=\\s760,\\sy\\s=\\s438,\\sw\\s=\\s500,\\sh\\s=\\s32,\\n\\s\\s\\s\\s\\s\\s\\s\\stext\\s=\\s\"GOAL\\s\"\\s..\\stostring(goal)\\s..\\s\"\\s\\s|\\s\\sROUND\\s\"\\s..\\stostring(round),\\n\\s\\s\\s\\s\\s\\s\\s\\sfont_size\\s=\\s0.20,\\stext_color\\s=\\sCOLORS.muted\\s})\\n\\s\\s\\s\\smimita.gui.label({\\sid\\s=\\s\"tdm_results_next\",\\sx\\s=\\s720,\\sy\\s=\\s490,\\sw\\s=\\s600,\\sh\\s=\\s36,\\n\\s\\s\\s\\s\\s\\s\\s\\stext\\s=\\s\"NEXT\\sROUND\\sIN\\s\"\\s..\\stostring(remaining)\\s..\\s\"s\",\\n\\s\\s\\s\\s\\s\\s\\s\\sfont_size\\s=\\s0.26,\\stext_color\\s=\\sCOLORS.white\\s})\\n\\s\\s\\s\\smimita.gui.label({\\sid\\s=\\s\"tdm_results_hint\",\\sx\\s=\\s650,\\sy\\s=\\s550,\\sw\\s=\\s700,\\sh\\s=\\s28,\\n\\s\\s\\s\\s\\s\\s\\s\\stext\\s=\\s\"MAP\\sVOTE\\sOPENS\\sDURING\\sINTERMISSION\\s\\s|\\s\\sHOLD\\sTAB\\sFOR\\sSCOREBOARD\",\\n\\s\\s\\s\\s\\s\\s\\s\\sfont_size\\s=\\s0.16,\\stext_color\\s=\\sCOLORS.dim\\s})\\nend\\n\\nlocal\\sfunction\\sdrawScoreboard(state)\\n\\s\\s\\s\\slocal\\splayers\\s=\\sstate.players\\sor\\s{}\\n\\s\\s\\s\\slocal\\sreds\\s=\\s{}\\n\\s\\s\\s\\slocal\\sblues\\s=\\s{}\\n\\s\\s\\s\\sfor\\si\\s=\\s1,\\s#players\\sdo\\n\\s\\s\\s\\s\\s\\s\\s\\slocal\\splayer\\s=\\splayers[i]\\n\\s\\s\\s\\s\\s\\s\\s\\slocal\\steam\\s=\\sasNumber(player.team,\\s-1)\\n\\s\\s\\s\\s\\s\\s\\s\\sif\\steam\\s==\\s0\\sthen\\n\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\sreds[#reds\\s+\\s1]\\s=\\splayer\\n\\s\\s\\s\\s\\s\\s\\s\\selseif\\steam\\s==\\s1\\sthen\\n\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\sblues[#blues\\s+\\s1]\\s=\\splayer\\n\\s\\s\\s\\s\\s\\s\\s\\send\\n\\s\\s\\s\\send\\n\\s\\s\\s\\slocal\\sfunction\\sbyId(a,\\sb)\\n\\s\\s\\s\\s\\s\\s\\s\\sreturn\\sasNumber(a.id,\\s0)\\s<\\sasNumber(b.id,\\s0)\\n\\s\\s\\s\\send\\n\\s\\s\\s\\stable.sort(reds,\\sbyId)\\n\\s\\s\\s\\stable.sort(blues,\\sbyId)\\n\\s\\s\\s\\slocal\\sred\\s=\\sasNumber(state.red_score,\\s0)\\n\\s\\s\\s\\slocal\\sblue\\s=\\sasNumber(state.blue_score,\\s0)\\n\\s\\s\\s\\slocal\\sredName\\s=\\steamName(state,\\s0)\\n\\s\\s\\s\\slocal\\sblueName\\s=\\steamName(state,\\s1)\\n\\s\\s\\s\\slocal\\sround\\s=\\sasNumber(state.round,\\s0)\\n\\s\\s\\s\\slocal\\sphase\\s=\\stostring(state.phase\\sor\\s\"\")\\n\\n\\s\\s\\s\\smimita.gui.window({\\sid\\s=\\s\"tdm_scoreboard_window\",\\n\\s\\s\\s\\s\\s\\s\\s\\stitle\\s=\\s\"TDM\\sSCOREBOARD\\s(HOLD\\sTAB)\",\\n\\s\\s\\s\\s\\s\\s\\s\\sx\\s=\\s420,\\sy\\s=\\s80,\\sw\\s=\\s1080,\\sh\\s=\\s680,\\n\\s\\s\\s\\s\\s\\s\\s\\sdraggable\\s=\\sfalse,\\sresizable\\s=\\sfalse,\\scolor\\s=\\sCOLORS.window\\s})\\n\\s\\s\\s\\smimita.gui.draw_rect({\\sid\\s=\\s\"tdm_scoreboard_header_bg\",\\sx\\s=\\s450,\\sy\\s=\\s146,\\sw\\s=\\s1020,\\sh\\s=\\s44,\\n\\s\\s\\s\\s\\s\\s\\s\\scolor\\s=\\s{\\sr\\s=\\s0.08,\\sg\\s=\\s0.12,\\sb\\s=\\s0.20,\\sa\\s=\\s0.95\\s}\\s})\\n\\s\\s\\s\\smimita.gui.label({\\sid\\s=\\s\"tdm_scoreboard_title\",\\sx\\s=\\s466,\\sy\\s=\\s154,\\sw\\s=\\s990,\\sh\\s=\\s32,\\n\\s\\s\\s\\s\\s\\s\\s\\stext\\s=\\s\"ROUND\\s\"\\s..\\stostring(round)\\s..\\s\"\\s\\s|\\s\\s\"\\s..\\sredName\\s..\\s\"\\s\"\\s..\\stostring(red)\\s..\\n\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\"\\s\\s-\\s\\s\"\\s..\\stostring(blue)\\s..\\s\"\\s\"\\s..\\sblueName\\s..\\s\"\\s\\s|\\s\\s\"\\s..\\sphaseName(state),\\n\\s\\s\\s\\s\\s\\s\\s\\sfont_size\\s=\\s0.22,\\stext_color\\s=\\sCOLORS.white\\s})\\n\\s\\s\\s\\smimita.gui.label({\\sid\\s=\\s\"tdm_scoreboard_red_header\",\\sx\\s=\\s466,\\sy\\s=\\s204,\\sw\\s=\\s480,\\sh\\s=\\s32,\\n\\s\\s\\s\\s\\s\\s\\s\\stext\\s=\\sredName\\s..\\s\"\\s\\s(\"\\s..\\stostring(#reds)\\s..\\s\")\",\\n\\s\\s\\s\\s\\s\\s\\s\\sfont_size\\s=\\s0.24,\\stext_color\\s=\\sCOLORS.red\\s})\\n\\s\\s\\s\\smimita.gui.label({\\sid\\s=\\s\"tdm_scoreboard_blue_header\",\\sx\\s=\\s980,\\sy\\s=\\s204,\\sw\\s=\\s480,\\sh\\s=\\s32,\\n\\s\\s\\s\\s\\s\\s\\s\\stext\\s=\\sblueName\\s..\\s\"\\s\\s(\"\\s..\\stostring(#blues)\\s..\\s\")\",\\n\\s\\s\\s\\s\\s\\s\\s\\sfont_size\\s=\\s0.24,\\stext_color\\s=\\sCOLORS.blue\\s})\\n\\n\\s\\s\\s\\slocal\\sfunction\\srowText(index,\\splayer)\\n\\s\\s\\s\\s\\s\\s\\s\\slocal\\stag\\s=\\s\"\"\\n\\s\\s\\s\\s\\s\\s\\s\\sif\\splayer.is_local\\s==\\strue\\sthen\\n\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\stag\\s=\\s\"\\s\\s[YOU]\"\\n\\s\\s\\s\\s\\s\\s\\s\\selseif\\splayer.is_npc\\s==\\strue\\sthen\\n\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\stag\\s=\\s\"\\s\\s[BOT]\"\\n\\s\\s\\s\\s\\s\\s\\s\\send\\n\\s\\s\\s\\s\\s\\s\\s\\sreturn\\stostring(index)\\s..\\s\".\\s\\s\"\\s..\\stostring(player.name\\sor\\s(\"Actor\\s\"\\s..\\stostring(player.id)))\\s..\\n\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\stag\\s..\\s\"\\s\\s-\\s\\s\"\\s..\\splayerStateText(player.state)\\n\\s\\s\\s\\send\\n\\s\\s\\s\\slocal\\sfunction\\srowColor(player)\\n\\s\\s\\s\\s\\s\\s\\s\\sif\\splayer.is_local\\s==\\strue\\sthen\\sreturn\\sCOLORS.yellow\\send\\n\\s\\s\\s\\s\\s\\s\\s\\sif\\sasNumber(player.state,\\s0)\\s~=\\s0\\sthen\\sreturn\\sCOLORS.dim\\send\\n\\s\\s\\s\\s\\s\\s\\s\\sreturn\\sasNumber(player.team,\\s-1)\\s==\\s0\\sand\\sCOLORS.red\\sor\\sCOLORS.blue\\n\\s\\s\\s\\send\\n\\s\\s\\s\\sfor\\si\\s=\\s1,\\smath.min(#reds,\\sMAX_ROWS)\\sdo\\n\\s\\s\\s\\s\\s\\s\\s\\slocal\\splayer\\s=\\sreds[i]\\n\\s\\s\\s\\s\\s\\s\\s\\smimita.gui.label({\\sid\\s=\\s\"tdm_scoreboard_red_\"\\s..\\stostring(player.id),\\n\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\sx\\s=\\s466,\\sy\\s=\\s248\\s+\\s(i\\s-\\s1)\\s*\\s44,\\sw\\s=\\s490,\\sh\\s=\\s36,\\n\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\stext\\s=\\srowText(i,\\splayer),\\sfont_size\\s=\\s0.20,\\n\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\stext_color\\s=\\srowColor(player)\\s})\\n\\s\\s\\s\\send\\n\\s\\s\\s\\sfor\\si\\s=\\s1,\\smath.min(#blues,\\sMAX_ROWS)\\sdo\\n\\s\\s\\s\\s\\s\\s\\s\\slocal\\splayer\\s=\\sblues[i]\\n\\s\\s\\s\\s\\s\\s\\s\\smimita.gui.label({\\sid\\s=\\s\"tdm_scoreboard_blue_\"\\s..\\stostring(player.id),\\n\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\sx\\s=\\s980,\\sy\\s=\\s248\\s+\\s(i\\s-\\s1)\\s*\\s44,\\sw\\s=\\s490,\\sh\\s=\\s36,\\n\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\stext\\s=\\srowText(i,\\splayer),\\sfont_size\\s=\\s0.20,\\n\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\stext_color\\s=\\srowColor(player)\\s})\\n\\s\\s\\s\\send\\n\\s\\s\\s\\sif\\s#players\\s==\\s0\\sthen\\n\\s\\s\\s\\s\\s\\s\\s\\smimita.gui.label({\\sid\\s=\\s\"tdm_scoreboard_empty\",\\sx\\s=\\s720,\\sy\\s=\\s300,\\sw\\s=\\s500,\\sh\\s=\\s36,\\n\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\stext\\s=\\s\"WAITING\\sFOR\\sROSTER...\",\\sfont_size\\s=\\s0.22,\\stext_color\\s=\\sCOLORS.dim\\s})\\n\\s\\s\\s\\send\\n\\s\\s\\s\\smimita.gui.label({\\sid\\s=\\s\"tdm_scoreboard_hint\",\\sx\\s=\\s466,\\sy\\s=\\s700,\\sw\\s=\\s990,\\sh\\s=\\s28,\\n\\s\\s\\s\\s\\s\\s\\s\\stext\\s=\\s\"HOLD\\sTAB\\sTO\\sVIEW\\s\\s|\\s\\sAUTOMATIC\\sRELEASE\\sRESTORES\\sHUD\",\\n\\s\\s\\s\\s\\s\\s\\s\\sfont_size\\s=\\s0.16,\\stext_color\\s=\\sCOLORS.dim\\s})\\nend\\n\\nlocal\\sfunction\\sdrawVoteResult(selected)\\n\\s\\s\\s\\sif\\sselected\\s==\\s\"\"\\sthen\\sreturn\\send\\n\\s\\s\\s\\smimita.gui.window({\\sid\\s=\\s\"tdm_vote_result_window\",\\stitle\\s=\\s\"NEXT\\sMAP\",\\n\\s\\s\\s\\s\\s\\s\\s\\sx\\s=\\s680,\\sy\\s=\\s196,\\sw\\s=\\s560,\\sh\\s=\\s112,\\n\\s\\s\\s\\s\\s\\s\\s\\sdraggable\\s=\\sfalse,\\sresizable\\s=\\sfalse,\\scolor\\s=\\sCOLORS.window\\s})\\n\\s\\s\\s\\smimita.gui.label({\\sid\\s=\\s\"tdm_vote_result_text\",\\sx\\s=\\s704,\\sy\\s=\\s250,\\sw\\s=\\s520,\\sh\\s=\\s40,\\n\\s\\s\\s\\s\\s\\s\\s\\stext\\s=\\s\"NEXT\\sMAP:\\s\"\\s..\\smapLabel(selected),\\sfont_size\\s=\\s0.26,\\n\\s\\s\\s\\s\\s\\s\\s\\stext_color\\s=\\s{\\sr\\s=\\s0.82,\\sg\\s=\\s0.95,\\sb\\s=\\s1.0,\\sa\\s=\\s1.0\\s}\\s})\\nend\\n\\nlocal\\sfunction\\supdateVoteState()\\n\\s\\s\\s\\slocal\\sstate\\s=\\smimita.game.map_vote_state()\\n\\s\\s\\s\\sif\\snot\\sstate\\sthen\\sreturn\\snil\\send\\n\\s\\s\\s\\scurrentVote\\s=\\sstate\\n\\s\\s\\s\\slocal\\srevision\\s=\\sasNumber(state.revision,\\s0)\\n\\s\\s\\s\\sif\\srevision\\s~=\\slastRevision\\sthen\\n\\s\\s\\s\\s\\s\\s\\s\\slastRevision\\s=\\srevision\\n\\s\\s\\s\\s\\s\\s\\s\\sif\\sstate.active\\sthen\\n\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\slocal\\snames\\s=\\s{}\\n\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\slocal\\scandidates\\s=\\sstate.candidates\\sor\\s{}\\n\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\sfor\\si\\s=\\s1,\\s#candidates\\sdo\\snames[#names\\s+\\s1]\\s=\\smapLabel(candidates[i])\\send\\n\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\smimita.ui.notify(\"TDM\\svote\\sopen\\s\"\\s..\\stostring(#candidates)\\s..\\s\"\\smaps\")\\n\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\smimita.log.info(\"TDM\\smap\\svote\\sactive\\smaps=\"\\s..\\stable.concat(names,\\s\",\"))\\n\\s\\s\\s\\s\\s\\s\\s\\selse\\n\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\slocal\\sselected\\s=\\stostring(state.selected_map\\sor\\s\"\")\\n\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\sif\\sselected\\s~=\\s\"\"\\sand\\sselected\\s~=\\stostring(lastNotifiedSelected)\\sthen\\n\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\slastNotifiedSelected\\s=\\sselected\\n\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\sresultUntilTick\\s=\\slocalTick\\s+\\s240\\n\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\smimita.ui.notify(\"Next\\smap:\\s\"\\s..\\sselected)\\n\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\smimita.log.info(\"TDM\\smap\\svote\\sresult\\sselected=\"\\s..\\sselected)\\n\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\send\\n\\s\\s\\s\\s\\s\\s\\s\\send\\n\\s\\s\\s\\send\\n\\s\\s\\s\\sreturn\\sstate\\nend\\n\\nlocal\\sfunction\\sdrawVote(state)\\n\\s\\s\\s\\sif\\sstate.active\\sthen\\n\\s\\s\\s\\s\\s\\s\\s\\slocal\\scandidates\\s=\\sstate.candidates\\sor\\s{}\\n\\s\\s\\s\\s\\s\\s\\s\\sfor\\si\\s=\\s1,\\s#candidates\\sdo\\n\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\slocal\\skey\\s=\\sKEYS[i]\\n\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\sif\\skey\\sand\\smimita.input.key_pressed(key)\\sthen\\svoteFor(i)\\send\\n\\s\\s\\s\\s\\s\\s\\s\\send\\n\\s\\s\\s\\s\\s\\s\\s\\slocal\\stally\\s=\\sstate.tally\\sor\\s{}\\n\\s\\s\\s\\s\\s\\s\\s\\slocal\\sremaining\\s=\\sasNumber(state.remaining_seconds,\\s0)\\n\\s\\s\\s\\s\\s\\s\\s\\slocal\\sheight\\s=\\s92\\s+\\s#candidates\\s*\\s46\\n\\s\\s\\s\\s\\s\\s\\s\\smimita.gui.window({\\sid\\s=\\s\"tdm_vote_window\",\\stitle\\s=\\s\"VOTE\\sNEXT\\sMAP\",\\n\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\sx\\s=\\s620,\\sy\\s=\\s300,\\sw\\s=\\s680,\\sh\\s=\\sheight,\\n\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\sdraggable\\s=\\sfalse,\\sresizable\\s=\\sfalse,\\scolor\\s=\\sCOLORS.window\\s})\\n\\s\\s\\s\\s\\s\\s\\s\\smimita.gui.draw_rect({\\sid\\s=\\s\"tdm_vote_bg\",\\sx\\s=\\s644,\\sy\\s=\\s348,\\sw\\s=\\s632,\\sh\\s=\\sheight\\s-\\s64,\\n\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\scolor\\s=\\s{\\sr\\s=\\s0.07,\\sg\\s=\\s0.10,\\sb\\s=\\s0.16,\\sa\\s=\\s0.92\\s}\\s})\\n\\s\\s\\s\\s\\s\\s\\s\\smimita.gui.label({\\sid\\s=\\s\"tdm_vote_timer\",\\sx\\s=\\s660,\\sy\\s=\\s354,\\sw\\s=\\s600,\\sh\\s=\\s32,\\n\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\stext\\s=\\s\"PICK\\sA\\sMAP\\s\\s-\\s\\s\"\\s..\\stostring(math.ceil(remaining))\\s..\\s\"s\",\\n\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\sfont_size\\s=\\s0.22,\\stext_color\\s=\\sCOLORS.white\\s})\\n\\s\\s\\s\\s\\s\\s\\s\\sfor\\si\\s=\\s1,\\s#candidates\\sdo\\n\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\slocal\\smapId\\s=\\scandidates[i]\\n\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\slocal\\scount\\s=\\sasNumber(tally[mapId],\\s0)\\n\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\slocal\\sbutton\\s=\\smimita.gui.button({\\n\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\sid\\s=\\s\"tdm_vote_\"\\s..\\stostring(i),\\n\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\stext\\s=\\stostring(i)\\s..\\s\".\\s\"\\s..\\smapLabel(mapId)\\s..\\s\"\\s\\s[\"\\s..\\stostring(count)\\s..\\s\"\\svotes]\",\\n\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\sx\\s=\\s660,\\sy\\s=\\s390\\s+\\s(i\\s-\\s1)\\s*\\s42,\\sw\\s=\\s600,\\sh\\s=\\s36,\\n\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\scolor\\s=\\sCOLORS.button,\\sfont_size\\s=\\s0.20,\\n\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s})\\n\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\sif\\sbutton\\sand\\sbutton.clicked\\sthen\\svoteFor(i)\\send\\n\\s\\s\\s\\s\\s\\s\\s\\send\\n\\s\\s\\s\\selseif\\slocalTick\\s<\\sresultUntilTick\\sthen\\n\\s\\s\\s\\s\\s\\s\\s\\sdrawVoteResult(tostring(currentVote\\sand\\scurrentVote.selected_map\\sor\\s\"\"))\\n\\s\\s\\s\\send\\nend\\n\\nmimita.on_tick(function()\\n\\s\\s\\s\\slocalTick\\s=\\slocalTick\\s+\\s1\\n\\s\\s\\s\\slocal\\sstate\\s=\\smimita.game.match_state()\\n\\s\\s\\s\\sif\\snot\\sstate\\sor\\stostring(state.mode\\sor\\s\"\")\\s~=\\s\"tdm\"\\sthen\\n\\s\\s\\s\\s\\s\\s\\s\\smimita.gui.begin({\\sapp\\s=\\sAPP\\s})\\n\\s\\s\\s\\s\\s\\s\\s\\slastHudKey\\s=\\s\"\"\\n\\s\\s\\s\\s\\s\\s\\s\\slastResultsKey\\s=\\s\"\"\\n\\s\\s\\s\\s\\s\\s\\s\\sreturn\\n\\s\\s\\s\\send\\n\\s\\s\\s\\slocal\\sphase\\s=\\stostring(state.phase\\sor\\s\"waiting\")\\n\\s\\s\\s\\slocal\\stabDown\\s=\\smimita.input.key_down(\"tab\")\\s==\\strue\\n\\s\\s\\s\\sif\\stabDown\\s~=\\slastScoreboardOpen\\sthen\\n\\s\\s\\s\\s\\s\\s\\s\\slastScoreboardOpen\\s=\\stabDown\\n\\s\\s\\s\\s\\s\\s\\s\\slocal\\splayers\\s=\\sstate.players\\sor\\s{}\\n\\s\\s\\s\\s\\s\\s\\s\\smimita.log.event(\"tdm.scoreboard.toggled\",\\s{\\n\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\sopen\\s=\\stabDown,\\n\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\srow_count\\s=\\s#players,\\n\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\sphase\\s=\\sphase,\\n\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\s\\sround\\s=\\sasNumber(state.round,\\s0),\\n\\s\\s\\s\\s\\s\\s\\s\\s})\\n\\s\\s\\s\\send\\n\\s\\s\\s\\semitHudState(state,\\stabDown)\\n\\n\\s\\s\\s\\smimita.gui.begin({\\sapp\\s=\\sAPP\\s})\\n\\s\\s\\s\\sif\\sphase\\s==\\s\"results\"\\sthen\\n\\s\\s\\s\\s\\s\\s\\s\\sdrawResults(state)\\n\\s\\s\\s\\selse\\n\\s\\s\\s\\s\\s\\s\\s\\slastResultsKey\\s=\\s\"\"\\n\\s\\s\\s\\s\\s\\s\\s\\sdrawHud(state)\\n\\s\\s\\s\\send\\n\\s\\s\\s\\slocal\\svoteState\\s=\\supdateVoteState()\\n\\s\\s\\s\\sif\\svoteState\\sthen\\sdrawVote(voteState)\\send\\n\\s\\s\\s\\sif\\stabDown\\sthen\\sdrawScoreboard(state)\\send\\nend)\\n",
+      "client": "client-01",
+      "expect": {
+        "consumed": [
+          "luau\\.script\\.reloaded"
+        ]
+      },
+      "timeout_seconds": 25
+    },
+    {
+      "id": "tdm_live_edit_capture",
+      "command": "agent.input look 0 0",
+      "client": "client-01",
+      "visible": true,
+      "visible_clients": [
+        "client-01",
+        "client-02"
+      ],
+      "screenshot_name": "tdm_live_edit_reloaded",
+      "record_frames": 6,
+      "record_interval_seconds": 0.4,
+      "record_clients": [
+        "client-01",
+        "client-02"
+      ],
+      "timeout_seconds": 10
+    },
+    {
+      "id": "tdm_wait_vote_open",
+      "command": "agent.input look 0 0",
+      "client": "client-01",
+      "expect": {
+        "consumed": [
+          "luau\\.client\\.presentation"
+        ]
+      },
+      "timeout_seconds": 260
+    },
+    {
+      "id": "tdm_vote_project_candidate",
+      "command": "agent.gui_button tdm-client:tdm-hud:tdm_vote_4 click",
+      "client": "client-01",
+      "visible": true,
+      "visible_clients": [
+        "client-01",
+        "client-02"
+      ],
+      "screenshot_name": "tdm_vote_project_clicked",
+      "record_frames": 6,
+      "record_interval_seconds": 0.35,
+      "record_clients": [
+        "client-01",
+        "client-02"
+      ],
+      "timeout_seconds": 12
+    },
+    {
+      "id": "tdm_wait_project_map_active",
+      "command": "agent.input look 0 0",
+      "client": "client-01",
+      "expect": {
+        "consumed": [
+          "network\\.mode\\.active"
+        ]
+      },
+      "timeout_seconds": 60
+    },
+    {
+      "id": "tdm_project_map_capture",
+      "command": "agent.input look 0 0",
+      "client": "client-01",
+      "visible": true,
+      "visible_clients": [
+        "client-01",
+        "client-02"
+      ],
+      "screenshot_name": "tdm_project_map_active_both",
+      "record_frames": 8,
+      "record_interval_seconds": 0.35,
+      "record_clients": [
+        "client-01",
+        "client-02"
+      ],
+      "timeout_seconds": 10
+    }
+  ]
+}

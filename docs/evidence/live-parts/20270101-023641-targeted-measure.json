@@ -1,0 +1,116 @@
+{
+  "run": "20270101_023641",
+  "generation": 1787,
+  "dynamic_edit": {
+    "spawned": [
+      {
+        "authored_id": "dyn_part",
+        "runtime_body_id": 2,
+        "position": [
+          40.0,
+          0.0,
+          10.0
+        ],
+        "size": [
+          1.0,
+          1.0,
+          2.0
+        ]
+      },
+      {
+        "authored_id": "dyn_part",
+        "runtime_body_id": 1,
+        "position": [
+          45.0,
+          0.0,
+          15.0
+        ],
+        "size": [
+          1.5,
+          1.0,
+          3.0
+        ]
+      }
+    ],
+    "updated": [
+      {
+        "authored_id": "dyn_part",
+        "runtime_body_id": 2,
+        "position": [
+          45.0,
+          0.0,
+          15.0
+        ],
+        "rotation": [
+          0.0,
+          0.0,
+          45.0
+        ],
+        "size": [
+          1.5,
+          1.0,
+          3.0
+        ]
+      }
+    ],
+    "inspections": {
+      "dyn-inspect-1": {
+        "tick": 861,
+        "entities": [
+          {
+            "density_kg_m3": 40.0,
+            "id": 2,
+            "mass_kg": 320.0,
+            "network_id": 2,
+            "persistence_id": "authored-block:dyn_part",
+            "position": [
+              45.46656036376953,
+              -1.6252093315124512,
+              -359.7270812988281
+            ],
+            "server_driven": false,
+            "shape": 0,
+            "velocity": [
+              0.0038530437741428614,
+              -0.000977489398792386,
+              -60.0
+            ]
+          }
+        ]
+      },
+      "dyn-inspect-2": {
+        "tick": 2701,
+        "entities": [
+          {
+            "density_kg_m3": 40.0,
+            "id": 2,
+            "mass_kg": 1080.0,
+            "network_id": 2,
+            "persistence_id": "authored-block:dyn_part",
+            "position": [
+              45.0,
+              0.0,
+              -567.9171142578125
+            ],
+            "server_driven": false,
+            "shape": 0,
+            "velocity": [
+              0.0,
+              0.0,
+              -60.0
+            ]
+          }
+        ]
+      }
+    }
+  },
+  "spring": {
+    "samples": 216,
+    "distance_min": 7.674369812011719,
+    "distance_max": 10.887730598449707,
+    "reversals": 73,
+    "settled_window_samples": 54,
+    "settled_window_range": 0.03214073181152344,
+    "finite": true
+  }
+}

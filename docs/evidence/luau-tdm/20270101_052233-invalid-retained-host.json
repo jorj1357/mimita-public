@@ -1,0 +1,29 @@
+{
+  "schema_version": 1,
+  "kind": "agent_framebuffer_clip",
+  "created_utc": "2027-01-01T05:26:56.787858Z",
+  "run_id": "20270101_052233",
+  "step": "tdm_invalid_retained_capture",
+  "client": "client-01",
+  "source": "client framebuffer PNG samples; not desktop capture",
+  "fps": 4.0,
+  "output": "C:\\mimita-v9\\docs\\evidence\\luau-tdm\\20270101_052233-invalid-retained-host.mp4",
+  "output_sha256": "5e89b3c33c9a5ead6a0a9fe208919c1b97139684ca5ae600e43c1aa82b9917fb",
+  "frames": [
+    {
+      "png": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_052233\\client-01\\screenshots\\tdm_invalid_retained_capture-frame_00.png",
+      "sidecar": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_052233\\client-01\\screenshots\\tdm_invalid_retained_capture-frame_00.json",
+      "png_sha256": "a4540ffdbeaf621b682325a76a7489d3a254259659baa1d8ec5ce320e8e44320"
+    },
+    {
+      "png": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_052233\\client-01\\screenshots\\tdm_invalid_retained_capture-frame_01.png",
+      "sidecar": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_052233\\client-01\\screenshots\\tdm_invalid_retained_capture-frame_01.json",
+      "png_sha256": "b251605d51338212f259f9d144115a8dc43bcf323209ed3393949efe79df3d45"
+    },
+    {
+      "png": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_052233\\client-01\\screenshots\\tdm_invalid_retained_capture-frame_02.png",
+      "sidecar": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_052233\\client-01\\screenshots\\tdm_invalid_retained_capture-frame_02.json",
+      "png_sha256": "79d023cfaae4c5a403a8712af54363689ffcb13d568ed21c0f1c4f8cc7c1e927"
+    }
+  ]
+}

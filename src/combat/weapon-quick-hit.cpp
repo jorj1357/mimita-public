@@ -249,6 +249,7 @@ void WeaponQuickHit::update(QuickHitState& state, const WeaponDefinition& def,
                     continue;
 
                 for (const auto& part : npc.body.geometry().physicalBody.parts) {
+                    if (part.collider.triangles.empty()) continue;
                     glm::vec3 partCenter = glm::vec3(part.worldTransform[3]);
                     float partRadius = 0.3f;
 

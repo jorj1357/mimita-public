@@ -1,0 +1,44 @@
+{
+  "schema_version": 1,
+  "kind": "agent_framebuffer_clip",
+  "created_utc": "2027-01-01T08:17:43.130332Z",
+  "run_id": "20270101_081122",
+  "step": "tdm_project_map_active_both",
+  "client": "client-02",
+  "source": "client framebuffer PNG samples; not desktop capture",
+  "fps": 4.0,
+  "output": "C:\\mimita-v9\\docs\\evidence\\luau-tdm\\20270101_081122-project-map-remote.mp4",
+  "output_sha256": "7f5e72ef7e2a87afd63fd6bb567d6b99266e8c7d175fa42606b29af36d298260",
+  "frames": [
+    {
+      "png": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_081122\\client-02\\screenshots\\tdm_project_map_active_both-frame_00.png",
+      "sidecar": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_081122\\client-02\\screenshots\\tdm_project_map_active_both-frame_00.json",
+      "png_sha256": "782fa2d8bbb02c3cadf5539e789ab5327e0df68d4bd29055b86c13a72ca85492"
+    },
+    {
+      "png": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_081122\\client-02\\screenshots\\tdm_project_map_active_both-frame_01.png",
+      "sidecar": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_081122\\client-02\\screenshots\\tdm_project_map_active_both-frame_01.json",
+      "png_sha256": "5e0137b336089d60393b69c99d00eff43fb93a808e353a5c5a975be41c658bcd"
+    },
+    {
+      "png": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_081122\\client-02\\screenshots\\tdm_project_map_active_both-frame_02.png",
+      "sidecar": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_081122\\client-02\\screenshots\\tdm_project_map_active_both-frame_02.json",
+      "png_sha256": "5d1fdcce1883c4425bbaf35d5550aa8b49e61d839acef63e24ab2070c7ced8ac"
+    },
+    {
+      "png": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_081122\\client-02\\screenshots\\tdm_project_map_active_both-frame_03.png",
+      "sidecar": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_081122\\client-02\\screenshots\\tdm_project_map_active_both-frame_03.json",
+      "png_sha256": "6ce36b5fad99ef84c7fbe6ac6c8aebddd8123580fe06c3a9951d00b22d575448"
+    },
+    {
+      "png": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_081122\\client-02\\screenshots\\tdm_project_map_active_both-frame_04.png",
+      "sidecar": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_081122\\client-02\\screenshots\\tdm_project_map_active_both-frame_04.json",
+      "png_sha256": "5514c15774621e2ba7522d6ad4abf8360e8aca82397f5195d042182393405ab7"
+    },
+    {
+      "png": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_081122\\client-02\\screenshots\\tdm_project_map_active_both-frame_05.png",
+      "sidecar": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_081122\\client-02\\screenshots\\tdm_project_map_active_both-frame_05.json",
+      "png_sha256": "df0d12cef29257774b1c10efc31a29b9f1e47f4917974dbcf43a1235c00d2784"
+    }
+  ]
+}

@@ -1,0 +1,25 @@
+{
+  "schema_version": 1,
+  "id": "tdm_final_primitive_tool_stage1_v1",
+  "description": "Open the sandbox tdm-luau fixture (playable primitive character + authored Tool map) and start Play Test through the real Map Editor Play Test button.",
+  "steps": [
+    {
+      "id": "open_tdm_fixture",
+      "command": "mapeditor open tdm-luau",
+      "timeout_seconds": 35,
+      "visible": true,
+      "screenshot_name": "open_tdm_fixture"
+    },
+    {
+      "id": "start_tdm_playtest",
+      "command": "agent.gui_button mapeditor_playtest_button click",
+      "timeout_seconds": 30,
+      "expect": {
+        "consumed": ["map-editor\\.playtest\\.started"],
+        "state_changed": ["map-editor\\.playtest\\.started"]
+      },
+      "visible": true,
+      "screenshot_name": "start_tdm_playtest"
+    }
+  ]
+}

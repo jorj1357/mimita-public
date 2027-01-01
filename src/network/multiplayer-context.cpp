@@ -100,6 +100,10 @@ bool mpApplyPendingMapConfig(MultiplayerContext& ctx, World& world,
         return false;
     }
 
+    // Retry authored spawn packets that arrived before this config snapshot;
+    // Boolean/profile mirrors need the authored block to rebuild triangles.
+    mpFlushPendingAuthoredEntitySpawns(ctx);
+
     // An environment-only edit keeps the geometry signature; applying the new
     // JSON is enough and MUST NOT rebuild collision (spec: environment
     // application never rebuilds level geometry).

@@ -1,0 +1,33 @@
+{
+  "run_id": "20270101_080318",
+  "generation": 1793,
+  "build_attempt_id": "game-dll-20270101T074413958939Z-06e50e",
+  "generation_changed_sources": [
+    "src/gamemode/gamemode-runtime-resolver.cpp"
+  ],
+  "game_dll_sha256": "f476efdf0e4220384057d23e6e8b42af1e5bc5b6c26e82d7a8e02f3fdde147c7",
+  "profile": "rpg-grasslands",
+  "launch_mode": "82",
+  "map": "grasslands",
+  "target_points": {
+    "baseline_camera": [
+      7.6206244,
+      [
+        23.681087493896484,
+        -62.49864959716797,
+        3.1154072284698486
+      ],
+      "presentation.render_visibility"
+    ],
+    "aim_point": [
+      38.681087493896484,
+      -58.49864959716797,
+      9.115407228469849
+    ],
+    "camera_for_degenerate": [
+      9.13498592376709,
+      -70.41402435302734,
+      3.6289753913879395
+    ]
+  }
+}

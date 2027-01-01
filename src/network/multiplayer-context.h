@@ -708,6 +708,10 @@ struct MultiplayerContext
     };
     MapConfigSnapshotAssembly mapConfigSnapshotAssembly;
     std::optional<PendingMapConfigSnapshot> pendingMapConfigSnapshot;
+    // Authored entity spawns whose shape needs the remote map config
+    // (Boolean/profile) before local triangles can be reconstructed. Retried
+    // after the authoritative config snapshot applies.
+    std::vector<PhysicalEntitySpawnEventPacket> pendingAuthoredEntitySpawns;
     uint32_t appliedGeometryRevision = 0;
     uint64_t appliedGeometrySignature = 0;
     uint64_t appliedMapConfigHash = 0;
@@ -1203,6 +1207,7 @@ void mpSendPelletBlastRequest(MultiplayerContext& ctx, uint8_t weapon, const glm
 void mpProcessPelletBlastEventPacket(MultiplayerContext& ctx, const PelletBlastEventPacket* event);
 
 // Destructible physical-entity replication (multiplayer-physical-entities.cpp)
+void mpFlushPendingAuthoredEntitySpawns(MultiplayerContext& ctx);
 void mpProcessPhysicalEntitySpawnEventPacket(MultiplayerContext& ctx,
                                              const PhysicalEntitySpawnEventPacket* event);
 void mpProcessPhysicalEntityDespawnEventPacket(MultiplayerContext& ctx,

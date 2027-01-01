@@ -1,0 +1,9 @@
+{
+  "schema_version": 1,
+  "id": "luau_settings_pause_proof_v2",
+  "description": "Observe pause Settings screen after accepted click and close it.",
+  "steps": [
+    {"id":"observe_settings","command":"agent.input look 0 0","visible":true,"screenshot_name":"pause_settings_observed","timeout_seconds":8},
+    {"id":"close_settings","command":"agent.input key ESCAPE tap","visible":true,"screenshot_name":"after_settings_close","timeout_seconds":8}
+  ]
+}

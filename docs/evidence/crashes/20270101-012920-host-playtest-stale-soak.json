@@ -1,0 +1,520 @@
+{
+  "issue": "issue-55883d1dde58",
+  "started_utc": "2027-01-01T01:29:18Z",
+  "game_generation": 1783,
+  "project": "creator_item_beacon_proof_v3",
+  "idle_seconds": 65.0,
+  "grace_seconds": 50.0,
+  "steps": [
+    {
+      "command": "mapeditor open creator_item_beacon_proof_v3",
+      "client": "client-01",
+      "rc": 0,
+      "out": "[DEV TEST RUN] command=\"mapeditor open creator_item_beacon_proof_v3\" run=20270101_012920 delivered=True completed=True event=terminal.command.completed tick=173\n[DEV TEST RUN] client_events=C:\\mimita-v9\\logs\\2027-01-01\\20270101_012920\\client-01\\events.jsonl\n",
+      "err": ""
+    },
+    {
+      "command": "agent.gui_button mapeditor_playtest_button click",
+      "client": "client-01",
+      "rc": 0,
+      "out": "[DEV TEST RUN] command=\"agent.gui_button mapeditor_playtest_button click\" run=20270101_012920 delivered=True completed=True event=terminal.command.completed tick=0\n[DEV TEST RUN] client_events=C:\\mimita-v9\\logs\\2027-01-01\\20270101_012920\\client-01\\events.jsonl\n",
+      "err": ""
+    },
+    {
+      "command": "agent.join 127.0.0.1:1357",
+      "client": "client-02",
+      "rc": 0,
+      "out": "[DEV TEST RUN] command=\"agent.join 127.0.0.1:1357\" run=20270101_012920 delivered=True completed=True event=terminal.command.completed tick=135\n[DEV TEST RUN] client_events=C:\\mimita-v9\\logs\\2027-01-01\\20270101_012920\\client-02\\events.jsonl\n",
+      "err": ""
+    }
+  ],
+  "completed": true,
+  "run_id": "20270101_012920",
+  "run_dir": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_012920",
+  "host_pid": 18104,
+  "host_journal": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_012920\\client-01\\events.jsonl",
+  "build_identity": {
+    "run_id": "20270101_012920",
+    "build_id": "2026-12-31T07:40:12.041170Z:d0284707dd94b823377769dcf112c5eb173de01b7491ebbfb2bc5f740dd4556c",
+    "artifact_id": "2026-12-31T07:40:12.041170Z",
+    "source_generation": 50,
+    "executable": "C:\\mimita-v9\\.dev\\builds\\2026-12-31T07-40-12.041170Z\\mimita.exe",
+    "executable_sha256": "d0284707dd94b823377769dcf112c5eb173de01b7491ebbfb2bc5f740dd4556c",
+    "game_generation": 1783,
+    "game_revision": "",
+    "game_code_hash": "",
+    "game_source_generation": null,
+    "game_dll": "C:\\mimita-v9\\build\\game\\generation-1783\\game-g1783.dll",
+    "game_dll_sha256": "d224a040159e942e285520c9eaeab779889d9fe435efd55304ab420e54273196",
+    "scenario_seed": null,
+    "scenario_initial_state": null,
+    "source_validation": {
+      "result": "pinned_candidate_generation",
+      "pinned": true,
+      "pinned_game_generation": 1783,
+      "pinned_exe": false,
+      "requested_agent": ""
+    },
+    "agent": "",
+    "profile": "rpg-grasslands",
+    "launch_mode": "82",
+    "mode": "RPG - Grasslands",
+    "map": "grasslands"
+  },
+  "playtest_started": {
+    "t": 20.0193132,
+    "wall_time": "2027-01-01T01:29:41.725Z",
+    "port": 1357,
+    "project_id": "creator_item_beacon_proof_v3"
+  },
+  "client02_start": {
+    "rc": 0,
+    "pid": 26660,
+    "journal": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_012920\\client-02\\events.jsonl",
+    "err": ""
+  },
+  "client02_pid": 26660,
+  "client02_journal": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_012920\\client-02\\events.jsonl",
+  "client02_join": {
+    "host_event": null,
+    "host_t": null,
+    "client_event": "network.client.join.playable",
+    "client_t": 14.2217854
+  },
+  "idle_started_utc": "2027-01-01T01:30:45Z",
+  "stale_during_idle": [],
+  "host_alive_after_idle": true,
+  "host_alive_before_kill": true,
+  "client02_kill_utc": "2027-01-01T01:32:01Z",
+  "client02_killed": true,
+  "stale_after_kill": {
+    "event": "network.server.peer.health",
+    "t": 170.650346,
+    "wall_time": "2027-01-01T01:32:12.356Z",
+    "reason": "silence_exceeded_hard_timeout",
+    "fields": {
+      "attempt_id": 0,
+      "build_id": "2026-12-31T07:40:12.041170Z:d0284707dd94b823377769dcf112c5eb173de01b7491ebbfb2bc5f740dd4556c",
+      "config_revision": 1,
+      "connection_id": 2,
+      "grace_deadline_ms": 30513037,
+      "hard_timeout_ms": 10000,
+      "local_player_id": 2,
+      "next_expected_event": "network.server.reconnect.received",
+      "reason_code": "silence_exceeded_hard_timeout",
+      "result": "degraded",
+      "role": "server",
+      "silence_ms": 10001,
+      "slot_state": "held",
+      "stage": "lost",
+      "stale_threshold_ms": 2500,
+      "transport": "udp"
+    }
+  },
+  "crash_event": null,
+  "host_dead_at": null,
+  "host_alive_after_grace": true,
+  "last_host_t_after_grace": 223.2510084,
+  "grace_ended_utc": "2027-01-01T01:33:06Z",
+  "crash_artifacts": [],
+  "post_grace_events": [
+    {
+      "event": "performance.server-tick-breakdown",
+      "t": 167.069098,
+      "reason": "sampled authoritative server tick component breakdown"
+    },
+    {
+      "event": "performance.server-tick-breakdown",
+      "t": 168.0752531,
+      "reason": "sampled authoritative server tick component breakdown"
+    },
+    {
+      "event": "performance.server-tick-breakdown",
+      "t": 169.0692354,
+      "reason": "sampled authoritative server tick component breakdown"
+    },
+    {
+      "event": "performance.server-tick-breakdown",
+      "t": 170.069821,
+      "reason": "sampled authoritative server tick component breakdown"
+    },
+    {
+      "event": "network.server.peer.health",
+      "t": 170.650346,
+      "reason": "silence_exceeded_hard_timeout"
+    },
+    {
+      "event": "performance.server-tick-breakdown",
+      "t": 171.0731467,
+      "reason": "sampled authoritative server tick component breakdown"
+    },
+    {
+      "event": "performance.server-tick-breakdown",
+      "t": 172.0692735,
+      "reason": "sampled authoritative server tick component breakdown"
+    },
+    {
+      "event": "performance.server-tick-breakdown",
+      "t": 173.0703564,
+      "reason": "sampled authoritative server tick component breakdown"
+    },
+    {
+      "event": "performance.server-tick-breakdown",
+      "t": 174.079068,
+      "reason": "sampled authoritative server tick component breakdown"
+    },
+    {
+      "event": "performance.server-tick-breakdown",
+      "t": 175.074067,
+      "reason": "sampled authoritative server tick component breakdown"
+    },
+    {
+      "event": "performance.server-tick-breakdown",
+      "t": 176.0711495,
+      "reason": "sampled authoritative server tick component breakdown"
+    },
+    {
+      "event": "performance.server-tick-breakdown",
+      "t": 177.0927195,
+      "reason": "sampled authoritative server tick component breakdown"
+    },
+    {
+      "event": "performance.server-tick-breakdown",
+      "t": 178.0689108,
+      "reason": "sampled authoritative server tick component breakdown"
+    },
+    {
+      "event": "performance.server-tick-breakdown",
+      "t": 179.0688522,
+      "reason": "sampled authoritative server tick component breakdown"
+    },
+    {
+      "event": "performance.server-tick-breakdown",
+      "t": 180.0765298,
+      "reason": "sampled authoritative server tick component breakdown"
+    },
+    {
+      "event": "performance.server-tick-breakdown",
+      "t": 181.0617246,
+      "reason": "sampled authoritative server tick component breakdown"
+    },
+    {
+      "event": "performance.server-tick-breakdown",
+      "t": 182.0903703,
+      "reason": "sampled authoritative server tick component breakdown"
+    },
+    {
+      "event": "performance.server-tick-breakdown",
+      "t": 183.0673392,
+      "reason": "sampled authoritative server tick component breakdown"
+    },
+    {
+      "event": "performance.server-tick-breakdown",
+      "t": 184.0649707,
+      "reason": "sampled authoritative server tick component breakdown"
+    },
+    {
+      "event": "performance.server-tick-breakdown",
+      "t": 185.0663318,
+      "reason": "sampled authoritative server tick component breakdown"
+    },
+    {
+      "event": "performance.server-tick-breakdown",
+      "t": 186.0770104,
+      "reason": "sampled authoritative server tick component breakdown"
+    },
+    {
+      "event": "performance.server-tick-breakdown",
+      "t": 187.0774394,
+      "reason": "sampled authoritative server tick component breakdown"
+    },
+    {
+      "event": "performance.server-tick-breakdown",
+      "t": 188.0827603,
+      "reason": "sampled authoritative server tick component breakdown"
+    },
+    {
+      "event": "performance.server-tick-breakdown",
+      "t": 189.0767318,
+      "reason": "sampled authoritative server tick component breakdown"
+    },
+    {
+      "event": "performance.server-tick-breakdown",
+      "t": 190.0873658,
+      "reason": "sampled authoritative server tick component breakdown"
+    },
+    {
+      "event": "performance.server-tick-breakdown",
+      "t": 191.0791735,
+      "reason": "sampled authoritative server tick component breakdown"
+    },
+    {
+      "event": "performance.server-tick-breakdown",
+      "t": 192.065041,
+      "reason": "sampled authoritative server tick component breakdown"
+    },
+    {
+      "event": "performance.server-tick-breakdown",
+      "t": 193.0655677,
+      "reason": "sampled authoritative server tick component breakdown"
+    },
+    {
+      "event": "performance.server-tick-breakdown",
+      "t": 194.0669378,
+      "reason": "sampled authoritative server tick component breakdown"
+    },
+    {
+      "event": "performance.server-tick-breakdown",
+      "t": 195.0661471,
+      "reason": "sampled authoritative server tick component breakdown"
+    },
+    {
+      "event": "performance.server-tick-breakdown",
+      "t": 196.0686032,
+      "reason": "sampled authoritative server tick component breakdown"
+    },
+    {
+      "event": "performance.server-tick-breakdown",
+      "t": 197.0626091,
+      "reason": "sampled authoritative server tick component breakdown"
+    },
+    {
+      "event": "performance.server-tick-breakdown",
+      "t": 198.0629657,
+      "reason": "sampled authoritative server tick component breakdown"
+    },
+    {
+      "event": "performance.server-tick-breakdown",
+      "t": 199.0757308,
+      "reason": "sampled authoritative server tick component breakdown"
+    },
+    {
+      "event": "performance.server-tick-breakdown",
+      "t": 200.0663189,
+      "reason": "sampled authoritative server tick component breakdown"
+    },
+    {
+      "event": "performance.server-tick-breakdown",
+      "t": 201.0663954,
+      "reason": "sampled authoritative server tick component breakdown"
+    },
+    {
+      "event": "performance.server-tick-breakdown",
+      "t": 202.0626748,
+      "reason": "sampled authoritative server tick component breakdown"
+    },
+    {
+      "event": "performance.server-tick-breakdown",
+      "t": 203.0661128,
+      "reason": "sampled authoritative server tick component breakdown"
+    },
+    {
+      "event": "performance.server-tick-breakdown",
+      "t": 204.0629279,
+      "reason": "sampled authoritative server tick component breakdown"
+    },
+    {
+      "event": "performance.server-tick-breakdown",
+      "t": 205.0641307,
+      "reason": "sampled authoritative server tick component breakdown"
+    },
+    {
+      "event": "performance.server-tick-breakdown",
+      "t": 206.0641343,
+      "reason": "sampled authoritative server tick component breakdown"
+    },
+    {
+      "event": "performance.server-tick-breakdown",
+      "t": 207.0627905,
+      "reason": "sampled authoritative server tick component breakdown"
+    },
+    {
+      "event": "performance.server-tick-breakdown",
+      "t": 208.0643372,
+      "reason": "sampled authoritative server tick component breakdown"
+    },
+    {
+      "event": "performance.server-tick-breakdown",
+      "t": 209.0631107,
+      "reason": "sampled authoritative server tick component breakdown"
+    },
+    {
+      "event": "performance.server-tick-breakdown",
+      "t": 210.0628872,
+      "reason": "sampled authoritative server tick component breakdown"
+    },
+    {
+      "event": "performance.server-tick-breakdown",
+      "t": 211.065358,
+      "reason": "sampled authoritative server tick component breakdown"
+    },
+    {
+      "event": "performance.server-tick-breakdown",
+      "t": 212.0850331,
+      "reason": "sampled authoritative server tick component breakdown"
+    },
+    {
+      "event": "performance.server-tick-breakdown",
+      "t": 213.070667,
+      "reason": "sampled authoritative server tick component breakdown"
+    },
+    {
+      "event": "performance.server-tick-breakdown",
+      "t": 214.0691475,
+      "reason": "sampled authoritative server tick component breakdown"
+    },
+    {
+      "event": "performance.server-tick-breakdown",
+      "t": 215.0695833,
+      "reason": "sampled authoritative server tick component breakdown"
+    },
+    {
+      "event": "performance.server-tick-breakdown",
+      "t": 216.0822306,
+      "reason": "sampled authoritative server tick component breakdown"
+    },
+    {
+      "event": "performance.server-tick-breakdown",
+      "t": 217.0693713,
+      "reason": "sampled authoritative server tick component breakdown"
+    },
+    {
+      "event": "performance.server-tick-breakdown",
+      "t": 218.0690263,
+      "reason": "sampled authoritative server tick component breakdown"
+    },
+    {
+      "event": "performance.server-tick-breakdown",
+      "t": 219.0782315,
+      "reason": "sampled authoritative server tick component breakdown"
+    },
+    {
+      "event": "performance.server-tick-breakdown",
+      "t": 220.0829912,
+      "reason": "sampled authoritative server tick component breakdown"
+    },
+    {
+      "event": "performance.server-tick-breakdown",
+      "t": 221.0692521,
+      "reason": "sampled authoritative server tick component breakdown"
+    },
+    {
+      "event": "performance.server-tick-breakdown",
+      "t": 222.0614491,
+      "reason": "sampled authoritative server tick component breakdown"
+    },
+    {
+      "event": "performance.server-tick-breakdown",
+      "t": 223.0614496,
+      "reason": "sampled authoritative server tick component breakdown"
+    },
+    {
+      "event": "performance.server-tick-breakdown",
+      "t": 224.0620302,
+      "reason": "sampled authoritative server tick component breakdown"
+    },
+    {
+      "event": "performance.server-tick-breakdown",
+      "t": 225.065496,
+      "reason": "sampled authoritative server tick component breakdown"
+    },
+    {
+      "event": "performance.server-tick-breakdown",
+      "t": 226.0624087,
+      "reason": "sampled authoritative server tick component breakdown"
+    },
+    {
+      "event": "performance.server-tick-breakdown",
+      "t": 227.0626909,
+      "reason": "sampled authoritative server tick component breakdown"
+    },
+    {
+      "event": "performance.server-tick-breakdown",
+      "t": 228.0623146,
+      "reason": "sampled authoritative server tick component breakdown"
+    },
+    {
+      "event": "performance.server-tick-breakdown",
+      "t": 229.0665303,
+      "reason": "sampled authoritative server tick component breakdown"
+    },
+    {
+      "event": "performance.server-tick-breakdown",
+      "t": 230.0664835,
+      "reason": "sampled authoritative server tick component breakdown"
+    },
+    {
+      "event": "performance.server-tick-breakdown",
+      "t": 231.0738819,
+      "reason": "sampled authoritative server tick component breakdown"
+    },
+    {
+      "event": "performance.server-tick-breakdown",
+      "t": 232.0664985,
+      "reason": "sampled authoritative server tick component breakdown"
+    },
+    {
+      "event": "performance.server-tick-breakdown",
+      "t": 233.0669816,
+      "reason": "sampled authoritative server tick component breakdown"
+    },
+    {
+      "event": "performance.server-tick-breakdown",
+      "t": 234.0687233,
+      "reason": "sampled authoritative server tick component breakdown"
+    }
+  ],
+  "verdict": "no_crash_observed",
+  "cleanup": {
+    "rc": 0,
+    "out": "{\n  \"run_id\": \"20270101_012920\",\n  \"status\": \"stopped\",\n  \"stopped_pids\": [\n    10020,\n    18104\n  ],\n  \"failures\": [],\n  \"run_dir\": \"C:\\\\mimita-v9\\\\logs\\\\2027-01-01\\\\20270101_012920\"\n}\n",
+    "err": ""
+  },
+  "finished_utc": "2027-01-01T01:33:19Z",
+  "host_events_from_rotated_journal": {
+    "journal": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_012920\\client-01\\events-0011.jsonl",
+    "playtest_started": {
+      "t": 20.02,
+      "wall_time": "2027-01-01T01:29:41.725Z",
+      "playtest_port": 1357
+    },
+    "client02_hello_accepted": {
+      "t": 40.12,
+      "player_id": 2
+    },
+    "stale_after_kill": {
+      "t": 163.17,
+      "wall_time": "2027-01-01T01:32:04.873Z",
+      "event": "network.server.timeout.stale",
+      "reason_code": "silence_exceeded_stale_threshold",
+      "local_player_id": 2,
+      "connection_id": 2,
+      "stage": "stale",
+      "slot_state": "held"
+    },
+    "hard_timeout_after_kill": {
+      "t": 170.65,
+      "wall_time": "2027-01-01T01:32:12.356Z",
+      "event": "network.server.peer.health",
+      "reason_code": "silence_exceeded_hard_timeout",
+      "local_player_id": 2,
+      "connection_id": 2,
+      "stage": "lost",
+      "slot_state": "held"
+    },
+    "last_performance_breakdown_t": 234.07,
+    "process_crash_events": 0,
+    "crash_artifacts": []
+  },
+  "timeline": [
+    "01:29:21 host client-01 starts (run 20270101_012920)",
+    "01:29:41 host map-editor.playtest.started port 1357",
+    "01:30:01 client-02 joins 127.0.0.1:1357 (network.client.join.playable connection_id=2)",
+    "01:30:45-01:32:01 both clients idle 65s, host alive, no stale",
+    "01:32:01 client-02 externally terminated (taskkill /T /F)",
+    "01:32:04.873 host network.server.timeout.stale for player 2 (slot held)",
+    "01:32:12.356 host hard timeout for player 2 (slot held)",
+    "01:32:12-01:33:15 host continues perf breakdown ticks to t=234",
+    "01:33:19 host stopped cleanly by soak harness; no process.crash"
+  ]
+}

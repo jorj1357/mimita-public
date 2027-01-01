@@ -52,6 +52,8 @@ def create_parser() -> argparse.ArgumentParser:
                         help="start an isolated server/client run using the root dev-loop's current published build")
     parser.add_argument("--test-headless", action="store_true",
                         help="hide isolated test windows (default: visible, so a human can watch and interact)")
+    parser.add_argument("--test-retain-until-stopped", action="store_true",
+                        help="keep an isolated run after its owning work session ends")
     parser.add_argument("--test-profile", default="tdm-validation",
                         help="profile used by --start-test-run (default: tdm-validation)")
     parser.add_argument("--test-launch-mode", default="41",
@@ -72,6 +74,8 @@ def create_parser() -> argparse.ArgumentParser:
                         help="isolated test run ID for --command or --stop-test-run")
     parser.add_argument("--stop-test-run", metavar="RUN_ID",
                         help="stop only the verified server/client processes owned by this isolated run")
+    parser.add_argument("--stop-test-run-session", default="",
+                        help="require this owner session and reject retained runs")
     parser.add_argument("--ai-seconds", type=float, default=90.0, help="bounded duration for --ai-match")
     parser.add_argument("--ai-map", default="dust2cyberiav4", help="map for --ai-match")
     parser.add_argument("--ai-profile", default="tdm-validation", help="dev profile for --ai-match")

@@ -15,6 +15,7 @@
 
 #include <nlohmann/json.hpp>
 
+#include "config/runtime-paths.h"
 #include "utils/json-comments.h"
 #include "worldproject/world-project-sha256.h"
 
@@ -30,14 +31,6 @@ constexpr const char* kWorkingDir = "working";
 constexpr const char* kVersionsDir = "versions";
 constexpr const char* kDraftsDir = "drafts";
 constexpr const char* kBlobsDir = "blobs/sha256";
-
-std::string timestampForName()
-{
-    const auto now = std::chrono::system_clock::now();
-    const auto micros = std::chrono::duration_cast<std::chrono::microseconds>(
-        now.time_since_epoch()).count();
-    return std::to_string(micros);
-}
 
 bool fail(std::string* error, const std::string& message)
 {
@@ -68,31 +61,10 @@ std::string canonicalJson(const json& value)
 
 bool writeAtomic(const fs::path& path, const std::string& bytes, std::string* error)
 {
-    std::error_code ec;
-    if (!path.parent_path().empty())
-        fs::create_directories(path.parent_path(), ec);
-    if (ec)
-        return fail(error, "cannot create directory: " + ec.message());
-
-    const fs::path temp = path.parent_path() /
-        (".write-" + timestampForName() + "-" + path.filename().string());
-    {
-        std::ofstream out(temp, std::ios::binary | std::ios::trunc);
-        if (!out.is_open())
-            return fail(error, "cannot write temporary file: " + temp.string());
-        out.write(bytes.data(), static_cast<std::streamsize>(bytes.size()));
-        if (!out.good())
-            return fail(error, "write failed: " + temp.string());
-    }
-    fs::remove(path, ec);
-    ec.clear();
-    fs::rename(temp, path, ec);
-    if (ec) {
-        std::error_code cleanup;
-        fs::remove(temp, cleanup);
-        return fail(error, "cannot replace file: " + ec.message());
-    }
-    return true;
+    // Reuse the single atomic-replace owner: it stages outside the .luau
+    // readable-file surface, retries transient sharing violations, and keeps
+    // the destination intact until replacement succeeds.
+    return MimitaPaths::writeTextAtomic(path.string(), bytes, error);
 }
 
 bool readText(const fs::path& path, std::string& out, std::string* error)

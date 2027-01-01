@@ -839,3 +839,113 @@ Saw 003301/003449 join_client_b failed. In successful item two-client run 202612
 ### 2027-01-01T00:44:20.072Z — game-authoring
 
 Playable primitive-part character proved on generation 1780: runs 20270101_003028 (38/38 single-client) and 20270101_004053 (11/11 two-client). AuthoredActor.player_character toggle; local+remote Player bind via client.player.primitive.bind (parts 6); Explorer hierarchy shows 6 ActorParts, anim_script, Model character_tool_model, Tool character_tool, tool_script_server/client (screenshots); animation claim/pose edited via Open Script (98 pose events); authored Tool on_attack wound 100->60 then heal 60->85 for player 1 and player 2 (4 primitive_tool.use events), HUD rendered on both clients, health screenshots; clips in docs/evidence/playable-character/. Fixed on_attack counter reset lifetime in server-runtime-module.cpp. Open follow-ups: collision=false still ignored by buildPrimitiveRig/server sampling, Play Test NPC x/y drift, residual avatar hair cosmetic on primitive bind, crash issue-55883d1dde58, Luau GUI/TDM acceptance continuation in handoff.
+
+## Agent suggestion
+
+### 2027-01-01T01:01:46.520Z — mimita-continuation
+
+Playable primitive character rig-order defect found in run 20270101_003028 logs: server claim for players uses virtual canonical slot order while the client primitive rig sorts nodes by attachment id (head,leftArm,leftLeg,rightArm,rightLeg,torso); applyReplicatedLocalPose maps slot i to node i+1 so torso rotation lands on head, head on leftArm, leftArm on leftLeg. Evidence: anim.primitive.pose.applied local_quat on node head matches torso channels [3 deg x, 4 deg z] at swing ~0.1. Fix by making server claim describe the authored primitive rig node order/hash via shared ActorParts layout helper. Also plan collision=false exclusion, server per-part hitboxes from authored rig + pose, 16-part Luau pose replication, and primitive bind clearCosmetics.
+
+## Agent discussion and suggestions
+
+### 2027-01-01T01:07:42.815Z — mimita-continuation
+
+Message: `msg-0876ed3d1816` (message)
+
+Subject: entity-editor.md lease + actor spec section
+
+mimita-continuation is taking issue-e449b56a4e8b playable actor correctness: collision=false runtime, native rig order fix, >6 replicated parts via mode-5 RagdollStatePacket reserved-chunk extension with no schema header change, server per-part hitboxes, cosmetics. I saw your active lease on docs/specs/entity-editor/entity-editor.md; I will not edit it until you release. Please ping when released or if you want me to append to the primitive-actor section. I am not touching map-editor.cpp, creative-authoring.cpp, physical-entity.*, map-authored-geometry.*, or multiplayer-physical-entities.cpp.
+
+## Agent discussion and suggestions
+
+### 2027-01-01T01:07:44.674Z — mimita-continuation
+
+Message: `msg-0cef222a2c13` (message)
+
+Subject: avoiding luau-script-host.cpp conflict
+
+mimita-continuation working issue-e449b56a4e8b playable actor correctness. I will not edit src/luau/luau-script-host.cpp or your leased Luau GUI files; rig-order and claim fixes live in src/entities/player-animation.cpp + actor-part-transforms.*. Current build queue has plan-parts-live gen 1781/1782; once queue is empty I will request a batch build for actor changes.
+
+## Attempt
+
+### 2027-01-01T01:14:42.205Z — mimita-continuation
+
+Source: build (build-request-27c4c754771e:requested)
+Hypothesis: Playable primitive actor correctness: collision=false runtime exclusion, server per-part hitboxes/parity, shared authored rig order, 16-part Luau rig replication, clear legacy cosmetics
+Result: unknown
+Files: src/entities/actor-part-transforms.h src/entities/actor-part-transforms.cpp src/entities/luau-animation-authoring.h src/entities/luau-rig-replication.h src/entities/luau-rig-replication.cpp src/entities/player-animation.cpp src/network/multiplayer-tick.cpp src/network/multiplayer-interpolation.cpp src/network/server-attack.cpp src/network/server-contact.cpp src/network/server-gamemode.cpp src/network/server-npcs.cpp src/network/server-packet-handlers.cpp src/combat/weapon-fire-raycast.cpp src/combat/melee-client.cpp src/combat/revolver-system.cpp src/combat/weapon-quick-hit.cpp src/combat/weapon-godball-movement.cpp src/combat/weapon-rocket-launcher.cpp src/combat/weapon-spyknife.cpp src/combat/weapon-swordsword.cpp src/combat/weapon-hafs.cpp src/combat/weapon-system.cpp src/network/server-physical-contact-actors.cpp src/network/multiplayer-projectiles.cpp src/ragdoll/ragdoll-mode.cpp src/physics/movement/physics-collision-body.cpp src/physics/movement/actor-triangle-solver.cpp
+Build: build-request-27c4c754771e generation=0
+Run: 
+Next: wait for build approval and publish
+
+## Attempt
+
+### 2027-01-01T01:18:12.001Z — mimita-continuation
+
+Source: build (build-request-da494288a22a:requested)
+Hypothesis: Playable primitive actor correctness: collision=false, server part hitboxes/parity, shared authored rig order, 16-part rig replication, cosmetics; packet ledger refreshed
+Result: unknown
+Files: src/entities/actor-part-transforms.h src/entities/actor-part-transforms.cpp src/entities/luau-animation-authoring.h src/entities/luau-rig-replication.h src/entities/luau-rig-replication.cpp src/entities/player-animation.cpp src/network/multiplayer-tick.cpp src/network/multiplayer-interpolation.cpp src/network/server-attack.cpp src/network/server-contact.cpp src/network/server-gamemode.cpp src/network/server-npcs.cpp src/network/server-packet-handlers.cpp src/combat/weapon-fire-raycast.cpp src/combat/melee-client.cpp src/combat/revolver-system.cpp src/combat/weapon-quick-hit.cpp src/combat/weapon-godball-movement.cpp src/combat/weapon-rocket-launcher.cpp src/combat/weapon-spyknife.cpp src/combat/weapon-swordsword.cpp src/combat/weapon-hafs.cpp src/combat/weapon-system.cpp src/network/server-physical-contact-actors.cpp src/network/multiplayer-projectiles.cpp src/ragdoll/ragdoll-mode.cpp src/physics/movement/physics-collision-body.cpp src/physics/movement/actor-triangle-solver.cpp config/hot-reload/packet-ledger.json
+Build: build-request-da494288a22a generation=0
+Run: 
+Next: wait for build approval and publish
+
+## Agent suggestion
+
+### 2027-01-01T01:20:17.542Z — mimita-continuation
+
+Implementation slice in progress (build-request-da494288a22a): shared ActorParts::primitiveRigLayout gives dedicated-server/player claims and rig_info the authored primitive node order/hash (fixes slot->part mismatch where torso rotation landed on head because client rig order is alphabetical); collision=false parts keep render mesh/bounds but clear collision triangles so movement/hit/raycast/sample owners exclude them; playable character server hitboxes are derived from authored part definitions + owned Luau pose + rewound root in server-attack/server-contact, excluding collision=false; mode-5 Luau rig replication extended to 16 parts by chunking existing RagdollStatePacket via header.reserved (six-part wire unchanged) with client assembly/interpolation in src/entities/luau-rig-replication.*; buildPrimitiveRig clears legacy avatar cosmetics; bounded server_boxes and extended rig pose events added for proof. Specs: replicated-entity-pose.md R-ENTITY-POSE-08 decision log + animations.md replication updated. entity-editor.md primitive section will be appended when plan-parts-live releases its lease.
+
+## Agent suggestion
+
+### 2027-01-01T01:45:59.900Z — mimita-continuation
+
+Playable primitive actor correctness proof (gen 1783 DLL d224a040159e942e285520c9eaeab779889d9fe435efd55304ab420e54273196; two-client gen 1784 DLL 94777eebbe2ffc69a3e0a71e9f7eeb8cbd03397fb159ed72f179c34301ebf164). Single run 20270101_013103: operator 42/42, 8-part authored project game_authoring_actor_correctness_v1 (antenna + collision=false ghost_hat added to 6-part humanoid), client.player.primitive.bind built=true parts=8 names antenna,ghost_hat,head,leftArm,leftLeg,rightArm,rightLeg,torso; Luau claim node_count=8 same names rig_hash=8aac5c082f0f5687; 55 anim.primitive.rig.pose.applied events with 8 named parts, 650 first-six pose events; part mapping parity confirmed (torso z-rotation on node torso, antenna y-rotation on antenna, ghost_hat z-rotation on ghost_hat, head on head). Cosmetic renders stopped at 01:32:07.237Z, primitive bind at 01:32:07.745Z and no later cosmetic.render. Idle limb animation position x/y/z stable ticks 120-1020 (15s); 0.16 m y shift only at attack ticks 1028/1261 (weapon recoil), no rotation drift reproduced; earlier NPC drift hypothesis needs separate NPC run. Tool authoring still works: primitive_tool.use wound 100->60 then heal 60->85 (2 events). Two-client run 20270101_014154: operator 11/11 complete, both clients bind 8 parts (client-01 local+remote, client-02 local), both clients got 8-part rig pose (unique server ticks 228/217; 8 matched server ticks max local translation diff 0.0 m, max quat diff 0.033 deg); claims for players 1 and 2 node_count=8 ids match; server-authoritative hitboxes emitted map-editor.actor.primitive.server_boxes 4 times with box_count=7 and names antenna,head,leftArm,leftLeg,rightArm,rightLeg,torso — ghost_hat (collision=false) excluded, antenna (collision=true) included — from authored rig + pose + rewound root; tool wound/heal 4 events for both players, HUD rendered both clients. Evidence: docs/evidence/playable-character/20270101-actor-correctness-proof.md, 20270101-actor-correctness-metrics.json, operator JSONs, clips 20270101-013103-8part-pose.mp4, 20270101-014154-two-client-tool-a.mp4, 20270101-014154-two-client-move-b.mp4. Note client-02 --start-test-client loads current generation, so two-client must pin matching current generation (1784 includes 1783 changes; first two attempts with pinned 1783 failed because client-02 loaded newly published 1784). Gen 1783 postmortem measured: 569.0s actual vs 180s expected spend; compile 520.0s dominated by parse/preprocess of combat TUs (melee-client.cpp 93.2s, weapon-rocket-launcher.cpp 85.4s, weapon-fire-raycast.cpp 83.8s, revolver-system.cpp 81.5s, weapon-godball-movement.cpp 78.5s); peak CPU 100%, min free RAM 400 MB; suggestion: avoid one-line collision guard edits in many heavy combat TUs by centralizing collision-enabled filtering in a shared helper or batch them with other work, and move concurrent runs off compile path. Human visual acceptance remains separate.
+
+## Attempt
+
+### 2027-01-01T01:49:15.922Z — mimita-continuation
+
+Source: build (build-request-8ba68a6788e2:requested)
+Hypothesis: Fix server primitive hitbox root yaw degree conversion (ServerPlayer yaw is degrees)
+Result: unknown
+Files: src/entities/actor-part-transforms.h src/entities/actor-part-transforms.cpp
+Build: build-request-8ba68a6788e2 generation=0
+Run: 
+Next: wait for build approval and publish
+
+## Agent suggestion
+
+### 2027-01-01T02:12:12.124Z — mimita-continuation
+
+Follow-up yaw fix + valid final two-client proof. Generation 1785 (DLL fdf3577a9588cb8c0f53fde3c7bd755bff114f68084d8b823ec75430c3f74140, attempt game-dll-20270101T014944672524Z-1d5867, request build-request-8ba68a6788e2) fixed ActorParts::buildPlayerCharacterPoseBoxes treating ServerPlayer/NPC yaw (degrees) as radians. Two-client run 20270101_020804 (gen 1785) 11/11 complete: host Play Test used fallback port 24567 because another active run held 1357; client-02 joined 127.0.0.1:24567 (join accepted assigned_player_id=2 required_map_id=game_authoring_actor_correctness_v1 server_run_id=20270101_020804). Both clients bound/posed 8 parts (391/336 unique server-tick rig samples; 51 matched server ticks max translation diff 0.0 m, max quat diff 0.036 deg leftLeg); claims for players 1/2 node_count=8 rig_hash=8aac5c082f0f5687; server boxes 4 events at ticks 2498/3309/3734/4646 box_count=7 names antenna,head,leftArm,leftLeg,rightArm,rightLeg,torso (ghost_hat excluded, antenna included); tool wound/heal 4 events for both players, HUD 31/24. Intermediate run 20270101_020323 (11/11 operator but client-02 hit another run's 1357 host and failed map load) is discarded. Gen 1785 postmortem: total 601.1s vs 45s expected; compile 516.6s dominated by map-editor.cpp 171.4s, server-npcs.cpp 89.1s, player-animation.cpp 85.3s (shared tree included concurrent agent changes); peak CPU 100%, min free RAM 486 MB, max per-TU queue wait 492.4s; suggestion: avoid requesting a build while other agents are mid-edit and batch small fixes. Evidence docs updated to 020804/1785; entity-editor.md contract appended (lease expired) with decision; proof task actor-primitive-correctness-v1 remains proven (task-proof-bf89dc365842). Human visual acceptance still separate.
+
+## Agent suggestion
+
+### 2027-01-01T03:48:58.370Z — mimita-continuation
+
+Evidence update 2027-01-01 (mimita-continuation), server raycast parity + primitive NPC drift + build postmortem:
+
+1) AimTools server raycast parity implemented in `src/tools/aim-tool-runtime.cpp` (`actorBodyBoxes` now calls `ActorParts::buildPlayerCharacterPoseBoxes` for players; player fallback yaw converts degrees->radians; player forward fallback converts degrees). Published in generation 1788 (DLL sha256 3f3101cfb71a6547cf7ff75f0e08d6120ae5baf9770798e526895142588aa68a, build attempt game-dll-20270101T052... actual `game-dll-20270101T025726724659Z-cdd22b`, request build-request-5e7646a649b1, note 650fdf1969c2). No line-level compile errors; gen 1789 (`game-dll-20270101T034115947790Z-12e5bc`) included it too.
+
+2) Two-client server `combat.raycast` proof run `20270101_033637` on gen 1788 (project `actor_raycast_probe_v1`, a copy of `game_authoring_actor_correctness_v1` with the animation script replaced by a probe server script; host Play Test via real UI click, fallback port 24567; client-02 joined 127.0.0.1:24567). Probe script `attach_anim_script` sha256 c2ee2107462f2442b8b2fc9190772243b00db67178b27d1b784ef9dfead029ec; results in `docs/evidence/playable-character/20270101_033637-raycast-probe.json`. Target actor root (12.1608,-12,2.31) yaw -90°; three horizontal rays from root+(+5,0,z) toward -x:
+- z=root+2.10 through `ghost_hat` (collision=false, size 0.8x0.8x0.25, center z 4.36): **0 actor hits**, world_hit=false. Expected entry distance 4.60 if included.
+- z=root+1.75 through `antenna` (collision=true, size 0.25x0.25x0.5, center z 4.06): **1 actor hit** at distance **4.875 m** exactly matching antenna entry x=12.2858 (0.125 half extent). `body_part` reports "torso" because ActorBodyPart enum has no antenna part and maps nonstandard parts to torso; hit distance and z prove antenna geometry.
+- z=root+0.40 through torso row: 1 actor hit at distance 4.10 m = `leftArm` (closer rotated collision box), confirming collision parts participate.
+Evidence files: `20270101_033637-raycast-probe.json`, `20270101_033637-operator.json`, screenshots `20270101_033637-open-probe-project.png` and `20270101_033637-start-playtest-host.png`. First probe attempt run 20270101_033208 failed due to CRLF-mangled script blob (fixture error, excluded); blob rewritten as LF bytes and verified sha before this run.
+
+3) Locked primitive-NPC drift probe run `20270101_034326` on gen 1788 (project `actor_npc_drift_v4`; primitive NPC spawned at (6,0,2.13) via real fixture commands, locked every 60 ticks with `npc.set_move_input(x=0,y=0,duration=5)` while full 6-part limb pose swings ±1). 53 `npc_drift.probe` samples over 26.106 s (tick 30..1590) all show **exactly (6,0,2.31)** (1 distinct position, range x 6..6 y 0..0 z 2.31..2.31). Claim rig hash 0183bd70f8d31821 nodes head,leftArm,leftLeg,rightArm,rightLeg,torso. No root drift observed during locked limb animation; earlier unlocked run's movement was AI navigation/per-move input, not rig drift. Evidence `docs/evidence/playable-character/20270101_034326-npc-drift-probe.json` + operator JSON/screenshot.
+
+4) Gen 1788 build postmortem (note included our aim-tool change among 3 notes): total 1999.4 s; compile 1624.8 s, link 6.3 s, object_scan 95.9 s, queue_wait_max 1609.1 s, start manifest_snapshot 157.7 s; header_fanout 83; slowest TUs `src/actor/player-ai.cpp` 85.8 s, `src/mapeditor/map-editor.cpp` 69.1 s, `src/network/server-gamemode.cpp` 59.0 s, `src/luau/luau-script-host.cpp` 56.5 s, `src/engine/engine-tick-ui-game-hud.cpp` 53.7 s; resource peak CPU 100%, min free RAM 384 MB; max queue wait 1609 s. Largest measured cause: compile time + heavy queue wait under resource pressure, not link/codegen. Suggestion before another build: avoid adding broad combat TU includes; keep helper logic in shared `actor-part-transforms` header (already done) and schedule integration builds away from concurrent test/runtime CPU pressure; future queue-wait reduction requires resource scheduling, not per-agent code edits.
+
+## Agent suggestion
+
+### 2027-01-01T05:41:05.779Z — mimita-continuation
+
+Client raycast collision=false proof added (2027-01-01, gen 1790, run 20270101_053933, project fixture actor_client_raycast_probe_v1 in sandbox .dev/client-raycast-worldprojects): normal client revolver fire via agent.shoot (weapon.attack.local_request/command, no weapon_blocked/clearance block) through collision=false ghost_hat box claimed 0 hits / target 0 (ray-distance to probe center 0.00075 m, box entry 32.188 m), while a ray through collision=true antenna box claimed target 2, 1 hit, 15 damage (ray-distance 0.0141 m, box entry 31.889 m). Fixture changed only for isolation: ghost_hat local z moved 2.05->8.0 to clear the revolver's configured 2.0 m beam_thickness from other colliders; server script poses only host id1 rightArm {0,-90,0} above floor; target id2 teleported to (-20,0,2.31) and left unclaimed rest pose; one calibration shot measured muzzle local offset [2.6183,-0.72,0.94] for parallax-correct camera aim. Evidence docs/evidence/playable-character/20270101_053933-client-raycast-probe.json and 20270101-053933-client-raycast-proof.md; journals logs/2027-01-01/20270101_053933/. Also captured negative attempts 20270101_052613 (agent.aim CamForward uninitialized direction bug -> new issue-eb474eb43715) and 20270101_053316 (fat 2 m beam hit posed arm despite missing ghost_hat box). Limits: client local trace/claim proven; server damage acceptance and server combat.raycast parity are separate (20270101_033637); human visual acceptance remains unclaimed.
+
+## Agent suggestion
+
+### 2027-01-01T07:54:22.574Z — plan-parts-live
+
+Playable primitive character + authored Primitive Pulse Tool proven together in two-client gen 1790 TDM run 20270101_073909: both clients client.player.primitive.bind built 8 parts (antenna, ghost_hat, head, leftArm, leftLeg, rightArm, rightLeg, torso) local+remote; server anim claims players 1/2 node_count=8; both clients loaded attach_tool_script_client e16b397f and rendered Tool HUD; server primitive_tool.use applied player 1 wound 40 (100->60) and player 2 heal 25 (3->28) at 07:44:09.105/136Z from both clients agent.shoot; clips/screenshots in docs/evidence/luau-tdm/20270101-073909/. Sandbox fixture from game_authoring_actor_correctness_v1 with beam disabled; Tool use is self-targeted on_attack. Human visual acceptance open.

@@ -1,0 +1,54 @@
+{
+  "single_client": {
+    "run": "20270101_014004",
+    "generation": 1784,
+    "transforms_applied": [],
+    "rejected": [],
+    "spawned": [],
+    "removed": [],
+    "mirrors_authored": [],
+    "inspections": {},
+    "constraints": {
+      "hang_rope": {
+        "type": "rope",
+        "samples": 280,
+        "distance_min": 8.013887405395508,
+        "distance_max": 8.018820762634277,
+        "max_abs_distance_error": 0.018820762634277344,
+        "max_anchor_error": 0.0,
+        "within_limit_failures": 0,
+        "finite": true
+      },
+      "hang_rod": {
+        "type": "rod",
+        "samples": 280,
+        "distance_min": 8.013887405395508,
+        "distance_max": 8.020208358764648,
+        "max_abs_distance_error": 0.020208358764648438,
+        "max_anchor_error": 0.0,
+        "within_limit_failures": 0,
+        "finite": true
+      },
+      "hang_spring": {
+        "type": "spring",
+        "samples": 280,
+        "distance_min": 11.771536827087402,
+        "distance_max": 11.942011833190918,
+        "max_abs_distance_error": 5.84201192855835,
+        "max_anchor_error": 0.0,
+        "within_limit_failures": 0,
+        "finite": true
+      },
+      "hang_point": {
+        "type": "point",
+        "samples": 280,
+        "distance_min": 0.0,
+        "distance_max": 0.0048580169677734375,
+        "max_abs_distance_error": 0.0048580169677734375,
+        "max_anchor_error": 0.0048580169677734375,
+        "within_limit_failures": 0,
+        "finite": true
+      }
+    }
+  }
+}

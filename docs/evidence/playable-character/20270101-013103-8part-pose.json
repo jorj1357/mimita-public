@@ -1,0 +1,54 @@
+{
+  "schema_version": 1,
+  "kind": "agent_framebuffer_clip",
+  "created_utc": "2027-01-01T01:44:11.978543Z",
+  "run_id": "20270101_013103",
+  "step": "observe_character_pose",
+  "client": "client-01",
+  "source": "client framebuffer PNG samples; not desktop capture",
+  "fps": 4.0,
+  "output": "C:\\mimita-v9\\docs\\evidence\\playable-character\\20270101-013103-8part-pose.mp4",
+  "output_sha256": "38afe66da4c7a1c77a79d3b319bf35783b979b1344f9527f4b847103d2c68ebd",
+  "frames": [
+    {
+      "png": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_013103\\client-01\\screenshots\\observe_character_pose-frame_00.png",
+      "sidecar": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_013103\\client-01\\screenshots\\observe_character_pose-frame_00.json",
+      "png_sha256": "8cf7a14c65e7d9affc6795060b9778b3fccaf201a3e8eee7fac8f4a17d75e59d"
+    },
+    {
+      "png": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_013103\\client-01\\screenshots\\observe_character_pose-frame_01.png",
+      "sidecar": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_013103\\client-01\\screenshots\\observe_character_pose-frame_01.json",
+      "png_sha256": "09780ee52f3928a20645ab675a5038face7c41097d0d1a95c18797480cdf8b46"
+    },
+    {
+      "png": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_013103\\client-01\\screenshots\\observe_character_pose-frame_02.png",
+      "sidecar": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_013103\\client-01\\screenshots\\observe_character_pose-frame_02.json",
+      "png_sha256": "03558036a6395f2291065d4bc85996002adc2aed89147b697918a89ce9a9234d"
+    },
+    {
+      "png": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_013103\\client-01\\screenshots\\observe_character_pose-frame_03.png",
+      "sidecar": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_013103\\client-01\\screenshots\\observe_character_pose-frame_03.json",
+      "png_sha256": "89570aec0d9a6b3004557f8e0aeb12c98f2eebabd7bef50c73f347f0b15305d7"
+    },
+    {
+      "png": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_013103\\client-01\\screenshots\\observe_character_pose-frame_04.png",
+      "sidecar": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_013103\\client-01\\screenshots\\observe_character_pose-frame_04.json",
+      "png_sha256": "c55cdad5d447e7d0420c9096ec8e36ed901bc7a2bf7cd45f0e8992b2752eafdd"
+    },
+    {
+      "png": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_013103\\client-01\\screenshots\\observe_character_pose-frame_05.png",
+      "sidecar": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_013103\\client-01\\screenshots\\observe_character_pose-frame_05.json",
+      "png_sha256": "b71e25f72d6a752fe5fc41d9339a64a696f8979d3c616aa1443fb7b900842258"
+    },
+    {
+      "png": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_013103\\client-01\\screenshots\\observe_character_pose-frame_06.png",
+      "sidecar": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_013103\\client-01\\screenshots\\observe_character_pose-frame_06.json",
+      "png_sha256": "4954dbefc10513eb665e35f41e368669e16d376f0141115eb6db4dd91e684725"
+    },
+    {
+      "png": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_013103\\client-01\\screenshots\\observe_character_pose-frame_07.png",
+      "sidecar": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_013103\\client-01\\screenshots\\observe_character_pose-frame_07.json",
+      "png_sha256": "e189bc3801923a240871addb27f4163a30b8b22124c6f267d6bb27f0b19c3e35"
+    }
+  ]
+}

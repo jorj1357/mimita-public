@@ -1971,6 +1971,8 @@ static void rebuildServerNpcMap(std::unordered_map<uint32_t, ServerNpc>& npcs,
                 {
                     if (sn.bodyPartCount >= sn.bodyParts.size())
                         break;
+                    if (part.collider.triangles.empty())
+                        continue;
                     glm::vec3 low(std::numeric_limits<float>::max());
                     glm::vec3 high = -low;
                     for (int corner = 0; corner < 8; ++corner)
@@ -3664,6 +3666,8 @@ static void syncAuthoredMapActorsForPlaytest(
             nlohmann::json partSamples = nlohmann::json::array();
             for (const PhysicalBodyPart& part :
                  npc->body.geometry().physicalBody.parts) {
+                if (part.collider.triangles.empty())
+                    continue;
                 const glm::vec3 center = glm::vec3(
                     part.worldTransform *
                     glm::vec4((part.collider.localMin +

@@ -1,0 +1,39 @@
+{
+  "schema_version": 1,
+  "kind": "agent_framebuffer_clip",
+  "created_utc": "2027-01-01T05:17:57.934874Z",
+  "run_id": "20270101_050524",
+  "step": "tdm_vote_project_click",
+  "client": "client-02",
+  "source": "client framebuffer PNG samples; not desktop capture",
+  "fps": 4.0,
+  "output": "C:\\mimita-v9\\docs\\evidence\\luau-tdm\\20270101-050524\\20270101_050524-vote_project-remote.mp4",
+  "output_sha256": "17b3e242b67a75347a95a844fe848fa9ec8ec748413b45bf6a97b2a5f30d6ab3",
+  "frames": [
+    {
+      "png": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_050524\\client-02\\screenshots\\tdm_vote_project_click-frame_00.png",
+      "sidecar": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_050524\\client-02\\screenshots\\tdm_vote_project_click-frame_00.json",
+      "png_sha256": "8bf551756e80b8182b22e8fa10177a022a869c5adea8a066e5050975f6085df3"
+    },
+    {
+      "png": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_050524\\client-02\\screenshots\\tdm_vote_project_click-frame_01.png",
+      "sidecar": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_050524\\client-02\\screenshots\\tdm_vote_project_click-frame_01.json",
+      "png_sha256": "78e9dd1948b907c46727e75a69d45c0278f45bac0c42d1aa82169f50437b4882"
+    },
+    {
+      "png": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_050524\\client-02\\screenshots\\tdm_vote_project_click-frame_02.png",
+      "sidecar": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_050524\\client-02\\screenshots\\tdm_vote_project_click-frame_02.json",
+      "png_sha256": "1c2a9d9170d12226f4d43f9cf2cb89b3c415256a3d64e688c86ee8035b5b98cc"
+    },
+    {
+      "png": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_050524\\client-02\\screenshots\\tdm_vote_project_click-frame_03.png",
+      "sidecar": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_050524\\client-02\\screenshots\\tdm_vote_project_click-frame_03.json",
+      "png_sha256": "fe69b61ee401e038a606019805e6a9543b33d9cea93b19a98f500ea0279d73f3"
+    },
+    {
+      "png": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_050524\\client-02\\screenshots\\tdm_vote_project_click-frame_04.png",
+      "sidecar": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_050524\\client-02\\screenshots\\tdm_vote_project_click-frame_04.json",
+      "png_sha256": "14813a1f2491ae9420562d9250a39925d83f253502a22bad9242b4f764d3b476"
+    }
+  ]
+}

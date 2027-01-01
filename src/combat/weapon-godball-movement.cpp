@@ -360,6 +360,7 @@ void checkOverlaps(GodballPhysics& phys, const WeaponDefinition& def,
         float bestDist = 999999.0f;
 
         for (const PhysicalBodyPart& part : npc.body.geometry().physicalBody.parts) {
+            if (part.collider.triangles.empty()) continue;
             glm::vec3 localCenter = (part.collider.localMin + part.collider.localMax) * 0.5f;
             glm::vec3 worldCenter = glm::vec3(part.worldTransform * glm::vec4(localCenter, 1.0f));
             glm::vec3 halfSize = glm::max((part.collider.localMax - part.collider.localMin) * 0.5f, glm::vec3(0.12f));
@@ -536,6 +537,7 @@ void checkOverlaps(GodballPhysics& phys, const WeaponDefinition& def,
                 glm::vec3 hitPt, hitNm;
 
                 for (const PhysicalBodyPart& part : remote.geometry().physicalBody.parts) {
+                    if (part.collider.triangles.empty()) continue;
                     glm::vec3 localCenter = (part.collider.localMin + part.collider.localMax) * 0.5f;
                     glm::vec3 worldCenter = glm::vec3(part.worldTransform * glm::vec4(localCenter, 1.0f));
                     glm::vec3 halfSize = glm::max((part.collider.localMax - part.collider.localMin) * 0.5f, glm::vec3(0.12f));

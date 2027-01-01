@@ -59,6 +59,7 @@
 #include "gui/hud/reward-popup.h"
 #include "duel/duel-queue.h"
 #include "network/community-match-client.h"
+#include "luau/luau-script-host.h"
 #include "gamemode/map-config.h"
 #include "input/mouse-lock.h"
 #include "ui/hitmarker.h"
@@ -217,6 +218,8 @@ void engineTickUIOverlays(Engine& engine, float dt, bool worldPassRan)
     }
 
     if (mpContext.active && mpContext.showPlayerList &&
+        !(MimitaNet::CommunityMatchClient::instance().mode() == "tdm" &&
+          LuauScriptHost::tdmClientHudReady()) &&
         (!mimita::game::replayExportRenderModeRef() || ReplayExportUI::showPlayerList()))
     {
         GuiLayout& tabLayout =
@@ -707,6 +710,12 @@ void engineTickUIOverlays(Engine& engine, float dt, bool worldPassRan)
 
             if (match.active())
             {
+                // R-TDM-LUAU-HUD-01: the Luau client script owns TDM HUD,
+                // scoreboard and results; suppress the native TDM presentation
+                // only while that script is actually drawing. Native fallback
+                // stays available for other modes and unloaded/failed scripts.
+                const bool luauTdmHud = match.mode() == "tdm" &&
+                    LuauScriptHost::tdmClientHudReady();
                 GuiLayout& matchLayout =
                     GuiLayoutManager::instance().getGamemodeLayout(match.mode());
                 auto drawCentered = [&](const char* id, const std::string& text) {
@@ -749,10 +758,11 @@ void engineTickUIOverlays(Engine& engine, float dt, bool worldPassRan)
                 std::replace(modeName.begin(), modeName.end(), '_', ' ');
                 for (char& c : modeName)
                     c = static_cast<char>(std::toupper(static_cast<unsigned char>(c)));
-                drawCentered("modeTitle", textTemplate("modeTitle", {
-                    {"{mode_name}", modeName},
-                    {"{disaster_name}", match.disasterName()},
-                    {"{disaster_description}", match.disasterDescription()}}));
+                if (!luauTdmHud)
+                    drawCentered("modeTitle", textTemplate("modeTitle", {
+                        {"{mode_name}", modeName},
+                        {"{disaster_name}", match.disasterName()},
+                        {"{disaster_description}", match.disasterDescription()}}));
 
                 // ── Disaster banner (generic; any mode with a declared
                 // disaster can define a "disasterText" layout element). It is
@@ -785,7 +795,7 @@ void engineTickUIOverlays(Engine& engine, float dt, bool worldPassRan)
 
                 // Generic phase label. The dedicated countdown number stays in
                 // countdownText; this names the current match phase.
-                if (matchLayout.get("phaseText")) {
+                if (!luauTdmHud && matchLayout.get("phaseText")) {
                     std::string phaseLabel;
                     switch (match.phase()) {
                         case MimitaNet::DUEL_PHASE_INTERMISSION: phaseLabel = "INTERMISSION"; break;
@@ -825,7 +835,7 @@ void engineTickUIOverlays(Engine& engine, float dt, bool worldPassRan)
                     if (!hint.empty())
                         drawCentered("objectiveHint", textTemplate("objectiveHint", {{"{hint}", hint}}));
                 }
-                if (matchLayout.get("blueScoreText") && matchLayout.get("redScoreText")) {
+                if (!luauTdmHud && matchLayout.get("blueScoreText") && matchLayout.get("redScoreText")) {
                     drawCenteredAtDesignX("blueScoreText", textTemplate("blueScoreText", {
                         {"{blue_name}", namedTeams ? match.teamName(0) : "BLUE"},
                         {"{blue_score}", std::to_string(leftScore)},
@@ -836,7 +846,7 @@ void engineTickUIOverlays(Engine& engine, float dt, bool worldPassRan)
                         {"{orange_score}", std::to_string(rightScore)},
                         {"{blue_score_alt}", std::to_string(rightScore)},
                         {"{red_score}", std::to_string(rightScore)}}));
-                } else if (matchLayout.get("scoreText")) {
+                } else if (!luauTdmHud && matchLayout.get("scoreText")) {
                     drawCentered("scoreText", textTemplate("scoreText", {
                         {"{red_name}", leftName}, {"{red_score}", std::to_string(leftScore)},
                         {"{blue_name}", rightName}, {"{blue_score}", std::to_string(rightScore)},
@@ -1021,7 +1031,8 @@ void engineTickUIOverlays(Engine& engine, float dt, bool worldPassRan)
                 }
 
                 // Intermission text is supplied by the active JSON layout.
-                if (match.phase() == MimitaNet::DUEL_PHASE_INTERMISSION) {
+                if (!luauTdmHud &&
+                    match.phase() == MimitaNet::DUEL_PHASE_INTERMISSION) {
                     drawCentered("intermissionText", textTemplate("intermissionText", {
                         {"{seconds}", std::to_string((int)std::ceil(std::max(0.0f, match.phaseTimer())))}}));
                 }
@@ -1074,7 +1085,8 @@ void engineTickUIOverlays(Engine& engine, float dt, bool worldPassRan)
                         {"{highest_wave}", std::to_string(match.waveHighest())}}));
                 }
 
-                if (!match.waveBannerVisible() &&
+                if (!luauTdmHud &&
+                    !match.waveBannerVisible() &&
                     (match.phase() == MimitaNet::DUEL_PHASE_COUNTDOWN ||
                      (match.mode() != "vehicle_match" && match.goVisible()))) {
                     const GuiElement* countdownElement = matchLayout.get("countdownText");
@@ -1172,7 +1184,8 @@ void engineTickUIOverlays(Engine& engine, float dt, bool worldPassRan)
                     }
                 }
 
-                if (match.mode() != "vehicle_match" &&
+                if (!luauTdmHud &&
+                    match.mode() != "vehicle_match" &&
                     match.phase() == MimitaNet::DUEL_PHASE_ACTIVE &&
                     match.timeLimitSeconds() > 0) {
                     const uint32_t elapsed = match.serverTick() > match.matchStartTick()

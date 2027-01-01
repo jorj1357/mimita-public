@@ -1,0 +1,25 @@
+{
+  "port": 1357,
+  "launch": {
+    "client_events_jsonl": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_050524\\client-01\\events.jsonl",
+    "map": "dust2cyberiav4",
+    "mode": "tdm",
+    "requested_port": 1357,
+    "selected_port": 1357,
+    "server_events_jsonl": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_050524\\server-gui-43307791\\events.jsonl",
+    "server_instance_id": "server-gui-43307791",
+    "server_pid": 11652
+  },
+  "join_request": "parallel-2866233fdec84c12",
+  "client02_active_event": {
+    "wall_time": "2027-01-01T05:06:56.563Z",
+    "tick": 1446,
+    "fields": {
+      "map": "dust2cyberiav4",
+      "mode": "tdm",
+      "phase": 2,
+      "participant_count": 11
+    }
+  },
+  "note": "Earlier helper snapshot captured the isolated-server active event; corrected from journal to the post-join host active event at 05:06:56.563Z."
+}

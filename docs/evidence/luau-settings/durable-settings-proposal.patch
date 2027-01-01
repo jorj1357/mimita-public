@@ -1,0 +1,51 @@
+--- a/src/luau/luau-script-host.cpp
++++ b/src/luau/luau-script-host.cpp
+@@ -16853,12 +16853,42 @@
+                 manifest = MimitaWorldProject::WorldProjectManifest{};
+             }
+         }
+-        const ScriptFileHeader header = parseScriptFileHeader(kSettingsUiScript);
+-        std::vector<MimitaWorldProject::WorldProjectScriptDocument> docs;
+-        docs.push_back(makeDoc("settings", "scripts/settings.luau",
+-                               "world", "client", header.capabilities, kSettingsUiScript));
+-        std::string error;
+-        WorldProjectStore::instance().writeWorkingScripts(kSettingsUiRuntimeProject, docs, &error);
++        bool preserveWorking = false;
++        std::vector<MimitaWorldProject::WorldProjectScriptDocument> existing;
++        std::string readError;
++        if (WorldProjectStore::instance().readWorkingScripts(
++                kSettingsUiRuntimeProject, existing, &readError)) {
++            for (const auto& doc : existing) {
++                if (doc.path == "scripts/settings.luau" && !doc.source.empty()) {
++                    const ScriptFileHeader existingHeader =
++                        parseScriptFileHeader(doc.source);
++                    if (existingHeader.error.empty()) preserveWorking = true;
++                    break;
++                }
++            }
++        }
++        if (!preserveWorking) {
++            const ScriptFileHeader header = parseScriptFileHeader(kSettingsUiScript);
++            std::vector<MimitaWorldProject::WorldProjectScriptDocument> docs;
++            docs.push_back(makeDoc("settings", "scripts/settings.luau",
++                                   "world", "client", header.capabilities, kSettingsUiScript));
++            std::string error;
++            if (!WorldProjectStore::instance().writeWorkingScripts(
++                    kSettingsUiRuntimeProject, docs, &error)) {
++                StructuredLogger::instance().writeEvent(
++                    StructuredCategory::General, StructuredLevel::Errors,
++                    "settings.ui.default_seed_failed", kSettingsUiRuntimeProject,
++                    "failed to seed embedded Luau Settings script", 0,
++                    {{"reason", error}}, __FILE__, __LINE__, __FUNCTION__);
++            }
++        }
++        StructuredLogger::instance().writeEvent(
++            StructuredCategory::General, StructuredLevel::Important,
++            "settings.ui.working_script", kSettingsUiRuntimeProject,
++            preserveWorking ? "preserved live-edited Luau Settings working script"
++                            : "seeded embedded Luau Settings script",
++            0, {{"preserved", preserveWorking}, {"path", "scripts/settings.luau"}},
++            __FILE__, __LINE__, __FUNCTION__);
+         gSettingsUiRuntime.projectOverride = kSettingsUiRuntimeProject;
+         gSettingsUiRuntime.projectId.clear();
+         gSettingsUiRuntime.signature.clear();

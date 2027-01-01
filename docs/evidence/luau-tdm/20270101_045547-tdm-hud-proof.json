@@ -1,0 +1,2106 @@
+{
+  "run_id": "20270101_045547",
+  "game_generation": 1790,
+  "game_dll": "C:\\mimita-v9\\build\\game\\generation-1790\\game-g1790.dll",
+  "game_dll_sha256": "000b45fe0d600b8e06c1811513a33e5261e3a544ad02293b163ee28f19b59a20",
+  "profile": "tdm-validation",
+  "launch_mode": "41",
+  "map": "dust2cyberiav4",
+  "agent": "mimita-continuation",
+  "project_loaded": [
+    {
+      "t": 4.541344,
+      "fields": {
+        "client_script": "scripts/modes/tdm/client.luau",
+        "client_script_hash": "b0670ca6e30789272f6d2e2a2fbe62ad7d7e022c24672f7653cee738f2f0a41f",
+        "mode_id": "tdm",
+        "project_id": "tdm-luau",
+        "result": "ok",
+        "script": "scripts/modes/tdm/init.luau",
+        "script_hash": "9d73a254598361c9ff703c8ef915b3ac4b913ab9b0a210426ae3fc62555dbe74"
+      }
+    }
+  ],
+  "repo_script_hashes": {
+    "client": "b0670ca6e30789272f6d2e2a2fbe62ad7d7e022c24672f7653cee738f2f0a41f",
+    "server": "9d05d1a4487be3f4ac45f22ead3b27db65856741fab9e9ed64abead22bd2a2d3"
+  },
+  "mode_active": [
+    {
+      "instance": "client-01",
+      "t": 13.0436676,
+      "tick": 620,
+      "fields": {
+        "build_id": "2026-12-31T07:40:12.041170Z:d0284707dd94b823377769dcf112c5eb173de01b7491ebbfb2bc5f740dd4556c",
+        "duel_id": 2,
+        "map": "dust2cyberiav4",
+        "mode": "tdm",
+        "participant_count": 10,
+        "phase": 2,
+        "server_tick": 620,
+        "source": "client_packet",
+        "stage": "active",
+        "state_version": 17
+      }
+    },
+    {
+      "instance": "client-01",
+      "t": 177.1710012,
+      "tick": 7082,
+      "fields": {
+        "build_id": "2026-12-31T07:40:12.041170Z:d0284707dd94b823377769dcf112c5eb173de01b7491ebbfb2bc5f740dd4556c",
+        "duel_id": 3,
+        "map": "dust2cyberiav4",
+        "mode": "tdm",
+        "participant_count": 10,
+        "phase": 2,
+        "server_tick": 7082,
+        "source": "client_packet",
+        "stage": "active",
+        "state_version": 1119
+      }
+    },
+    {
+      "instance": "client-02",
+      "t": 11.8974707,
+      "tick": 1068,
+      "fields": {
+        "build_id": "2026-12-31T07:40:12.041170Z:d0284707dd94b823377769dcf112c5eb173de01b7491ebbfb2bc5f740dd4556c",
+        "duel_id": 2,
+        "map": "dust2cyberiav4",
+        "mode": "tdm",
+        "participant_count": 11,
+        "phase": 2,
+        "server_tick": 1068,
+        "source": "client_packet",
+        "stage": "active",
+        "state_version": 101
+      }
+    },
+    {
+      "instance": "client-02",
+      "t": 160.5406401,
+      "tick": 7082,
+      "fields": {
+        "build_id": "2026-12-31T07:40:12.041170Z:d0284707dd94b823377769dcf112c5eb173de01b7491ebbfb2bc5f740dd4556c",
+        "duel_id": 3,
+        "map": "dust2cyberiav4",
+        "mode": "tdm",
+        "participant_count": 10,
+        "phase": 2,
+        "server_tick": 7082,
+        "source": "client_packet",
+        "stage": "active",
+        "state_version": 1119
+      }
+    }
+  ],
+  "server": {
+    "phase_events": [
+      {
+        "t": 4.5116875,
+        "tick": 0,
+        "wall_time": "2027-01-01T04:55:52.326Z",
+        "fields": {
+          "disaster_id": "tdm",
+          "duration_ticks": 600,
+          "phase": "intermission",
+          "round": 1,
+          "scripts": 0,
+          "seed": 1,
+          "tick": 0
+        }
+      },
+      {
+        "t": 14.7247675,
+        "tick": 395,
+        "wall_time": "2027-01-01T04:56:02.539Z",
+        "fields": {
+          "disaster_id": "tdm",
+          "duration_ticks": 180,
+          "phase": "countdown",
+          "round": 2,
+          "scripts": 2,
+          "seed": 5,
+          "tick": 395
+        }
+      },
+      {
+        "t": 18.8798002,
+        "tick": 576,
+        "wall_time": "2027-01-01T04:56:06.694Z",
+        "fields": {
+          "disaster_id": "tdm",
+          "duration_ticks": 45,
+          "phase": "go",
+          "round": 2,
+          "scripts": 2,
+          "seed": 7,
+          "tick": 576
+        }
+      },
+      {
+        "t": 19.9201503,
+        "tick": 621,
+        "wall_time": "2027-01-01T04:56:07.735Z",
+        "fields": {
+          "disaster_id": "tdm",
+          "duration_ticks": 10800,
+          "phase": "active",
+          "round": 2,
+          "scripts": 2,
+          "seed": 17,
+          "tick": 621
+        }
+      },
+      {
+        "t": 169.862319,
+        "tick": 6255,
+        "wall_time": "2027-01-01T04:58:37.677Z",
+        "fields": {
+          "disaster_id": "tdm",
+          "duration_ticks": 300,
+          "phase": "results",
+          "round": 2,
+          "scripts": 2,
+          "seed": 1003,
+          "tick": 6255
+        }
+      },
+      {
+        "t": 174.9630901,
+        "tick": 6556,
+        "wall_time": "2027-01-01T04:58:42.778Z",
+        "fields": {
+          "disaster_id": "tdm",
+          "duration_ticks": 300,
+          "phase": "intermission",
+          "round": 2,
+          "scripts": 2,
+          "seed": 1055,
+          "tick": 6556
+        }
+      },
+      {
+        "t": 180.1885366,
+        "tick": 6857,
+        "wall_time": "2027-01-01T04:58:48.003Z",
+        "fields": {
+          "disaster_id": "tdm",
+          "duration_ticks": 180,
+          "phase": "countdown",
+          "round": 3,
+          "scripts": 2,
+          "seed": 1108,
+          "tick": 6857
+        }
+      },
+      {
+        "t": 183.315941,
+        "tick": 7038,
+        "wall_time": "2027-01-01T04:58:51.130Z",
+        "fields": {
+          "disaster_id": "tdm",
+          "duration_ticks": 45,
+          "phase": "go",
+          "round": 3,
+          "scripts": 2,
+          "seed": 1109,
+          "tick": 7038
+        }
+      },
+      {
+        "t": 184.0637355,
+        "tick": 7083,
+        "wall_time": "2027-01-01T04:58:51.878Z",
+        "fields": {
+          "disaster_id": "tdm",
+          "duration_ticks": 10800,
+          "phase": "active",
+          "round": 3,
+          "scripts": 2,
+          "seed": 1119,
+          "tick": 7083
+        }
+      }
+    ],
+    "match_commit_count": 67,
+    "last_active_commit": {
+      "t": 143.3361955,
+      "tick": 4726,
+      "wall_time": "2027-01-01T04:58:11.151Z",
+      "fields": {
+        "blue_score": 24,
+        "disaster_id": "tdm",
+        "goal_value": 30,
+        "match_over": false,
+        "path": "scripts/tdm.luau",
+        "phase": "active",
+        "phase_timer_seconds": 111.56666564941406,
+        "red_score": 24,
+        "respawn_seconds": 0.009999999776482582,
+        "round": 1,
+        "script_id": "tdm-main",
+        "seed": 17,
+        "source_hash": "9d73a254598361c9ff703c8ef915b3ac4b913ab9b0a210426ae3fc62555dbe74",
+        "team_assignment_count": 11,
+        "team_capacity": {
+          "blue": 5,
+          "red": 5
+        },
+        "time_limit_seconds": 180,
+        "winner_team": -1,
+        "world_id": "tdm-luau"
+      }
+    },
+    "hud_server_match": {
+      "commits": [
+        {
+          "t": 4.6811888,
+          "tick": 1,
+          "wall_time": "2027-01-01T04:55:52.496Z",
+          "fields": {
+            "blue_score": 0,
+            "disaster_id": "tdm",
+            "goal_value": 30,
+            "match_over": false,
+            "path": "scripts/tdm.luau",
+            "phase": "intermission",
+            "phase_timer_seconds": 4.983333110809326,
+            "red_score": 0,
+            "respawn_seconds": 0.009999999776482582,
+            "round": 0,
+            "script_id": "tdm-main",
+            "seed": 1,
+            "since_reload_ms": 72,
+            "source_hash": "9d73a254598361c9ff703c8ef915b3ac4b913ab9b0a210426ae3fc62555dbe74",
+            "team_assignment_count": 1,
+            "team_capacity": {
+              "blue": 5,
+              "red": 5
+            },
+            "time_limit_seconds": 180,
+            "winner_team": -1,
+            "world_id": "tdm-luau"
+          }
+        },
+        {
+          "t": 14.6805423,
+          "tick": 394,
+          "wall_time": "2027-01-01T04:56:02.495Z",
+          "fields": {
+            "blue_score": 0,
+            "disaster_id": "tdm",
+            "goal_value": 30,
+            "match_over": false,
+            "path": "scripts/tdm.luau",
+            "phase": "countdown",
+            "phase_timer_seconds": 3.0,
+            "red_score": 0,
+            "respawn_seconds": 0.009999999776482582,
+            "round": 1,
+            "script_id": "tdm-main",
+            "seed": 1,
+            "source_hash": "9d73a254598361c9ff703c8ef915b3ac4b913ab9b0a210426ae3fc62555dbe74",
+            "team_assignment_count": 2,
+            "team_capacity": {
+              "blue": 5,
+              "red": 5
+            },
+            "time_limit_seconds": 180,
+            "winner_team": -1,
+            "world_id": "tdm-luau"
+          }
+        },
+        {
+          "t": 14.7691982,
+          "tick": 396,
+          "wall_time": "2027-01-01T04:56:02.584Z",
+          "fields": {
+            "blue_score": 0,
+            "disaster_id": "tdm",
+            "goal_value": 30,
+            "match_over": false,
+            "path": "scripts/tdm.luau",
+            "phase": "countdown",
+            "phase_timer_seconds": 2.9666666984558105,
+            "red_score": 0,
+            "respawn_seconds": 0.009999999776482582,
+            "round": 1,
+            "script_id": "tdm-main",
+            "seed": 5,
+            "source_hash": "9d73a254598361c9ff703c8ef915b3ac4b913ab9b0a210426ae3fc62555dbe74",
+            "team_assignment_count": 10,
+            "team_capacity": {
+              "blue": 5,
+              "red": 5
+            },
+            "time_limit_seconds": 180,
+            "winner_team": -1,
+            "world_id": "tdm-luau"
+          }
+        },
+        {
+          "t": 18.6938936,
+          "tick": 575,
+          "wall_time": "2027-01-01T04:56:06.508Z",
+          "fields": {
+            "blue_score": 0,
+            "disaster_id": "tdm",
+            "goal_value": 30,
+            "match_over": false,
+            "path": "scripts/tdm.luau",
+            "phase": "go",
+            "phase_timer_seconds": 0.75,
+            "red_score": 0,
+            "respawn_seconds": 0.009999999776482582,
+            "round": 1,
+            "script_id": "tdm-main",
+            "seed": 5,
+            "source_hash": "9d73a254598361c9ff703c8ef915b3ac4b913ab9b0a210426ae3fc62555dbe74",
+            "team_assignment_count": 10,
+            "team_capacity": {
+              "blue": 5,
+              "red": 5
+            },
+            "time_limit_seconds": 180,
+            "winner_team": -1,
+            "world_id": "tdm-luau"
+          }
+        },
+        {
+          "t": 69.9926489,
+          "tick": 1892,
+          "wall_time": "2027-01-01T04:56:57.807Z",
+          "fields": {
+            "blue_score": 14,
+            "disaster_id": "tdm",
+            "goal_value": 30,
+            "match_over": false,
+            "path": "scripts/tdm.luau",
+            "phase": "active",
+            "phase_timer_seconds": 158.8000030517578,
+            "red_score": 14,
+            "respawn_seconds": 0.009999999776482582,
+            "round": 1,
+            "script_id": "tdm-main",
+            "seed": 17,
+            "source_hash": "9d73a254598361c9ff703c8ef915b3ac4b913ab9b0a210426ae3fc62555dbe74",
+            "team_assignment_count": 11,
+            "team_capacity": {
+              "blue": 5,
+              "red": 5
+            },
+            "time_limit_seconds": 180,
+            "winner_team": -1,
+            "world_id": "tdm-luau"
+          }
+        },
+        {
+          "t": 184.0497642,
+          "tick": 7082,
+          "wall_time": "2027-01-01T04:58:51.864Z",
+          "fields": {
+            "blue_score": 0,
+            "disaster_id": "tdm",
+            "goal_value": 30,
+            "match_over": false,
+            "path": "scripts/tdm.luau",
+            "phase": "active",
+            "phase_timer_seconds": 180.0,
+            "red_score": 0,
+            "respawn_seconds": 0.009999999776482582,
+            "round": 2,
+            "script_id": "tdm-main",
+            "seed": 1109,
+            "source_hash": "9d73a254598361c9ff703c8ef915b3ac4b913ab9b0a210426ae3fc62555dbe74",
+            "team_assignment_count": 10,
+            "team_capacity": {
+              "blue": 5,
+              "red": 5
+            },
+            "time_limit_seconds": 180,
+            "winner_team": -1,
+            "world_id": "tdm-luau"
+          }
+        }
+      ]
+    },
+    "map_vote_opened": [
+      {
+        "t": 174.9493634,
+        "fields": {
+          "candidates": [
+            "dust2cyberiav4",
+            "mimita-verticaltdm",
+            "funworld3",
+            "project:creator_tdm_map_proof_v1"
+          ],
+          "duration_seconds": 8.0,
+          "revision": 1
+        }
+      }
+    ],
+    "map_vote_cast": [
+      {
+        "t": 175.1889498,
+        "fields": {
+          "map": "project:creator_tdm_map_proof_v1",
+          "player_id": 1,
+          "previous_map": "",
+          "revision": 2,
+          "total_votes": 1
+        }
+      },
+      {
+        "t": 175.1890432,
+        "fields": {
+          "map": "project:creator_tdm_map_proof_v1",
+          "player_id": 2,
+          "previous_map": "",
+          "revision": 3,
+          "total_votes": 2
+        }
+      }
+    ],
+    "map_vote_result": [],
+    "map_swap_applied": []
+  },
+  "clients": {
+    "client-01": {
+      "hud_state_count": 349,
+      "scoreboard": [
+        {
+          "t": 77.5580817,
+          "tick": 3893,
+          "fields": {
+            "open": true,
+            "phase": "active",
+            "round": 1,
+            "row_count": 11
+          }
+        },
+        {
+          "t": 88.0901113,
+          "tick": 4446,
+          "fields": {
+            "open": false,
+            "phase": "active",
+            "round": 1,
+            "row_count": 11
+          }
+        }
+      ],
+      "scoreboard_summary": {
+        "open_count": 1,
+        "close_count": 1,
+        "last_open": {
+          "t": 77.5580817,
+          "tick": 3893,
+          "fields": {
+            "open": true,
+            "phase": "active",
+            "round": 1,
+            "row_count": 11
+          }
+        },
+        "last_close": {
+          "t": 88.0901113,
+          "tick": 4446,
+          "fields": {
+            "open": false,
+            "phase": "active",
+            "round": 1,
+            "row_count": 11
+          }
+        },
+        "balanced": true
+      },
+      "results": [
+        {
+          "t": 162.9768023,
+          "tick": 8859,
+          "wall_time": "2027-01-01T04:58:37.678Z",
+          "fields": {
+            "blue_score": 26,
+            "goal": 30,
+            "match_over": true,
+            "red_score": 30,
+            "remaining_seconds": 5,
+            "round": 1,
+            "winner_team": 0,
+            "winner_text": "RED WINS"
+          }
+        }
+      ],
+      "results_compare": [
+        {
+          "event": {
+            "t": 162.9768023,
+            "tick": 8859,
+            "wall_time": "2027-01-01T04:58:37.678Z",
+            "fields": {
+              "blue_score": 26,
+              "goal": 30,
+              "match_over": true,
+              "red_score": 30,
+              "remaining_seconds": 5,
+              "round": 1,
+              "winner_team": 0,
+              "winner_text": "RED WINS"
+            }
+          },
+          "against_server_commit": {
+            "source": "luau.game.match_commit results",
+            "server_round": 1,
+            "server_red": 30,
+            "server_blue": 26,
+            "server_goal": 30,
+            "server_winner": 0,
+            "server_match_over": true,
+            "round_match": true,
+            "red_match": true,
+            "blue_match": true,
+            "goal_match": true,
+            "winner_match": true,
+            "match_over_match": true
+          }
+        }
+      ],
+      "local_requests": [],
+      "moves": [
+        {
+          "t": 107.5191977,
+          "tick": 5502,
+          "fields": {
+            "applied_ticks": 1,
+            "command": "agent.move",
+            "duration_ticks": 30,
+            "move_x": 0.0,
+            "move_y": 1.0,
+            "movement_simulation_tick": 5502,
+            "phase": "start",
+            "player_position": [
+              -596.5322265625,
+              44.46169662475586,
+              2361.121826171875
+            ],
+            "player_position_before_tick": [
+              -596.5322265625,
+              44.46169662475586,
+              2361.121826171875
+            ],
+            "player_velocity": [
+              0.0,
+              -6.6666669845581055,
+              0.0
+            ],
+            "request_id": "parallel-3ab36f2389fe413b",
+            "server_tick": 3592,
+            "tick_displacement": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "world_move_x": 0.0,
+            "world_move_y": -0.9999999403953552
+          }
+        },
+        {
+          "t": 108.0073567,
+          "tick": 5531,
+          "fields": {
+            "applied_ticks": 30,
+            "command": "agent.move",
+            "duration_ticks": 30,
+            "move_x": 0.0,
+            "move_y": 1.0,
+            "movement_simulation_tick": 5531,
+            "phase": "end",
+            "player_position": [
+              -596.5322265625,
+              35.15214538574219,
+              2361.121826171875
+            ],
+            "player_position_before_tick": [
+              -596.5322265625,
+              35.485477447509766,
+              2361.121826171875
+            ],
+            "player_velocity": [
+              0.0,
+              -20.0,
+              0.0
+            ],
+            "request_id": "parallel-3ab36f2389fe413b",
+            "server_tick": 3601,
+            "tick_displacement": [
+              0.0,
+              -0.3333320617675781,
+              0.0
+            ],
+            "world_move_x": 0.0,
+            "world_move_y": -0.9999999403953552
+          }
+        }
+      ],
+      "inputs": [
+        {
+          "t": 41.7997606,
+          "action": "look",
+          "key": null,
+          "down": null,
+          "dx": "0",
+          "dy": "0",
+          "command": null
+        },
+        {
+          "t": 77.5034746,
+          "action": "key",
+          "key": "TAB",
+          "down": true,
+          "dx": null,
+          "dy": null,
+          "command": null
+        },
+        {
+          "t": 80.7646397,
+          "action": "look",
+          "key": null,
+          "down": null,
+          "dx": "0",
+          "dy": "0",
+          "command": null
+        },
+        {
+          "t": 88.0774165,
+          "action": "key",
+          "key": "TAB",
+          "down": false,
+          "dx": null,
+          "dy": null,
+          "command": null
+        },
+        {
+          "t": 168.2766395,
+          "action": "key",
+          "key": "4",
+          "down": true,
+          "dx": null,
+          "dy": null,
+          "command": null
+        }
+      ],
+      "pose_received": 1715,
+      "errors": [],
+      "primitive_bind": [],
+      "hud_summary": {
+        "count": 349,
+        "phases": [
+          "countdown",
+          "go",
+          "active",
+          "results",
+          "intermission"
+        ],
+        "samples": {
+          "countdown": [
+            {
+              "blue_name": "BLUE",
+              "blue_score": 0,
+              "countdown_seconds_left": 1.8300000429153442,
+              "go_visible": false,
+              "goal": 30,
+              "local_player_id": 1,
+              "local_team": 1,
+              "map": "dust2cyberiav4",
+              "match_over": false,
+              "match_start_tick": 574,
+              "phase": "countdown",
+              "phase_timer_seconds": 2.2666666507720947,
+              "player_count": 10,
+              "red_name": "RED",
+              "red_score": 0,
+              "round": 1,
+              "scoreboard_open": false,
+              "server_tick": 441,
+              "time_left_seconds": 0,
+              "time_limit_seconds": 180,
+              "title": "TEAM DEATHMATCH",
+              "winner_team": -1
+            },
+            {
+              "blue_name": "BLUE",
+              "blue_score": 0,
+              "countdown_seconds_left": 0.6570000052452087,
+              "go_visible": false,
+              "goal": 30,
+              "local_player_id": 1,
+              "local_team": 1,
+              "map": "dust2cyberiav4",
+              "match_over": false,
+              "match_start_tick": 574,
+              "phase": "countdown",
+              "phase_timer_seconds": 1.4666666984558105,
+              "player_count": 10,
+              "red_name": "RED",
+              "red_score": 0,
+              "round": 1,
+              "scoreboard_open": false,
+              "server_tick": 486,
+              "time_left_seconds": 0,
+              "time_limit_seconds": 180,
+              "title": "TEAM DEATHMATCH",
+              "winner_team": -1
+            },
+            {
+              "blue_name": "BLUE",
+              "blue_score": 0,
+              "countdown_seconds_left": 2.9790000915527344,
+              "go_visible": false,
+              "goal": 30,
+              "local_player_id": 1,
+              "local_team": 1,
+              "map": "dust2cyberiav4",
+              "match_over": false,
+              "match_start_tick": 7036,
+              "phase": "countdown",
+              "phase_timer_seconds": 3,
+              "player_count": 10,
+              "red_name": "RED",
+              "red_score": 0,
+              "round": 2,
+              "scoreboard_open": false,
+              "server_tick": 6856,
+              "time_left_seconds": 0,
+              "time_limit_seconds": 180,
+              "title": "TEAM DEATHMATCH",
+              "winner_team": -1
+            },
+            {
+              "blue_name": "BLUE",
+              "blue_score": 0,
+              "countdown_seconds_left": 0.6269999742507935,
+              "go_visible": false,
+              "goal": 30,
+              "local_player_id": 1,
+              "local_team": 1,
+              "map": "dust2cyberiav4",
+              "match_over": false,
+              "match_start_tick": 7036,
+              "phase": "countdown",
+              "phase_timer_seconds": 0.7666666507720947,
+              "player_count": 10,
+              "red_name": "RED",
+              "red_score": 0,
+              "round": 2,
+              "scoreboard_open": false,
+              "server_tick": 6991,
+              "time_left_seconds": 0,
+              "time_limit_seconds": 180,
+              "title": "TEAM DEATHMATCH",
+              "winner_team": -1
+            }
+          ],
+          "go": [
+            {
+              "blue_name": "BLUE",
+              "blue_score": 0,
+              "countdown_seconds_left": 0,
+              "go_visible": true,
+              "goal": 30,
+              "local_player_id": 1,
+              "local_team": 1,
+              "map": "dust2cyberiav4",
+              "match_over": false,
+              "match_start_tick": 574,
+              "phase": "go",
+              "phase_timer_seconds": 0.75,
+              "player_count": 10,
+              "red_name": "RED",
+              "red_score": 0,
+              "round": 1,
+              "scoreboard_open": false,
+              "server_tick": 575,
+              "time_left_seconds": 0,
+              "time_limit_seconds": 180,
+              "title": "TEAM DEATHMATCH",
+              "winner_team": -1
+            },
+            {
+              "blue_name": "BLUE",
+              "blue_score": 0,
+              "countdown_seconds_left": 0,
+              "go_visible": true,
+              "goal": 30,
+              "local_player_id": 1,
+              "local_team": 1,
+              "map": "dust2cyberiav4",
+              "match_over": false,
+              "match_start_tick": 7036,
+              "phase": "go",
+              "phase_timer_seconds": 0.75,
+              "player_count": 10,
+              "red_name": "RED",
+              "red_score": 0,
+              "round": 2,
+              "scoreboard_open": false,
+              "server_tick": 7037,
+              "time_left_seconds": 0,
+              "time_limit_seconds": 180,
+              "title": "TEAM DEATHMATCH",
+              "winner_team": -1
+            }
+          ],
+          "active": [
+            {
+              "blue_name": "BLUE",
+              "blue_score": 0,
+              "countdown_seconds_left": 0,
+              "go_visible": false,
+              "goal": 30,
+              "local_player_id": 1,
+              "local_team": 1,
+              "map": "dust2cyberiav4",
+              "match_over": false,
+              "match_start_tick": 619,
+              "phase": "active",
+              "phase_timer_seconds": 180,
+              "player_count": 10,
+              "red_name": "RED",
+              "red_score": 0,
+              "round": 1,
+              "scoreboard_open": false,
+              "server_tick": 620,
+              "time_left_seconds": 179,
+              "time_limit_seconds": 180,
+              "title": "TEAM DEATHMATCH",
+              "winner_team": -1
+            },
+            {
+              "blue_name": "BLUE",
+              "blue_score": 0,
+              "countdown_seconds_left": 0,
+              "go_visible": false,
+              "goal": 30,
+              "local_player_id": 1,
+              "local_team": 1,
+              "map": "dust2cyberiav4",
+              "match_over": false,
+              "match_start_tick": 619,
+              "phase": "active",
+              "phase_timer_seconds": 179.93333435058594,
+              "player_count": 10,
+              "red_name": "RED",
+              "red_score": 0,
+              "round": 1,
+              "scoreboard_open": false,
+              "server_tick": 624,
+              "time_left_seconds": 179,
+              "time_limit_seconds": 180,
+              "title": "TEAM DEATHMATCH",
+              "winner_team": -1
+            },
+            {
+              "blue_name": "BLUE",
+              "blue_score": 16,
+              "countdown_seconds_left": 0,
+              "go_visible": false,
+              "goal": 30,
+              "local_player_id": 1,
+              "local_team": 1,
+              "map": "dust2cyberiav4",
+              "match_over": false,
+              "match_start_tick": 619,
+              "phase": "active",
+              "phase_timer_seconds": 141.93333435058594,
+              "player_count": 11,
+              "red_name": "RED",
+              "red_score": 19,
+              "round": 1,
+              "scoreboard_open": false,
+              "server_tick": 2904,
+              "time_left_seconds": 141,
+              "time_limit_seconds": 180,
+              "title": "TEAM DEATHMATCH",
+              "winner_team": -1
+            },
+            {
+              "blue_name": "BLUE",
+              "blue_score": 0,
+              "countdown_seconds_left": 0,
+              "go_visible": false,
+              "goal": 30,
+              "local_player_id": 1,
+              "local_team": 1,
+              "map": "dust2cyberiav4",
+              "match_over": false,
+              "match_start_tick": 7081,
+              "phase": "active",
+              "phase_timer_seconds": 177.03334045410156,
+              "player_count": 10,
+              "red_name": "RED",
+              "red_score": 0,
+              "round": 2,
+              "scoreboard_open": false,
+              "server_tick": 7262,
+              "time_left_seconds": 176,
+              "time_limit_seconds": 180,
+              "title": "TEAM DEATHMATCH",
+              "winner_team": -1
+            }
+          ],
+          "results": [
+            {
+              "blue_name": "BLUE",
+              "blue_score": 26,
+              "countdown_seconds_left": 0,
+              "go_visible": false,
+              "goal": 30,
+              "local_player_id": 1,
+              "local_team": 1,
+              "map": "dust2cyberiav4",
+              "match_over": true,
+              "match_start_tick": 619,
+              "phase": "results",
+              "phase_timer_seconds": 5,
+              "player_count": 11,
+              "red_name": "RED",
+              "red_score": 30,
+              "round": 1,
+              "scoreboard_open": false,
+              "server_tick": 6254,
+              "time_left_seconds": 0,
+              "time_limit_seconds": 180,
+              "title": "TEAM DEATHMATCH",
+              "winner_team": 0
+            },
+            {
+              "blue_name": "BLUE",
+              "blue_score": 26,
+              "countdown_seconds_left": 0,
+              "go_visible": false,
+              "goal": 30,
+              "local_player_id": 1,
+              "local_team": 1,
+              "map": "dust2cyberiav4",
+              "match_over": true,
+              "match_start_tick": 619,
+              "phase": "results",
+              "phase_timer_seconds": 4.933333396911621,
+              "player_count": 11,
+              "red_name": "RED",
+              "red_score": 30,
+              "round": 1,
+              "scoreboard_open": false,
+              "server_tick": 6258,
+              "time_left_seconds": 0,
+              "time_limit_seconds": 180,
+              "title": "TEAM DEATHMATCH",
+              "winner_team": 0
+            },
+            {
+              "blue_name": "BLUE",
+              "blue_score": 26,
+              "countdown_seconds_left": 0,
+              "go_visible": false,
+              "goal": 30,
+              "local_player_id": 1,
+              "local_team": 1,
+              "map": "dust2cyberiav4",
+              "match_over": true,
+              "match_start_tick": 619,
+              "phase": "results",
+              "phase_timer_seconds": 2.933333396911621,
+              "player_count": 11,
+              "red_name": "RED",
+              "red_score": 30,
+              "round": 1,
+              "scoreboard_open": false,
+              "server_tick": 6378,
+              "time_left_seconds": 0,
+              "time_limit_seconds": 180,
+              "title": "TEAM DEATHMATCH",
+              "winner_team": 0
+            },
+            {
+              "blue_name": "BLUE",
+              "blue_score": 26,
+              "countdown_seconds_left": 0,
+              "go_visible": false,
+              "goal": 30,
+              "local_player_id": 1,
+              "local_team": 1,
+              "map": "dust2cyberiav4",
+              "match_over": true,
+              "match_start_tick": 619,
+              "phase": "results",
+              "phase_timer_seconds": 0.9333333373069763,
+              "player_count": 11,
+              "red_name": "RED",
+              "red_score": 30,
+              "round": 1,
+              "scoreboard_open": false,
+              "server_tick": 6498,
+              "time_left_seconds": 0,
+              "time_limit_seconds": 180,
+              "title": "TEAM DEATHMATCH",
+              "winner_team": 0
+            }
+          ],
+          "intermission": [
+            {
+              "blue_name": "BLUE",
+              "blue_score": 26,
+              "countdown_seconds_left": 0,
+              "go_visible": false,
+              "goal": 30,
+              "local_player_id": 1,
+              "local_team": 1,
+              "map": "dust2cyberiav4",
+              "match_over": false,
+              "match_start_tick": 619,
+              "phase": "intermission",
+              "phase_timer_seconds": 5,
+              "player_count": 10,
+              "red_name": "RED",
+              "red_score": 30,
+              "round": 1,
+              "scoreboard_open": false,
+              "server_tick": 6555,
+              "time_left_seconds": 0,
+              "time_limit_seconds": 180,
+              "title": "TEAM DEATHMATCH",
+              "winner_team": -1
+            },
+            {
+              "blue_name": "BLUE",
+              "blue_score": 26,
+              "countdown_seconds_left": 0,
+              "go_visible": false,
+              "goal": 30,
+              "local_player_id": 1,
+              "local_team": 1,
+              "map": "dust2cyberiav4",
+              "match_over": false,
+              "match_start_tick": 619,
+              "phase": "intermission",
+              "phase_timer_seconds": 4.949999809265137,
+              "player_count": 10,
+              "red_name": "RED",
+              "red_score": 30,
+              "round": 1,
+              "scoreboard_open": false,
+              "server_tick": 6558,
+              "time_left_seconds": 0,
+              "time_limit_seconds": 180,
+              "title": "TEAM DEATHMATCH",
+              "winner_team": -1
+            },
+            {
+              "blue_name": "BLUE",
+              "blue_score": 26,
+              "countdown_seconds_left": 0,
+              "go_visible": false,
+              "goal": 30,
+              "local_player_id": 1,
+              "local_team": 1,
+              "map": "dust2cyberiav4",
+              "match_over": false,
+              "match_start_tick": 619,
+              "phase": "intermission",
+              "phase_timer_seconds": 2.950000047683716,
+              "player_count": 10,
+              "red_name": "RED",
+              "red_score": 30,
+              "round": 1,
+              "scoreboard_open": false,
+              "server_tick": 6678,
+              "time_left_seconds": 0,
+              "time_limit_seconds": 180,
+              "title": "TEAM DEATHMATCH",
+              "winner_team": -1
+            },
+            {
+              "blue_name": "BLUE",
+              "blue_score": 26,
+              "countdown_seconds_left": 0,
+              "go_visible": false,
+              "goal": 30,
+              "local_player_id": 1,
+              "local_team": 1,
+              "map": "dust2cyberiav4",
+              "match_over": false,
+              "match_start_tick": 619,
+              "phase": "intermission",
+              "phase_timer_seconds": 0.949999988079071,
+              "player_count": 10,
+              "red_name": "RED",
+              "red_score": 30,
+              "round": 1,
+              "scoreboard_open": false,
+              "server_tick": 6798,
+              "time_left_seconds": 0,
+              "time_limit_seconds": 180,
+              "title": "TEAM DEATHMATCH",
+              "winner_team": -1
+            }
+          ]
+        }
+      }
+    },
+    "client-02": {
+      "hud_state_count": 302,
+      "hud_summary": {
+        "count": 302,
+        "phases": [
+          "active",
+          "results",
+          "intermission",
+          "countdown",
+          "go"
+        ],
+        "samples": {
+          "active": [
+            {
+              "blue_name": "BLUE",
+              "blue_score": 5,
+              "countdown_seconds_left": 0,
+              "go_visible": false,
+              "goal": 30,
+              "local_player_id": 2,
+              "local_team": 0,
+              "map": "dust2cyberiav4",
+              "match_over": false,
+              "match_start_tick": 619,
+              "phase": "active",
+              "phase_timer_seconds": 172.53334045410156,
+              "player_count": 11,
+              "red_name": "RED",
+              "red_score": 5,
+              "round": 1,
+              "scoreboard_open": false,
+              "server_tick": 1069,
+              "time_left_seconds": 172,
+              "time_limit_seconds": 180,
+              "title": "TEAM DEATHMATCH",
+              "winner_team": -1
+            },
+            {
+              "blue_name": "BLUE",
+              "blue_score": 5,
+              "countdown_seconds_left": 0,
+              "go_visible": false,
+              "goal": 30,
+              "local_player_id": 2,
+              "local_team": 0,
+              "map": "dust2cyberiav4",
+              "match_over": false,
+              "match_start_tick": 619,
+              "phase": "active",
+              "phase_timer_seconds": 171.8333282470703,
+              "player_count": 11,
+              "red_name": "RED",
+              "red_score": 6,
+              "round": 1,
+              "scoreboard_open": false,
+              "server_tick": 1110,
+              "time_left_seconds": 171,
+              "time_limit_seconds": 180,
+              "title": "TEAM DEATHMATCH",
+              "winner_team": -1
+            },
+            {
+              "blue_name": "BLUE",
+              "blue_score": 18,
+              "countdown_seconds_left": 0,
+              "go_visible": false,
+              "goal": 30,
+              "local_player_id": 2,
+              "local_team": 0,
+              "map": "dust2cyberiav4",
+              "match_over": false,
+              "match_start_tick": 619,
+              "phase": "active",
+              "phase_timer_seconds": 135.93333435058594,
+              "player_count": 11,
+              "red_name": "RED",
+              "red_score": 19,
+              "round": 1,
+              "scoreboard_open": false,
+              "server_tick": 3264,
+              "time_left_seconds": 135,
+              "time_limit_seconds": 180,
+              "title": "TEAM DEATHMATCH",
+              "winner_team": -1
+            },
+            {
+              "blue_name": "BLUE",
+              "blue_score": 0,
+              "countdown_seconds_left": 0,
+              "go_visible": false,
+              "goal": 30,
+              "local_player_id": 2,
+              "local_team": 0,
+              "map": "dust2cyberiav4",
+              "match_over": false,
+              "match_start_tick": 7081,
+              "phase": "active",
+              "phase_timer_seconds": 177.03334045410156,
+              "player_count": 10,
+              "red_name": "RED",
+              "red_score": 0,
+              "round": 2,
+              "scoreboard_open": false,
+              "server_tick": 7263,
+              "time_left_seconds": 176,
+              "time_limit_seconds": 180,
+              "title": "TEAM DEATHMATCH",
+              "winner_team": -1
+            }
+          ],
+          "results": [
+            {
+              "blue_name": "BLUE",
+              "blue_score": 26,
+              "countdown_seconds_left": 0,
+              "go_visible": false,
+              "goal": 30,
+              "local_player_id": 2,
+              "local_team": 0,
+              "map": "dust2cyberiav4",
+              "match_over": true,
+              "match_start_tick": 619,
+              "phase": "results",
+              "phase_timer_seconds": 5,
+              "player_count": 11,
+              "red_name": "RED",
+              "red_score": 30,
+              "round": 1,
+              "scoreboard_open": false,
+              "server_tick": 6254,
+              "time_left_seconds": 0,
+              "time_limit_seconds": 180,
+              "title": "TEAM DEATHMATCH",
+              "winner_team": 0
+            },
+            {
+              "blue_name": "BLUE",
+              "blue_score": 26,
+              "countdown_seconds_left": 0,
+              "go_visible": false,
+              "goal": 30,
+              "local_player_id": 2,
+              "local_team": 0,
+              "map": "dust2cyberiav4",
+              "match_over": true,
+              "match_start_tick": 619,
+              "phase": "results",
+              "phase_timer_seconds": 4.933333396911621,
+              "player_count": 11,
+              "red_name": "RED",
+              "red_score": 30,
+              "round": 1,
+              "scoreboard_open": false,
+              "server_tick": 6258,
+              "time_left_seconds": 0,
+              "time_limit_seconds": 180,
+              "title": "TEAM DEATHMATCH",
+              "winner_team": 0
+            },
+            {
+              "blue_name": "BLUE",
+              "blue_score": 26,
+              "countdown_seconds_left": 0,
+              "go_visible": false,
+              "goal": 30,
+              "local_player_id": 2,
+              "local_team": 0,
+              "map": "dust2cyberiav4",
+              "match_over": true,
+              "match_start_tick": 619,
+              "phase": "results",
+              "phase_timer_seconds": 2.933333396911621,
+              "player_count": 11,
+              "red_name": "RED",
+              "red_score": 30,
+              "round": 1,
+              "scoreboard_open": false,
+              "server_tick": 6378,
+              "time_left_seconds": 0,
+              "time_limit_seconds": 180,
+              "title": "TEAM DEATHMATCH",
+              "winner_team": 0
+            },
+            {
+              "blue_name": "BLUE",
+              "blue_score": 26,
+              "countdown_seconds_left": 0,
+              "go_visible": false,
+              "goal": 30,
+              "local_player_id": 2,
+              "local_team": 0,
+              "map": "dust2cyberiav4",
+              "match_over": true,
+              "match_start_tick": 619,
+              "phase": "results",
+              "phase_timer_seconds": 0.9333333373069763,
+              "player_count": 11,
+              "red_name": "RED",
+              "red_score": 30,
+              "round": 1,
+              "scoreboard_open": false,
+              "server_tick": 6498,
+              "time_left_seconds": 0,
+              "time_limit_seconds": 180,
+              "title": "TEAM DEATHMATCH",
+              "winner_team": 0
+            }
+          ],
+          "intermission": [
+            {
+              "blue_name": "BLUE",
+              "blue_score": 26,
+              "countdown_seconds_left": 0,
+              "go_visible": false,
+              "goal": 30,
+              "local_player_id": 2,
+              "local_team": 0,
+              "map": "dust2cyberiav4",
+              "match_over": false,
+              "match_start_tick": 619,
+              "phase": "intermission",
+              "phase_timer_seconds": 5,
+              "player_count": 10,
+              "red_name": "RED",
+              "red_score": 30,
+              "round": 1,
+              "scoreboard_open": false,
+              "server_tick": 6555,
+              "time_left_seconds": 0,
+              "time_limit_seconds": 180,
+              "title": "TEAM DEATHMATCH",
+              "winner_team": -1
+            },
+            {
+              "blue_name": "BLUE",
+              "blue_score": 26,
+              "countdown_seconds_left": 0,
+              "go_visible": false,
+              "goal": 30,
+              "local_player_id": 2,
+              "local_team": 0,
+              "map": "dust2cyberiav4",
+              "match_over": false,
+              "match_start_tick": 619,
+              "phase": "intermission",
+              "phase_timer_seconds": 4.949999809265137,
+              "player_count": 10,
+              "red_name": "RED",
+              "red_score": 30,
+              "round": 1,
+              "scoreboard_open": false,
+              "server_tick": 6558,
+              "time_left_seconds": 0,
+              "time_limit_seconds": 180,
+              "title": "TEAM DEATHMATCH",
+              "winner_team": -1
+            },
+            {
+              "blue_name": "BLUE",
+              "blue_score": 26,
+              "countdown_seconds_left": 0,
+              "go_visible": false,
+              "goal": 30,
+              "local_player_id": 2,
+              "local_team": 0,
+              "map": "dust2cyberiav4",
+              "match_over": false,
+              "match_start_tick": 619,
+              "phase": "intermission",
+              "phase_timer_seconds": 2.950000047683716,
+              "player_count": 10,
+              "red_name": "RED",
+              "red_score": 30,
+              "round": 1,
+              "scoreboard_open": false,
+              "server_tick": 6678,
+              "time_left_seconds": 0,
+              "time_limit_seconds": 180,
+              "title": "TEAM DEATHMATCH",
+              "winner_team": -1
+            },
+            {
+              "blue_name": "BLUE",
+              "blue_score": 26,
+              "countdown_seconds_left": 0,
+              "go_visible": false,
+              "goal": 30,
+              "local_player_id": 2,
+              "local_team": 0,
+              "map": "dust2cyberiav4",
+              "match_over": false,
+              "match_start_tick": 619,
+              "phase": "intermission",
+              "phase_timer_seconds": 0.949999988079071,
+              "player_count": 10,
+              "red_name": "RED",
+              "red_score": 30,
+              "round": 1,
+              "scoreboard_open": false,
+              "server_tick": 6798,
+              "time_left_seconds": 0,
+              "time_limit_seconds": 180,
+              "title": "TEAM DEATHMATCH",
+              "winner_team": -1
+            }
+          ],
+          "countdown": [
+            {
+              "blue_name": "BLUE",
+              "blue_score": 0,
+              "countdown_seconds_left": 2.9790000915527344,
+              "go_visible": false,
+              "goal": 30,
+              "local_player_id": 2,
+              "local_team": 0,
+              "map": "dust2cyberiav4",
+              "match_over": false,
+              "match_start_tick": 7036,
+              "phase": "countdown",
+              "phase_timer_seconds": 3,
+              "player_count": 10,
+              "red_name": "RED",
+              "red_score": 0,
+              "round": 2,
+              "scoreboard_open": false,
+              "server_tick": 6856,
+              "time_left_seconds": 0,
+              "time_limit_seconds": 180,
+              "title": "TEAM DEATHMATCH",
+              "winner_team": -1
+            },
+            {
+              "blue_name": "BLUE",
+              "blue_score": 0,
+              "countdown_seconds_left": 2.742000102996826,
+              "go_visible": false,
+              "goal": 30,
+              "local_player_id": 2,
+              "local_team": 0,
+              "map": "dust2cyberiav4",
+              "match_over": false,
+              "match_start_tick": 7036,
+              "phase": "countdown",
+              "phase_timer_seconds": 2.7666666507720947,
+              "player_count": 10,
+              "red_name": "RED",
+              "red_score": 0,
+              "round": 2,
+              "scoreboard_open": false,
+              "server_tick": 6871,
+              "time_left_seconds": 0,
+              "time_limit_seconds": 180,
+              "title": "TEAM DEATHMATCH",
+              "winner_team": -1
+            },
+            {
+              "blue_name": "BLUE",
+              "blue_score": 0,
+              "countdown_seconds_left": 1.6130000352859497,
+              "go_visible": false,
+              "goal": 30,
+              "local_player_id": 2,
+              "local_team": 0,
+              "map": "dust2cyberiav4",
+              "match_over": false,
+              "match_start_tick": 7036,
+              "phase": "countdown",
+              "phase_timer_seconds": 1.7666666507720947,
+              "player_count": 10,
+              "red_name": "RED",
+              "red_score": 0,
+              "round": 2,
+              "scoreboard_open": false,
+              "server_tick": 6932,
+              "time_left_seconds": 0,
+              "time_limit_seconds": 180,
+              "title": "TEAM DEATHMATCH",
+              "winner_team": -1
+            },
+            {
+              "blue_name": "BLUE",
+              "blue_score": 0,
+              "countdown_seconds_left": 0.6230000257492065,
+              "go_visible": false,
+              "goal": 30,
+              "local_player_id": 2,
+              "local_team": 0,
+              "map": "dust2cyberiav4",
+              "match_over": false,
+              "match_start_tick": 7036,
+              "phase": "countdown",
+              "phase_timer_seconds": 0.7666666507720947,
+              "player_count": 10,
+              "red_name": "RED",
+              "red_score": 0,
+              "round": 2,
+              "scoreboard_open": false,
+              "server_tick": 6991,
+              "time_left_seconds": 0,
+              "time_limit_seconds": 180,
+              "title": "TEAM DEATHMATCH",
+              "winner_team": -1
+            }
+          ],
+          "go": [
+            {
+              "blue_name": "BLUE",
+              "blue_score": 0,
+              "countdown_seconds_left": 0,
+              "go_visible": true,
+              "goal": 30,
+              "local_player_id": 2,
+              "local_team": 0,
+              "map": "dust2cyberiav4",
+              "match_over": false,
+              "match_start_tick": 7036,
+              "phase": "go",
+              "phase_timer_seconds": 0.75,
+              "player_count": 10,
+              "red_name": "RED",
+              "red_score": 0,
+              "round": 2,
+              "scoreboard_open": false,
+              "server_tick": 7037,
+              "time_left_seconds": 0,
+              "time_limit_seconds": 180,
+              "title": "TEAM DEATHMATCH",
+              "winner_team": -1
+            }
+          ]
+        }
+      },
+      "scoreboard": [
+        {
+          "t": 75.1706446,
+          "tick": 3491,
+          "fields": {
+            "open": true,
+            "phase": "active",
+            "round": 1,
+            "row_count": 11
+          }
+        },
+        {
+          "t": 78.4272148,
+          "tick": 3677,
+          "fields": {
+            "open": false,
+            "phase": "active",
+            "round": 1,
+            "row_count": 11
+          }
+        }
+      ],
+      "scoreboard_summary": {
+        "open_count": 1,
+        "close_count": 1,
+        "last_open": {
+          "t": 75.1706446,
+          "tick": 3491,
+          "fields": {
+            "open": true,
+            "phase": "active",
+            "round": 1,
+            "row_count": 11
+          }
+        },
+        "last_close": {
+          "t": 78.4272148,
+          "tick": 3677,
+          "fields": {
+            "open": false,
+            "phase": "active",
+            "round": 1,
+            "row_count": 11
+          }
+        },
+        "balanced": true
+      },
+      "results": [
+        {
+          "t": 146.349082,
+          "tick": 7692,
+          "wall_time": "2027-01-01T04:58:37.686Z",
+          "fields": {
+            "blue_score": 26,
+            "goal": 30,
+            "match_over": true,
+            "red_score": 30,
+            "remaining_seconds": 5,
+            "round": 1,
+            "winner_team": 0,
+            "winner_text": "RED WINS"
+          }
+        }
+      ],
+      "results_compare": [
+        {
+          "event": {
+            "t": 146.349082,
+            "tick": 7692,
+            "wall_time": "2027-01-01T04:58:37.686Z",
+            "fields": {
+              "blue_score": 26,
+              "goal": 30,
+              "match_over": true,
+              "red_score": 30,
+              "remaining_seconds": 5,
+              "round": 1,
+              "winner_team": 0,
+              "winner_text": "RED WINS"
+            }
+          },
+          "against_server_commit": {
+            "source": "luau.game.match_commit results",
+            "server_round": 1,
+            "server_red": 30,
+            "server_blue": 26,
+            "server_goal": 30,
+            "server_winner": 0,
+            "server_match_over": true,
+            "round_match": true,
+            "red_match": true,
+            "blue_match": true,
+            "goal_match": true,
+            "winner_match": true,
+            "match_over_match": true
+          }
+        }
+      ],
+      "local_requests": [],
+      "moves": [
+        {
+          "t": 106.3893167,
+          "tick": 5274,
+          "fields": {
+            "applied_ticks": 1,
+            "command": "agent.move",
+            "duration_ticks": 30,
+            "move_x": 0.0,
+            "move_y": 1.0,
+            "movement_simulation_tick": 5274,
+            "phase": "start",
+            "player_position": [
+              -856.8099365234375,
+              122.30864715576172,
+              2343.121826171875
+            ],
+            "player_position_before_tick": [
+              -856.8099365234375,
+              122.30864715576172,
+              2343.121826171875
+            ],
+            "player_velocity": [
+              0.0,
+              -6.6666669845581055,
+              0.0
+            ],
+            "request_id": "parallel-6d818f4dcd9c4c02",
+            "server_tick": 4203,
+            "tick_displacement": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "world_move_x": 0.0,
+            "world_move_y": -0.9999999403953552
+          }
+        },
+        {
+          "t": 106.8744777,
+          "tick": 5303,
+          "fields": {
+            "applied_ticks": 30,
+            "command": "agent.move",
+            "duration_ticks": 30,
+            "move_x": 0.0,
+            "move_y": 1.0,
+            "movement_simulation_tick": 5303,
+            "phase": "end",
+            "player_position": [
+              -856.8099365234375,
+              112.99899291992188,
+              2343.121826171875
+            ],
+            "player_position_before_tick": [
+              -856.8099365234375,
+              113.33232879638672,
+              2343.121826171875
+            ],
+            "player_velocity": [
+              0.0,
+              -20.0,
+              0.0
+            ],
+            "request_id": "parallel-6d818f4dcd9c4c02",
+            "server_tick": 4229,
+            "tick_displacement": [
+              0.0,
+              -0.33333587646484375,
+              0.0
+            ],
+            "world_move_x": 0.0,
+            "world_move_y": -0.9999999403953552
+          }
+        }
+      ],
+      "inputs": [
+        {
+          "t": 75.1669317,
+          "action": "key",
+          "key": "TAB",
+          "down": true,
+          "dx": null,
+          "dy": null,
+          "command": null
+        },
+        {
+          "t": 78.4244315,
+          "action": "key",
+          "key": "TAB",
+          "down": false,
+          "dx": null,
+          "dy": null,
+          "command": null
+        },
+        {
+          "t": 112.8510296,
+          "action": "look",
+          "key": null,
+          "down": null,
+          "dx": "0",
+          "dy": "0",
+          "command": null
+        },
+        {
+          "t": 151.6612274,
+          "action": "key",
+          "key": "4",
+          "down": true,
+          "dx": null,
+          "dy": null,
+          "command": null
+        }
+      ],
+      "pose_received": 1489,
+      "errors": [],
+      "primitive_bind": []
+    }
+  },
+  "hud_cross_client_compare": {
+    "common_server_ticks": 184,
+    "matched": 180,
+    "mismatches": [
+      {
+        "server_tick": 1461,
+        "diff": {
+          "blue_score": [
+            12,
+            10
+          ]
+        }
+      },
+      {
+        "server_tick": 1521,
+        "diff": {
+          "blue_score": [
+            12,
+            13
+          ]
+        }
+      },
+      {
+        "server_tick": 1700,
+        "diff": {
+          "red_score": [
+            11,
+            12
+          ]
+        }
+      },
+      {
+        "server_tick": 3620,
+        "diff": {
+          "blue_score": [
+            19,
+            20
+          ]
+        }
+      }
+    ],
+    "mismatch_count": 4,
+    "phase_round_final_states": {
+      "common_keys": [
+        "1|active",
+        "1|results",
+        "1|intermission",
+        "2|countdown",
+        "2|go",
+        "2|active"
+      ],
+      "matched": 6,
+      "mismatch_count": 0,
+      "mismatches": [],
+      "client-01": {
+        "1|countdown": {
+          "count": 3,
+          "last": {
+            "phase": "countdown",
+            "round": 1,
+            "red_score": 0,
+            "blue_score": 0,
+            "goal": 30,
+            "winner_team": -1,
+            "match_over": false
+          }
+        },
+        "1|go": {
+          "count": 1,
+          "last": {
+            "phase": "go",
+            "round": 1,
+            "red_score": 0,
+            "blue_score": 0,
+            "goal": 30,
+            "winner_team": -1,
+            "match_over": false
+          }
+        },
+        "1|active": {
+          "count": 321,
+          "last": {
+            "phase": "active",
+            "round": 1,
+            "red_score": 29,
+            "blue_score": 26,
+            "goal": 30,
+            "winner_team": -1,
+            "match_over": false
+          }
+        },
+        "1|results": {
+          "count": 6,
+          "last": {
+            "phase": "results",
+            "round": 1,
+            "red_score": 30,
+            "blue_score": 26,
+            "goal": 30,
+            "winner_team": 0,
+            "match_over": true
+          }
+        },
+        "1|intermission": {
+          "count": 6,
+          "last": {
+            "phase": "intermission",
+            "round": 1,
+            "red_score": 30,
+            "blue_score": 26,
+            "goal": 30,
+            "winner_team": -1,
+            "match_over": false
+          }
+        },
+        "2|countdown": {
+          "count": 4,
+          "last": {
+            "phase": "countdown",
+            "round": 2,
+            "red_score": 0,
+            "blue_score": 0,
+            "goal": 30,
+            "winner_team": -1,
+            "match_over": false
+          }
+        },
+        "2|go": {
+          "count": 1,
+          "last": {
+            "phase": "go",
+            "round": 2,
+            "red_score": 0,
+            "blue_score": 0,
+            "goal": 30,
+            "winner_team": -1,
+            "match_over": false
+          }
+        },
+        "2|active": {
+          "count": 7,
+          "last": {
+            "phase": "active",
+            "round": 2,
+            "red_score": 0,
+            "blue_score": 0,
+            "goal": 30,
+            "winner_team": -1,
+            "match_over": false
+          }
+        }
+      },
+      "client-02": {
+        "1|active": {
+          "count": 278,
+          "last": {
+            "phase": "active",
+            "round": 1,
+            "red_score": 29,
+            "blue_score": 26,
+            "goal": 30,
+            "winner_team": -1,
+            "match_over": false
+          }
+        },
+        "1|results": {
+          "count": 6,
+          "last": {
+            "phase": "results",
+            "round": 1,
+            "red_score": 30,
+            "blue_score": 26,
+            "goal": 30,
+            "winner_team": 0,
+            "match_over": true
+          }
+        },
+        "1|intermission": {
+          "count": 6,
+          "last": {
+            "phase": "intermission",
+            "round": 1,
+            "red_score": 30,
+            "blue_score": 26,
+            "goal": 30,
+            "winner_team": -1,
+            "match_over": false
+          }
+        },
+        "2|countdown": {
+          "count": 4,
+          "last": {
+            "phase": "countdown",
+            "round": 2,
+            "red_score": 0,
+            "blue_score": 0,
+            "goal": 30,
+            "winner_team": -1,
+            "match_over": false
+          }
+        },
+        "2|go": {
+          "count": 1,
+          "last": {
+            "phase": "go",
+            "round": 2,
+            "red_score": 0,
+            "blue_score": 0,
+            "goal": 30,
+            "winner_team": -1,
+            "match_over": false
+          }
+        },
+        "2|active": {
+          "count": 7,
+          "last": {
+            "phase": "active",
+            "round": 2,
+            "red_score": 0,
+            "blue_score": 0,
+            "goal": 30,
+            "winner_team": -1,
+            "match_over": false
+          }
+        }
+      }
+    }
+  },
+  "screenshots_copied": [
+    "docs/evidence/luau-tdm/20270101_045547-client-01-tdm_active_both-frame_00.png",
+    "docs/evidence/luau-tdm/20270101_045547-client-01-tdm_active_both-frame_01.png",
+    "docs/evidence/luau-tdm/20270101_045547-client-01-tdm_active_both-frame_02.png",
+    "docs/evidence/luau-tdm/20270101_045547-client-01-tdm_active_both-tdm_active.png",
+    "docs/evidence/luau-tdm/20270101_045547-client-01-tdm_client_a_move-tdm_client_a_move.png",
+    "docs/evidence/luau-tdm/20270101_045547-client-01-tdm_client_a_shoot-tdm_client_a_shoot.png",
+    "docs/evidence/luau-tdm/20270101_045547-client-01-tdm_scoreboard_hold_a-frame_00.png",
+    "docs/evidence/luau-tdm/20270101_045547-client-01-tdm_scoreboard_hold_a-frame_01.png",
+    "docs/evidence/luau-tdm/20270101_045547-client-01-tdm_scoreboard_hold_a-frame_02.png",
+    "docs/evidence/luau-tdm/20270101_045547-client-01-tdm_scoreboard_hold_a-tdm_scoreboard_held.png",
+    "docs/evidence/luau-tdm/20270101_045547-client-01-tdm_scoreboard_open_a-tdm_scoreboard_open.png",
+    "docs/evidence/luau-tdm/20270101_045547-client-01-tdm_scoreboard_open_b-tdm_scoreboard_b_open.png",
+    "docs/evidence/luau-tdm/20270101_045547-client-02-tdm_active_both-frame_00.png",
+    "docs/evidence/luau-tdm/20270101_045547-client-02-tdm_active_both-frame_01.png",
+    "docs/evidence/luau-tdm/20270101_045547-client-02-tdm_active_both-frame_02.png",
+    "docs/evidence/luau-tdm/20270101_045547-client-02-tdm_active_both-tdm_active.png",
+    "docs/evidence/luau-tdm/20270101_045547-client-02-tdm_client_b_move-tdm_client_b_move.png",
+    "docs/evidence/luau-tdm/20270101_045547-client-02-tdm_client_b_shoot-tdm_client_b_shoot.png",
+    "docs/evidence/luau-tdm/20270101_045547-client-02-tdm_scoreboard_hold_a-frame_00.png",
+    "docs/evidence/luau-tdm/20270101_045547-client-02-tdm_scoreboard_hold_a-frame_01.png",
+    "docs/evidence/luau-tdm/20270101_045547-client-02-tdm_scoreboard_hold_a-frame_02.png",
+    "docs/evidence/luau-tdm/20270101_045547-client-02-tdm_scoreboard_hold_a-tdm_scoreboard_held.png",
+    "docs/evidence/luau-tdm/20270101_045547-client-02-tdm_scoreboard_open_a-tdm_scoreboard_open.png",
+    "docs/evidence/luau-tdm/20270101_045547-client-02-tdm_scoreboard_open_b-tdm_scoreboard_b_open.png"
+  ],
+  "clips": [
+    {
+      "step": "tdm_active_both",
+      "client": "client-01",
+      "rc": 0,
+      "out": "docs/evidence/luau-tdm/20270101_045547-tdm_active_both-client-01.mp4",
+      "stdout": "Clip: C:\\mimita-v9\\docs\\evidence\\luau-tdm\\20270101_045547-tdm_active_both-client-01.mp4\nFrames: 3 \u00b7 manifest: C:\\mimita-v9\\docs\\evidence\\luau-tdm\\20270101_045547-tdm_active_both-client-01.json",
+      "stderr": ""
+    },
+    {
+      "step": "tdm_active_both",
+      "client": "client-02",
+      "rc": 0,
+      "out": "docs/evidence/luau-tdm/20270101_045547-tdm_active_both-client-02.mp4",
+      "stdout": "Clip: C:\\mimita-v9\\docs\\evidence\\luau-tdm\\20270101_045547-tdm_active_both-client-02.mp4\nFrames: 3 \u00b7 manifest: C:\\mimita-v9\\docs\\evidence\\luau-tdm\\20270101_045547-tdm_active_both-client-02.json",
+      "stderr": ""
+    },
+    {
+      "step": "tdm_scoreboard_hold_a",
+      "client": "client-01",
+      "rc": 0,
+      "out": "docs/evidence/luau-tdm/20270101_045547-tdm_scoreboard_hold_a-client-01.mp4",
+      "stdout": "Clip: C:\\mimita-v9\\docs\\evidence\\luau-tdm\\20270101_045547-tdm_scoreboard_hold_a-client-01.mp4\nFrames: 3 \u00b7 manifest: C:\\mimita-v9\\docs\\evidence\\luau-tdm\\20270101_045547-tdm_scoreboard_hold_a-client-01.json",
+      "stderr": ""
+    },
+    {
+      "step": "tdm_scoreboard_hold_a",
+      "client": "client-02",
+      "rc": 0,
+      "out": "docs/evidence/luau-tdm/20270101_045547-tdm_scoreboard_hold_a-client-02.mp4",
+      "stdout": "Clip: C:\\mimita-v9\\docs\\evidence\\luau-tdm\\20270101_045547-tdm_scoreboard_hold_a-client-02.mp4\nFrames: 3 \u00b7 manifest: C:\\mimita-v9\\docs\\evidence\\luau-tdm\\20270101_045547-tdm_scoreboard_hold_a-client-02.json",
+      "stderr": ""
+    }
+  ],
+  "captured_utc": "2027-01-01T05:03:51Z",
+  "verdict": {
+    "both_clients_tdm_active": true,
+    "both_clients_hud_state": true,
+    "hud_cross_client_common_ticks_positive_match": false,
+    "hud_cross_client_phase_final_match": true,
+    "scoreboard_open_close_both": true,
+    "results_shown_both": true,
+    "results_match_server_commit": true,
+    "next_active_after_results": true,
+    "map_vote_opened": true,
+    "map_vote_cast": true,
+    "no_client_errors": true,
+    "interactions_local_requests_both": false,
+    "moves_both": true
+  }
+}

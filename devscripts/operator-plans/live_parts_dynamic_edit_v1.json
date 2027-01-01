@@ -1,0 +1,15 @@
+{
+  "schema_version": 1,
+  "id": "live_parts_dynamic_edit_v1",
+  "description": "Edit an authored Part's transform/size while Play Test physics is running: same authored id/runtime body id, updated event, new pose/size reflected in inspect.",
+  "steps": [
+    {"id":"template","command":"creator_template operator_live_parts_dynamic_20270101b gizmo-playground","expect":{"state_changed":["map-editor.create.applied"]},"visible":true,"screenshot_name":"dynamic_project","timeout_seconds":35},
+    {"id":"make_part","command":"editor {\"request_id\":\"dyn-create\",\"op\":\"world.create\",\"id\":\"dyn_part\",\"shape\":\"cone\",\"position\":[40,0,10],\"size\":[1,1,2],\"anchored\":false,\"density\":40}","expect":{"consumed":["editor.request.completed"]},"timeout_seconds":12},
+    {"id":"save","command":"editor {\"request_id\":\"dyn-save\",\"op\":\"project.save\",\"title\":\"Dynamic editing proof\"}","expect":{"consumed":["editor.request.completed","editor.project.saved"]},"visible":true,"screenshot_name":"dynamic_saved","timeout_seconds":15},
+    {"id":"start_playtest","command":"agent.gui_button mapeditor_playtest_button click","expect":{"consumed":["map-editor.playtest.started"]},"visible":true,"screenshot_name":"dynamic_playtest_start","record_frames":8,"record_interval_seconds":0.3,"timeout_seconds":30},
+    {"id":"inspect_before","command":"editor {\"request_id\":\"dyn-inspect-1\",\"op\":\"simulation.inspect\"}","expect":{"consumed":["editor.request.completed"]},"visible":true,"timeout_seconds":12},
+    {"id":"edit_transform","command":"editor {\"request_id\":\"dyn-transform\",\"op\":\"world.transform\",\"id\":\"dyn_part\",\"position\":[45,0,15],\"rotation\":[0,0,45],\"scale\":[1.5,1.0,3.0]}","expect":{"consumed":["editor.request.completed","map-editor.authored.body.updated"]},"visible":true,"screenshot_name":"dynamic_edited","record_frames":6,"record_interval_seconds":0.25,"timeout_seconds":12},
+    {"id":"inspect_after","command":"editor {\"request_id\":\"dyn-inspect-2\",\"op\":\"simulation.inspect\"}","expect":{"consumed":["editor.request.completed"]},"visible":true,"screenshot_name":"dynamic_after","timeout_seconds":12},
+    {"id":"return","command":"mapeditor return","visible":true,"screenshot_name":"dynamic_returned","timeout_seconds":15}
+  ]
+}

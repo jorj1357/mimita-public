@@ -1,0 +1,79 @@
+{
+  "run_id": "20270101_073909",
+  "requested_game_generation": 1790,
+  "build_identity": {
+    "build_id": "2026-12-31T07:40:12.041170Z:d0284707dd94b823377769dcf112c5eb173de01b7491ebbfb2bc5f740dd4556c",
+    "executable": "C:\\mimita-v9\\.dev\\builds\\2026-12-31T07-40-12.041170Z\\mimita.exe",
+    "executable_sha256": "d0284707dd94b823377769dcf112c5eb173de01b7491ebbfb2bc5f740dd4556c",
+    "game_generation": 1790,
+    "game_dll": "C:\\mimita-v9\\build\\game\\generation-1790\\game-g1790.dll",
+    "game_dll_sha256": "000b45fe0d600b8e06c1811513a33e5261e3a544ad02293b163ee28f19b59a20"
+  },
+  "processes": {
+    "server-01": {
+      "run_started": [
+        {
+          "wall_time": "2027-01-01T07:39:10.678Z",
+          "game_generation": 1790,
+          "game_dll": "C:\\mimita-v9\\build\\game\\generation-1790\\game-g1790.dll",
+          "executable": "C:\\mimita-v9\\.dev\\builds\\2026-12-31T07-40-12.041170Z\\mimita.exe"
+        }
+      ],
+      "generation_swap_events": [],
+      "first_tick": []
+    },
+    "client-01": {
+      "run_started": [
+        {
+          "wall_time": "2027-01-01T07:39:14.647Z",
+          "game_generation": 1790,
+          "game_dll": "C:\\mimita-v9\\build\\game\\generation-1790\\game-g1790.dll",
+          "executable": "C:\\mimita-v9\\.dev\\builds\\2026-12-31T07-40-12.041170Z\\mimita.exe"
+        }
+      ],
+      "generation_swap_events": [],
+      "first_tick": [
+        "2027-01-01T07:39:17.107Z"
+      ]
+    },
+    "client-02": {
+      "run_started": [
+        {
+          "wall_time": "2027-01-01T07:39:45.304Z",
+          "game_generation": 1790,
+          "game_dll": "C:\\mimita-v9\\build\\game\\generation-1790\\game-g1790.dll",
+          "executable": "C:\\mimita-v9\\.dev\\builds\\2026-12-31T07-40-12.041170Z\\mimita.exe"
+        }
+      ],
+      "generation_swap_events": [],
+      "first_tick": [
+        "2027-01-01T07:39:47.000Z"
+      ]
+    }
+  },
+  "private_game_ready_json": {
+    "change_report": {
+      "added": [],
+      "added_headers": [],
+      "changed": [
+        "src/worldproject/world-project-store.cpp"
+      ],
+      "changed_headers": [],
+      "changed_owners": [],
+      "generated_utc": "2027-01-01T07:22:57.031Z",
+      "new_revision": "996a706b72c09852a9809837cbee22cf43a93b258b38fa6b06cf46a921487aa5",
+      "old_revision": "9fa22732dbeff2e47aa0f4dfb06057aa12ccd474e685b1560ca1eff41a309114",
+      "removed": [],
+      "removed_headers": [],
+      "renamed": []
+    },
+    "code_hash": "897ece2e130652be75c24383ab3ee2f0ba0319343e315eedde33c44238bd04b4",
+    "dll": "build\\game\\generation-1790\\game-g1790.dll",
+    "generation": 1790,
+    "published_utc": "2027-01-01T07:23:47.848Z",
+    "revision": "996a706b72c09852a9809837cbee22cf43a93b258b38fa6b06cf46a921487aa5",
+    "status": "ready"
+  },
+  "overlay_caveat": "Debug overlay \"GEN: 1792\" displays perf accounting publishedGeneration (newest build/game/current.json), not the active loaded module; active module stayed game-g1790.dll per run.started and zero generation swap events across all three processes.",
+  "workaround": "dev-loop --start-test-run copied latest build/game/ready.json into run game-ready.json and passed it as MIMITA_GAME_READY; launcher overwrote run game-ready.json with pinned gen-1790 manifest before host watcher started. dev-loop --start-test-client (client-02) omits MIMITA_GAME_DLL/MIMITA_GAME_READY env, so shell env MIMITA_GAME_DLL=...generation-1790... and MIMITA_GAME_READY=<run>/game-ready.json were passed through to the child."
+}

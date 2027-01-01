@@ -1,0 +1,24 @@
+{
+  "schema_version": 1,
+  "kind": "agent_framebuffer_clip",
+  "created_utc": "2027-01-01T08:04:37.183873Z",
+  "run_id": "20270101_080318",
+  "step": "invalid_aim_text",
+  "client": "client-01",
+  "source": "client framebuffer PNG samples; not desktop capture",
+  "fps": 4.0,
+  "output": "C:\\mimita-v9\\docs\\evidence\\aim-direction\\20270101_080318-invalid_aim_text-client-01.mp4",
+  "output_sha256": "1a2e09d196ef0121a5fb09e2cfe5fc62c36b6fc79db67633d928c78e5d3b3916",
+  "frames": [
+    {
+      "png": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_080318\\client-01\\screenshots\\invalid_aim_text-frame_00.png",
+      "sidecar": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_080318\\client-01\\screenshots\\invalid_aim_text-frame_00.json",
+      "png_sha256": "5725c427f598d8e070f69f3a00fbe68935562be7f08b2c0e8453b96ecdf8a182"
+    },
+    {
+      "png": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_080318\\client-01\\screenshots\\invalid_aim_text-frame_01.png",
+      "sidecar": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_080318\\client-01\\screenshots\\invalid_aim_text-frame_01.json",
+      "png_sha256": "22481271e5e60f9b597cbcaa9c7fd003ae53d37640b49683b183799273e4a5b2"
+    }
+  ]
+}

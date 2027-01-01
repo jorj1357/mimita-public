@@ -1,0 +1,34 @@
+{
+  "schema_version": 1,
+  "id": "luau_settings_durable_edit_v2",
+  "description": "Open Luau Settings via main-menu pointer, live-edit working script to minimal durable proof UI, observe reload.",
+  "steps": [
+    {
+      "id": "open_settings",
+      "command": "agent.mouse_click 350 467 left",
+      "visible": true,
+      "screenshot_name": "settings_open",
+      "timeout_seconds": 10
+    },
+    {
+      "id": "live_edit_save",
+      "command": "worldproject script-save settings-ui-runtime settings scripts/settings.luau -- @context client\\n-- @state_schema 1\\n-- @capabilities app.navigate, app.register, gui.begin, gui.button, gui.label, gui.window, log.event, ui.close_settings, ui.settings_open\\nlocal APP = \"mimita-settings\"\\nmimita.app.register({ id = APP, title = \"MiMITA Settings Durable\", width = 800, height = 420, nav = false })\\nmimita.on_tick(function()\\n  if not mimita.ui.settings_open() then return end\\n  if not _G.__durable_proof_logged then\\n    _G.__durable_proof_logged = true\\n    mimita.log.event(\"settings.live_edit.marker\", { source = \"durable_proof_20270101\" })\\n  end\\n  mimita.app.navigate(APP)\\n  mimita.gui.begin({ app = APP })\\n  mimita.gui.window({ id = \"settings_window\", title = \"Durable Settings\", x = 190, y = 120, w = 800, h = 420 })\\n  mimita.gui.label({ id = \"settings_title\", x = 240, y = 160, w = 700, h = 60,\\n    text = \"SETTINGS - LUAU DURABLE PROOF 20270101\", font_size = 0.38 })\\n  local b = mimita.gui.button({ id = \"settings_back\", x = 240, y = 260, w = 300, h = 50,\\n    text = \"SAVE & BACK\", font_size = 0.25 })\\n  if b and b.clicked then mimita.ui.close_settings() end\\nend)\\n",
+      "expect": {
+        "consumed": [
+          "terminal.command.completed"
+        ]
+      },
+      "visible": true,
+      "timeout_seconds": 15
+    },
+    {
+      "id": "observe_edit",
+      "command": "agent.input look 0 0",
+      "visible": true,
+      "screenshot_name": "settings_durable_edited",
+      "record_frames": 6,
+      "record_interval_seconds": 0.25,
+      "timeout_seconds": 10
+    }
+  ]
+}

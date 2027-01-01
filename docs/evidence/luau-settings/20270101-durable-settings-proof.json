@@ -1,0 +1,103 @@
+{
+  "build_generation": 1789,
+  "runs": {
+    "20270101_035745": [
+      {
+        "wall_time": "2027-01-01T03:57:52.855Z",
+        "event": "settings.ui.working_script",
+        "preserved": true,
+        "path": "scripts/settings.luau"
+      },
+      {
+        "wall_time": "2027-01-01T03:57:52.856Z",
+        "event": "luau.script.loaded",
+        "script_id": "settings",
+        "source_hash": "46cd4399d16906420b18fe8c4d00502ad5ecaec63f4c6a0beff7aeedeaefacb7",
+        "from_hash": null,
+        "preserved": null,
+        "name": null,
+        "fields": null,
+        "error": null
+      },
+      {
+        "wall_time": "2027-01-01T03:59:12.732Z",
+        "event": "luau.script.failed",
+        "script_id": "settings",
+        "source_hash": "46cd4399d16906420b18fe8c4d00502ad5ecaec63f4c6a0beff7aeedeaefacb7",
+        "from_hash": null,
+        "preserved": null,
+        "name": null,
+        "fields": null,
+        "error": "scripts/settings.luau:9: attempt to modify a readonly table"
+      },
+      {
+        "wall_time": "2027-01-01T04:00:38.121Z",
+        "event": "luau.script.loaded",
+        "script_id": "settings",
+        "source_hash": "db51a36b34efe41f57dee32ec5f48092365cb83e4e6d100cd64500dae6d41b21",
+        "from_hash": null,
+        "preserved": null,
+        "name": null,
+        "fields": null,
+        "error": null
+      },
+      {
+        "wall_time": "2027-01-01T04:00:38.121Z",
+        "event": "luau.script.reloaded",
+        "script_id": "settings",
+        "source_hash": "db51a36b34efe41f57dee32ec5f48092365cb83e4e6d100cd64500dae6d41b21",
+        "from_hash": "46cd4399d16906420b18fe8c4d00502ad5ecaec63f4c6a0beff7aeedeaefacb7",
+        "preserved": null,
+        "name": null,
+        "fields": null,
+        "error": null
+      },
+      {
+        "wall_time": "2027-01-01T04:00:38.122Z",
+        "event": "luau.script.event",
+        "script_id": "settings",
+        "source_hash": "db51a36b34efe41f57dee32ec5f48092365cb83e4e6d100cd64500dae6d41b21",
+        "from_hash": null,
+        "preserved": null,
+        "name": "settings.live_edit.marker",
+        "fields": {
+          "source": "durable_proof_20270101"
+        },
+        "error": null
+      }
+    ],
+    "20270101_040128": [
+      {
+        "wall_time": "2027-01-01T04:01:37.261Z",
+        "event": "settings.ui.working_script",
+        "preserved": true,
+        "path": "scripts/settings.luau"
+      },
+      {
+        "wall_time": "2027-01-01T04:01:37.264Z",
+        "event": "luau.script.loaded",
+        "script_id": "settings",
+        "source_hash": "db51a36b34efe41f57dee32ec5f48092365cb83e4e6d100cd64500dae6d41b21",
+        "from_hash": null,
+        "preserved": null,
+        "name": null,
+        "fields": null,
+        "error": null
+      },
+      {
+        "wall_time": "2027-01-01T04:02:26.224Z",
+        "event": "luau.script.event",
+        "script_id": "settings",
+        "source_hash": "db51a36b34efe41f57dee32ec5f48092365cb83e4e6d100cd64500dae6d41b21",
+        "from_hash": null,
+        "preserved": null,
+        "name": "settings.live_edit.marker",
+        "fields": {
+          "source": "durable_proof_20270101"
+        },
+        "error": null
+      }
+    ]
+  },
+  "expected_edited_hash": "db51a36b34efe41f57dee32ec5f48092365cb83e4e6d100cd64500dae6d41b21"
+}

@@ -77,14 +77,18 @@ void fillSpawnPacket(const PhysicalEntity& e,
     pkt.density = e.density;
 
     // "generated:" marks a procedural base; anything else is an authored GLB.
+    const bool authoredDescriptor =
+        e.modelPath.rfind("authored-block:", 0) == 0;
     const bool isGlb = !e.modelPath.empty() &&
                        e.modelPath.rfind("generated:", 0) != 0;
     if (e.shape == PhysicalEntityShape::Sphere)
         pkt.sourceKind = PHYSICAL_ENTITY_SOURCE_SPHERE;
+    else if (authoredDescriptor && e.modelPath.find("|s=box|") != std::string::npos)
+        pkt.sourceKind = PHYSICAL_ENTITY_SOURCE_BOX;
     else
         pkt.sourceKind = isGlb ? PHYSICAL_ENTITY_SOURCE_GLB
                                : PHYSICAL_ENTITY_SOURCE_BOX;
-    if (isGlb)
+    if (isGlb || authoredDescriptor)
         copyPath(pkt.modelPath, sizeof(pkt.modelPath), e.modelPath);
     copyPath(pkt.texturePath, sizeof(pkt.texturePath), e.texturePath);
 }

@@ -1,0 +1,57 @@
+{
+  "backend": "framebuffer",
+  "build_id": "2026-12-31T07:40:12.041170Z:d0284707dd94b823377769dcf112c5eb173de01b7491ebbfb2bc5f740dd4556c",
+  "camera": {
+    "fov": 100.0,
+    "front": [
+      0.0,
+      -0.9848077893257141,
+      0.1736481636762619
+    ],
+    "pitch": 10.0,
+    "position": [
+      -866.3126831054688,
+      123.11821746826172,
+      2344.42724609375
+    ],
+    "yaw": -90.0
+  },
+  "captured_tick": 4794,
+  "error": "",
+  "framebuffer": {
+    "non_black_pixels": 762470,
+    "total_pixels": 786432
+  },
+  "headless": true,
+  "image": "logs/2027-01-01/20270101_045547/client-02/screenshots/tdm_active_both-frame_00.png",
+  "instance_id": "client-02",
+  "journal_path": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_045547\\client-02\\events.jsonl",
+  "launch_id": "2027-01-01T04:56:10.411Z",
+  "pid": 28308,
+  "player": {
+    "health": 24,
+    "position": [
+      -863.8126831054688,
+      119.17899322509766,
+      2343.121826171875
+    ],
+    "seated_vehicle_id": 0,
+    "velocity": [
+      0.0,
+      0.0,
+      0.0
+    ]
+  },
+  "png": "logs/2027-01-01/20270101_045547/client-02/screenshots/tdm_active_both-frame_00.png",
+  "png_sha256": "327ab0b14a8171e62f89e8ad90c0635537de7585c28418a981dc6d15224b19b6",
+  "requested_tick": -1,
+  "result": "captured",
+  "run_id": "20270101_045547",
+  "schema_version": 1,
+  "ui_visible": true,
+  "viewport": {
+    "height": 768,
+    "width": 1024
+  },
+  "visible": false
+}

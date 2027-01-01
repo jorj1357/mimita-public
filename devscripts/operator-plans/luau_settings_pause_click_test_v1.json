@@ -1,0 +1,9 @@
+{
+  "schema_version": 1,
+  "id": "luau_settings_pause_click_test_v1",
+  "description": "Open pause menu with real Escape and click its SETTINGS button with real pointer.",
+  "steps": [
+    {"id":"pause_open","command":"agent.input key ESCAPE tap","visible":true,"screenshot_name":"pause_open","record_frames":3,"record_interval_seconds":0.2,"timeout_seconds":8},
+    {"id":"pause_click_settings","command":"agent.mouse_click 512 285 left","visible":true,"screenshot_name":"pause_clicked","record_frames":5,"record_interval_seconds":0.2,"timeout_seconds":8}
+  ]
+}

@@ -29,6 +29,8 @@
 #include "combat/weapon-fire.h"
 #include "combat/weapon-runtime.h"
 #include "config/networking-config.h"
+#include "entities/actor-body.h"
+#include "entities/actor-part-transforms.h"
 #include "debug/debug-log.h"
 #include "debug/structured-log.h"
 #include "hot-reload/module-host.h"
@@ -38,6 +40,7 @@
 
 #include <cmath>
 #include <algorithm>
+#include <unordered_map>
 #include <vector>
 
 namespace MimitaNet {
@@ -174,11 +177,72 @@ static void buildTargetBodyPartBoxes(
     }
 }
 
+// Server-authoritative boxes for the authored playable primitive character:
+// same authored part definitions, current Luau pose and rewound root the
+// clients render, with collision=false parts excluded.
+static bool fillPrimitivePlayerBodyBoxes(
+    std::vector<WeaponExecution::PlayerTarget::BodyPartBox>& out,
+    uint32_t playerId, const glm::vec3& pos, float yawRadians, uint32_t tick)
+{
+    std::vector<ActorParts::PrimitivePoseBox> boxes;
+    if (!ActorParts::buildPlayerCharacterPoseBoxes(
+            playerId, pos, yawRadians, tick, boxes))
+        return false;
+    out.clear();
+    out.reserve(boxes.size());
+    static std::unordered_map<uint32_t, uint32_t> lastLogTick;
+    uint32_t& logged = lastLogTick[playerId];
+    const bool shouldLog = logged == 0 || tick == 0 || tick >= logged + 30u;
+    nlohmann::json boxList = nlohmann::json::array();
+    if (shouldLog) logged = tick == 0 ? 1u : tick;
+    for (const ActorParts::PrimitivePoseBox& source : boxes)
+    {
+        WeaponExecution::PlayerTarget::BodyPartBox box;
+        box.center = source.center;
+        box.half = source.half;
+        box.bodyPart = source.name == "head"
+            ? WeaponExecution::HitBodyPart::Head
+            : (source.name == "leftLeg" || source.name == "rightLeg")
+                ? WeaponExecution::HitBodyPart::Leg
+                : WeaponExecution::HitBodyPart::Torso;
+        box.actorPart =
+            static_cast<uint8_t>(actorBodyPartFromName(source.name));
+        out.push_back(box);
+        if (shouldLog)
+            boxList.push_back({
+                {"name", source.name},
+                {"center", {source.center.x, source.center.y, source.center.z}},
+                {"half", {source.half.x, source.half.y, source.half.z}}});
+    }
+    if (shouldLog)
+    {
+        StructuredLogger::instance().writeEvent(
+            StructuredCategory::World, StructuredLevel::Important,
+            "map-editor.actor.primitive.server_boxes", "player:" + std::to_string(playerId),
+            "server validated player hits against authored primitive part boxes",
+            tick,
+            nlohmann::json{{"player_id", playerId},
+                           {"tick", tick},
+                           {"box_count", boxes.size()},
+                           {"boxes", std::move(boxList)},
+                           {"source", "server_attack_validation"}});
+    }
+    return true;
+}
+
 static void fillTargetBodyParts(WeaponExecution::PlayerTarget& targetDesc,
                                 const glm::vec3& pos, float yaw,
                                 const RagdollReplicationPose* pose = nullptr,
-                                const ActorBodyState* body = nullptr)
+                                const ActorBodyState* body = nullptr,
+                                const std::vector<
+                                    WeaponExecution::PlayerTarget::BodyPartBox>*
+                                    overrideBoxes = nullptr)
 {
+    if (overrideBoxes)
+    {
+        targetDesc.bodyParts = *overrideBoxes;
+        return;
+    }
     buildTargetBodyPartBoxes(targetDesc.bodyParts, pos, yaw, pose, body);
 }
 
@@ -189,10 +253,16 @@ static bool claimedHitInBodyParts(const glm::vec3& claimedHit,
                                   const glm::vec3& pos, float yaw,
                                   float tolerance, uint8_t& claimPart,
                                   const RagdollReplicationPose* pose = nullptr,
-                                  const ActorBodyState* body = nullptr)
+                                  const ActorBodyState* body = nullptr,
+                                  const std::vector<
+                                      WeaponExecution::PlayerTarget::BodyPartBox>*
+                                      overrideBoxes = nullptr)
 {
     std::vector<WeaponExecution::PlayerTarget::BodyPartBox> boxes;
-    buildTargetBodyPartBoxes(boxes, pos, yaw, pose, body);
+    if (overrideBoxes)
+        boxes = *overrideBoxes;
+    else
+        buildTargetBodyPartBoxes(boxes, pos, yaw, pose, body);
     for (const auto& box : boxes)
     {
         const glm::vec3 half = box.half + glm::vec3(tolerance);
@@ -425,6 +495,13 @@ static void sendAttackResult(SOCKET sock, ServerPlayer& player,
     // One authoritative result record per attack request. This is the server
     // accept/reject boundary the AI scenarios correlate against; it is bounded
     // (one per request) and never logged per tick.
+    // R-AIM-DIRECTION-01: include the request aim origin/direction that the
+    // authoritative trace consumed so requested, client and server directions
+    // join by request_id.
+    const glm::vec3 resultAimOrigin(req->aimOriginX, req->aimOriginY, req->aimOriginZ);
+    const glm::vec3 resultAimDir = normalizedOrZero(
+        glm::vec3(req->aimDirX, req->aimDirY, req->aimDirZ));
+    const glm::vec3 resultMuzzlePos(req->muzzlePosX, req->muzzlePosY, req->muzzlePosZ);
     StructuredLogger::instance().writeEvent(
         StructuredCategory::Weapons, StructuredLevel::Important,
         "weapon.attack.result", std::to_string(player.id), "attack-authoritative-result",
@@ -442,7 +519,10 @@ static void sendAttackResult(SOCKET sock, ServerPlayer& player,
                        {"reserve_ammo", reserveAmmo},
                        {"next_allowed_fire_tick", nextAllowedFireTick},
                        {"state_revision", stateRevision},
-                       {"hit_verdict", hitVerdict}});
+                       {"hit_verdict", hitVerdict},
+                       {"aim_origin", {resultAimOrigin.x, resultAimOrigin.y, resultAimOrigin.z}},
+                       {"aim_dir", {resultAimDir.x, resultAimDir.y, resultAimDir.z}},
+                       {"muzzle_pos", {resultMuzzlePos.x, resultMuzzlePos.y, resultMuzzlePos.z}}});
 
     // Joinnable terminal records for the shot funnel. Exactly one of these is
     // written per unique request_id because the idempotency cache short-circuits
@@ -575,6 +655,10 @@ void handleAttackRequest(
         }
         Debug::log(Debug::Category::Weapons, "[ATTACK REQUEST RX] playerId=%u requestId=%u spawnGen=%u weaponDefNetId=%u slot=%d\n",
                    shooter.id, req->requestId, req->spawnGeneration, req->weaponDefNetworkId, req->equippedSlot);
+        const glm::vec3 receivedAimOrigin(req->aimOriginX, req->aimOriginY, req->aimOriginZ);
+        const glm::vec3 receivedAimDir = normalizedOrZero(
+            glm::vec3(req->aimDirX, req->aimDirY, req->aimDirZ));
+        const glm::vec3 receivedMuzzle(req->muzzlePosX, req->muzzlePosY, req->muzzlePosZ);
         StructuredLogger::instance().writeEvent(
             StructuredCategory::Weapons, StructuredLevel::Important,
             "weapon.attack.received", std::to_string(shooter.id),
@@ -586,7 +670,10 @@ void handleAttackRequest(
                            {"server_spawn_generation", shooter.spawnGeneration},
                            {"weapon_def_network_id", req->weaponDefNetworkId},
                            {"slot", req->equippedSlot},
-                           {"spawn_state", (int)shooter.spawnState}});
+                           {"spawn_state", (int)shooter.spawnState},
+                           {"aim_origin", {receivedAimOrigin.x, receivedAimOrigin.y, receivedAimOrigin.z}},
+                           {"aim_dir", {receivedAimDir.x, receivedAimDir.y, receivedAimDir.z}},
+                           {"muzzle_pos", {receivedMuzzle.x, receivedMuzzle.y, receivedMuzzle.z}}});
     }
 
     // ── Spawn state check — not Active yet ────────────────────────────
@@ -993,8 +1080,17 @@ void handleAttackRequest(
             if (target.hasRagdollPose &&
                 getPlayerRagdollPoseAtTick(target, rewindTick, ragdollPose))
                 ragdollPosePtr = &ragdollPose;
+            std::vector<WeaponExecution::PlayerTarget::BodyPartBox>
+                primitiveBoxes;
+            const std::vector<WeaponExecution::PlayerTarget::BodyPartBox>*
+                primitiveOverride = nullptr;
+            if (fillPrimitivePlayerBodyBoxes(primitiveBoxes, target.id,
+                                             targetDesc.position, rewoundYaw,
+                                             rewindTick))
+                primitiveOverride = &primitiveBoxes;
             fillTargetBodyParts(targetDesc, targetDesc.position, rewoundYaw,
-                                ragdollPosePtr, &target.body);
+                                ragdollPosePtr, &target.body,
+                                primitiveOverride);
             targets.push_back(targetDesc);
         }
         // Also include NPCs as trace targets, validated at the pose the
@@ -1185,9 +1281,19 @@ void handleAttackRequest(
                             getPlayerRagdollPoseAtTick(playerClaimIt->second,
                                                        rewindTick, claimPose))
                             claimPosePtr = &claimPose;
+                        std::vector<WeaponExecution::PlayerTarget::BodyPartBox>
+                            claimPrimitiveBoxes;
+                        const std::vector<
+                            WeaponExecution::PlayerTarget::BodyPartBox>*
+                            claimPrimitiveOverride = nullptr;
+                        if (fillPrimitivePlayerBodyBoxes(
+                                claimPrimitiveBoxes, claim.targetId, rewoundPos,
+                                rewoundYaw, rewindTick))
+                            claimPrimitiveOverride = &claimPrimitiveBoxes;
                         if (claimedHitInBodyParts(claimedHit, rewoundPos, rewoundYaw,
                                                   tolerance, claimPart, claimPosePtr,
-                                                  &playerClaimIt->second.body))
+                                                  &playerClaimIt->second.body,
+                                                  claimPrimitiveOverride))
                             claimAccepted = true;
                     }
                 }

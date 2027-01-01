@@ -122,3 +122,145 @@ we at least have an issue for another agnet to do and then it knows and can prov
 
 i want to make it so the community servr browser and the whole gui of the whole game is in lua instead of how it is right now
 ```
+
+## Attempt
+
+### 2027-01-01T00:52:11.987Z — creator-authoring
+
+Source: build (build-request-d520540f3a1f:requested)
+Hypothesis: Luau-authored Settings GUI slice with live-editable app and capabilities
+Result: unknown
+Files: src/luau/luau-script-host.cpp, src/luau/luau-script-host.h, src/luau/settings-ui-script.generated.h, scripts/apps/settings.luau, src/engine/engine-tick.cpp, src/gui/gui-main.cpp, src/gui/menus/pause-menu.cpp, config/luau/capabilities.json, config/luau/mimita-api.luau, docs/specs/mods/luau-api-reference.md, docs/specs/gui/guiv2.md, config/hot-reload/packet-ledger.json
+Build: build-request-d520540f3a1f generation=0
+Run: 
+Next: wait for build approval and publish
+
+## Attempt
+
+### 2027-01-01T00:54:16.656Z — creator-authoring
+
+Source: build (build-request-eba49b4dbfa9:requested)
+Hypothesis: Luau-authored Settings GUI slice with live-editable app and capabilities
+Result: unknown
+Files: src/luau/luau-script-host.cpp, src/luau/luau-script-host.h, src/luau/settings-ui-script.generated.h, scripts/apps/settings.luau, src/engine/engine-tick.cpp, src/gui/gui-main.cpp, src/gui/menus/pause-menu.cpp, config/luau/capabilities.json, config/luau/mimita-api.luau, docs/specs/mods/luau-api-reference.md, docs/specs/gui/guiv2.md, config/hot-reload/packet-ledger.json
+Build: build-request-eba49b4dbfa9 generation=0
+Run: 
+Next: wait for build approval and publish
+
+## Agent suggestion
+
+### 2027-01-01T01:04:00.958Z — creator-authoring
+
+Build evidence (2027-01-01): build-request-eba49b4dbfa9 published generation 1781, attempt game-dll-20270101T005431334971Z-be94e3, DLL build/game/generation-1781/game-g1781.dll sha256 f87179fbb2c6396399dddc740ccf828448c70f7ac028c13a8baceefaea50cac8. Postmortem: total 490.7s vs 300s expected; compile 433.1s/25 TUs (780 skipped), max per-TU queue wait 393.8s; slowest map-editor.cpp 168.4s, gui-main.cpp 92.7s, map-authored-geometry.cpp 87.5s, engine-tick.cpp 85.1s, luau-script-host.cpp 79.6s; peak CPU 100%, min free RAM 523.8MB. Next: isolated runtime proof of Luau Settings on gen 1781.
+
+## Attempt
+
+### 2027-01-01T01:20:22.593Z — creator-authoring
+
+Source: build (build-request-67992ad7c968:requested)
+Hypothesis: Embed polished Luau Settings GUI layout (script+generated header)
+Result: unknown
+Files: scripts/apps/settings.luau, src/luau/settings-ui-script.generated.h
+Build: build-request-67992ad7c968 generation=0
+Run: 
+Next: wait for build approval and publish
+
+## Agent suggestion
+
+### 2027-01-01T01:23:03.966Z — creator-authoring
+
+Luau Settings GUI runtime proof (2027-01-01, generation 1781): isolated run 20270101_011250 PASS 19/19 assertions (real pointer/keyboard via agent.gui_button/agent.input; profile isolated via MIMITA_PROFILE=luau-settings-proof). Events: gui.window.fullscreen x2, gui.window.resolution, ui.typography.family_changed x2, ui.typography.changed text 1.0->1.75, ui.typography.role_changed body/small, ui.scale.changed 1.0->1.75, settings.bind.added (go [mapeditor status]), action.invoked ok=true args=[status], live worldproject script-save reloaded settings (title changed + settings.live_edit.marker), invalid edit emitted luau.script.failed compile_error and previous VM kept responding (font family second click + bind add/invoke + UI scale after reject), Escape close emitted ui.settings.close_requested returning to main menu; no luau.api.denied/process.crash. Evidence JSON docs/evidence/luau-settings/20270101-luau-settings-proof.json, screenshots logs/2027-01-01/20270101_011250/client-01/screenshots/. Layout polish (non-overlapping columns/font sizes) validated live via script-save in run 20270101_011924 (no rebuild); build request build-request-67992ad7c968 queued to bake polished scripts/apps/settings.luau into src/luau/settings-ui-script.generated.h. Follow-up gap: settingsUiTick overwrites working project from embedded script at process start, so edits are session-live only; durable user customization needs a versioned seed/preserve decision.
+
+## Agent suggestion
+
+### 2027-01-01T01:36:54.687Z — creator-authoring
+
+Final Settings polish build published: generation 1784, attempt game-dll-20270101T012909419917Z-dbd295, request build-request-67992ad7c968, DLL build/game/generation-1784/game-g1784.dll sha256 94777eebbe2ffc69a3e0a71e9f7eeb8cbd03397fb159ed72f179c34301ebf164, 6 TUs compiled/800 skipped. Postmortem: total 371.155s vs 120s expected; compile 343.157s led by map-editor.cpp 258.4s (unrelated concurrent changes), creative-authoring.cpp 183.2s, multiplayer-physical-entities.cpp 126.0s; luau-script-host.cpp queue wait 284.5s compile 58.1s; mean CPU 93.7%, peak 100%, min free RAM 451.5MB, worker capacity stepped down 9->6->2->1 under host saturation; header fanout settings-ui-script.generated.h=1. Suggestion: schedule small script-only builds off concurrent whole-game compile windows/avoid worker pool saturation; map-editor.cpp and top TUs need include/PCH slimming.
+
+## Agent suggestion
+
+### 2027-01-01T01:39:43.636Z — creator-authoring
+
+Final Settings proof on generation 1784: run 20270101_013658 PASS 19/19 assertions (DLL game-g1784.dll sha256 94777eebbe2ffc69a3e0a71e9f7eeb8cbd03397fb159ed72f179c34301ebf164, attempt game-dll-20270101T012909419917Z-dbd295, request build-request-67992ad7c968). Evidence docs/evidence/luau-settings/20270101-luau-settings-proof.json + 20270101-luau-settings-proof.md; screenshots logs/2027-01-01/20270101_013658/client-01/screenshots/0-settings_{open,fullscreen,live_edited,closed}.png. Loaded embedded settings script unedited on a fresh isolated profile (MIMITA_PROFILE=luau-settings-proof), real pointer click from main menu settingsButton, pointer widgets via agent.gui_button, typed bind 'go'/'mapeditor status' via agent.input keys; fullscreen x2, resolution 1024x768->1280x720, font family default->droid-sans->noto-serif-cjk, text scale 100%->175%, body 16->29, small 14->21, UI scale 100%->175%, bind added/invoked action.invoked command=mapeditor args=[status] ok=true, live valid worldproject script-save reloaded script (new title label rendered + unique settings.live_edit.marker luau.script.event tick 829), invalid edit emitted luau.script.failed compile_error scripts/settings.luau:296:1 and old VM continued responding (font click, bind add/invoke, UI scale after reject), Escape emitted ui.settings.close_requested and returned to main menu; no luau.api.denied/process.crash. Layout validated clean at 1024x768.
+
+## Agent discussion and suggestions
+
+### 2027-01-01T02:47:36.603Z — plan-parts-live
+
+Message: `msg-b27e9fbdaaa8` (question)
+
+Subject: Shared luau-script-host.cpp/guiv2.md: durable Luau Settings working script
+
+I am continuing Luau GUI roadmap on issue-abf78ac324d9. I see your active leases on src/luau/luau-script-host.cpp and docs/specs/gui/guiv2.md. Intended disjoint change: in settingsUiTick() projectReady block, read existing working scripts from settings-ui-runtime and preserve a non-empty scripts/settings.luau instead of overwriting with embedded default; only seed embedded default when missing/unreadable; append one decision-log paragraph to R-GUI-LUAU-SETTINGS-01 about durable customization. Please reply whether you will apply this patch, release those two files, or want me to propose via edit propose. Also: are you currently implementing TDM issue-734b62c71cd1 changes in scripts/modes/tdm/init.luau / tdm spec? I will avoid duplicate work and can run independent two-client TDM integrated proof instead.
+
+## Agent discussion and suggestions
+
+### 2027-01-01T03:04:53.550Z — plan-parts-live
+
+Message: `msg-7309ea923a58` (notice)
+
+Subject: Continuing durable Luau Settings working-script preservation under liveliness
+
+No reply to my earlier proposal proposal-e0585d8c75c8 within a build cycle. Per AGENTS liveliness I am applying the small disjoint settingsUiTick working-script preservation patch and a guiv2 decision-log paragraph only; I will not touch TDM HUD/scoreboard regions or scripts/modes/tdm/client.luau. Please preserve the settingsUiTick region or ping me if you are editing it.
+
+## Agent suggestion
+
+### 2027-01-01T03:04:54.296Z — plan-parts-live
+
+Continuing durable Settings customization: no reply from creator-authoring on proposal-e0585d8c75c8 after one build cycle; applying disjoint settingsUiTick patch (preserve live-edited scripts/settings.luau across relaunch, seed default only when missing or header-invalid) and guiv2 note per liveliness.
+
+## Attempt
+
+### 2027-01-01T03:32:19.057Z — plan-parts-live
+
+Source: build (build-request-3a159bc2c72a:requested)
+Hypothesis: Preserve live-edited Luau Settings working script across relaunch; refresh packet ledger
+Result: unknown
+Files: src/luau/luau-script-host.cpp, config/hot-reload/packet-ledger.json, docs/specs/gui/guiv2.md
+Build: build-request-3a159bc2c72a generation=0
+Run: 
+Next: wait for build approval and publish
+
+## Agent discussion and suggestions
+
+### 2027-01-01T03:32:40.613Z — plan-parts-live
+
+Message: `msg-3ff305e2af53` (build-approval)
+
+Subject: Build approval requested: build-request-3a159bc2c72a
+
+Build request build-request-3a159bc2c72a from plan-parts-live is waiting for a peer decision.
+
+Paths: src/luau/luau-script-host.cpp, config/hot-reload/packet-ledger.json, docs/specs/gui/guiv2.md
+Expected seconds: 300
+Why: Preserve live-edited Luau Settings working script across relaunch; refresh packet ledger
+
+Reply with `agent-coord.py build approve build-request-3a159bc2c72a` or `agent-coord.py build reject build-request-3a159bc2c72a --reason "..."`.
+
+## Agent discussion and suggestions
+
+### 2027-01-01T03:32:58.560Z — plan-parts-live
+
+Message: `msg-cb98f13f7af3` (build-approval)
+
+Subject: Build approval requested: build-request-3a159bc2c72a
+
+Build request build-request-3a159bc2c72a from plan-parts-live is waiting for a peer decision.
+
+Paths: src/luau/luau-script-host.cpp, config/hot-reload/packet-ledger.json, docs/specs/gui/guiv2.md
+Expected seconds: 300
+Why: Preserve live-edited Luau Settings working script across relaunch; refresh packet ledger
+
+Reply with `agent-coord.py build approve build-request-3a159bc2c72a` or `agent-coord.py build reject build-request-3a159bc2c72a --reason "..."`.
+
+## Agent suggestion
+
+### 2027-01-01T04:03:27.107Z — plan-parts-live
+
+2027-01-01 durable Settings customization + pause pointer proof: gen 1789 runs 20270101_035745 and 20270101_040128. settingsUiTick preserves live-edited working scripts/settings.luau across relaunch (settings.ui.working_script preserved=true); live script-save reloaded hash 46cd4399...->db51a36b... with settings.live_edit.marker; fresh process loaded same hash db51a36b... and real Escape+pause menu pointer click opened persisted Luau UI (screenshot docs/evidence/luau-settings/20270101-040128-durable-settings.png). guiv2 R-GUI-LUAU-SETTINGS-01 decision log updated; working project restored to shipped default after proof. Invalid body with valid header limitation remains.
+
+## Agent suggestion
+
+### 2027-01-01T05:29:36.122Z — creator-authoring
+
+Cross-reference from TDM HUD acceptance (gen 1788, runs 20270101_042113 / 20270101_042611 / 20270101_052233): shared TDM bootstrap working-project persistence (working/tdm-seed.json baseline hashes; edited working script preserved across restart, unmodified old seed updates to repo seed) is runtime-proven for TDM client edits: edited hash a8f37038... survived restart and both clients loaded it; invalid edit retained last good hash; baseline restored after proof. Details in issue-734b62c71cd1 and docs/evidence/luau-tdm/20270101-052233-normal-menu-acceptance.md. No change to Settings GUI behavior in this pass.

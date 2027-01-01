@@ -2641,3 +2641,18 @@ journal JSON must parse at maximum breadcrumb ring and stack buffer sizes.
 Verification independently records resident EXE SHA-256 and active game DLL
 generation, proves the crash handler after a game generation hot reload, and
 does not close the issue on source-only or build-only evidence.
+
+Decision log 2027-01-01 (issue-eb1310e3795e): the host log bridge's 16 KB
+payload ceiling remains the hard host contract and NEVER truncates a record
+into invalid JSON. Long command arguments are summarized at the producer
+(`Terminal::executeInternal` evidence rows) with command name, bounded
+argument summary, byte count and stable digest so short correlation fields
+survive; the evidence/operator reader also falls back to the queued request ID
+when a legacy/truncated record lacks its command field. Rejected: raising
+`kMaxLogPayloadBytes` (cold host ABI and log-budget change), dumping raw
+script source into journals (disk pressure and payload loss), and silently
+dropping oversized command evidence (breaks operator proof). Good events: no
+`log.payload.truncated`/truncation notice for a full-source script-save and
+`terminal.command.*` correlation fields present. Falsifiable check: a
+25–40 KB `worldproject script-save` queued through the operator yields
+`requested` and `delivered` stages in its evidence packet.

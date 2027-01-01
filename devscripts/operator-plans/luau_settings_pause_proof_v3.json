@@ -1,0 +1,10 @@
+{
+  "schema_version": 1,
+  "id": "luau_settings_pause_proof_v3",
+  "description": "Real pointer click on pause-menu SETTINGS (512,285) opens the Luau Settings app; then close.",
+  "steps": [
+    {"id":"click_pause_settings_pointer","command":"agent.mouse_click 512 285 left","visible":true,"screenshot_name":"pause_settings_pointer","timeout_seconds":8},
+    {"id":"observe_pause_luau","command":"agent.input look 0 0","visible":true,"screenshot_name":"pause_luau_observed","timeout_seconds":8},
+    {"id":"close_pause_luau","command":"agent.input key ESCAPE tap","visible":true,"screenshot_name":"pause_luau_closed","timeout_seconds":8}
+  ]
+}

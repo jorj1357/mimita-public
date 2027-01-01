@@ -182,6 +182,7 @@ void WeaponHafs::update(HafsState& state, const WeaponDefinition& def,
         if (cd > 0.0f) { cd -= dt; continue; }
 
         for (const auto& part : npc.body.geometry().physicalBody.parts) {
+            if (part.collider.triangles.empty()) continue;
             // Compute body part center from world transform
             glm::vec3 partCenter = glm::vec3(part.worldTransform[3]);
             float partRadius = 0.3f;

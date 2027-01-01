@@ -1,0 +1,217 @@
+{
+  "click": [
+    {
+      "category": "GUI",
+      "correlation_id": "tdm-client",
+      "event": "gui.button.clicked",
+      "event_id": "GUI_2303",
+      "fields": {
+        "app_id": "tdm-hud",
+        "frame": 67542,
+        "h": 36.0,
+        "input": "pointer",
+        "player_id": 0,
+        "script_id": "tdm-client",
+        "session_id": 0,
+        "text": "4. AUTHORED PROJECT: creator_tdm_map_proof_v1  [0 votes]",
+        "tick": 30188,
+        "w": 600.0,
+        "widget_id": "tdm_vote_4",
+        "x": 660.0,
+        "y": 516.0
+      },
+      "func": "emit",
+      "instance_id": "client-01",
+      "launch_id": "2027-01-01T05:05:24.461Z",
+      "level": "IMPORTANT",
+      "line": 141,
+      "pid": 10036,
+      "process": "client",
+      "reason": "clicked",
+      "run_id": "20270101_050524",
+      "source": "src/luau/luau-app-ui.cpp",
+      "t": 540.8778434,
+      "tick": 30188,
+      "wall_time": "2027-01-01T05:14:33.470Z",
+      "seq": 196326
+    }
+  ],
+  "server_vote_events": [
+    {
+      "category": "DUEL",
+      "correlation_id": "tdm",
+      "event": "luau.game.map_vote_opened",
+      "event_id": "DUEL_172",
+      "fields": {
+        "candidates": [
+          "dust2cyberiav4",
+          "mimita-verticaltdm",
+          "funworld3",
+          "project:creator_tdm_map_proof_v1"
+        ],
+        "duration_seconds": 8.0,
+        "revision": 39
+      },
+      "func": "serverGamemodeStartMapVote",
+      "instance_id": "server-gui-43307791",
+      "launch_id": "server-gui-43307791",
+      "level": "IMPORTANT",
+      "line": 14335,
+      "pid": 11652,
+      "process": "server",
+      "reason": "Luau opened an authoritative map vote",
+      "run_id": "20270101_050524",
+      "source": "src/network/server-gamemode.cpp",
+      "t": 483.3400659,
+      "tick": 27692,
+      "wall_time": "2027-01-01T05:14:33.319Z",
+      "seq": 522534
+    },
+    {
+      "category": "DUEL",
+      "correlation_id": "1",
+      "event": "luau.game.map_vote_cast",
+      "event_id": "DUEL_180",
+      "fields": {
+        "map": "project:creator_tdm_map_proof_v1",
+        "player_id": 1,
+        "previous_map": "",
+        "revision": 40,
+        "total_votes": 1
+      },
+      "func": "serverGamemodeRecordMapVote",
+      "instance_id": "server-gui-43307791",
+      "launch_id": "server-gui-43307791",
+      "level": "IMPORTANT",
+      "line": 14370,
+      "pid": 11652,
+      "process": "server",
+      "reason": "player map vote recorded",
+      "run_id": "20270101_050524",
+      "source": "src/network/server-gamemode.cpp",
+      "t": 483.5146218,
+      "tick": 27700,
+      "wall_time": "2027-01-01T05:14:33.493Z",
+      "seq": 522782
+    },
+    {
+      "category": "DUEL",
+      "correlation_id": "tdm",
+      "event": "luau.game.map_vote_result",
+      "event_id": "DUEL_193",
+      "fields": {
+        "reason": "plurality",
+        "revision": 58,
+        "selected_map": "project:creator_tdm_map_proof_v1",
+        "total_votes": 1
+      },
+      "func": "serverGamemodeFinishMapVote",
+      "instance_id": "server-gui-43307791",
+      "launch_id": "server-gui-43307791",
+      "level": "IMPORTANT",
+      "line": 14403,
+      "pid": 11652,
+      "process": "server",
+      "reason": "Luau closed the map vote with an authoritative selected map",
+      "run_id": "20270101_050524",
+      "source": "src/network/server-gamemode.cpp",
+      "t": 492.0021182,
+      "tick": 28172,
+      "wall_time": "2027-01-01T05:14:41.981Z",
+      "seq": 529808
+    },
+    {
+      "category": "WORLD",
+      "correlation_id": "tdm-luau",
+      "event": "luau.game.request_map",
+      "event_id": "WORLD_43121",
+      "fields": {
+        "accepted": true,
+        "disaster_id": "tdm",
+        "map": "project:creator_tdm_map_proof_v1",
+        "path": "scripts/tdm.luau",
+        "reason": "",
+        "round": 5,
+        "script_id": "tdm-main",
+        "seed": 2067,
+        "source_hash": "9d05d1a4487be3f4ac45f22ead3b27db65856741fab9e9ed64abead22bd2a2d3",
+        "world_id": "tdm-luau"
+      },
+      "func": "emitEvent",
+      "instance_id": "server-gui-43307791",
+      "launch_id": "server-gui-43307791",
+      "level": "IMPORTANT",
+      "line": 930,
+      "pid": 11652,
+      "process": "server",
+      "reason": "effect",
+      "run_id": "20270101_050524",
+      "source": "src/luau/luau-script-host.cpp",
+      "t": 492.0022037,
+      "tick": 28173,
+      "wall_time": "2027-01-01T05:14:41.981Z",
+      "seq": 529810
+    },
+    {
+      "category": "DUEL",
+      "correlation_id": "project:creator_tdm_map_proof_v1",
+      "event": "map.swap.applied",
+      "event_id": "DUEL_195",
+      "fields": {
+        "base_world": "arena1",
+        "map": "project:creator_tdm_map_proof_v1",
+        "map_version": 3,
+        "project_id": "creator_tdm_map_proof_v1",
+        "spawn_points": 3
+      },
+      "func": "reloadGamemodeMap",
+      "instance_id": "server-gui-43307791",
+      "launch_id": "server-gui-43307791",
+      "level": "IMPORTANT",
+      "line": 4753,
+      "pid": 11652,
+      "process": "server",
+      "reason": "authoritative map swap committed",
+      "run_id": "20270101_050524",
+      "source": "src/network/server-gamemode.cpp",
+      "t": 493.9954353,
+      "tick": 28173,
+      "wall_time": "2027-01-01T05:14:43.974Z",
+      "seq": 529858
+    }
+  ],
+  "active_events": [
+    {
+      "client": "client-01",
+      "wall_time": "2027-01-01T05:14:44.865Z",
+      "fields": {
+        "build_id": "2026-12-31T07:40:12.041170Z:d0284707dd94b823377769dcf112c5eb173de01b7491ebbfb2bc5f740dd4556c",
+        "duel_id": 5,
+        "map": "project:creator_tdm_map_proof_v1",
+        "mode": "tdm",
+        "participant_count": 10,
+        "phase": 2,
+        "server_tick": 28220,
+        "source": "client_packet",
+        "stage": "active",
+        "state_version": 2071
+      }
+    },
+    {
+      "client": "client-02",
+      "wall_time": "2027-01-01T05:14:44.873Z",
+      "fields": {
+        "build_id": "2026-12-31T07:40:12.041170Z:d0284707dd94b823377769dcf112c5eb173de01b7491ebbfb2bc5f740dd4556c",
+        "duel_id": 5,
+        "map": "project:creator_tdm_map_proof_v1",
+        "mode": "tdm",
+        "participant_count": 10,
+        "phase": 2,
+        "server_tick": 28220,
+        "source": "client_packet",
+        "stage": "active",
+        "state_version": 2071
+      }
+    }
+  ]
+}

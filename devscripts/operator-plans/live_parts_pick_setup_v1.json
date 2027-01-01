@@ -1,0 +1,8 @@
+{
+  "schema_version": 1,
+  "id": "live_parts_pick_setup_v1",
+  "description": "Move cone along the focused view direction to fit its silhouette and bounding box in viewport.",
+  "steps": [
+    {"id":"move_along_view","command":"mapeditor set_position 40 -5.9 31.05","visible":true,"screenshot_name":"pick_cone_centered","timeout_seconds":8}
+  ]
+}

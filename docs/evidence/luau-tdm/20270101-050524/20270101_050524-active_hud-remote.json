@@ -1,0 +1,49 @@
+{
+  "schema_version": 1,
+  "kind": "agent_framebuffer_clip",
+  "created_utc": "2027-01-01T05:17:51.799095Z",
+  "run_id": "20270101_050524",
+  "step": "tdm_two_client_hud_capture",
+  "client": "client-02",
+  "source": "client framebuffer PNG samples; not desktop capture",
+  "fps": 4.0,
+  "output": "C:\\mimita-v9\\docs\\evidence\\luau-tdm\\20270101-050524\\20270101_050524-active_hud-remote.mp4",
+  "output_sha256": "5dfbecb182835d0ef1bd2d83307c5560f7945aa8fbe2f00fdb7ad5d5219a7bb8",
+  "frames": [
+    {
+      "png": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_050524\\client-02\\screenshots\\tdm_two_client_hud_capture-frame_00.png",
+      "sidecar": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_050524\\client-02\\screenshots\\tdm_two_client_hud_capture-frame_00.json",
+      "png_sha256": "12ef53ea518111660a78e82253cb51a98c4f3397552e934115cd4c07dc840fa1"
+    },
+    {
+      "png": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_050524\\client-02\\screenshots\\tdm_two_client_hud_capture-frame_01.png",
+      "sidecar": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_050524\\client-02\\screenshots\\tdm_two_client_hud_capture-frame_01.json",
+      "png_sha256": "b62d9f21c59cf40333c1ce1fe46bd5e89cd43094fdee845928b7e6d50e8beb4b"
+    },
+    {
+      "png": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_050524\\client-02\\screenshots\\tdm_two_client_hud_capture-frame_02.png",
+      "sidecar": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_050524\\client-02\\screenshots\\tdm_two_client_hud_capture-frame_02.json",
+      "png_sha256": "f93f007e78fcb5f403f47458068ee0023e3139ba3c1bb603aeb15373c0cbe0a4"
+    },
+    {
+      "png": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_050524\\client-02\\screenshots\\tdm_two_client_hud_capture-frame_03.png",
+      "sidecar": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_050524\\client-02\\screenshots\\tdm_two_client_hud_capture-frame_03.json",
+      "png_sha256": "4c4c8c15e4eccd00d39ab27a5c7125e439257bf5552a5d6f9444646445fc8b40"
+    },
+    {
+      "png": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_050524\\client-02\\screenshots\\tdm_two_client_hud_capture-frame_04.png",
+      "sidecar": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_050524\\client-02\\screenshots\\tdm_two_client_hud_capture-frame_04.json",
+      "png_sha256": "07ce307ed48806a89128ed95776db50e927699027edb2996ed6d1c7c60b4a718"
+    },
+    {
+      "png": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_050524\\client-02\\screenshots\\tdm_two_client_hud_capture-frame_05.png",
+      "sidecar": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_050524\\client-02\\screenshots\\tdm_two_client_hud_capture-frame_05.json",
+      "png_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "png": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_050524\\client-02\\screenshots\\tdm_two_client_hud_capture-frame_06.png",
+      "sidecar": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_050524\\client-02\\screenshots\\tdm_two_client_hud_capture-frame_06.json",
+      "png_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    }
+  ]
+}

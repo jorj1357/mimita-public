@@ -19,6 +19,8 @@
 namespace {
 
 constexpr float kEpsilon = 1.0e-6f;
+// R-MAP-EDITOR-CONSTRAINT-01: inverse mass has different units from geometry.
+bool solvableInverseMass(float value) { return std::isfinite(value) && value > 0.0f; }
 // R-MAP-EDITOR-CONSTRAINT-01: offset-anchor joints (point/hinge/weld) couple
 // translation and rotation; 24 iterations converge the residual velocity so a
 // hanging body does not keep solver micro-jitter above the proof tolerance.
@@ -150,7 +152,7 @@ void correctPoint(
     const float effectiveMass =
         effectiveMassAlong(a, rA, normal) +
         effectiveMassAlong(b, rB, normal);
-    if (effectiveMass <= kEpsilon)
+    if (!solvableInverseMass(effectiveMass))
         return;
 
     const float bias = biasScale > 0.0f
@@ -175,7 +177,7 @@ void projectPointTranslation(Constraint& constraint, PhysicalEntity* a,
     const glm::vec3 anchorB = anchorWorld(b, constraint.localAnchorB);
     const glm::vec3 error = anchorB - anchorA;
     const float inverseSum = inverseMassOf(a) + inverseMassOf(b);
-    if (inverseSum <= kEpsilon) return;
+    if (!solvableInverseMass(inverseSum)) return;
     const glm::vec3 correction = error / inverseSum;
     if (isDynamic(a))
     {
@@ -223,7 +225,7 @@ void projectPointFull(Constraint& constraint, PhysicalEntity* a,
             inverseMassOf(a) + inverseMassOf(b) +
             glm::dot(rnA, inverseInertiaOf(a, rnA)) +
             glm::dot(rnB, inverseInertiaOf(b, rnB));
-        if (inverseMass <= kEpsilon) return;
+        if (!solvableInverseMass(inverseMass)) return;
         const float lambda = errorLength / inverseMass;
         const glm::vec3 pushA = normal * lambda;
         const glm::vec3 pushB = -normal * lambda;
@@ -283,7 +285,7 @@ void correctRope(Constraint& constraint, PhysicalEntity* a,
     const float effectiveMass =
         effectiveMassAlong(a, rA, normal) +
         effectiveMassAlong(b, rB, normal);
-    if (effectiveMass <= kEpsilon)
+    if (!solvableInverseMass(effectiveMass))
         return;
 
     const glm::vec3 relativeVelocity =
@@ -325,7 +327,7 @@ void correctRod(Constraint& constraint, PhysicalEntity* a, PhysicalEntity* b,
     const float effectiveMass =
         effectiveMassAlong(a, rA, normal) +
         effectiveMassAlong(b, rB, normal);
-    if (effectiveMass <= kEpsilon) return;
+    if (!solvableInverseMass(effectiveMass)) return;
 
     const glm::vec3 relativeVelocity =
         pointVelocity(a, anchorA) - pointVelocity(b, anchorB);
@@ -370,7 +372,7 @@ void solveFixedOrientationIteration(Constraint& constraint, PhysicalEntity* a,
         axis[axisIndex] = 1.0f;
         const float effectiveMass =
             effectiveAngularMass(a, axis) + effectiveAngularMass(b, axis);
-        if (effectiveMass <= kEpsilon) continue;
+        if (!solvableInverseMass(effectiveMass)) continue;
         glm::vec3 angularA(0.0f), angularB(0.0f);
         if (isDynamic(a)) angularA = a->angularVelocity;
         if (isDynamic(b)) angularB = b->angularVelocity;
@@ -414,7 +416,7 @@ void alignAxes(Constraint& constraint, PhysicalEntity* a, PhysicalEntity* b,
             const float effectiveMass =
                 effectiveAngularMass(a, tangent) +
                 effectiveAngularMass(b, tangent);
-            if (effectiveMass <= kEpsilon)
+            if (!solvableInverseMass(effectiveMass))
                 continue;
 
             glm::vec3 angularA(0.0f);
@@ -445,7 +447,7 @@ void solveHingeMotor(Constraint& constraint, PhysicalEntity* a,
     const glm::vec3 axis = axisWorld(a, constraint.localAxisA);
     const float effectiveMass =
         effectiveAngularMass(a, axis) + effectiveAngularMass(b, axis);
-    if (effectiveMass <= kEpsilon)
+    if (!solvableInverseMass(effectiveMass))
         return;
 
     glm::vec3 angularA(0.0f);
@@ -519,7 +521,7 @@ void solveSlider(Constraint& constraint, PhysicalEntity* a, PhysicalEntity* b,
             const float effectiveMass =
                 effectiveMassAlong(a, rA, tangent) +
                 effectiveMassAlong(b, rB, tangent);
-            if (effectiveMass <= kEpsilon)
+            if (!solvableInverseMass(effectiveMass))
                 continue;
             const glm::vec3 relativeVelocity =
                 pointVelocity(a, anchorA) - pointVelocity(b, anchorB);

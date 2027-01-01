@@ -1,0 +1,88 @@
+{
+  "run_id": "20270101_063814",
+  "generation": 1790,
+  "project": "creator_item_beacon_proof_v3",
+  "host_pid": 20112,
+  "client2_pid": 2596,
+  "port": 1357,
+  "kill_utc": "2027-01-01T06:39:28.422Z",
+  "playtest_started": {
+    "wall_time": "2027-01-01T06:38:39.396Z",
+    "fields": {
+      "base_map_path": "assets/maps/arena1.glb",
+      "editor_active": false,
+      "gameplay_active": true,
+      "map_id": "creator_item_beacon_proof_v3",
+      "mode_id": "sandbox",
+      "pid": 20112,
+      "playtest_port": 1357,
+      "project_id": "creator_item_beacon_proof_v3",
+      "project_revision": 5,
+      "public_host": false,
+      "room_code": "LOCAL-LNDZ",
+      "run_id": "20270101_063814",
+      "working_path": "C:\\mimita-v9\\.dev\\tdm-final-worldprojects\\creator_item_beacon_proof_v3\\working\\map.json"
+    }
+  },
+  "client02_hello": {
+    "wall_time": "2027-01-01T06:38:57.185Z",
+    "fields": {
+      "build_id": "2026-12-31T07:40:12.041170Z:d0284707dd94b823377769dcf112c5eb173de01b7491ebbfb2bc5f740dd4556c",
+      "map": "creator_item_beacon_proof_v3",
+      "player_id": 2,
+      "player_name": "Soak Client 2",
+      "run_id": "20270101_063814"
+    }
+  },
+  "client02_active": null,
+  "stale": {
+    "wall_time": "2027-01-01T06:39:31.201Z",
+    "tick": 3105,
+    "fields": {
+      "attempt_id": 0,
+      "build_id": "2026-12-31T07:40:12.041170Z:d0284707dd94b823377769dcf112c5eb173de01b7491ebbfb2bc5f740dd4556c",
+      "config_revision": 1,
+      "connection_id": 2,
+      "grace_deadline_ms": 48956998,
+      "hard_timeout_ms": 10000,
+      "local_player_id": 2,
+      "next_expected_event": "network.server.reconnect.received",
+      "reason_code": "silence_exceeded_stale_threshold",
+      "result": "degraded",
+      "role": "server",
+      "silence_ms": 2517,
+      "slot_state": "held",
+      "stage": "stale",
+      "stale_threshold_ms": 2500,
+      "transport": "udp"
+    }
+  },
+  "lost_or_expired": {
+    "wall_time": "2027-01-01T06:39:38.686Z",
+    "tick": 3554,
+    "fields": {
+      "attempt_id": 0,
+      "build_id": "2026-12-31T07:40:12.041170Z:d0284707dd94b823377769dcf112c5eb173de01b7491ebbfb2bc5f740dd4556c",
+      "config_revision": 1,
+      "connection_id": 2,
+      "grace_deadline_ms": 48956998,
+      "hard_timeout_ms": 10000,
+      "local_player_id": 2,
+      "next_expected_event": "network.server.reconnect.received",
+      "reason_code": "silence_exceeded_hard_timeout",
+      "result": "degraded",
+      "role": "server",
+      "silence_ms": 10002,
+      "slot_state": "held",
+      "stage": "lost",
+      "stale_threshold_ms": 2500,
+      "transport": "udp"
+    }
+  },
+  "crash_event": [],
+  "crash_files": [],
+  "host_alive_after_stale_observation": true,
+  "escaped_events": 40891,
+  "finished_utc": "2027-01-01T06:40:12.814Z",
+  "verdict": "no_crash_observed"
+}

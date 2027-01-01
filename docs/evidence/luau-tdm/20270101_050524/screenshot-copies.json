@@ -1,0 +1,87 @@
+[
+  {
+    "src": "C:/mimita-v9/logs/2027-01-01/20270101_050524/client-01/screenshots/menu_scan_main-tdm_main_menu_scan.png",
+    "dst": "C:/mimita-v9/docs/evidence/luau-tdm/20270101_050524/client-01-menu_scan_main-tdm_main_menu_scan.png",
+    "sha256": "a6c8b5f63b4c387117752a6e5d57a27225413b5cec9b5b314a0b54945bd9d347"
+  },
+  {
+    "src": "C:/mimita-v9/logs/2027-01-01/20270101_050524/client-01/screenshots/menu_click_play-tdm_play_menu.png",
+    "dst": "C:/mimita-v9/docs/evidence/luau-tdm/20270101_050524/client-01-menu_click_play-tdm_play_menu.png",
+    "sha256": "1f52a985a9a2ba4d414560e3aeb4dfb947b118d2d4f7e21e6d2c054b3e828fbe"
+  },
+  {
+    "src": "C:/mimita-v9/logs/2027-01-01/20270101_050524/client-01/screenshots/menu_click_community-tdm_community_menu.png",
+    "dst": "C:/mimita-v9/docs/evidence/luau-tdm/20270101_050524/client-01-menu_click_community-tdm_community_menu.png",
+    "sha256": "22c6d6b6252d8dff5649b9ce99b9add26f364d72c417ccfa598b27ca51fa6eb0"
+  },
+  {
+    "src": "C:/mimita-v9/logs/2027-01-01/20270101_050524/client-01/screenshots/menu_select_competitive_plus-tdm_category_competitive_plus.png",
+    "dst": "C:/mimita-v9/docs/evidence/luau-tdm/20270101_050524/client-01-menu_select_competitive_plus-tdm_category_competitive_plus.png",
+    "sha256": "d9aedf56d61326050ba9eae5fbba959c9d3d950f7608db6ed0a461f1f906a9ba"
+  },
+  {
+    "src": "C:/mimita-v9/logs/2027-01-01/20270101_050524/client-01/screenshots/menu_select_tdm_preset-tdm_preset_selected.png",
+    "dst": "C:/mimita-v9/docs/evidence/luau-tdm/20270101_050524/client-01-menu_select_tdm_preset-tdm_preset_selected.png",
+    "sha256": "39a2b3a2fcbf6600b63b4ea28e46cd1e176c4eccbd9ce7dd6e0880c484d55ce1"
+  },
+  {
+    "src": "C:/mimita-v9/logs/2027-01-01/20270101_050524/client-01/screenshots/tdm_two_client_hud_capture-tdm_hud_active_both.png",
+    "dst": "C:/mimita-v9/docs/evidence/luau-tdm/20270101_050524/client-01-tdm_two_client_hud_capture-tdm_hud_active_both.png",
+    "sha256": "f6c348be5f5f73a48d726bfb835bccaed5833c0a30102439247703f96b599aa0"
+  },
+  {
+    "src": "C:/mimita-v9/logs/2027-01-01/20270101_050524/client-01/screenshots/tdm_scoreboard_open-tdm_scoreboard_open.png",
+    "dst": "C:/mimita-v9/docs/evidence/luau-tdm/20270101_050524/client-01-tdm_scoreboard_open-tdm_scoreboard_open.png",
+    "sha256": "3bf877c1166cc50489f267d4f2abfa887a3b892fccde76a17bf6fb2649a26e11"
+  },
+  {
+    "src": "C:/mimita-v9/logs/2027-01-01/20270101_050524/client-01/screenshots/tdm_live_edit_capture-tdm_live_edit_reloaded.png",
+    "dst": "C:/mimita-v9/docs/evidence/luau-tdm/20270101_050524/client-01-tdm_live_edit_capture-tdm_live_edit_reloaded.png",
+    "sha256": "1ed80f98c815c313e5452071d40bac79f46714fc55cd1f0f989e0e9cbb520008"
+  },
+  {
+    "src": "C:/mimita-v9/logs/2027-01-01/20270101_050524/client-01/screenshots/tdm_vote_project_click-frame_02.png",
+    "dst": "C:/mimita-v9/docs/evidence/luau-tdm/20270101_050524/client-01-tdm_vote_project_click-frame_02.png",
+    "sha256": "50e813a90148b30416e4c802807cb60fed16f4ea7efd8a56e2e44289eb6fc9d2"
+  },
+  {
+    "src": "C:/mimita-v9/logs/2027-01-01/20270101_050524/client-01/screenshots/tdm_project_map_capture-tdm_project_map_active_both.png",
+    "dst": "C:/mimita-v9/docs/evidence/luau-tdm/20270101_050524/client-01-tdm_project_map_capture-tdm_project_map_active_both.png",
+    "sha256": "7d86f4d742d1f6832edb37887b60512ec8e5587041d7429200e295a557f427ed"
+  },
+  {
+    "src": "C:/mimita-v9/logs/2027-01-01/20270101_050524/client-01/screenshots/tdm_project_scoreboard_open-tdm_project_scoreboard_open.png",
+    "dst": "C:/mimita-v9/docs/evidence/luau-tdm/20270101_050524/client-01-tdm_project_scoreboard_open-tdm_project_scoreboard_open.png",
+    "sha256": "89354c315d6b1d9694670f693ab6618da56ea5a50d3b6b511498d4d7726be954"
+  },
+  {
+    "src": "C:/mimita-v9/logs/2027-01-01/20270101_050524/client-02/screenshots/tdm_two_client_hud_capture-tdm_hud_active_both.png",
+    "dst": "C:/mimita-v9/docs/evidence/luau-tdm/20270101_050524/client-02-tdm_two_client_hud_capture-tdm_hud_active_both.png",
+    "sha256": "fb819aba05b8f21417582f1fee2ee6c64f30b2b388c42852d335bd7ba7491df3"
+  },
+  {
+    "src": "C:/mimita-v9/logs/2027-01-01/20270101_050524/client-02/screenshots/tdm_scoreboard_open-tdm_scoreboard_open.png",
+    "dst": "C:/mimita-v9/docs/evidence/luau-tdm/20270101_050524/client-02-tdm_scoreboard_open-tdm_scoreboard_open.png",
+    "sha256": "1521ca9c4e9ebb4865b71c81ed1f2ac714281c9509cf8f677e1d08f760510cab"
+  },
+  {
+    "src": "C:/mimita-v9/logs/2027-01-01/20270101_050524/client-02/screenshots/tdm_live_edit_capture-tdm_live_edit_reloaded.png",
+    "dst": "C:/mimita-v9/docs/evidence/luau-tdm/20270101_050524/client-02-tdm_live_edit_capture-tdm_live_edit_reloaded.png",
+    "sha256": "792fceeab095073ff30ea5a0a419e48ff60eef91800746ef24f4c7af842ef918"
+  },
+  {
+    "src": "C:/mimita-v9/logs/2027-01-01/20270101_050524/client-02/screenshots/tdm_vote_project_click-frame_02.png",
+    "dst": "C:/mimita-v9/docs/evidence/luau-tdm/20270101_050524/client-02-tdm_vote_project_click-frame_02.png",
+    "sha256": "1c2a9d9170d12226f4d43f9cf2cb89b3c415256a3d64e688c86ee8035b5b98cc"
+  },
+  {
+    "src": "C:/mimita-v9/logs/2027-01-01/20270101_050524/client-02/screenshots/tdm_project_map_capture-tdm_project_map_active_both.png",
+    "dst": "C:/mimita-v9/docs/evidence/luau-tdm/20270101_050524/client-02-tdm_project_map_capture-tdm_project_map_active_both.png",
+    "sha256": "98edcc6369d491c7ff4417844bc544a3dafd8f952b00bd44a6122e1404908dbf"
+  },
+  {
+    "src": "C:/mimita-v9/logs/2027-01-01/20270101_050524/client-02/screenshots/tdm_project_scoreboard_open-tdm_project_scoreboard_open.png",
+    "dst": "C:/mimita-v9/docs/evidence/luau-tdm/20270101_050524/client-02-tdm_project_scoreboard_open-tdm_project_scoreboard_open.png",
+    "sha256": "12a85c1a68fc16abf3b9a372605924ff651507aff51379bc2eee016ffc958014"
+  }
+]

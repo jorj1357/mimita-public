@@ -1,0 +1,9 @@
+{
+  "schema_version": 1,
+  "id": "live_parts_pick_focus_v1",
+  "description": "Zoom out to show the cone silhouette and bounding frame.",
+  "steps": [
+    {"id":"scroll_pos_1","command":"agent.mouse_scroll 400 400 8","visible":true,"timeout_seconds":8},
+    {"id":"scroll_pos_2","command":"agent.mouse_scroll 400 400 8","visible":true,"screenshot_name":"ui_cone_zoomed_out","timeout_seconds":8}
+  ]
+}

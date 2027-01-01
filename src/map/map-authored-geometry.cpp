@@ -1058,6 +1058,75 @@ bool authoredHeadlessBlockTail(size_t& first, size_t& count)
     return gHeadlessBlockTailValid;
 }
 
+bool buildAuthoredBlockWorldTriangles(const AuthoredBlock& block,
+                                      std::vector<CollisionTriangle>& out)
+{
+    out.clear();
+    if (!finiteVec(block.position) || !finiteVec(block.size) ||
+        block.size.x <= 0.0001f || block.size.y <= 0.0001f ||
+        block.size.z <= 0.0001f)
+        return false;
+    if (block.shape == "boolean") {
+        std::string error;
+        if (!mapBooleanTriangles(block, out, error)) {
+            out.clear();
+            return false;
+        }
+        return !out.empty();
+    }
+    if (shape_geometry::isCurvedShape(block.shape)) {
+        if (!shape_geometry::buildShapeTriangles(block, out)) {
+            out.clear();
+            return false;
+        }
+        const glm::mat4 placement = blockPlacement(block);
+        const glm::mat3 normalMatrix =
+            glm::transpose(glm::inverse(glm::mat3(placement)));
+        for (CollisionTriangle& tri : out) {
+            tri.a = glm::vec3(placement * glm::vec4(tri.a, 1.0f));
+            tri.b = glm::vec3(placement * glm::vec4(tri.b, 1.0f));
+            tri.c = glm::vec3(placement * glm::vec4(tri.c, 1.0f));
+            const glm::vec3 n = normalMatrix * tri.normal;
+            const float len = glm::length(n);
+            tri.normal = len > 1e-8f ? n / len : glm::vec3(0.0f, 0.0f, 1.0f);
+        }
+        return !out.empty();
+    }
+    // Plain box (including ladder marker volumes) in metre-space local vertices.
+    const glm::vec3 h = glm::abs(block.size) * 0.5f;
+    const glm::vec3 corners[8] = {
+        {-h.x, -h.y, -h.z}, {h.x, -h.y, -h.z},
+        {-h.x, h.y, -h.z},  {h.x, h.y, -h.z},
+        {-h.x, -h.y, h.z},  {h.x, -h.y, h.z},
+        {-h.x, h.y, h.z},   {h.x, h.y, h.z}};
+    const int faces[6][4] = {
+        {0, 2, 3, 1}, {4, 5, 7, 6},
+        {0, 1, 5, 4}, {2, 6, 7, 3},
+        {0, 4, 6, 2}, {1, 3, 7, 5}};
+    std::vector<CollisionTriangle> local;
+    local.reserve(12);
+    for (const auto& face : faces) {
+        shape_geometry::pushTriangle(local, corners[face[0]], corners[face[1]],
+                                     corners[face[2]], false);
+        shape_geometry::pushTriangle(local, corners[face[0]], corners[face[2]],
+                                     corners[face[3]], false);
+    }
+    const glm::mat4 placement = blockPlacement(block);
+    const glm::mat3 normalMatrix =
+        glm::transpose(glm::inverse(glm::mat3(placement)));
+    out.reserve(local.size());
+    for (CollisionTriangle tri : local) {
+        tri.a = glm::vec3(placement * glm::vec4(tri.a, 1.0f));
+        tri.b = glm::vec3(placement * glm::vec4(tri.b, 1.0f));
+        tri.c = glm::vec3(placement * glm::vec4(tri.c, 1.0f));
+        const glm::vec3 n = normalMatrix * tri.normal;
+        const float len = glm::length(n);
+        tri.normal = len > 1e-8f ? n / len : glm::vec3(0.0f, 0.0f, 1.0f);
+        out.push_back(tri);
+    }
+    return !out.empty();
+}
+
 uint64_t authoredGeometrySignatureLive(const MapObjectiveConfig& config)
 {
     const MapObjectiveConfig& current =

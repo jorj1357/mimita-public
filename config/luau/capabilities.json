@@ -1193,6 +1193,36 @@
       "proof_event": "luau.api.call"
     },
     {
+      "name": "game.project_maps",
+      "version": "1",
+      "namespace": "game",
+      "kind": "lua",
+      "context": "server",
+      "contexts": [
+        "server"
+      ],
+      "capability": "game.project_maps",
+      "permission": "game.project_maps",
+      "args": [],
+      "result": "table array of {id, map_id, title}",
+      "returns": "table",
+      "source_location": "src/luau/luau-script-host.cpp",
+      "owner": "src/luau/luau-script-host.cpp -> WorldProjectStore::listProjects/readWorking",
+      "description": "List saved authored world projects with a readable working map as project:<id> vote/map candidates.",
+      "authority": "read-only; WorldProjectStore owns project ids and working-map readability",
+      "failure": "returns an empty table when no authored project working map is readable",
+      "side_effects": "none (read-only)",
+      "reversibility": "read-only",
+      "persistent_state": false,
+      "emitted_events": [
+        "creative.capability.called",
+        "luau.api.call"
+      ],
+      "example": "local projects = mimita.game.project_maps()",
+      "remote_safe": false,
+      "proof_event": "creative.capability.called"
+    },
+    {
       "name": "game.request_map",
       "version": "1",
       "namespace": "game",
@@ -1236,20 +1266,21 @@
       "version": "1",
       "namespace": "game",
       "kind": "lua",
-      "context": "server",
+      "context": "server+client",
       "contexts": [
-        "server"
+        "server",
+        "client"
       ],
       "capability": "game.match_state",
       "permission": "game.match_state",
       "args": [],
-      "result": "table {mode, phase, red_score, blue_score, round, phase_timer_seconds, winner_team, match_over, map, luau_controlled}",
+      "result": "table {mode, phase, red_score, blue_score, round, phase_timer_seconds, winner_team, match_over, map, luau_controlled}; client table also includes goal, time_limit_seconds, time_left_seconds, countdown_seconds_left, go_visible, server_tick, match_start_tick, team_names={[0],[1]}, local_team, local_player_id, players={[i]={id, name, team, state, alive, is_local, is_npc, ping_ms}}",
       "returns": "table",
       "source_location": "src/luau/luau-script-host.cpp",
-      "owner": "src/luau/luau-script-host.cpp -> ServerGamemodeState",
-      "description": "Read the authoritative match phase, timer, team score, round, map and Luau ownership flag.",
-      "authority": "read-only server",
-      "failure": "returns the current default state before the first match transition",
+      "owner": "src/luau/luau-script-host.cpp -> ServerGamemodeState; client -> CommunityMatchClient + MP_CONTEXT",
+      "description": "Read the authoritative match phase, timer, team score, round, map and Luau ownership flag; client reads the replicated match state, local team and roster for read-only HUD/scoreboard/results presentation.",
+      "authority": "read-only server; read-only replicated client snapshot",
+      "failure": "returns the current default state before the first match transition; client returns its last replicated snapshot only",
       "side_effects": "none (read-only)",
       "reversibility": "read-only",
       "persistent_state": false,

@@ -71,7 +71,7 @@ Use OBS with Aitum Multistream and account-provided RTMP credentials.
 Platform eligibility and vertical layouts remain controlled by each platform
 and the OBS scene setup. Direct outputs consume upload bandwidth.
 
-2027-01-01, context codex-social-events-20270101-user-1. Target seven clips
+2027-01-01, context ctx-7d2c77df9be0. Target seven clips
 per day when enough good source footage exists. Use persistent UTC slots to
 avoid bursts and duplicate scheduling. Announce verified publications through
 the website's signed social event endpoint when configured.

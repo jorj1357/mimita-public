@@ -103,6 +103,7 @@ bool registerApp(const std::string& scriptId, const std::string& appId,
                  bool nav);
 bool navigateApp(const std::string& scriptId, const std::string& appId);
 std::string activeApp(const std::string& scriptId);
+bool scriptDrawing(const std::string& scriptId, const std::string& appId);
 std::vector<std::string> appList(const std::string& scriptId);
 nlohmann::json appInfo(const std::string& scriptId, const std::string& appId);
 

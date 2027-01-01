@@ -142,6 +142,7 @@ void openSettingsUi();
 void closeSettingsUi();
 bool settingsUiOpen();
 bool settingsUiReady();
+bool tdmClientHudReady();
 bool launchVideoEditorProject(const std::string& projectId,
                               const std::string& title,
                               std::string& error);

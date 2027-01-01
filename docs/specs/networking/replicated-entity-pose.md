@@ -559,3 +559,41 @@ ownership release retain the last final pose until the replacement or explicit
 fallback boundary, so presentation cannot jump to rest/neutral. Evidence is a
 server-tick pose/root pair plus client ownership/pose samples; a receive-time or
 revision-stamped pose is a defect. Context `ctx-bc540cac257d`.
+
+**Extended Luau rig pose (2027-01-01, issues `issue-e449b56a4e8b`,
+`issue-95ed539d592d`).** Mode-5 local rig poses support up to 16 authored parts
+(`kMaxLuauRigParts=16`, matching the existing server body-part sample cap). For
+a rig of at most six parts the emitted wire packet is unchanged (one chunk,
+`PacketHeader::reserved=0`, `count<=6`). For a larger rig the server emits
+`RagdollStatePacket` chunks for the same actor/source tick with
+`PacketHeader::reserved` as the zero-based six-slot chunk index (0, 1, 2),
+`count` as the total part count, and each chunk's slots carrying local
+translation (`position`), local rotation quaternion (`orientation`) and local
+scale (`hitCenter`) in the rig's shared node order. The client assembles all
+chunks for a tick before pushing one `LuauRigPose` into its two-sample buffer
+and samples it on the same interpolation render tick as the actor root. A rig
+with more than 16 parts is rejected atomically at claim; partial-chunk loss
+holds the previous completed pose without dropping ownership. Good events:
+`anim.primitive.pose.applied` (first six), `anim.primitive.rig.pose.applied`
+(extended rig sample), `luau.pose.received` with total `limb_count` and
+`wire_count`. Bad events: out-of-order chunk applied as a complete pose, a
+slot applied to a different named part than the claimed rig order, or an
+extended claim accepted above 16 parts.
+
+#### Decision log — extended Luau rig wire
+- Decision (2027-01-01): extend mode-5 replication by chunking the existing
+  `RagdollStatePacket` through its previously-zero `PacketHeader::reserved`
+  byte and total-part `count`, with client assembly/interpolation owned by
+  `src/entities/luau-rig-replication.*`.
+- Rationale: preserves byte-identical six-part packets and existing scripts;
+  supports up to 16 authored parts through the existing unreliable pose path
+  and server-tick clock.
+- Rejected alternatives: (a) growing `RagdollStatePacket` limbs to 16 slots —
+  changes `packet-combat.h`/protocol version and rebuilds ~166 sources for
+  unused modes; (b) a new packet type — same schema fanout; (c) streaming poses
+  over reliable chunked `LuauSnapshotPacket` — reliable retries are wrong for
+  high-frequency pose presentation; (d) keeping the six-part cap — violates
+  the playable actor requirement.
+- Falsifiable check: an 8-part authored primitive actor claims, animates and
+  replicates all 8 named parts with matching client/server poses while the
+  existing 6-part character still binds and replicates unchanged.

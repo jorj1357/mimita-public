@@ -10,6 +10,7 @@
 #include <cctype>
 #include <cmath>
 #include <fstream>
+#include <limits>
 #include <sstream>
 #include <string>
 #include <unordered_map>
@@ -28,6 +29,7 @@
 #include "luau/luau-code-editor.h"
 #include "mapeditor/map-editor.h"
 #include "mapeditor/map-editor-projects.h"
+#include "map/map-authored-geometry.h"
 #include "physics/constraints/constraint-system.h"
 #include "physics/physical-entity.h"
 #include "world/world.h"
@@ -1045,6 +1047,15 @@ bool validateProject(const json& request, std::string& error)
     return true;
 }
 
+struct AuthoredBlockSnapshot
+{
+    glm::vec3 position{0.0f};
+    glm::vec3 rotation{0.0f};
+    glm::vec3 size{0.0f};
+    std::string shape;
+    bool collision = true;
+};
+
 struct AuthoredRuntimeState
 {
     std::string signature;
@@ -1054,6 +1065,10 @@ struct AuthoredRuntimeState
     std::vector<std::uint32_t> entities;
     std::unordered_map<std::string, std::uint32_t> blockEntities;
     std::unordered_map<std::string, std::uint32_t> constraintRuntime;
+    // Authored properties last pushed to each surviving runtime body. Used to
+    // distinguish an authored transform edit from unrelated registry edits so
+    // a simulated body keeps its pose/velocity unless its own Part changed.
+    std::unordered_map<std::string, AuthoredBlockSnapshot> blockSnapshots;
     std::uint32_t resyncTick = 0;
     std::uint32_t sampleCount = 0;
     std::uint32_t generation = 0;
@@ -1075,6 +1090,7 @@ void clearRuntime(AuthoredRuntimeState& state)
     state.entities.clear();
     state.blockEntities.clear();
     state.constraintRuntime.clear();
+    state.blockSnapshots.clear();
 }
 
 static bool constraintKindSupported(const std::string& kind)
@@ -1108,9 +1124,167 @@ static bool blockIsDynamic(const MapConfigRegistry& registry,
     return block && block->enabled && !block->anchored && block->collision;
 }
 
+static AuthoredBlockSnapshot authBlockSnapshot(const AuthoredBlock& block)
+{
+    AuthoredBlockSnapshot snapshot;
+    snapshot.position = block.position;
+    snapshot.rotation = block.rotationEuler;
+    snapshot.size = block.size;
+    snapshot.shape = block.shape;
+    snapshot.collision = block.collision;
+    return snapshot;
+}
+
+static bool sameAuthoredSnapshot(const AuthoredBlockSnapshot& a,
+                                 const AuthoredBlockSnapshot& b)
+{
+    return glm::length(a.position - b.position) <= 1e-5f &&
+           glm::length(a.rotation - b.rotation) <= 1e-4f &&
+           glm::length(a.size - b.size) <= 1e-5f &&
+           a.shape == b.shape && a.collision == b.collision;
+}
+
+static bool buildAuthoredPartSpec(const MapConfigRegistry& registry,
+                                  const AuthoredBlock& block,
+                                  PartSpawnSpec& spec)
+{
+    spec = PartSpawnSpec{};
+    spec.motion = PhysicalEntityMotion::Dynamic;
+    AuthoredEndpointFrame blockFrame;
+    const glm::quat blockRotation =
+        registry.resolveAuthoredEndpoint(block.id, blockFrame)
+            ? glm::normalize(blockFrame.blockRotation)
+            : glm::quat(1.0f, 0.0f, 0.0f, 0.0f);
+    spec.transform = glm::translate(glm::mat4(1.0f), block.position) *
+                     glm::mat4_cast(blockRotation);
+    const glm::vec3 s = glm::abs(block.size);
+    const bool sphereShape = block.shape == "sphere";
+    const bool uniformSphere = sphereShape &&
+        std::fabs(s.x - s.y) <= 1e-3f && std::fabs(s.x - s.z) <= 1e-3f;
+    if (uniformSphere) {
+        spec.shape = PhysicalEntityShape::Sphere;
+        // Authored sphere size is its radius in the shared shape generator.
+        spec.halfExtents = glm::vec3(std::max(0.05f, s.x));
+    } else if (block.shape.empty() || block.shape == "box") {
+        spec.shape = PhysicalEntityShape::Box;
+        spec.halfExtents = glm::max(s * 0.5f, glm::vec3(0.05f));
+    } else {
+        // Exact authored surface: cone/cylinder/wedge/profile/boolean and
+        // non-uniform ellipsoid use the same triangles as render and collision.
+        AuthoredBlock local = block;
+        local.position = glm::vec3(0.0f);
+        local.rotationEuler = glm::vec3(0.0f);
+        std::vector<CollisionTriangle> localTriangles;
+        if (!buildAuthoredBlockWorldTriangles(local, localTriangles))
+            return false;
+        glm::vec3 lo(std::numeric_limits<float>::max());
+        glm::vec3 hi(std::numeric_limits<float>::lowest());
+        for (const CollisionTriangle& tri : localTriangles)
+            for (const glm::vec3& v : {tri.a, tri.b, tri.c}) {
+                lo = glm::min(lo, v);
+                hi = glm::max(hi, v);
+            }
+        spec.shape = PhysicalEntityShape::TriangleMesh;
+        spec.localTriangles = std::move(localTriangles);
+        spec.halfExtents = glm::max((hi - lo) * 0.5f, glm::vec3(0.05f));
+    }
+    // Stable authored identity plus compact shape parameters travel in the
+    // existing replication modelPath field so every mirror keeps the authored
+    // id and can build the exact shape even before its map snapshot arrives.
+    char descriptor[128];
+    const std::string shapeName = block.shape.empty() ? "box" : block.shape;
+    const int written = std::snprintf(
+        descriptor, sizeof(descriptor),
+        "authored-block:%s|s=%s|z=%.4g,%.4g,%.4g|a=%d|rt=%.4g|g=%d|c=%.4g|v=%d|f=%d",
+        block.id.c_str(), shapeName.c_str(),
+        block.size.x, block.size.y, block.size.z,
+        block.profileAxis, block.radiusTop, block.segments,
+        block.arcDegrees, block.convex ? 1 : 0,
+        block.profileFlip ? 1 : 0);
+    if (written > 0 && written < static_cast<int>(sizeof(descriptor)))
+        spec.modelPath = descriptor;
+    else
+        spec.modelPath = "authored-block:" + block.id;
+    spec.density = std::max(0.001f, block.density);
+    spec.friction = block.friction;
+    spec.restitution = block.restitution;
+    spec.linearDamping = 0.05f;
+    spec.angularDamping = 0.2f;
+    spec.gravityScale = 1.0f;
+    spec.serverSimulated = true;
+    spec.replicate = true;
+    spec.collidesWithActors = false;
+    spec.persistenceId = "authored-block:" + block.id;
+    return true;
+}
+
+static void applyAuthoredPartMass(PhysicalEntity& entity,
+                                  const PartSpawnSpec& spec)
+{
+    entity.density = std::isfinite(spec.density) && spec.density > 0.0f
+        ? spec.density : 1.0f;
+    float volume = 1.0f;
+    if (spec.shape == PhysicalEntityShape::Sphere) {
+        const float radius = std::max(0.001f, spec.halfExtents.x);
+        volume = (4.0f / 3.0f) * 3.14159265358979323846f *
+                 radius * radius * radius;
+    } else {
+        const glm::vec3 dimensions =
+            glm::max(spec.halfExtents * 2.0f, glm::vec3(0.001f));
+        volume = dimensions.x * dimensions.y * dimensions.z;
+    }
+    entity.mass = std::max(entity.density * volume, 0.0001f);
+    refreshEntityMassProperties(entity);
+}
+
+static void applyAuthoredBlockToBody(PhysicalEntity& entity,
+                                     const PartSpawnSpec& spec)
+{
+    entity.shape = spec.shape;
+    entity.transform = spec.transform;
+    entity.previousTransform = spec.transform;
+    entity.orientation =
+        glm::normalize(glm::quat_cast(glm::mat3(spec.transform)));
+    entity.halfExtents = spec.halfExtents;
+    entity.localTriangles = spec.localTriangles;
+    // Invalidate the cached world-surface triangles for this entity id.
+    ++entity.destructible.geometryRevision;
+    entity.friction = spec.friction;
+    entity.restitution = spec.restitution;
+    entity.linearDamping = spec.linearDamping;
+    entity.angularDamping = spec.angularDamping;
+    entity.gravityScale = spec.gravityScale;
+    entity.modelPath = spec.modelPath;
+    entity.velocity = glm::vec3(0.0f);
+    entity.angularVelocity = glm::vec3(0.0f);
+    entity.sleeping = false;
+    entity.sleepTicks = 0;
+    entity.sleepAnchorValid = false;
+    applyAuthoredPartMass(entity, spec);
+}
+
 void syncRuntime(AuthoredRuntimeState& state, std::uint32_t tick)
 {
     MapConfigRegistry& registry = MapConfigRegistry::instance();
+    // The authored preview owns unanchored blocks while the Map Editor is in
+    // editing mode. Dynamic physical bodies are created only while simulation
+    // is active (Play Test or editor Play), otherwise the same Part would have
+    // a static editor copy and a second simulated/rendered body.
+    const bool editorOwnedSimulation =
+        MapEditor::instance().active() || MapEditor::instance().playtestActive();
+    if (!MimitaEditor::authoredPhysicsPreviewActive() &&
+        editorOwnedSimulation) {
+        if (!state.entities.empty() || !state.constraints.empty() ||
+            !state.blockEntities.empty()) {
+            clearRuntime(state);
+            state.signature.clear();
+            emitEvent("editor.runtime.reset", "editor-runtime",
+                      "authored physics runtime cleared while editor preview inactive",
+                      {{"reason", "editor_preview_inactive"},
+                       {"generation", state.generation}});
+        }
+        return;
+    }
     const std::string signature =
         registry.mapId() + ":" + std::to_string(registry.revision());
     if (signature == state.signature)
@@ -1132,17 +1306,74 @@ void syncRuntime(AuthoredRuntimeState& state, std::uint32_t tick)
         const bool stillDynamic = block && block->enabled && !block->anchored &&
             block->collision;
         if (!stillDynamic) {
-            PhysicalEntitySystem::instance().remove(it->second);
+            const std::uint32_t removedId = it->second;
+            PhysicalEntity* body =
+                PhysicalEntitySystem::instance().find(removedId);
+            glm::vec3 frozenPosition(0.0f);
+            glm::vec3 frozenRotation(0.0f);
+            bool wroteBackPose = false;
+            // Re-anchoring stops the same logical Part at its current valid
+            // simulated pose; the authored record remains the single owner.
+            if (block && block->anchored && block->enabled && body) {
+                frozenPosition = glm::vec3(body->transform[3]);
+                frozenRotation = glm::degrees(
+                    glm::eulerAngles(glm::normalize(body->orientation)));
+                if (AuthoredBlock* mutableBlock =
+                        registry.findBlockMutable(it->first)) {
+                    mutableBlock->position = frozenPosition;
+                    mutableBlock->rotationEuler = frozenRotation;
+                    registry.markChanged();
+                    wroteBackPose = true;
+                }
+            }
+            PhysicalEntitySystem::instance().remove(removedId);
             state.entities.erase(std::remove(state.entities.begin(),
-                                             state.entities.end(), it->second),
+                                             state.entities.end(), removedId),
                                  state.entities.end());
+            state.blockSnapshots.erase(it->first);
+            emitEvent("map-editor.authored.body.removed", it->first,
+                      "authored part stopped simulating; stable authored id kept",
+                      {{"authored_id", it->first},
+                       {"runtime_body_id", removedId},
+                       {"persistence_id", "authored-block:" + it->first},
+                       {"anchored", block ? block->anchored : true},
+                       {"wrote_back_pose", wroteBackPose},
+                       {"frozen_position", vec3Json(frozenPosition)},
+                       {"frozen_rotation", vec3Json(frozenRotation)},
+                       {"map_id", registry.mapId()},
+                       {"server_tick", tick}});
             it = state.blockEntities.erase(it);
         } else {
             if (PhysicalEntity* entity = PhysicalEntitySystem::instance().find(it->second)) {
-                entity->density = block->density;
-                entity->friction = block->friction;
-                entity->restitution = block->restitution;
-                if (block->massOverride > 0.0f) entity->mass = block->massOverride;
+                PartSpawnSpec spec;
+                const AuthoredBlockSnapshot currentSnapshot = authBlockSnapshot(*block);
+                const auto snapIt = state.blockSnapshots.find(it->first);
+                const bool authoredChanged = snapIt == state.blockSnapshots.end() ||
+                    !sameAuthoredSnapshot(snapIt->second, currentSnapshot);
+                if (authoredChanged &&
+                    buildAuthoredPartSpec(registry, *block, spec)) {
+                    // Same runtime body id: an authored transform/size edit
+                    // updates the existing body instead of removing/recreating
+                    // it, preserving identity and endpoint references.
+                    applyAuthoredBlockToBody(*entity, spec);
+                    if (block->massOverride > 0.0f)
+                        entity->mass = block->massOverride;
+                    state.blockSnapshots[it->first] = currentSnapshot;
+                    emitEvent("map-editor.authored.body.updated", it->first,
+                              "authored transform/size applied to existing runtime body",
+                              {{"authored_id", it->first},
+                               {"runtime_body_id", entity->id},
+                               {"shape", static_cast<int>(entity->shape)},
+                               {"position", vec3Json(block->position)},
+                               {"rotation", vec3Json(block->rotationEuler)},
+                               {"size", vec3Json(block->size)},
+                               {"anchored", block->anchored},
+                               {"map_id", registry.mapId()},
+                               {"map_revision", registry.revision()},
+                               {"server_tick", tick}});
+                } else if (block->massOverride > 0.0f) {
+                    entity->mass = block->massOverride;
+                }
                 ++it;
             } else {
                 // Underlying runtime object was cleared (play test, map switch,
@@ -1152,6 +1383,7 @@ void syncRuntime(AuthoredRuntimeState& state, std::uint32_t tick)
                 state.entities.erase(std::remove(state.entities.begin(),
                                                  state.entities.end(), stale),
                                      state.entities.end());
+                state.blockSnapshots.erase(it->first);
                 it = state.blockEntities.erase(it);
             }
         }
@@ -1162,33 +1394,14 @@ void syncRuntime(AuthoredRuntimeState& state, std::uint32_t tick)
         if (state.blockEntities.find(block.id) != state.blockEntities.end())
             continue;
         PartSpawnSpec spec;
-        const bool sphere = block.shape == "sphere";
-        spec.shape = sphere ? PhysicalEntityShape::Sphere
-                            : PhysicalEntityShape::Box;
-        spec.motion = PhysicalEntityMotion::Dynamic;
-        AuthoredEndpointFrame blockFrame;
-        const glm::quat blockRotation =
-            registry.resolveAuthoredEndpoint(block.id, blockFrame)
-                ? glm::normalize(blockFrame.blockRotation)
-                : glm::quat(1.0f, 0.0f, 0.0f, 0.0f);
-        spec.transform = glm::translate(glm::mat4(1.0f), block.position) *
-                         glm::mat4_cast(blockRotation);
-        spec.halfExtents = sphere
-            ? glm::vec3(std::max(0.05f, block.size.x * 0.5f))
-            : glm::vec3(std::max(0.05f, block.size.x * 0.5f),
-                        std::max(0.05f, block.size.y * 0.5f),
-                        std::max(0.05f, block.size.z * 0.5f));
-        spec.density = std::max(0.001f, block.density);
-        spec.friction = block.friction;
-        spec.restitution = block.restitution;
-        spec.linearDamping = 0.05f;
-        spec.angularDamping = 0.2f;
-        spec.gravityScale = 1.0f;
-        spec.serverSimulated = true;
-        spec.replicate = true;
-        spec.collidesWithActors = false;
-        spec.modelPath = sphere ? "generated:sphere" : "generated:crate-box";
-        spec.persistenceId = "authored-block:" + block.id;
+        if (!buildAuthoredPartSpec(registry, block, spec)) {
+            emitEvent("map-editor.authored.body.rejected", block.id,
+                      "authored shape geometry unavailable for dynamic body",
+                      {{"authored_id", block.id}, {"shape", block.shape},
+                       {"map_id", registry.mapId()},
+                       {"server_tick", tick}});
+            continue;
+        }
         const std::uint32_t entityId =
             PhysicalEntitySystem::instance().spawnPart(spec);
         PhysicalEntity* entity = PhysicalEntitySystem::instance().find(entityId);
@@ -1201,6 +1414,23 @@ void syncRuntime(AuthoredRuntimeState& state, std::uint32_t tick)
         entity->sleepAnchorValid = false;
         state.entities.push_back(entityId);
         state.blockEntities[block.id] = entityId;
+        state.blockSnapshots[block.id] = authBlockSnapshot(block);
+        emitEvent("map-editor.authored.body.spawned", block.id,
+                  "authored part became the simulated runtime body",
+                  {{"authored_id", block.id},
+                   {"runtime_body_id", entityId},
+                   {"network_id", entity->networkId},
+                   {"persistence_id", entity->persistenceId},
+                   {"shape", block.shape},
+                   {"physics_shape", static_cast<int>(entity->shape)},
+                   {"position", vec3Json(block.position)},
+                   {"rotation", vec3Json(block.rotationEuler)},
+                   {"size", vec3Json(block.size)},
+                   {"anchored", block.anchored},
+                   {"collision", block.collision},
+                   {"map_id", registry.mapId()},
+                   {"map_revision", registry.revision()},
+                   {"server_tick", tick}});
     }
 
     // Rebuild constraints from current authored data while preserving body
@@ -2068,6 +2298,9 @@ void registerCreativeAuthoringCommands()
                      PhysicalEntitySystem::instance().entities()) {
                     entities.push_back(json{
                         {"id", entity.id},
+                        {"network_id", entity.networkId},
+                        {"server_driven", entity.serverDriven},
+                        {"shape", static_cast<int>(entity.shape)},
                         {"persistence_id", entity.persistenceId},
                         {"position", vec3Json(glm::vec3(entity.transform[3]))},
                         {"velocity", vec3Json(entity.velocity)},

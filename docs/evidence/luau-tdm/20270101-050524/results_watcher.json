@@ -1,0 +1,105 @@
+{
+  "run_id": "20270101_050524",
+  "started_utc": "2027-01-01T05:17:40.091Z",
+  "finished_utc": "2027-01-01T05:20:34.738Z",
+  "verdict": "results_captured",
+  "client01_event": {
+    "wall_time": "2027-01-01T05:20:31.790Z",
+    "tick": 51370,
+    "fields": {
+      "api_version": "1",
+      "bind": "world",
+      "context": "client",
+      "fields": {
+        "blue_score": 26,
+        "goal": 30,
+        "match_over": true,
+        "red_score": 12,
+        "remaining_seconds": 5,
+        "round": 6,
+        "winner_team": 1,
+        "winner_text": "BLUE WINS"
+      },
+      "kind": "world",
+      "name": "tdm.results.shown",
+      "path": "scripts/tdm-client.luau",
+      "producer": "luau_script",
+      "script_id": "tdm-client",
+      "session_id": 1056583363,
+      "source_hash": "44068bee4d91eac9c51a9da4ce2b95e82e6c640ea3df57319523883257a7cff4",
+      "tick": 51370,
+      "world_id": "tdm-luau"
+    }
+  },
+  "client02_events": [
+    {
+      "wall_time": "2027-01-01T05:20:31.796Z",
+      "fields": {
+        "api_version": "1",
+        "bind": "world",
+        "context": "client",
+        "fields": {
+          "blue_score": 26,
+          "goal": 30,
+          "match_over": true,
+          "red_score": 12,
+          "remaining_seconds": 5,
+          "round": 6,
+          "winner_team": 1,
+          "winner_text": "BLUE WINS"
+        },
+        "kind": "world",
+        "name": "tdm.results.shown",
+        "path": "scripts/tdm-client.luau",
+        "producer": "luau_script",
+        "script_id": "tdm-client",
+        "session_id": 1056583363,
+        "source_hash": "44068bee4d91eac9c51a9da4ce2b95e82e6c640ea3df57319523883257a7cff4",
+        "tick": 49765,
+        "world_id": "tdm-luau"
+      }
+    }
+  ],
+  "frames": [
+    {
+      "client": "client-01",
+      "path": "logs/2027-01-01/20270101_050524/client-01/screenshots/tdm_results_both-frame_00.png"
+    },
+    {
+      "client": "client-02",
+      "path": "logs/2027-01-01/20270101_050524/client-02/screenshots/tdm_results_both-frame_00.png"
+    },
+    {
+      "client": "client-01",
+      "path": "logs/2027-01-01/20270101_050524/client-01/screenshots/tdm_results_both-frame_01.png"
+    },
+    {
+      "client": "client-02",
+      "path": "logs/2027-01-01/20270101_050524/client-02/screenshots/tdm_results_both-frame_01.png"
+    },
+    {
+      "client": "client-01",
+      "path": "logs/2027-01-01/20270101_050524/client-01/screenshots/tdm_results_both-frame_02.png"
+    },
+    {
+      "client": "client-02",
+      "path": "logs/2027-01-01/20270101_050524/client-02/screenshots/tdm_results_both-frame_02.png"
+    },
+    {
+      "client": "client-01",
+      "path": "logs/2027-01-01/20270101_050524/client-01/screenshots/tdm_results_both-frame_03.png"
+    },
+    {
+      "client": "client-02",
+      "path": "logs/2027-01-01/20270101_050524/client-02/screenshots/tdm_results_both-frame_03.png"
+    },
+    {
+      "client": "client-01",
+      "path": "logs/2027-01-01/20270101_050524/client-01/screenshots/tdm_results_both-frame_04.png"
+    },
+    {
+      "client": "client-02",
+      "path": "logs/2027-01-01/20270101_050524/client-02/screenshots/tdm_results_both-frame_04.png"
+    }
+  ]
+}

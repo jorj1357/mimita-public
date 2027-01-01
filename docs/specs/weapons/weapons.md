@@ -2909,3 +2909,77 @@ and the client can never fire faster than the legal cadence.
 Acceptance: with a 30–45 Hz server tick, a held-fire player receives the same
 shots per second as at 60 Hz with no lost requests in `player.combat.window`;
 every local request has a matching queued/fired or rejected record.
+
+### R-AIM-DIRECTION-01 — AI requested aim direction matches client trace and server result
+
+| Status | Applies | Owner | Supersedes | Last reviewed |
+|---|---|---|---|---|
+| active | `agent.aim` and hitscan aim modes | camera/weapon aim; `src/main-systems.cpp` (`agent.aim`), `src/combat/weapon-fire-raycast.cpp` (`computeAim`), `src/gamemode/gamemode-runtime-resolver.cpp` (`applyGameplayAimPolicy`), `src/network/server-attack.cpp` (`handleAttackRequest`) | - | 2027-01-01 |
+
+`agent.aim <x> <y> <z>` validates finite coordinates and rejects a target at
+the current camera position without changing camera/player aim state or aim
+mode. An accepted command sets camera/player yaw and pitch through the shared
+camera owner and records the normalized requested direction, camera position,
+and camera front on `avatar.command.dispatch` and `agent.aim.applied`.
+`computeAim` initializes a finite normalized direction for every aim mode;
+CamForward MUST use the normalized camera forward from the muzzle so
+`agent.shoot` fires parallel to the requested direction instead of an
+uninitialized direction. Repeated match-state application MUST NOT clear or
+replace the active `GameplayConfig` aim-mode override while the mode's authored
+aim policy is unchanged; the mode policy is reapplied only when the mode or its
+aim mode/origin policy changes or after `clearClient`, so the `agent.aim`
+CamForward override stays effective for the following `agent.shoot`. For a zero-spread hitscan weapon the requested
+direction, client `weapon.attack.command.fired_direction`, client
+`weapon.attack.local_request.aim_dir`, server `weapon.attack.received.aim_dir`,
+and server `weapon.attack.result.aim_dir` MUST agree within tolerance
+(dot product >= 0.999999); the server result accepted flag, hit verdict and
+`weapon.shot.hit` target/damage MUST agree with the client trace claim.
+
+Numbers: none (the direction-match tolerance is a proof assertion; weapon spread
+and server origin tolerance remain owned by `config/weapons/<id>/config.json`
+and network policy configuration).
+
+Good events: `avatar.command.dispatch` with command `agent.aim` and
+`requested_direction`; `agent.aim.applied` with `requested_direction`,
+`camera_front`, `camera_position`, `yaw`, `pitch`; `weapon.attack.command` with
+`fired_direction` and `fired_camera_forward_dot`; `weapon.attack.local_request`
+with `aim_origin` and `aim_dir`; `weapon.attack.received` with `aim_origin` and
+`aim_dir`; `weapon.attack.result` with accepted, `hit_verdict`, `aim_origin`,
+`aim_dir`; `weapon.shot.hit` and `server.damage.applied` for accepted hits;
+`avatar.command.rejected` with reason `invalid_arguments` or
+`target_at_camera_position` for invalid aim inputs.
+Bad events: `weapon.attack.command` with `fired_direction` non-finite or
+`fired_camera_forward_dot` below tolerance for a zero-spread revolver; requested
+and client/server directions disagree; an invalid `agent.aim` emits an applied
+event or mutates yaw/pitch/camera_front; a valid aim yields server reject
+`aim_invalid`.
+
+Falsifier: a valid `agent.aim` followed by `agent.shoot` whose requested
+direction differs from client trace/server aim direction by more than the
+tolerance, or an invalid argument changing the previous valid aim state.
+
+### 2027-01-01 — AI aim direction parity Decision log
+
+Decision: fix `computeAim` in the existing weapon aim owner by initializing a
+valid normalized direction and explicitly using normalized camera forward for
+CamForward; expose requested/client/server direction fields on the existing
+aim and attack events, and reject invalid `agent.aim`/`agent.shoot` arguments
+with `avatar.command.rejected` without mutating the previous aim state.
+Rationale: `agent.aim` is the standard AI aim adapter and already routes
+through the shared camera/player aim owner and `GameplayConfig` CamForward
+override; a separate AI aim path or forced crosshair override would duplicate
+the aim owner and hide the uninitialized direction defect. Evidence/context:
+`issue-eb474eb43715`, context `ctx-ce23b4975590`, run `20270101_052613`
+(negative evidence). Agreed by: mimita-continuation (owner).
+
+Update 2027-01-01 (same decision, second cause found in proof run
+`20270101_073606` on generation 1791): `agent.aim` set the CamForward override
+and `agent.aim.applied` reported camforward, but repeated `DuelStatePacket`
+application called `GamemodeRuntimeResolver::applyClient` several times per
+second; `applyAimPolicy` cleared the aim-mode override each time, so the
+following `agent.shoot` followed the base crosshair mode and
+`fired_camera_forward_dot` was `0.999566` instead of 1. Added
+`applyGameplayAimPolicy` change gating keyed by mode id and authored aim
+mode/origin (reset by `clearClient`) so unchanged match-state packets do not
+clobber an active agent aim override, while real mode/policy changes still
+apply. Evidence: run `20270101_073606` client/server journals.

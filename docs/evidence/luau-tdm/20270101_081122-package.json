@@ -1,0 +1,268 @@
+{
+  "run_id": "20270101_081122",
+  "copied_screenshots": 42,
+  "clips": [
+    {
+      "step": "tdm_menu_play",
+      "client": "client-01",
+      "tag": "menu-play",
+      "rc": 0,
+      "out": "C:\\mimita-v9\\docs\\evidence\\luau-tdm\\20270101_081122-menu-play.mp4",
+      "exists": true,
+      "stdout": "Clip: C:\\mimita-v9\\docs\\evidence\\luau-tdm\\20270101_081122-menu-play.mp4\nFrames: 3 \u00b7 manifest: C:\\mimita-v9\\docs\\evidence\\luau-tdm\\20270101_081122-menu-play.json",
+      "stderr": ""
+    },
+    {
+      "step": "tdm_community_click",
+      "client": "client-01",
+      "tag": "menu-community",
+      "rc": 0,
+      "out": "C:\\mimita-v9\\docs\\evidence\\luau-tdm\\20270101_081122-menu-community.mp4",
+      "exists": true,
+      "stdout": "Clip: C:\\mimita-v9\\docs\\evidence\\luau-tdm\\20270101_081122-menu-community.mp4\nFrames: 4 \u00b7 manifest: C:\\mimita-v9\\docs\\evidence\\luau-tdm\\20270101_081122-menu-community.json",
+      "stderr": ""
+    },
+    {
+      "step": "tdm_preset_select_tdm",
+      "client": "client-01",
+      "tag": "menu-preset-tdm",
+      "rc": 0,
+      "out": "C:\\mimita-v9\\docs\\evidence\\luau-tdm\\20270101_081122-menu-preset-tdm.mp4",
+      "exists": true,
+      "stdout": "Clip: C:\\mimita-v9\\docs\\evidence\\luau-tdm\\20270101_081122-menu-preset-tdm.mp4\nFrames: 2 \u00b7 manifest: C:\\mimita-v9\\docs\\evidence\\luau-tdm\\20270101_081122-menu-preset-tdm.json",
+      "stderr": ""
+    },
+    {
+      "step": "tdm_hud_active_both",
+      "client": "client-01",
+      "tag": "two-client-host-active",
+      "rc": 0,
+      "out": "C:\\mimita-v9\\docs\\evidence\\luau-tdm\\20270101_081122-two-client-host-active.mp4",
+      "exists": true,
+      "stdout": "Clip: C:\\mimita-v9\\docs\\evidence\\luau-tdm\\20270101_081122-two-client-host-active.mp4\nFrames: 4 \u00b7 manifest: C:\\mimita-v9\\docs\\evidence\\luau-tdm\\20270101_081122-two-client-host-active.json",
+      "stderr": ""
+    },
+    {
+      "step": "tdm_hud_active_both",
+      "client": "client-02",
+      "tag": "two-client-remote-active",
+      "rc": 0,
+      "out": "C:\\mimita-v9\\docs\\evidence\\luau-tdm\\20270101_081122-two-client-remote-active.mp4",
+      "exists": true,
+      "stdout": "Clip: C:\\mimita-v9\\docs\\evidence\\luau-tdm\\20270101_081122-two-client-remote-active.mp4\nFrames: 4 \u00b7 manifest: C:\\mimita-v9\\docs\\evidence\\luau-tdm\\20270101_081122-two-client-remote-active.json",
+      "stderr": ""
+    },
+    {
+      "step": "tdm_scoreboard_open_a",
+      "client": "client-01",
+      "tag": "scoreboard-host",
+      "rc": 0,
+      "out": "C:\\mimita-v9\\docs\\evidence\\luau-tdm\\20270101_081122-scoreboard-host.mp4",
+      "exists": true,
+      "stdout": "Clip: C:\\mimita-v9\\docs\\evidence\\luau-tdm\\20270101_081122-scoreboard-host.mp4\nFrames: 3 \u00b7 manifest: C:\\mimita-v9\\docs\\evidence\\luau-tdm\\20270101_081122-scoreboard-host.json",
+      "stderr": ""
+    },
+    {
+      "step": "tdm_scoreboard_open_a",
+      "client": "client-02",
+      "tag": "scoreboard-remote-view",
+      "rc": 0,
+      "out": "C:\\mimita-v9\\docs\\evidence\\luau-tdm\\20270101_081122-scoreboard-remote-view.mp4",
+      "exists": true,
+      "stdout": "Clip: C:\\mimita-v9\\docs\\evidence\\luau-tdm\\20270101_081122-scoreboard-remote-view.mp4\nFrames: 3 \u00b7 manifest: C:\\mimita-v9\\docs\\evidence\\luau-tdm\\20270101_081122-scoreboard-remote-view.json",
+      "stderr": ""
+    },
+    {
+      "step": "tdm_scoreboard_open_b",
+      "client": "client-02",
+      "tag": "scoreboard-remote-open",
+      "rc": 0,
+      "out": "C:\\mimita-v9\\docs\\evidence\\luau-tdm\\20270101_081122-scoreboard-remote-open.mp4",
+      "exists": true,
+      "stdout": "Clip: C:\\mimita-v9\\docs\\evidence\\luau-tdm\\20270101_081122-scoreboard-remote-open.mp4\nFrames: 2 \u00b7 manifest: C:\\mimita-v9\\docs\\evidence\\luau-tdm\\20270101_081122-scoreboard-remote-open.json",
+      "stderr": ""
+    },
+    {
+      "step": "tdm_live_edit_capture",
+      "client": "client-01",
+      "tag": "live-edit-host",
+      "rc": 0,
+      "out": "C:\\mimita-v9\\docs\\evidence\\luau-tdm\\20270101_081122-live-edit-host.mp4",
+      "exists": true,
+      "stdout": "Clip: C:\\mimita-v9\\docs\\evidence\\luau-tdm\\20270101_081122-live-edit-host.mp4\nFrames: 4 \u00b7 manifest: C:\\mimita-v9\\docs\\evidence\\luau-tdm\\20270101_081122-live-edit-host.json",
+      "stderr": ""
+    },
+    {
+      "step": "tdm_live_edit_capture",
+      "client": "client-02",
+      "tag": "live-edit-remote",
+      "rc": 0,
+      "out": "C:\\mimita-v9\\docs\\evidence\\luau-tdm\\20270101_081122-live-edit-remote.mp4",
+      "exists": true,
+      "stdout": "Clip: C:\\mimita-v9\\docs\\evidence\\luau-tdm\\20270101_081122-live-edit-remote.mp4\nFrames: 4 \u00b7 manifest: C:\\mimita-v9\\docs\\evidence\\luau-tdm\\20270101_081122-live-edit-remote.json",
+      "stderr": ""
+    },
+    {
+      "step": "tdm_invalid_retained_capture",
+      "client": "client-01",
+      "tag": "invalid-retained-host",
+      "rc": 0,
+      "out": "C:\\mimita-v9\\docs\\evidence\\luau-tdm\\20270101_081122-invalid-retained-host.mp4",
+      "exists": true,
+      "stdout": "Clip: C:\\mimita-v9\\docs\\evidence\\luau-tdm\\20270101_081122-invalid-retained-host.mp4\nFrames: 3 \u00b7 manifest: C:\\mimita-v9\\docs\\evidence\\luau-tdm\\20270101_081122-invalid-retained-host.json",
+      "stderr": ""
+    },
+    {
+      "step": "tdm_invalid_retained_capture",
+      "client": "client-02",
+      "tag": "invalid-retained-remote",
+      "rc": 0,
+      "out": "C:\\mimita-v9\\docs\\evidence\\luau-tdm\\20270101_081122-invalid-retained-remote.mp4",
+      "exists": true,
+      "stdout": "Clip: C:\\mimita-v9\\docs\\evidence\\luau-tdm\\20270101_081122-invalid-retained-remote.mp4\nFrames: 3 \u00b7 manifest: C:\\mimita-v9\\docs\\evidence\\luau-tdm\\20270101_081122-invalid-retained-remote.json",
+      "stderr": ""
+    },
+    {
+      "step": "tdm_results_both",
+      "client": "client-01",
+      "tag": "results-host",
+      "rc": 0,
+      "out": "C:\\mimita-v9\\docs\\evidence\\luau-tdm\\20270101_081122-results-host.mp4",
+      "exists": true,
+      "stdout": "Clip: C:\\mimita-v9\\docs\\evidence\\luau-tdm\\20270101_081122-results-host.mp4\nFrames: 2 \u00b7 manifest: C:\\mimita-v9\\docs\\evidence\\luau-tdm\\20270101_081122-results-host.json",
+      "stderr": ""
+    },
+    {
+      "step": "tdm_results_both",
+      "client": "client-02",
+      "tag": "results-remote",
+      "rc": 0,
+      "out": "C:\\mimita-v9\\docs\\evidence\\luau-tdm\\20270101_081122-results-remote.mp4",
+      "exists": true,
+      "stdout": "Clip: C:\\mimita-v9\\docs\\evidence\\luau-tdm\\20270101_081122-results-remote.mp4\nFrames: 2 \u00b7 manifest: C:\\mimita-v9\\docs\\evidence\\luau-tdm\\20270101_081122-results-remote.json",
+      "stderr": ""
+    },
+    {
+      "step": "tdm_vote_authored_project",
+      "client": "client-01",
+      "tag": "vote-project-host",
+      "rc": 0,
+      "out": "C:\\mimita-v9\\docs\\evidence\\luau-tdm\\20270101_081122-vote-project-host.mp4",
+      "exists": true,
+      "stdout": "Clip: C:\\mimita-v9\\docs\\evidence\\luau-tdm\\20270101_081122-vote-project-host.mp4\nFrames: 3 \u00b7 manifest: C:\\mimita-v9\\docs\\evidence\\luau-tdm\\20270101_081122-vote-project-host.json",
+      "stderr": ""
+    },
+    {
+      "step": "tdm_vote_authored_project",
+      "client": "client-02",
+      "tag": "vote-project-remote",
+      "rc": 0,
+      "out": "C:\\mimita-v9\\docs\\evidence\\luau-tdm\\20270101_081122-vote-project-remote.mp4",
+      "exists": true,
+      "stdout": "Clip: C:\\mimita-v9\\docs\\evidence\\luau-tdm\\20270101_081122-vote-project-remote.mp4\nFrames: 3 \u00b7 manifest: C:\\mimita-v9\\docs\\evidence\\luau-tdm\\20270101_081122-vote-project-remote.json",
+      "stderr": ""
+    },
+    {
+      "step": "tdm_project_map_active_both",
+      "client": "client-01",
+      "tag": "project-map-host",
+      "rc": 0,
+      "out": "C:\\mimita-v9\\docs\\evidence\\luau-tdm\\20270101_081122-project-map-host.mp4",
+      "exists": true,
+      "stdout": "Clip: C:\\mimita-v9\\docs\\evidence\\luau-tdm\\20270101_081122-project-map-host.mp4\nFrames: 6 \u00b7 manifest: C:\\mimita-v9\\docs\\evidence\\luau-tdm\\20270101_081122-project-map-host.json",
+      "stderr": ""
+    },
+    {
+      "step": "tdm_project_map_active_both",
+      "client": "client-02",
+      "tag": "project-map-remote",
+      "rc": 0,
+      "out": "C:\\mimita-v9\\docs\\evidence\\luau-tdm\\20270101_081122-project-map-remote.mp4",
+      "exists": true,
+      "stdout": "Clip: C:\\mimita-v9\\docs\\evidence\\luau-tdm\\20270101_081122-project-map-remote.mp4\nFrames: 6 \u00b7 manifest: C:\\mimita-v9\\docs\\evidence\\luau-tdm\\20270101_081122-project-map-remote.json",
+      "stderr": ""
+    },
+    {
+      "step": "tdm_project_scoreboard_open_a",
+      "client": "client-01",
+      "tag": "project-scoreboard-host",
+      "rc": 0,
+      "out": "C:\\mimita-v9\\docs\\evidence\\luau-tdm\\20270101_081122-project-scoreboard-host.mp4",
+      "exists": true,
+      "stdout": "Clip: C:\\mimita-v9\\docs\\evidence\\luau-tdm\\20270101_081122-project-scoreboard-host.mp4\nFrames: 3 \u00b7 manifest: C:\\mimita-v9\\docs\\evidence\\luau-tdm\\20270101_081122-project-scoreboard-host.json",
+      "stderr": ""
+    },
+    {
+      "step": "tdm_project_scoreboard_open_a",
+      "client": "client-02",
+      "tag": "project-scoreboard-remote",
+      "rc": 0,
+      "out": "C:\\mimita-v9\\docs\\evidence\\luau-tdm\\20270101_081122-project-scoreboard-remote.mp4",
+      "exists": true,
+      "stdout": "Clip: C:\\mimita-v9\\docs\\evidence\\luau-tdm\\20270101_081122-project-scoreboard-remote.mp4\nFrames: 3 \u00b7 manifest: C:\\mimita-v9\\docs\\evidence\\luau-tdm\\20270101_081122-project-scoreboard-remote.json",
+      "stderr": ""
+    },
+    {
+      "step": "tdm_reconnect_capture",
+      "client": "client-01",
+      "tag": "reconnect1-host",
+      "rc": 0,
+      "out": "C:\\mimita-v9\\docs\\evidence\\luau-tdm\\20270101_081122-reconnect1-host.mp4",
+      "exists": true,
+      "stdout": "Clip: C:\\mimita-v9\\docs\\evidence\\luau-tdm\\20270101_081122-reconnect1-host.mp4\nFrames: 4 \u00b7 manifest: C:\\mimita-v9\\docs\\evidence\\luau-tdm\\20270101_081122-reconnect1-host.json",
+      "stderr": ""
+    },
+    {
+      "step": "tdm_reconnect_capture",
+      "client": "client-02",
+      "tag": "reconnect1-remote",
+      "rc": 0,
+      "out": "C:\\mimita-v9\\docs\\evidence\\luau-tdm\\20270101_081122-reconnect1-remote.mp4",
+      "exists": true,
+      "stdout": "Clip: C:\\mimita-v9\\docs\\evidence\\luau-tdm\\20270101_081122-reconnect1-remote.mp4\nFrames: 4 \u00b7 manifest: C:\\mimita-v9\\docs\\evidence\\luau-tdm\\20270101_081122-reconnect1-remote.json",
+      "stderr": ""
+    },
+    {
+      "step": "tdm_baseline_restored_capture",
+      "client": "client-01",
+      "tag": "baseline-restored-host",
+      "rc": 0,
+      "out": "C:\\mimita-v9\\docs\\evidence\\luau-tdm\\20270101_081122-baseline-restored-host.mp4",
+      "exists": true,
+      "stdout": "Clip: C:\\mimita-v9\\docs\\evidence\\luau-tdm\\20270101_081122-baseline-restored-host.mp4\nFrames: 3 \u00b7 manifest: C:\\mimita-v9\\docs\\evidence\\luau-tdm\\20270101_081122-baseline-restored-host.json",
+      "stderr": ""
+    },
+    {
+      "step": "tdm_baseline_restored_capture",
+      "client": "client-02",
+      "tag": "baseline-restored-remote",
+      "rc": 0,
+      "out": "C:\\mimita-v9\\docs\\evidence\\luau-tdm\\20270101_081122-baseline-restored-remote.mp4",
+      "exists": true,
+      "stdout": "Clip: C:\\mimita-v9\\docs\\evidence\\luau-tdm\\20270101_081122-baseline-restored-remote.mp4\nFrames: 3 \u00b7 manifest: C:\\mimita-v9\\docs\\evidence\\luau-tdm\\20270101_081122-baseline-restored-remote.json",
+      "stderr": ""
+    },
+    {
+      "step": "tdm_reconnect_baseline_capture",
+      "client": "client-01",
+      "tag": "reconnect2-host",
+      "rc": 0,
+      "out": "C:\\mimita-v9\\docs\\evidence\\luau-tdm\\20270101_081122-reconnect2-host.mp4",
+      "exists": true,
+      "stdout": "Clip: C:\\mimita-v9\\docs\\evidence\\luau-tdm\\20270101_081122-reconnect2-host.mp4\nFrames: 3 \u00b7 manifest: C:\\mimita-v9\\docs\\evidence\\luau-tdm\\20270101_081122-reconnect2-host.json",
+      "stderr": ""
+    },
+    {
+      "step": "tdm_reconnect_baseline_capture",
+      "client": "client-02",
+      "tag": "reconnect2-remote",
+      "rc": 0,
+      "out": "C:\\mimita-v9\\docs\\evidence\\luau-tdm\\20270101_081122-reconnect2-remote.mp4",
+      "exists": true,
+      "stdout": "Clip: C:\\mimita-v9\\docs\\evidence\\luau-tdm\\20270101_081122-reconnect2-remote.mp4\nFrames: 3 \u00b7 manifest: C:\\mimita-v9\\docs\\evidence\\luau-tdm\\20270101_081122-reconnect2-remote.json",
+      "stderr": ""
+    }
+  ],
+  "clips_ok": 26,
+  "clips_total": 26
+}

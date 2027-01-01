@@ -21,6 +21,7 @@
 #include "network/simulation-constants.h"
 #include "combat/projectile-simulation.h"
 #include "entities/actor-body.h"
+#include "entities/actor-part-transforms.h"
 #include "entities/player-avatar-animations.h"
 #include "debug/structured-log.h"
 #include "physics/collision-primitives.h"
@@ -524,8 +525,10 @@ glm::vec3 actorForward(uint32_t id, bool isNpc)
     auto* p = findPlayer(id);
     if (!p) return glm::vec3(1.0f, 0.0f, 0.0f);
     glm::vec3 f = p->input.camForward;
-    if (glm::dot(f, f) < 1e-6f)
-        f = glm::vec3(std::cos(p->yaw), std::sin(p->yaw), 0.0f);
+    if (glm::dot(f, f) < 1e-6f) {
+        const float yaw = glm::radians(p->yaw);
+        f = glm::vec3(std::cos(yaw), std::sin(yaw), 0.0f);
+    }
     if (glm::dot(f, f) < 1e-6f) f = glm::vec3(1.0f, 0.0f, 0.0f);
     return glm::normalize(f);
 }
@@ -554,6 +557,21 @@ bool actorBodyBoxes(uint32_t id, bool isNpc,
                     std::vector<std::array<glm::vec3, 3>>& out)
 {
     out.clear();
+    if (!isNpc) {
+        if (auto* player = findPlayer(id)) {
+            std::vector<ActorParts::PrimitivePoseBox> poseBoxes;
+            if (ActorParts::buildPlayerCharacterPoseBoxes(
+                    id, player->pos, player->yaw, rt().tick, poseBoxes)) {
+                for (const ActorParts::PrimitivePoseBox& box : poseBoxes) {
+                    const ActorBodyPart part =
+                        actorBodyPartFromName(box.name);
+                    out.push_back({box.center, box.half,
+                                   glm::vec3((float)part, 0.0f, 0.0f)});
+                }
+                return !out.empty();
+            }
+        }
+    }
     if (isNpc) {
         auto* npc = findNpc(id);
         if (!npc) return false;
@@ -574,8 +592,9 @@ bool actorBodyBoxes(uint32_t id, bool isNpc,
         if (!tpl) return false;
         const float scale = isNpc ? (findNpc(id) ? std::max(findNpc(id)->sizeScale, 0.001f) : 1.0f)
                                   : 1.0f;
+        // ServerNpc.yaw is radians; ServerPlayer.yaw is degrees (camera yaw).
         const float yaw = isNpc ? (findNpc(id) ? findNpc(id)->yaw : 0.0f)
-                                : (findPlayer(id) ? findPlayer(id)->yaw : 0.0f);
+                                : glm::radians(findPlayer(id) ? findPlayer(id)->yaw : 0.0f);
         const glm::vec3 pos = actorPos(id, isNpc);
         const float c = std::cos(yaw);
         const float s = std::sin(yaw);

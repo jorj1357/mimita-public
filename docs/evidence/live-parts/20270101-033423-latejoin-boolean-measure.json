@@ -1,0 +1,49 @@
+{
+  "run": "20270101_033423",
+  "generation": 1788,
+  "boolean_deferred_retry": [
+    {
+      "wall_time": "2027-01-01T03:37:57.729Z",
+      "event": "physical_entity.authored_spawn_deferred",
+      "network_id": 2,
+      "authored_id": "boolean_d303a1a19812d21c7d9760db4c4b21ca",
+      "local_triangles": null,
+      "persistence_id": null,
+      "queued_again": null,
+      "mirror_present": null,
+      "position": null
+    },
+    {
+      "wall_time": "2027-01-01T03:37:57.913Z",
+      "event": "physical_entity.mirror_spawned",
+      "network_id": 2,
+      "authored_id": "boolean_d303a1a19812d21c7d9760db4c4b21ca",
+      "local_triangles": 28,
+      "persistence_id": "authored-block:boolean_d303a1a19812d21c7d9760db4c4b21ca",
+      "queued_again": null,
+      "mirror_present": null,
+      "position": [
+        56.77429962158203,
+        7.840373516082764,
+        -13712.2216796875
+      ]
+    }
+  ],
+  "host": [
+    {
+      "wall_time": "2027-01-01T03:36:02.196Z",
+      "event": "map-editor.authored.body.spawned",
+      "network_id": 2,
+      "authored_id": "boolean_d303a1a19812d21c7d9760db4c4b21ca",
+      "local_triangles": null,
+      "persistence_id": "authored-block:boolean_d303a1a19812d21c7d9760db4c4b21ca",
+      "queued_again": null,
+      "mirror_present": null,
+      "position": [
+        40.0,
+        0.0,
+        10.0
+      ]
+    }
+  ]
+}

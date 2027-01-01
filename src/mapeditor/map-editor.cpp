@@ -115,6 +115,7 @@
 #include "network/server-gamemode.h"
 #include "network/server.h"
 #include "physics/movement/physics-collision.h"
+#include "physics/ray-utils.h"
 #include "procedural/infinite-world-runtime.h"
 #include "render/environment-runtime.h"
 #include "renderer/renderer.h"
@@ -1568,6 +1569,9 @@ glm::vec3 MapEditor::objectPositionLegacy(const EditorObjectRef& ref) const
 
 void MapEditor::setObjectPosition(const EditorObjectRef& ref, const glm::vec3& position)
 {
+    if (!std::isfinite(position.x) || !std::isfinite(position.y) ||
+        !std::isfinite(position.z))
+        return;
     if (ref.kind == EditorObjectKind::Actor) return;
     if (ref.kind == EditorObjectKind::AuthoredActor) {
         if (AuthoredActor* actor =
@@ -2028,10 +2032,27 @@ bool MapEditor::pickAtRay(glm::vec3 origin, glm::vec3 direction,
     }
     for (const auto& block : config.blocks) {
         if (!block.enabled || !block.visible) continue;
-        float distance = 0.0f;
-        if (rayOBB(origin, direction, block.position, block.size,
-                   block.rotationEuler, distance) &&
-            pickable(EditorObjectKind::Block, block.id, distance)) {
+        // Broad phase: the block OBB matches the rendered extent. Final hit
+        // uses the shared render/collision shape triangles so cones, spheres,
+        // cylinders, wedges, profiles and boolean holes pick accurately.
+        float broadDistance = 0.0f;
+        if (!rayOBB(origin, direction, block.position, block.size,
+                    block.rotationEuler, broadDistance))
+            continue;
+        std::vector<CollisionTriangle> shapeTriangles;
+        if (!buildAuthoredBlockWorldTriangles(block, shapeTriangles))
+            continue;
+        float distance = std::numeric_limits<float>::max();
+        bool shapeHit = false;
+        for (const CollisionTriangle& tri : shapeTriangles) {
+            float triDistance = 0.0f;
+            if (rayTriangle(origin, direction, tri, triDistance) &&
+                triDistance < distance) {
+                distance = triDistance;
+                shapeHit = true;
+            }
+        }
+        if (shapeHit && pickable(EditorObjectKind::Block, block.id, distance)) {
             best = distance;
             bestRef = {EditorObjectKind::Block, block.id};
             found = true;
@@ -7692,7 +7713,7 @@ void MapEditor::applyPropertyRotation()
         syncPropertyPositionFields();
         return;
     }
-    if (setObjectRotation(mSelection.front(), rotation))
+    if (setSelectedRotation(rotation))
         notify("rotation applied");
     else
         notify("rotation is not editable for this object");
@@ -7724,7 +7745,7 @@ void MapEditor::applyPropertyScale()
         syncPropertyPositionFields();
         return;
     }
-    if (setObjectScale(mSelection.front(), scale))
+    if (setSelectedScale(scale))
         notify("scale applied");
     else
         notify("scale is not editable for this object");
@@ -13843,12 +13864,15 @@ bool MapEditor::returnFromPlayTest(bool reactivateEditor)
     const float cameraYaw = mPlaytest.cameraYaw;
     const float cameraPitch = mPlaytest.cameraPitch;
 
+    // Clear authored simulation ownership before tearing the listen server
+    // down; otherwise a server tick between reset and stop can respawn the
+    // unanchored bodies after editor.runtime.reset and leave a transient body.
+    MimitaEditor::authoredPhysicsPreviewActive() = false;
     MimitaNet::mpShutdown(MP_CONTEXT);
     if (MimitaNet::ListenServerState* listen = getListenServerState())
         MimitaNet::stopListenServer(*listen);
     MP_CONTEXT.currentRoomCode.clear();
     MP_CONTEXT.serverName.clear();
-    MimitaEditor::authoredPhysicsPreviewActive() = false;
 
     const bool configOk = MapConfigRegistry::instance().loadFromFile(
         projectId, working);
@@ -17801,6 +17825,22 @@ bool MapEditor::setSelectedPosition(const glm::vec3& position)
         return false;
     }
     const EditorObjectRef& primary = mSelection.front();
+    if (!std::isfinite(position.x) || !std::isfinite(position.y) ||
+        !std::isfinite(position.z)) {
+        StructuredLogger::instance().writeEvent(
+            StructuredCategory::World, StructuredLevel::Errors,
+            "map-editor.transform.rejected", primary.id,
+            "position edit rejected: non-finite value", 0,
+            nlohmann::json{{"map", mapId()},
+                           {"kind", kindName(primary.kind)},
+                           {"id", primary.id},
+                           {"field", "position"},
+                           {"reason", "non_finite_transform"},
+                           {"active_revision", MapConfigRegistry::instance().revision()}},
+            __FILE__, __LINE__, __FUNCTION__);
+        notify("position must be finite");
+        return false;
+    }
     const glm::vec3 before = objectPosition(primary);
     const glm::vec3 delta = position - before;
     if (glm::length(delta) <= 0.0001f) return true;

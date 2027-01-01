@@ -6232,3 +6232,25 @@ Decision log: 2026-12-06 — network receive/send may be off-thread, but ordered
 authoritative apply stays on the sim thread. Rationale: remove socket work from
 the client frame and server tick without breaking determinism. Context:
 `ctx-9bb848f71f7c`, `ctx-a3f94c7c9b85`.
+
+## Chunked Luau snapshot reassembly — 2027-01-01 (issue-968b4a30abcf)
+
+`PACKET_LUAU_SNAPSHOT` carries several independent snapshot kinds (client
+project, interactions, world labels, motion policy, map vote, tool visuals,
+session state, weapon definitions) over the reliable gameplay queue. Chunk
+reassembly is per snapshot identity `(snapshotKind, eventSessionId, revision,
+contentHash, totalBytes)`; different kinds MUST NOT cancel each other when
+their chunks interleave. Within one kind, a newer identity may supersede an
+older incomplete one with `luau.snapshot.superseded`, but completion is based
+on unique byte coverage, not the sum of received chunk lengths: duplicate or
+overlapping chunks are ignored/idempotent and never advance completion early
+or corrupt the payload. A completed payload is applied only after its
+`mapConfigContentHash` matches the advertised content hash; mismatch emits
+`luau.snapshot.rejected` without applying. Reassembly state is bounded per
+kind (one active incomplete snapshot per kind) and reset on reconnect/new
+session. Good events: `luau.snapshot.received` + owner apply event
+(`luau.remote_project.received`, `luau.map_vote.received`, ...), with no
+`luau.snapshot.rejected`/`superseded` under normal late join or reconnect.
+Bad events: interleaved kinds dropping an incomplete snapshot, duplicate
+chunks causing early hash mismatch, or a late-joining/reconnecting client
+missing the client project snapshot.

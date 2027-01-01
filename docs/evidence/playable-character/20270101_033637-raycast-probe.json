@@ -1,0 +1,256 @@
+{
+  "run_id": "20270101_033637",
+  "game_generation": 1788,
+  "game_dll": "build/game/generation-1788/game-g1788.dll",
+  "game_dll_sha256": "3f3101cfb71a6547cf7ff75f0e08d6120ae5baf9770798e526895142588aa68a",
+  "playtest_host_process": "client-01 (Play Test listen host; server scripts log in host client journal)",
+  "playtest_port": 24567,
+  "client02_join_endpoint": "127.0.0.1:24567",
+  "project": "actor_raycast_probe_v1",
+  "source_project_copy_of": "game_authoring_actor_correctness_v1",
+  "probe_script_sha256": "c2ee2107462f2442b8b2fc9190772243b00db67178b27d1b784ef9dfead029ec",
+  "script_loaded": [
+    {
+      "t": 50.1288276,
+      "tick": 0,
+      "fields": {
+        "api_version": "1",
+        "bind": "world",
+        "context": "server",
+        "kind": "world",
+        "path": "scripts/attach_anim_script.luau",
+        "script_id": "attach_anim_script",
+        "source_hash": "c2ee2107462f2442b8b2fc9190772243b00db67178b27d1b784ef9dfead029ec",
+        "world_id": "actor_raycast_probe_v1"
+      }
+    }
+  ],
+  "combat_raycast_api_calls": [
+    {
+      "event": "creative.capability.called",
+      "t": 92.1112086,
+      "tick": 2508,
+      "fields": {
+        "aggregated": true,
+        "api_version": "1",
+        "args_digest": "",
+        "bind": "world",
+        "call_id": 343,
+        "calls": 3,
+        "capability": "combat.raycast",
+        "context": "server",
+        "duration_ms": 0.0,
+        "kind": "world",
+        "path": "scripts/attach_anim_script.luau",
+        "principal_id": "attach_anim_script",
+        "remote": false,
+        "result": "ok",
+        "script_id": "attach_anim_script",
+        "source_hash": "c2ee2107462f2442b8b2fc9190772243b00db67178b27d1b784ef9dfead029ec",
+        "tick": 2508,
+        "world_id": "actor_raycast_probe_v1"
+      }
+    },
+    {
+      "event": "luau.api.call",
+      "t": 92.1113592,
+      "tick": 2508,
+      "fields": {
+        "api": "combat.raycast",
+        "api_version": "1",
+        "bind": "world",
+        "calls": 3,
+        "context": "server",
+        "denied": 0,
+        "kind": "world",
+        "path": "scripts/attach_anim_script.luau",
+        "script_id": "attach_anim_script",
+        "source_hash": "c2ee2107462f2442b8b2fc9190772243b00db67178b27d1b784ef9dfead029ec",
+        "tick": 2508,
+        "world_id": "actor_raycast_probe_v1"
+      }
+    }
+  ],
+  "results": [
+    {
+      "t": 92.0788177,
+      "tick": 2506,
+      "wall_time": "2027-01-01T03:38:10.565Z",
+      "fields": {
+        "actor_hit_count": 0,
+        "actor_hits": {},
+        "all_actor_hit_count": 0,
+        "all_actor_hits": {},
+        "caster": 2,
+        "label": "ghost_hat_z2_10_collision_false",
+        "probe_z": 4.409999942779541,
+        "target": 1,
+        "target_x": 12.160820960998535,
+        "target_y": -12,
+        "target_yaw": -90,
+        "target_z": 2.309999942779541,
+        "world_distance": 0,
+        "world_hit": false
+      },
+      "script_id": "attach_anim_script",
+      "source_hash": "c2ee2107462f2442b8b2fc9190772243b00db67178b27d1b784ef9dfead029ec",
+      "world_id": "actor_raycast_probe_v1",
+      "session_id": 2624859647,
+      "seq": 44676
+    },
+    {
+      "t": 92.0833813,
+      "tick": 2506,
+      "wall_time": "2027-01-01T03:38:10.569Z",
+      "fields": {
+        "actor_hit_count": 1,
+        "actor_hits": [
+          {
+            "actor_id": 1,
+            "body_part": "torso",
+            "distance": 4.874999046325684
+          }
+        ],
+        "all_actor_hit_count": 1,
+        "all_actor_hits": [
+          {
+            "actor_id": 1,
+            "body_part": "torso",
+            "distance": 4.874999046325684
+          }
+        ],
+        "caster": 2,
+        "label": "antenna_z1_75_collision_true",
+        "probe_z": 4.059999942779541,
+        "target": 1,
+        "target_x": 12.160820960998535,
+        "target_y": -12,
+        "target_yaw": -90,
+        "target_z": 2.309999942779541,
+        "world_distance": 0,
+        "world_hit": false
+      },
+      "script_id": "attach_anim_script",
+      "source_hash": "c2ee2107462f2442b8b2fc9190772243b00db67178b27d1b784ef9dfead029ec",
+      "world_id": "actor_raycast_probe_v1",
+      "session_id": 2624859647,
+      "seq": 44706
+    },
+    {
+      "t": 92.0835399,
+      "tick": 2506,
+      "wall_time": "2027-01-01T03:38:10.569Z",
+      "fields": {
+        "actor_hit_count": 1,
+        "actor_hits": [
+          {
+            "actor_id": 1,
+            "body_part": "leftArm",
+            "distance": 4.099998474121094
+          }
+        ],
+        "all_actor_hit_count": 1,
+        "all_actor_hits": [
+          {
+            "actor_id": 1,
+            "body_part": "leftArm",
+            "distance": 4.099998474121094
+          }
+        ],
+        "caster": 2,
+        "label": "torso_z0_40_collision_true",
+        "probe_z": 2.709999942779541,
+        "target": 1,
+        "target_x": 12.160820960998535,
+        "target_y": -12,
+        "target_yaw": -90,
+        "target_z": 2.309999942779541,
+        "world_distance": 0,
+        "world_hit": false
+      },
+      "script_id": "attach_anim_script",
+      "source_hash": "c2ee2107462f2442b8b2fc9190772243b00db67178b27d1b784ef9dfead029ec",
+      "world_id": "actor_raycast_probe_v1",
+      "session_id": 2624859647,
+      "seq": 44708
+    }
+  ],
+  "geometry_checks": [
+    {
+      "label": "ghost_hat_z2_10_collision_false",
+      "probe_part": "ghost_hat",
+      "collision": false,
+      "world_center": [
+        12.160820960998535,
+        -12.0,
+        4.359999895095825
+      ],
+      "rotated_half": [
+        0.4000000059604645,
+        0.4000000059604645,
+        0.125
+      ],
+      "expected_hit_distance": 4.5999999940395355,
+      "observed_actor_hit_count": 0,
+      "observed_hits": {},
+      "world_hit": false
+    },
+    {
+      "label": "antenna_z1_75_collision_true",
+      "probe_part": "antenna",
+      "collision": true,
+      "world_center": [
+        12.160820960998535,
+        -12.0,
+        4.059999942779541
+      ],
+      "rotated_half": [
+        0.125,
+        0.125,
+        0.25
+      ],
+      "expected_hit_distance": 4.875,
+      "observed_actor_hit_count": 1,
+      "observed_hits": [
+        {
+          "actor_id": 1,
+          "body_part": "torso",
+          "distance": 4.874999046325684
+        }
+      ],
+      "world_hit": false
+    },
+    {
+      "label": "torso_z0_40_collision_true",
+      "probe_part": "torso",
+      "collision": true,
+      "world_center": [
+        12.160820960998535,
+        -12.0,
+        2.7099999487400055
+      ],
+      "rotated_half": [
+        0.5400000214576721,
+        0.34000000357627874,
+        0.6200000047683716
+      ],
+      "expected_hit_distance": 4.459999978542328,
+      "observed_actor_hit_count": 1,
+      "observed_hits": [
+        {
+          "actor_id": 1,
+          "body_part": "leftArm",
+          "distance": 4.099998474121094
+        }
+      ],
+      "world_hit": false
+    }
+  ],
+  "operator_report": "docs/evidence/playable-character/20270101_033637-operator.json",
+  "screenshots": [
+    "docs/evidence/playable-character/20270101_033637-open-probe-project.png",
+    "docs/evidence/playable-character/20270101_033637-start-playtest-host.png"
+  ],
+  "journal": "logs/2027-01-01/20270101_033637/client-01/events.jsonl",
+  "captured_utc": "2027-01-01T03:42:54Z"
+}

@@ -1,0 +1,895 @@
+{
+  "run_id": "20270101_050524",
+  "game_generation": 1790,
+  "build_attempt": "game-dll-20270101T042520049000Z-49373b",
+  "tdm_main_hash_fixed": "9d05d1a4487be3f4ac45f22ead3b27db65856741fab9e9ed64abead22bd2a2d3",
+  "baseline_client_hash": "b0670ca6e30789272f6d2e2a2fbe62ad7d7e022c24672f7653cee738f2f0a41f",
+  "edited_client_hash": "44068bee4d91eac9c51a9da4ce2b95e82e6c640ea3df57319523883257a7cff4",
+  "normal_menu_launch": {
+    "preset_selected": {
+      "wall_time": "2027-01-01T05:06:27.641Z",
+      "tick": 0,
+      "fields": {
+        "category": "Competitive++",
+        "map": "dust2cyberiav4",
+        "mode": "tdm",
+        "preset_id": "tdm_1",
+        "weapon_set_policy": "auto"
+      }
+    },
+    "launch_requested": {
+      "wall_time": "2027-01-01T05:06:29.476Z",
+      "tick": 3578,
+      "fields": {
+        "category": "Competitive++",
+        "map": "dust2cyberiav4",
+        "mode": "tdm",
+        "preset_id": "tdm_1",
+        "weapon_set_policy": "auto"
+      }
+    },
+    "gui_server_launch": {
+      "wall_time": "2027-01-01T05:06:29.486Z",
+      "tick": 0,
+      "fields": {
+        "client_events_jsonl": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_050524\\client-01\\events.jsonl",
+        "map": "dust2cyberiav4",
+        "mode": "tdm",
+        "requested_port": 1357,
+        "selected_port": 1357,
+        "server_events_jsonl": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_050524\\server-gui-43307791\\events.jsonl",
+        "server_instance_id": "server-gui-43307791",
+        "server_pid": 11652
+      }
+    },
+    "local_gameplay_ready": {
+      "wall_time": "2027-01-01T05:06:32.178Z",
+      "tick": 0,
+      "fields": {
+        "next_expected_event": "network.client.connect.requested",
+        "server_pid": 11652,
+        "startup_elapsed_ms": 2691
+      }
+    },
+    "client01_mode_active": {
+      "wall_time": "2027-01-01T05:16:16.886Z",
+      "tick": 33485,
+      "fields": {
+        "build_id": "2026-12-31T07:40:12.041170Z:d0284707dd94b823377769dcf112c5eb173de01b7491ebbfb2bc5f740dd4556c",
+        "duel_id": 6,
+        "map": "dust2cyberiav4",
+        "mode": "tdm",
+        "participant_count": 10,
+        "phase": 2,
+        "server_tick": 33485,
+        "source": "client_packet",
+        "stage": "active",
+        "state_version": 2078
+      }
+    },
+    "client02_join": {
+      "port": 1357,
+      "launch": {
+        "client_events_jsonl": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_050524\\client-01\\events.jsonl",
+        "map": "dust2cyberiav4",
+        "mode": "tdm",
+        "requested_port": 1357,
+        "selected_port": 1357,
+        "server_events_jsonl": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_050524\\server-gui-43307791\\events.jsonl",
+        "server_instance_id": "server-gui-43307791",
+        "server_pid": 11652
+      },
+      "join_request": "parallel-2866233fdec84c12",
+      "client02_active_event": {
+        "wall_time": "2027-01-01T05:06:08.640Z",
+        "fields": {
+          "build_id": "2026-12-31T07:40:12.041170Z:d0284707dd94b823377769dcf112c5eb173de01b7491ebbfb2bc5f740dd4556c",
+          "duel_id": 2,
+          "map": "dust2cyberiav4",
+          "mode": "tdm",
+          "participant_count": 11,
+          "phase": 2,
+          "server_tick": 1764,
+          "source": "client_packet",
+          "stage": "active",
+          "state_version": 224
+        }
+      }
+    },
+    "client01_active_after_launch": {
+      "wall_time": "2027-01-01T05:06:41.239Z",
+      "tick": 527,
+      "fields": {
+        "build_id": "2026-12-31T07:40:12.041170Z:d0284707dd94b823377769dcf112c5eb173de01b7491ebbfb2bc5f740dd4556c",
+        "duel_id": 2,
+        "map": "dust2cyberiav4",
+        "mode": "tdm",
+        "participant_count": 10,
+        "phase": 2,
+        "server_tick": 527,
+        "source": "client_packet",
+        "stage": "active",
+        "state_version": 16
+      }
+    },
+    "client02_join_command": {
+      "wall_time": "2027-01-01T05:06:56.292Z",
+      "tick": 2809,
+      "fields": {
+        "arguments": [
+          "127.0.0.1:1357"
+        ],
+        "client_tick": 2809,
+        "command": "agent.join",
+        "request_id": "parallel-2866233fdec84c12"
+      }
+    },
+    "client02_connected": {
+      "wall_time": "2027-01-01T05:06:56.330Z",
+      "tick": 3,
+      "fields": {
+        "active": true,
+        "connected": true,
+        "connection_attempt_id": 2,
+        "from": "Connecting",
+        "hud_room_code": "",
+        "join_request_sends": 0,
+        "last_heard_age_ms": 0,
+        "local_player_id": 2,
+        "reconnect_attempts": 0,
+        "required_map_id": "dust2cyberiav4",
+        "room_code": "",
+        "server_address": "127.0.0.1:1357",
+        "server_name": "",
+        "to": "Connected"
+      }
+    },
+    "client02_active_after_join": {
+      "wall_time": "2027-01-01T05:06:56.563Z",
+      "tick": 1446,
+      "fields": {
+        "build_id": "2026-12-31T07:40:12.041170Z:d0284707dd94b823377769dcf112c5eb173de01b7491ebbfb2bc5f740dd4556c",
+        "duel_id": 2,
+        "map": "dust2cyberiav4",
+        "mode": "tdm",
+        "participant_count": 11,
+        "phase": 2,
+        "server_tick": 1446,
+        "source": "client_packet",
+        "stage": "active",
+        "state_version": 170
+      }
+    }
+  },
+  "two_client_match": {
+    "client01_mode_active_count": 8,
+    "client02_mode_active_count": 8,
+    "hud_state_client01_count": 1745,
+    "hud_state_client02_count": 1678,
+    "scoreboard_client01": [
+      {
+        "wall_time": "2027-01-01T05:08:12.611Z",
+        "tick": 7766,
+        "fields": {
+          "open": true,
+          "phase": "active",
+          "round": 1,
+          "row_count": 11
+        }
+      },
+      {
+        "wall_time": "2027-01-01T05:08:25.051Z",
+        "tick": 8495,
+        "fields": {
+          "open": false,
+          "phase": "active",
+          "round": 1,
+          "row_count": 11
+        }
+      },
+      {
+        "wall_time": "2027-01-01T05:16:21.431Z",
+        "tick": 36483,
+        "fields": {
+          "open": true,
+          "phase": "active",
+          "round": 5,
+          "row_count": 10
+        }
+      },
+      {
+        "wall_time": "2027-01-01T05:16:42.983Z",
+        "tick": 37758,
+        "fields": {
+          "open": false,
+          "phase": "results",
+          "round": 5,
+          "row_count": 10
+        }
+      }
+    ],
+    "results_shown_client01": [
+      {
+        "wall_time": "2027-01-01T05:14:27.872Z",
+        "tick": 29852,
+        "fields": {
+          "blue_score": 30,
+          "goal": 30,
+          "match_over": true,
+          "red_score": 0,
+          "remaining_seconds": 5,
+          "round": 3,
+          "winner_team": 1,
+          "winner_text": "BLUE WINS"
+        }
+      },
+      {
+        "wall_time": "2027-01-01T05:16:00.470Z",
+        "tick": 35315,
+        "fields": {
+          "blue_score": 30,
+          "goal": 30,
+          "match_over": true,
+          "red_score": 13,
+          "remaining_seconds": 5,
+          "round": 4,
+          "winner_team": 1,
+          "winner_text": "BLUE WINS"
+        }
+      },
+      {
+        "wall_time": "2027-01-01T05:16:39.339Z",
+        "tick": 37539,
+        "fields": {
+          "blue_score": 30,
+          "goal": 30,
+          "match_over": true,
+          "red_score": 8,
+          "remaining_seconds": 5,
+          "round": 5,
+          "winner_team": 1,
+          "winner_text": "BLUE WINS"
+        }
+      },
+      {
+        "wall_time": "2027-01-01T05:20:31.790Z",
+        "tick": 51370,
+        "fields": {
+          "blue_score": 26,
+          "goal": 30,
+          "match_over": true,
+          "red_score": 12,
+          "remaining_seconds": 5,
+          "round": 6,
+          "winner_team": 1,
+          "winner_text": "BLUE WINS"
+        }
+      }
+    ],
+    "results_shown_client02": [
+      {
+        "wall_time": "2027-01-01T05:14:27.881Z",
+        "tick": 28716,
+        "fields": {
+          "blue_score": 30,
+          "goal": 30,
+          "match_over": true,
+          "red_score": 0,
+          "remaining_seconds": 5,
+          "round": 3,
+          "winner_team": 1,
+          "winner_text": "BLUE WINS"
+        }
+      },
+      {
+        "wall_time": "2027-01-01T05:16:00.654Z",
+        "tick": 34105,
+        "fields": {
+          "blue_score": 30,
+          "goal": 30,
+          "match_over": true,
+          "red_score": 13,
+          "remaining_seconds": 5,
+          "round": 4,
+          "winner_team": 1,
+          "winner_text": "BLUE WINS"
+        }
+      },
+      {
+        "wall_time": "2027-01-01T05:16:39.331Z",
+        "tick": 36271,
+        "fields": {
+          "blue_score": 30,
+          "goal": 30,
+          "match_over": true,
+          "red_score": 8,
+          "remaining_seconds": 5,
+          "round": 5,
+          "winner_team": 1,
+          "winner_text": "BLUE WINS"
+        }
+      },
+      {
+        "wall_time": "2027-01-01T05:20:31.796Z",
+        "tick": 49765,
+        "fields": {
+          "blue_score": 26,
+          "goal": 30,
+          "match_over": true,
+          "red_score": 12,
+          "remaining_seconds": 5,
+          "round": 6,
+          "winner_team": 1,
+          "winner_text": "BLUE WINS"
+        }
+      }
+    ]
+  },
+  "live_edit": {
+    "reloaded_client01": {
+      "wall_time": "2027-01-01T05:08:47.378Z",
+      "tick": 9830,
+      "fields": {
+        "api_version": "1",
+        "bind": "world",
+        "context": "client",
+        "from_hash": "b0670ca6e30789272f6d2e2a2fbe62ad7d7e022c24672f7653cee738f2f0a41f",
+        "kind": "world",
+        "path": "scripts/tdm-client.luau",
+        "reload_latency_ms": 0.0,
+        "script_id": "tdm-client",
+        "source_hash": "44068bee4d91eac9c51a9da4ce2b95e82e6c640ea3df57319523883257a7cff4",
+        "tick": 9830,
+        "to_hash": "44068bee4d91eac9c51a9da4ce2b95e82e6c640ea3df57319523883257a7cff4",
+        "world_id": "tdm-luau"
+      }
+    },
+    "reloaded_client02": {
+      "wall_time": "2027-01-01T05:08:47.355Z",
+      "tick": 9325,
+      "fields": {
+        "api_version": "1",
+        "bind": "world",
+        "context": "client",
+        "from_hash": "b0670ca6e30789272f6d2e2a2fbe62ad7d7e022c24672f7653cee738f2f0a41f",
+        "kind": "world",
+        "path": "scripts/tdm-client.luau",
+        "reload_latency_ms": 0.0,
+        "script_id": "tdm-client",
+        "source_hash": "44068bee4d91eac9c51a9da4ce2b95e82e6c640ea3df57319523883257a7cff4",
+        "tick": 9325,
+        "to_hash": "44068bee4d91eac9c51a9da4ce2b95e82e6c640ea3df57319523883257a7cff4",
+        "world_id": "tdm-luau"
+      }
+    },
+    "edited_title_hud_events_client01": 1467,
+    "edited_title_hud_events_client02": 1431,
+    "vote_open_notify_client01": {
+      "wall_time": "2027-01-01T05:20:44.780Z",
+      "tick": 52136,
+      "fields": {
+        "kind": "ui.notify",
+        "path": "scripts/tdm-client.luau",
+        "script_id": "tdm-client",
+        "source_hash": "44068bee4d91eac9c51a9da4ce2b95e82e6c640ea3df57319523883257a7cff4",
+        "text": "TDM vote open 4 maps",
+        "world_id": "tdm-luau"
+      }
+    },
+    "working_script_sha256": "44068bee4d91eac9c51a9da4ce2b95e82e6c640ea3df57319523883257a7cff4",
+    "baseline_script_sha256": "b0670ca6e30789272f6d2e2a2fbe62ad7d7e022c24672f7653cee738f2f0a41f",
+    "edited_line": "local HUD_TITLE = \"TEAM DEATHMATCH LIVE 1790\"",
+    "observed_reload_events": [
+      {
+        "wall_time": "2027-01-01T05:08:47.378Z",
+        "tick": 9830,
+        "fields": {
+          "api_version": "1",
+          "bind": "world",
+          "context": "client",
+          "from_hash": "b0670ca6e30789272f6d2e2a2fbe62ad7d7e022c24672f7653cee738f2f0a41f",
+          "kind": "world",
+          "path": "scripts/tdm-client.luau",
+          "reload_latency_ms": 0.0,
+          "script_id": "tdm-client",
+          "source_hash": "44068bee4d91eac9c51a9da4ce2b95e82e6c640ea3df57319523883257a7cff4",
+          "tick": 9830,
+          "to_hash": "44068bee4d91eac9c51a9da4ce2b95e82e6c640ea3df57319523883257a7cff4",
+          "world_id": "tdm-luau"
+        }
+      },
+      {
+        "wall_time": "2027-01-01T05:08:47.355Z",
+        "tick": 9325,
+        "fields": {
+          "api_version": "1",
+          "bind": "world",
+          "context": "client",
+          "from_hash": "b0670ca6e30789272f6d2e2a2fbe62ad7d7e022c24672f7653cee738f2f0a41f",
+          "kind": "world",
+          "path": "scripts/tdm-client.luau",
+          "reload_latency_ms": 0.0,
+          "script_id": "tdm-client",
+          "source_hash": "44068bee4d91eac9c51a9da4ce2b95e82e6c640ea3df57319523883257a7cff4",
+          "tick": 9325,
+          "to_hash": "44068bee4d91eac9c51a9da4ce2b95e82e6c640ea3df57319523883257a7cff4",
+          "world_id": "tdm-luau"
+        }
+      }
+    ],
+    "comment": "Live edit saved via worldproject script-save from client-01 terminal in isolated sandbox; both clients reloaded script 44068... and emitted 1467/1431 tdm.hud.state events titled TEAM DEATHMATCH LIVE 1790. Helper new_hash c499 was an in-memory LF-normalized digest; journal/logical project hash is 44068..."
+  },
+  "authored_project_map_picker_and_switch": {
+    "vote_opened_project_candidate": {
+      "wall_time": "2027-01-01T05:09:46.244Z",
+      "tick": 11627,
+      "fields": {
+        "candidates": [
+          "dust2cyberiav4",
+          "mimita-verticaltdm",
+          "funworld3",
+          "project:creator_tdm_map_proof_v1"
+        ],
+        "duration_seconds": 8.0,
+        "revision": 1
+      }
+    },
+    "client_vote_click": {
+      "wall_time": "2027-01-01T05:14:33.470Z",
+      "tick": 30188,
+      "fields": {
+        "app_id": "tdm-hud",
+        "frame": 67542,
+        "h": 36.0,
+        "input": "pointer",
+        "player_id": 0,
+        "script_id": "tdm-client",
+        "session_id": 0,
+        "text": "4. AUTHORED PROJECT: creator_tdm_map_proof_v1  [0 votes]",
+        "tick": 30188,
+        "w": 600.0,
+        "widget_id": "tdm_vote_4",
+        "x": 660.0,
+        "y": 516.0
+      }
+    },
+    "server_vote_cast": {
+      "wall_time": "2027-01-01T05:14:33.493Z",
+      "tick": 27700,
+      "fields": {
+        "map": "project:creator_tdm_map_proof_v1",
+        "player_id": 1,
+        "previous_map": "",
+        "revision": 40,
+        "total_votes": 1
+      }
+    },
+    "vote_result": {
+      "wall_time": "2027-01-01T05:14:41.981Z",
+      "tick": 28172,
+      "fields": {
+        "reason": "plurality",
+        "revision": 58,
+        "selected_map": "project:creator_tdm_map_proof_v1",
+        "total_votes": 1
+      }
+    },
+    "request_map": {
+      "wall_time": "2027-01-01T05:14:41.981Z",
+      "tick": 28173,
+      "fields": {
+        "accepted": true,
+        "disaster_id": "tdm",
+        "map": "project:creator_tdm_map_proof_v1",
+        "path": "scripts/tdm.luau",
+        "reason": "",
+        "round": 5,
+        "script_id": "tdm-main",
+        "seed": 2067,
+        "source_hash": "9d05d1a4487be3f4ac45f22ead3b27db65856741fab9e9ed64abead22bd2a2d3",
+        "world_id": "tdm-luau"
+      }
+    },
+    "map_swap_applied": {
+      "wall_time": "2027-01-01T05:14:43.974Z",
+      "tick": 28173,
+      "fields": {
+        "base_world": "arena1",
+        "map": "project:creator_tdm_map_proof_v1",
+        "map_version": 3,
+        "project_id": "creator_tdm_map_proof_v1",
+        "spawn_points": 3
+      }
+    },
+    "client01_active_project": {
+      "wall_time": "2027-01-01T05:14:44.865Z",
+      "tick": 28220,
+      "fields": {
+        "build_id": "2026-12-31T07:40:12.041170Z:d0284707dd94b823377769dcf112c5eb173de01b7491ebbfb2bc5f740dd4556c",
+        "duel_id": 5,
+        "map": "project:creator_tdm_map_proof_v1",
+        "mode": "tdm",
+        "participant_count": 10,
+        "phase": 2,
+        "server_tick": 28220,
+        "source": "client_packet",
+        "stage": "active",
+        "state_version": 2071
+      }
+    },
+    "client02_active_project": {
+      "wall_time": "2027-01-01T05:14:44.873Z",
+      "tick": 28220,
+      "fields": {
+        "build_id": "2026-12-31T07:40:12.041170Z:d0284707dd94b823377769dcf112c5eb173de01b7491ebbfb2bc5f740dd4556c",
+        "duel_id": 5,
+        "map": "project:creator_tdm_map_proof_v1",
+        "mode": "tdm",
+        "participant_count": 10,
+        "phase": 2,
+        "server_tick": 28220,
+        "source": "client_packet",
+        "stage": "active",
+        "state_version": 2071
+      }
+    },
+    "client01_hud_map_project_count": 191,
+    "client02_hud_map_project_count": 196,
+    "prior_zero_vote_rotation": {
+      "wall_time": "2027-01-01T05:16:52.469Z",
+      "tick": 35602,
+      "fields": {
+        "reason": "plurality",
+        "revision": 96,
+        "selected_map": "mimita-verticaltdm",
+        "total_votes": 0
+      }
+    },
+    "prior_swap": {
+      "wall_time": "2027-01-01T05:16:55.907Z",
+      "tick": 35603,
+      "fields": {
+        "base_world": "registered",
+        "map": "mimita-verticaltdm",
+        "map_version": 5,
+        "project_id": "",
+        "spawn_points": 2
+      }
+    },
+    "vote_watcher": {
+      "click": [
+        {
+          "category": "GUI",
+          "correlation_id": "tdm-client",
+          "event": "gui.button.clicked",
+          "event_id": "GUI_2303",
+          "fields": {
+            "app_id": "tdm-hud",
+            "frame": 67542,
+            "h": 36.0,
+            "input": "pointer",
+            "player_id": 0,
+            "script_id": "tdm-client",
+            "session_id": 0,
+            "text": "4. AUTHORED PROJECT: creator_tdm_map_proof_v1  [0 votes]",
+            "tick": 30188,
+            "w": 600.0,
+            "widget_id": "tdm_vote_4",
+            "x": 660.0,
+            "y": 516.0
+          },
+          "func": "emit",
+          "instance_id": "client-01",
+          "launch_id": "2027-01-01T05:05:24.461Z",
+          "level": "IMPORTANT",
+          "line": 141,
+          "pid": 10036,
+          "process": "client",
+          "reason": "clicked",
+          "run_id": "20270101_050524",
+          "source": "src/luau/luau-app-ui.cpp",
+          "t": 540.8778434,
+          "tick": 30188,
+          "wall_time": "2027-01-01T05:14:33.470Z",
+          "seq": 196326
+        }
+      ],
+      "server_vote_events": [
+        {
+          "category": "DUEL",
+          "correlation_id": "tdm",
+          "event": "luau.game.map_vote_opened",
+          "event_id": "DUEL_172",
+          "fields": {
+            "candidates": [
+              "dust2cyberiav4",
+              "mimita-verticaltdm",
+              "funworld3",
+              "project:creator_tdm_map_proof_v1"
+            ],
+            "duration_seconds": 8.0,
+            "revision": 39
+          },
+          "func": "serverGamemodeStartMapVote",
+          "instance_id": "server-gui-43307791",
+          "launch_id": "server-gui-43307791",
+          "level": "IMPORTANT",
+          "line": 14335,
+          "pid": 11652,
+          "process": "server",
+          "reason": "Luau opened an authoritative map vote",
+          "run_id": "20270101_050524",
+          "source": "src/network/server-gamemode.cpp",
+          "t": 483.3400659,
+          "tick": 27692,
+          "wall_time": "2027-01-01T05:14:33.319Z",
+          "seq": 522534
+        },
+        {
+          "category": "DUEL",
+          "correlation_id": "1",
+          "event": "luau.game.map_vote_cast",
+          "event_id": "DUEL_180",
+          "fields": {
+            "map": "project:creator_tdm_map_proof_v1",
+            "player_id": 1,
+            "previous_map": "",
+            "revision": 40,
+            "total_votes": 1
+          },
+          "func": "serverGamemodeRecordMapVote",
+          "instance_id": "server-gui-43307791",
+          "launch_id": "server-gui-43307791",
+          "level": "IMPORTANT",
+          "line": 14370,
+          "pid": 11652,
+          "process": "server",
+          "reason": "player map vote recorded",
+          "run_id": "20270101_050524",
+          "source": "src/network/server-gamemode.cpp",
+          "t": 483.5146218,
+          "tick": 27700,
+          "wall_time": "2027-01-01T05:14:33.493Z",
+          "seq": 522782
+        },
+        {
+          "category": "DUEL",
+          "correlation_id": "tdm",
+          "event": "luau.game.map_vote_result",
+          "event_id": "DUEL_193",
+          "fields": {
+            "reason": "plurality",
+            "revision": 58,
+            "selected_map": "project:creator_tdm_map_proof_v1",
+            "total_votes": 1
+          },
+          "func": "serverGamemodeFinishMapVote",
+          "instance_id": "server-gui-43307791",
+          "launch_id": "server-gui-43307791",
+          "level": "IMPORTANT",
+          "line": 14403,
+          "pid": 11652,
+          "process": "server",
+          "reason": "Luau closed the map vote with an authoritative selected map",
+          "run_id": "20270101_050524",
+          "source": "src/network/server-gamemode.cpp",
+          "t": 492.0021182,
+          "tick": 28172,
+          "wall_time": "2027-01-01T05:14:41.981Z",
+          "seq": 529808
+        },
+        {
+          "category": "WORLD",
+          "correlation_id": "tdm-luau",
+          "event": "luau.game.request_map",
+          "event_id": "WORLD_43121",
+          "fields": {
+            "accepted": true,
+            "disaster_id": "tdm",
+            "map": "project:creator_tdm_map_proof_v1",
+            "path": "scripts/tdm.luau",
+            "reason": "",
+            "round": 5,
+            "script_id": "tdm-main",
+            "seed": 2067,
+            "source_hash": "9d05d1a4487be3f4ac45f22ead3b27db65856741fab9e9ed64abead22bd2a2d3",
+            "world_id": "tdm-luau"
+          },
+          "func": "emitEvent",
+          "instance_id": "server-gui-43307791",
+          "launch_id": "server-gui-43307791",
+          "level": "IMPORTANT",
+          "line": 930,
+          "pid": 11652,
+          "process": "server",
+          "reason": "effect",
+          "run_id": "20270101_050524",
+          "source": "src/luau/luau-script-host.cpp",
+          "t": 492.0022037,
+          "tick": 28173,
+          "wall_time": "2027-01-01T05:14:41.981Z",
+          "seq": 529810
+        },
+        {
+          "category": "DUEL",
+          "correlation_id": "project:creator_tdm_map_proof_v1",
+          "event": "map.swap.applied",
+          "event_id": "DUEL_195",
+          "fields": {
+            "base_world": "arena1",
+            "map": "project:creator_tdm_map_proof_v1",
+            "map_version": 3,
+            "project_id": "creator_tdm_map_proof_v1",
+            "spawn_points": 3
+          },
+          "func": "reloadGamemodeMap",
+          "instance_id": "server-gui-43307791",
+          "launch_id": "server-gui-43307791",
+          "level": "IMPORTANT",
+          "line": 4753,
+          "pid": 11652,
+          "process": "server",
+          "reason": "authoritative map swap committed",
+          "run_id": "20270101_050524",
+          "source": "src/network/server-gamemode.cpp",
+          "t": 493.9954353,
+          "tick": 28173,
+          "wall_time": "2027-01-01T05:14:43.974Z",
+          "seq": 529858
+        }
+      ],
+      "active_events": [
+        {
+          "client": "client-01",
+          "wall_time": "2027-01-01T05:14:44.865Z",
+          "fields": {
+            "build_id": "2026-12-31T07:40:12.041170Z:d0284707dd94b823377769dcf112c5eb173de01b7491ebbfb2bc5f740dd4556c",
+            "duel_id": 5,
+            "map": "project:creator_tdm_map_proof_v1",
+            "mode": "tdm",
+            "participant_count": 10,
+            "phase": 2,
+            "server_tick": 28220,
+            "source": "client_packet",
+            "stage": "active",
+            "state_version": 2071
+          }
+        },
+        {
+          "client": "client-02",
+          "wall_time": "2027-01-01T05:14:44.873Z",
+          "fields": {
+            "build_id": "2026-12-31T07:40:12.041170Z:d0284707dd94b823377769dcf112c5eb173de01b7491ebbfb2bc5f740dd4556c",
+            "duel_id": 5,
+            "map": "project:creator_tdm_map_proof_v1",
+            "mode": "tdm",
+            "participant_count": 10,
+            "phase": 2,
+            "server_tick": 28220,
+            "source": "client_packet",
+            "stage": "active",
+            "state_version": 2071
+          }
+        }
+      ]
+    }
+  },
+  "failure_events": {
+    "client01_script_failed": 0,
+    "client02_script_failed": 0,
+    "client01_api_denied": 0,
+    "client02_api_denied": 0,
+    "crashes_dir": []
+  },
+  "results_watcher": {
+    "run_id": "20270101_050524",
+    "started_utc": "2027-01-01T05:17:40.091Z",
+    "finished_utc": "2027-01-01T05:20:34.738Z",
+    "verdict": "results_captured",
+    "client01_event": {
+      "wall_time": "2027-01-01T05:20:31.790Z",
+      "tick": 51370,
+      "fields": {
+        "api_version": "1",
+        "bind": "world",
+        "context": "client",
+        "fields": {
+          "blue_score": 26,
+          "goal": 30,
+          "match_over": true,
+          "red_score": 12,
+          "remaining_seconds": 5,
+          "round": 6,
+          "winner_team": 1,
+          "winner_text": "BLUE WINS"
+        },
+        "kind": "world",
+        "name": "tdm.results.shown",
+        "path": "scripts/tdm-client.luau",
+        "producer": "luau_script",
+        "script_id": "tdm-client",
+        "session_id": 1056583363,
+        "source_hash": "44068bee4d91eac9c51a9da4ce2b95e82e6c640ea3df57319523883257a7cff4",
+        "tick": 51370,
+        "world_id": "tdm-luau"
+      }
+    },
+    "client02_events": [
+      {
+        "wall_time": "2027-01-01T05:20:31.796Z",
+        "fields": {
+          "api_version": "1",
+          "bind": "world",
+          "context": "client",
+          "fields": {
+            "blue_score": 26,
+            "goal": 30,
+            "match_over": true,
+            "red_score": 12,
+            "remaining_seconds": 5,
+            "round": 6,
+            "winner_team": 1,
+            "winner_text": "BLUE WINS"
+          },
+          "kind": "world",
+          "name": "tdm.results.shown",
+          "path": "scripts/tdm-client.luau",
+          "producer": "luau_script",
+          "script_id": "tdm-client",
+          "session_id": 1056583363,
+          "source_hash": "44068bee4d91eac9c51a9da4ce2b95e82e6c640ea3df57319523883257a7cff4",
+          "tick": 49765,
+          "world_id": "tdm-luau"
+        }
+      }
+    ],
+    "frames": [
+      {
+        "client": "client-01",
+        "path": "logs/2027-01-01/20270101_050524/client-01/screenshots/tdm_results_both-frame_00.png"
+      },
+      {
+        "client": "client-02",
+        "path": "logs/2027-01-01/20270101_050524/client-02/screenshots/tdm_results_both-frame_00.png"
+      },
+      {
+        "client": "client-01",
+        "path": "logs/2027-01-01/20270101_050524/client-01/screenshots/tdm_results_both-frame_01.png"
+      },
+      {
+        "client": "client-02",
+        "path": "logs/2027-01-01/20270101_050524/client-02/screenshots/tdm_results_both-frame_01.png"
+      },
+      {
+        "client": "client-01",
+        "path": "logs/2027-01-01/20270101_050524/client-01/screenshots/tdm_results_both-frame_02.png"
+      },
+      {
+        "client": "client-02",
+        "path": "logs/2027-01-01/20270101_050524/client-02/screenshots/tdm_results_both-frame_02.png"
+      },
+      {
+        "client": "client-01",
+        "path": "logs/2027-01-01/20270101_050524/client-01/screenshots/tdm_results_both-frame_03.png"
+      },
+      {
+        "client": "client-02",
+        "path": "logs/2027-01-01/20270101_050524/client-02/screenshots/tdm_results_both-frame_03.png"
+      },
+      {
+        "client": "client-01",
+        "path": "logs/2027-01-01/20270101_050524/client-01/screenshots/tdm_results_both-frame_04.png"
+      },
+      {
+        "client": "client-02",
+        "path": "logs/2027-01-01/20270101_050524/client-02/screenshots/tdm_results_both-frame_04.png"
+      }
+    ]
+  },
+  "operator_summary": {
+    "step_count": 17,
+    "evidenced": 17,
+    "failed": 0,
+    "first_failure": null
+  }
+}

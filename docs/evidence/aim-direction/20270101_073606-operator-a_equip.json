@@ -1,0 +1,309 @@
+{
+  "schema_version": 1,
+  "kind": "agent_operator_report",
+  "updated_utc": "2027-01-01T07:36:37.029049Z",
+  "run_id": "20270101_073606",
+  "owner": "mimita-continuation",
+  "status": "complete",
+  "current": {
+    "id": "",
+    "status": "complete"
+  },
+  "steps": [
+    {
+      "id": "equip_weapon",
+      "command": "equipweapon revolver",
+      "client": "client-01",
+      "verdict": "evidenced",
+      "first_missing_stage": "",
+      "failure_reason": "",
+      "attempts": [
+        {
+          "attempt": 1,
+          "command_result": {
+            "ok": true,
+            "command": "equipweapon revolver",
+            "seconds": 0.015,
+            "result": {
+              "request_id": "parallel-46d95d65b3224451",
+              "queue_path": "C:\\mimita-v9\\.dev\\agent-command-20270101_073606-client-01.jsonl"
+            },
+            "request_id": "parallel-46d95d65b3224451"
+          },
+          "packet_step": {
+            "id": "equip_weapon",
+            "command": "equipweapon revolver",
+            "action": "equipweapon",
+            "correlation_id": "parallel-46d95d65b3224451",
+            "required": [
+              "requested",
+              "delivered",
+              "consumed",
+              "visible"
+            ],
+            "stages": {
+              "requested": {
+                "status": "present",
+                "event_count": 1,
+                "evidence": [
+                  {
+                    "event": "dev-loop.command.delivered",
+                    "event_id": "GENERAL_143",
+                    "instance": "client-01",
+                    "tick": 0,
+                    "client_tick": null,
+                    "journal": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_073606\\client-01\\events.jsonl",
+                    "line": 622,
+                    "fields": {
+                      "command": "equipweapon revolver"
+                    }
+                  }
+                ]
+              },
+              "delivered": {
+                "status": "present",
+                "event_count": 1,
+                "evidence": [
+                  {
+                    "event": "terminal.command.resolved",
+                    "event_id": "GENERAL_145",
+                    "instance": "client-01",
+                    "tick": 94,
+                    "client_tick": 94,
+                    "journal": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_073606\\client-01\\events.jsonl",
+                    "line": 624,
+                    "fields": {
+                      "command": "equipweapon"
+                    }
+                  }
+                ]
+              },
+              "consumed": {
+                "status": "present",
+                "event_count": 1,
+                "evidence": [
+                  {
+                    "event": "weapon.equip.command_accepted",
+                    "event_id": "WEAPONS_23",
+                    "instance": "client-01",
+                    "tick": 231,
+                    "client_tick": null,
+                    "journal": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_073606\\client-01\\events.jsonl",
+                    "line": 625,
+                    "fields": {
+                      "command": "equipweapon"
+                    }
+                  }
+                ]
+              },
+              "state_changed": {
+                "status": "unchecked",
+                "event_count": 0,
+                "evidence": []
+              },
+              "visible": {
+                "status": "present",
+                "event_count": 1,
+                "evidence": [
+                  {
+                    "event": "agent.screenshot.captured",
+                    "event_id": "",
+                    "instance": "client-01",
+                    "tick": 262,
+                    "client_tick": null,
+                    "journal": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_073606\\client-01\\events.jsonl",
+                    "line": 0,
+                    "fields": {}
+                  }
+                ]
+              },
+              "persisted": {
+                "status": "unchecked",
+                "event_count": 0,
+                "evidence": []
+              }
+            },
+            "first_missing_stage": "",
+            "verdict": "evidenced",
+            "failure_reason": "",
+            "visible_events": [
+              {
+                "event": "agent.screenshot.captured",
+                "event_id": "",
+                "instance": "client-01",
+                "tick": 262,
+                "client_tick": null,
+                "journal": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_073606\\client-01\\events.jsonl",
+                "line": 0,
+                "fields": {}
+              }
+            ]
+          },
+          "image": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_073606\\client-01\\screenshots\\equip_weapon-equip_weapon.png",
+          "images": [
+            "C:\\mimita-v9\\logs\\2027-01-01\\20270101_073606\\client-01\\screenshots\\equip_weapon-equip_weapon.png"
+          ],
+          "frames": [],
+          "wait": {
+            "met": true
+          }
+        }
+      ],
+      "image": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_073606\\client-01\\screenshots\\equip_weapon-equip_weapon.png",
+      "images": [
+        "C:\\mimita-v9\\logs\\2027-01-01\\20270101_073606\\client-01\\screenshots\\equip_weapon-equip_weapon.png"
+      ]
+    }
+  ],
+  "packet_summary": {
+    "step_count": 1,
+    "evidenced": 1,
+    "failed": 0,
+    "first_failure": null
+  },
+  "packet": {
+    "schema_version": 1,
+    "kind": "agent_evidence_packet",
+    "generated_utc": "2027-01-01T07:36:37.029049Z",
+    "run_id": "20270101_073606",
+    "run_dir": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_073606",
+    "run_status": "online",
+    "build": {
+      "game_generation": 1791,
+      "game_dll_sha256": "4ec8c0f60c9f1f95d23235c3612ae609777888a28bd394534e2a79ae3be59f95",
+      "executable_sha256": "d0284707dd94b823377769dcf112c5eb173de01b7491ebbfb2bc5f740dd4556c",
+      "build_id": "2026-12-31T07:40:12.041170Z:d0284707dd94b823377769dcf112c5eb173de01b7491ebbfb2bc5f740dd4556c"
+    },
+    "instances": [
+      {
+        "instance_id": "server-01",
+        "role": "server",
+        "pid": 20948,
+        "journal_path": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_073606\\server-01\\events.jsonl"
+      },
+      {
+        "instance_id": "client-01",
+        "role": "client",
+        "pid": 26712,
+        "journal_path": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_073606\\client-01\\events.jsonl"
+      }
+    ],
+    "steps": [
+      {
+        "id": "equip_weapon",
+        "command": "equipweapon revolver",
+        "action": "equipweapon",
+        "correlation_id": "parallel-46d95d65b3224451",
+        "required": [
+          "requested",
+          "delivered",
+          "consumed",
+          "visible"
+        ],
+        "stages": {
+          "requested": {
+            "status": "present",
+            "event_count": 1,
+            "evidence": [
+              {
+                "event": "dev-loop.command.delivered",
+                "event_id": "GENERAL_143",
+                "instance": "client-01",
+                "tick": 0,
+                "client_tick": null,
+                "journal": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_073606\\client-01\\events.jsonl",
+                "line": 622,
+                "fields": {
+                  "command": "equipweapon revolver"
+                }
+              }
+            ]
+          },
+          "delivered": {
+            "status": "present",
+            "event_count": 1,
+            "evidence": [
+              {
+                "event": "terminal.command.resolved",
+                "event_id": "GENERAL_145",
+                "instance": "client-01",
+                "tick": 94,
+                "client_tick": 94,
+                "journal": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_073606\\client-01\\events.jsonl",
+                "line": 624,
+                "fields": {
+                  "command": "equipweapon"
+                }
+              }
+            ]
+          },
+          "consumed": {
+            "status": "present",
+            "event_count": 1,
+            "evidence": [
+              {
+                "event": "weapon.equip.command_accepted",
+                "event_id": "WEAPONS_23",
+                "instance": "client-01",
+                "tick": 231,
+                "client_tick": null,
+                "journal": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_073606\\client-01\\events.jsonl",
+                "line": 625,
+                "fields": {
+                  "command": "equipweapon"
+                }
+              }
+            ]
+          },
+          "state_changed": {
+            "status": "unchecked",
+            "event_count": 0,
+            "evidence": []
+          },
+          "visible": {
+            "status": "present",
+            "event_count": 1,
+            "evidence": [
+              {
+                "event": "agent.screenshot.captured",
+                "event_id": "",
+                "instance": "client-01",
+                "tick": 262,
+                "client_tick": null,
+                "journal": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_073606\\client-01\\events.jsonl",
+                "line": 0,
+                "fields": {}
+              }
+            ]
+          },
+          "persisted": {
+            "status": "unchecked",
+            "event_count": 0,
+            "evidence": []
+          }
+        },
+        "first_missing_stage": "",
+        "verdict": "evidenced",
+        "failure_reason": "",
+        "visible_events": [
+          {
+            "event": "agent.screenshot.captured",
+            "event_id": "",
+            "instance": "client-01",
+            "tick": 262,
+            "client_tick": null,
+            "journal": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_073606\\client-01\\events.jsonl",
+            "line": 0,
+            "fields": {}
+          }
+        ]
+      }
+    ],
+    "summary": {
+      "step_count": 1,
+      "evidenced": 1,
+      "failed": 0,
+      "first_failure": null
+    }
+  }
+}

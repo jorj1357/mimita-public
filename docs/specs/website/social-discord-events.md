@@ -27,7 +27,13 @@ by the release publisher.
 
 ## Decision log
 
-2027-01-01, context codex-social-events-20270101-user-1. Reuse the website
+2027-01-01, context ctx-7d2c77df9be0, issue-7806d96938fd. Reuse the website
 for Discord delivery and ClipForge's verified publication status. The creator
 wants daily clips and announcements across platforms. Platform-native events
 require a separate authorized producer and are not inferred from schedules.
+
+The Twitch worker queries the configured login through Helix once per minute
+using an app access token. It submits only live streams matching that login.
+Token or API failures leave delivery state unchanged for the next poll.
+Instagram and TikTok confirmations come from the ClipForge publisher.
+The website accepts signed producer events for other authorized integrations.

@@ -5,6 +5,8 @@ processes, manifest, command queues, and per-process journals. This module
 never builds and never starts another dev-loop daemon.
 """
 
+# R-AGENT-RUN-RELEASE-01 binds and releases session-owned runs.
+
 from __future__ import annotations
 
 import datetime
@@ -15,11 +17,13 @@ import json
 import os
 import re
 import shutil
+import sqlite3
 import subprocess
 import threading
 import time
 import uuid
 from collections import deque
+from contextlib import closing
 from pathlib import Path
 
 from devscripts.dev_loop.instances import (
@@ -42,6 +46,43 @@ _PROCESS_OUTPUT_SECRET = re.compile(
     r"room[_ -]?code|server[_ -]?code)\b\s*[:=]\s*)"
     r"(\"[^\"]*\"|'[^']*'|[^\s,;]+)"
 )
+
+
+def active_owner_session(agent: str) -> str:
+    """Read the active work session without opening or modifying the brain."""
+    if not agent:
+        return ""
+    root = Path(os.environ.get("MIMITA_COORD_ROOT") or DEV_ROOT / "agent-coord")
+    database = root / "brain.db"
+    if not database.is_file():
+        return ""
+    try:
+        with closing(sqlite3.connect(database.resolve().as_uri() + "?mode=ro",
+                                     uri=True, timeout=2.0)) as connection:
+            row = connection.execute(
+                "SELECT session_id FROM work_sessions WHERE agent=? AND state='active' "
+                "ORDER BY started_utc DESC LIMIT 1", (agent,)).fetchone()
+            return str(row[0]) if row else ""
+    except sqlite3.Error:
+        return ""
+
+
+def session_run_ids(agent: str, session_id: str) -> list[str]:
+    """Find only managed runs explicitly bound to this completed session."""
+    if not agent or not session_id:
+        return []
+    result = []
+    for path in (ROOT / "logs").glob("*/*/run.json"):
+        manifest = _read_json(path)
+        if (manifest.get("test_run_kind") == "parallel_agent_test"
+                and manifest.get("checkout_root") == str(ROOT)
+                and manifest.get("agent") == agent
+                and manifest.get("owner_session") == session_id
+                and not manifest.get("retain_until_stopped", False)
+                and manifest.get("status") in ("starting", "online", "stop_partial")
+                and manifest.get("run_id") == path.parent.name):
+            result.append(str(manifest["run_id"]))
+    return sorted(result)
 
 
 class ParallelRunStartupError(RuntimeError):
@@ -737,6 +778,7 @@ def start_parallel_run(profile_name: str, launch_mode_id: str,
                        scenario_initial_state: dict | None = None,
                        agent: str = "", visible: bool = True,
                        scenario_id: str = "",
+                       retain_until_stopped: bool = False,
                        perf_report_mode: int = 2) -> dict:
     """Start a fresh, isolated server/client pair from a pinned artifact.
 
@@ -841,6 +883,8 @@ def start_parallel_run(profile_name: str, launch_mode_id: str,
         "launch_mode": str(launch_mode_id), "map": map_name,
         "mode": mode.get("name", launch_mode_id), "status": "starting",
         "agent": agent, "purpose": scenario_id or profile_name,
+        "owner_session": active_owner_session(agent),
+        "retain_until_stopped": bool(retain_until_stopped),
         "presentation_policy": "dashboard",
         "visible": bool(visible),
         "launch_visibility": "visible" if visible else "headless",
@@ -1366,9 +1410,12 @@ def queue_parallel_command(run_id: str, client_id: str, command: str) -> dict:
             "queue_path": str(queue_path), "client_pid": row.get("pid")}
 
 
-def stop_parallel_run(run_id: str, process_identity) -> dict:
+def stop_parallel_run(run_id: str, process_identity, *, owner_session: str = "") -> dict:
     layout = _run_layout(run_id)
     manifest = read_run_manifest(layout)
+    if owner_session and (manifest.get("owner_session") != owner_session
+                          or manifest.get("retain_until_stopped", False)):
+        raise RuntimeError("test run is not released by this owner session")
     stopped = []
     failures = []
     expected_exe = str((manifest.get("build_identity") or {}).get("executable") or "")
@@ -1409,7 +1456,9 @@ def stop_parallel_run(run_id: str, process_identity) -> dict:
     manifest["status"] = "stopped" if not failures else "stop_partial"
     write_run_manifest(layout, manifest)
     _append_event(layout, "dev-loop.parallel-run.stopped",
-                  {"stopped_pids": stopped, "failures": failures},
+                  {"stopped_pids": stopped, "failures": failures,
+                   "owner_session": owner_session},
+                  "owner work session ended" if owner_session else
                   "explicit stop scoped to the isolated test run")
     return {"run_id": run_id, "status": manifest["status"],
             "stopped_pids": stopped, "failures": failures,

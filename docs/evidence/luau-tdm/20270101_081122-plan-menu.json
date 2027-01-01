@@ -1,0 +1,87 @@
+{
+  "schema_version": 1,
+  "id": "tdm_final_menu_v1",
+  "description": "Final integrated TDM default-timing two-client acceptance via autonomous operator",
+  "steps": [
+    {
+      "id": "tdm_menu_observe",
+      "command": "agent.gui_scan",
+      "visible": true,
+      "screenshot_name": "tdm_main_menu",
+      "timeout_seconds": 15
+    },
+    {
+      "id": "tdm_menu_play",
+      "command": "agent.mouse_click 350 406 left",
+      "visible": true,
+      "screenshot_name": "tdm_after_play_click",
+      "record_frames": 3,
+      "record_interval_seconds": 0.3,
+      "timeout_seconds": 15
+    },
+    {
+      "id": "tdm_play_menu_observe",
+      "command": "agent.gui_scan",
+      "visible": true,
+      "screenshot_name": "tdm_play_menu",
+      "timeout_seconds": 15
+    },
+    {
+      "id": "tdm_community_click",
+      "command": "agent.mouse_click 517 490 left",
+      "visible": true,
+      "screenshot_name": "tdm_community_menu",
+      "record_frames": 4,
+      "record_interval_seconds": 0.3,
+      "timeout_seconds": 15
+    },
+    {
+      "id": "tdm_preset_category_open",
+      "command": "agent.mouse_click 811 270 left",
+      "visible": true,
+      "screenshot_name": "tdm_category_open",
+      "record_frames": 2,
+      "record_interval_seconds": 0.3,
+      "timeout_seconds": 15
+    },
+    {
+      "id": "tdm_preset_category_competitive",
+      "command": "agent.mouse_click 811 348 left",
+      "visible": true,
+      "screenshot_name": "tdm_category_competitive_plus",
+      "record_frames": 2,
+      "record_interval_seconds": 0.3,
+      "timeout_seconds": 15
+    },
+    {
+      "id": "tdm_preset_dropdown_open",
+      "command": "agent.mouse_click 811 316 left",
+      "visible": true,
+      "screenshot_name": "tdm_preset_open",
+      "record_frames": 2,
+      "record_interval_seconds": 0.3,
+      "timeout_seconds": 15
+    },
+    {
+      "id": "tdm_preset_select_tdm",
+      "command": "agent.mouse_click 811 445 left",
+      "visible": true,
+      "screenshot_name": "tdm_preset_selected",
+      "record_frames": 2,
+      "record_interval_seconds": 0.3,
+      "timeout_seconds": 15
+    },
+    {
+      "id": "tdm_preset_launch",
+      "command": "agent.mouse_click 752 412 left",
+      "expect": {
+        "state_changed": [
+          "community.preset.launch_requested"
+        ]
+      },
+      "visible": true,
+      "screenshot_name": "tdm_preset_launched",
+      "timeout_seconds": 20
+    }
+  ]
+}

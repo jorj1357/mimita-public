@@ -1,0 +1,10 @@
+{
+  "schema_version": 1,
+  "id": "tdm_integrated_proof_v2",
+  "description": "Integrated two-client TDM observation during active round after round timeout and map vote: synchronized screenshots and frames.",
+  "steps": [
+    {"id":"tdm_both_clients_view_b","client":"client-01","command":"agent.input look 0 0","visible":true,"visible_clients":["client-01","client-02"],"screenshot_name":"tdm_both_clients_b","record_frames":10,"record_interval_seconds":0.35,"record_clients":["client-01","client-02"],"timeout_seconds":10},
+    {"id":"tdm_client_b_view_b","client":"client-02","command":"agent.input look 0 0","visible":true,"screenshot_name":"tdm_client_b_b","timeout_seconds":10},
+    {"id":"tdm_host_view_b","client":"client-01","command":"agent.input look 0 0","visible":true,"screenshot_name":"tdm_host_b","timeout_seconds":10}
+  ]
+}

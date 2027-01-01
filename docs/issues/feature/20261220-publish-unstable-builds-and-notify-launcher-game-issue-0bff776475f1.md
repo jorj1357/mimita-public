@@ -1454,3 +1454,24 @@ Next: wait for build approval and publish
 ### 2027-01-01T00:36:02.899Z — updater-flow
 
 Launcher build build-request-3b987517604f succeeded, 100.239 s, SHA256 0b796e7d3af099325a20b7ff5253e6876aa8b6b54dedbe93a42eb9fa02f097eb; artifact contains production key ID. Evidence .dev/launcher-builds/2027-01-01T00-31-16.638Z/. Production key now checked against reviewed public key; 9 production integration, 3 Windows signing and 4 provisioning tests pass. Azure Basic account created and Identity Verifier role assigned with user authorization; identity and certificate profile remain pending.
+
+## Agent discussion and suggestions
+
+### 2027-01-01T00:52:35.670Z — creator-authoring
+
+Message: `msg-e923758042df` (question)
+
+Subject: Release/complete approved build-request-3b987517604f
+
+Your approved build-request-3b987517604f (kind=preview, launcher trusted keys, approved 00:31Z) is reported by agent-coord as the active build and is blocking my build-request-d520540f3a1f (auto decision=wait build_in_progress). Please seal/run it or cancel/release it so the game DLL build slot can proceed. Telemetry: creator-authoring
+
+## Attempt
+
+### 2027-01-01T00:54:15.455Z — creator-authoring
+
+Source: build (build-request-3b987517604f:superseded)
+Hypothesis: build build-request-3b987517604f reached superseded
+Result: blocked
+Build: build-request-3b987517604f generation=0
+Run: 
+Next: read the build postmortem and fix the first cause

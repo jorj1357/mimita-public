@@ -1,0 +1,384 @@
+{
+  "issue": "isolated test run generation pinning broken; client-02 omits MIMITA_GAME_DLL/MIMITA_GAME_READY",
+  "runs": {
+    "20270101_065944": {
+      "run_manifest_game_generation": 1790,
+      "private_game_ready_generation": 1791,
+      "events": {
+        "server-01": [
+          {
+            "wall_time": "2027-01-01T06:59:45.216Z",
+            "event": "run.started",
+            "fields": {
+              "game_generation": 1790,
+              "game_dll": "C:\\mimita-v9\\build\\game\\generation-1790\\game-g1790.dll",
+              "path": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_065944\\server-01\\events.jsonl"
+            }
+          },
+          {
+            "wall_time": "2027-01-01T07:00:07.055Z",
+            "event": "game.generation.swap_begin",
+            "fields": {
+              "generation": 1791,
+              "old_generation": 1790,
+              "dll": "build\\game\\generation-1791\\game-g1791.dll"
+            }
+          },
+          {
+            "wall_time": "2027-01-01T07:00:07.220Z",
+            "event": "game.generation.candidate_loaded",
+            "fields": {
+              "generation": 1791,
+              "old_generation": 1790,
+              "dll": "build\\game\\generation-1791\\game-g1791.dll"
+            }
+          },
+          {
+            "wall_time": "2027-01-01T07:00:07.221Z",
+            "event": "game.generation.old_shutdown",
+            "fields": {
+              "generation": 1791,
+              "old_generation": 1790
+            }
+          },
+          {
+            "wall_time": "2027-01-01T07:00:08.283Z",
+            "event": "luau.script.loaded",
+            "fields": {
+              "script_id": "main",
+              "world_id": "tdm-luau",
+              "path": "scripts/main.luau"
+            }
+          },
+          {
+            "wall_time": "2027-01-01T07:00:08.283Z",
+            "event": "luau.script.loaded",
+            "fields": {
+              "script_id": "tdm-main",
+              "world_id": "tdm-luau",
+              "path": "scripts/tdm.luau"
+            }
+          },
+          {
+            "wall_time": "2027-01-01T07:02:24.048Z",
+            "event": "luau.script.loaded",
+            "fields": {
+              "script_id": "attach_anim_script",
+              "world_id": "tdm-luau",
+              "path": "scripts/attach_anim_script.luau"
+            }
+          },
+          {
+            "wall_time": "2027-01-01T07:02:24.048Z",
+            "event": "luau.script.loaded",
+            "fields": {
+              "script_id": "attach_tool_script_server",
+              "world_id": "tdm-luau",
+              "path": "scripts/attach_tool_script_server.luau"
+            }
+          }
+        ],
+        "client-01": [
+          {
+            "wall_time": "2027-01-01T07:00:07.841Z",
+            "event": "run.started",
+            "fields": {
+              "game_generation": 1790,
+              "game_dll": "C:\\mimita-v9\\build\\game\\generation-1790\\game-g1790.dll",
+              "path": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_065944\\client-01\\events.jsonl"
+            }
+          },
+          {
+            "wall_time": "2027-01-01T07:00:25.070Z",
+            "event": "game.generation.swap_begin",
+            "fields": {
+              "generation": 1791,
+              "old_generation": 1790,
+              "dll": "build\\game\\generation-1791\\game-g1791.dll"
+            }
+          },
+          {
+            "wall_time": "2027-01-01T07:00:25.132Z",
+            "event": "game.generation.candidate_loaded",
+            "fields": {
+              "generation": 1791,
+              "old_generation": 1790,
+              "dll": "build\\game\\generation-1791\\game-g1791.dll"
+            }
+          },
+          {
+            "wall_time": "2027-01-01T07:00:25.133Z",
+            "event": "game.generation.old_shutdown",
+            "fields": {
+              "generation": 1791,
+              "old_generation": 1790
+            }
+          },
+          {
+            "wall_time": "2027-01-01T07:00:28.494Z",
+            "event": "luau.script.loaded",
+            "fields": {
+              "script_id": "attach_tool_script_client",
+              "world_id": "tdm-luau",
+              "path": "scripts/attach_tool_script_client.luau"
+            }
+          },
+          {
+            "wall_time": "2027-01-01T07:00:28.494Z",
+            "event": "luau.script.loaded",
+            "fields": {
+              "script_id": "tdm-client",
+              "world_id": "tdm-luau",
+              "path": "scripts/tdm-client.luau"
+            }
+          }
+        ],
+        "client-02": [
+          {
+            "wall_time": "2027-01-01T07:01:08.838Z",
+            "event": "run.started",
+            "fields": {
+              "game_generation": 1790,
+              "game_dll": "C:\\mimita-v9\\build\\game\\generation-1790\\game-g1790.dll",
+              "path": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_065944\\client-02\\events.jsonl"
+            }
+          },
+          {
+            "wall_time": "2027-01-01T07:04:21.561Z",
+            "event": "run.started",
+            "fields": {
+              "game_generation": 1790,
+              "game_dll": "C:\\mimita-v9\\build\\game\\generation-1790\\game-g1790.dll",
+              "path": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_065944\\client-02\\events.jsonl"
+            }
+          },
+          {
+            "wall_time": "2027-01-01T07:04:27.519Z",
+            "event": "luau.script.loaded",
+            "fields": {
+              "script_id": "attach_tool_script_client",
+              "world_id": "tdm-luau",
+              "path": "scripts/attach_tool_script_client.luau"
+            }
+          },
+          {
+            "wall_time": "2027-01-01T07:04:27.520Z",
+            "event": "luau.script.loaded",
+            "fields": {
+              "script_id": "tdm-client",
+              "world_id": "tdm-luau",
+              "path": "scripts/tdm-client.luau"
+            }
+          }
+        ]
+      }
+    },
+    "20270101_072049": {
+      "run_manifest_game_generation": 1790,
+      "private_game_ready_generation": 1791,
+      "events": {
+        "server-01": [
+          {
+            "wall_time": "2027-01-01T07:20:49.327Z",
+            "event": "run.started",
+            "fields": {
+              "game_generation": 1790,
+              "game_dll": "C:\\mimita-v9\\build\\game\\generation-1790\\game-g1790.dll",
+              "path": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_072049\\server-01\\events.jsonl"
+            }
+          },
+          {
+            "wall_time": "2027-01-01T07:20:51.828Z",
+            "event": "game.generation.swap_begin",
+            "fields": {
+              "generation": 1791,
+              "old_generation": 1790,
+              "dll": "build\\game\\generation-1791\\game-g1791.dll"
+            }
+          },
+          {
+            "wall_time": "2027-01-01T07:20:51.835Z",
+            "event": "game.generation.candidate_loaded",
+            "fields": {
+              "generation": 1791,
+              "old_generation": 1790,
+              "dll": "build\\game\\generation-1791\\game-g1791.dll"
+            }
+          },
+          {
+            "wall_time": "2027-01-01T07:20:51.836Z",
+            "event": "game.generation.old_shutdown",
+            "fields": {
+              "generation": 1791,
+              "old_generation": 1790
+            }
+          },
+          {
+            "wall_time": "2027-01-01T07:20:52.576Z",
+            "event": "luau.script.loaded",
+            "fields": {
+              "script_id": "main",
+              "world_id": "tdm-luau",
+              "path": "scripts/main.luau"
+            }
+          },
+          {
+            "wall_time": "2027-01-01T07:20:52.576Z",
+            "event": "luau.script.loaded",
+            "fields": {
+              "script_id": "tdm-main",
+              "world_id": "tdm-luau",
+              "path": "scripts/tdm.luau"
+            }
+          },
+          {
+            "wall_time": "2027-01-01T07:22:30.811Z",
+            "event": "luau.script.loaded",
+            "fields": {
+              "script_id": "attach_anim_script",
+              "world_id": "tdm-luau",
+              "path": "scripts/attach_anim_script.luau"
+            }
+          },
+          {
+            "wall_time": "2027-01-01T07:22:30.811Z",
+            "event": "luau.script.loaded",
+            "fields": {
+              "script_id": "attach_tool_script_server",
+              "world_id": "tdm-luau",
+              "path": "scripts/attach_tool_script_server.luau"
+            }
+          }
+        ],
+        "client-01": [
+          {
+            "wall_time": "2027-01-01T07:20:52.445Z",
+            "event": "run.started",
+            "fields": {
+              "game_generation": 1790,
+              "game_dll": "C:\\mimita-v9\\build\\game\\generation-1790\\game-g1790.dll",
+              "path": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_072049\\client-01\\events.jsonl"
+            }
+          },
+          {
+            "wall_time": "2027-01-01T07:20:57.056Z",
+            "event": "game.generation.swap_begin",
+            "fields": {
+              "generation": 1791,
+              "old_generation": 1790,
+              "dll": "build\\game\\generation-1791\\game-g1791.dll"
+            }
+          },
+          {
+            "wall_time": "2027-01-01T07:20:57.063Z",
+            "event": "game.generation.candidate_loaded",
+            "fields": {
+              "generation": 1791,
+              "old_generation": 1790,
+              "dll": "build\\game\\generation-1791\\game-g1791.dll"
+            }
+          },
+          {
+            "wall_time": "2027-01-01T07:20:57.065Z",
+            "event": "game.generation.old_shutdown",
+            "fields": {
+              "generation": 1791,
+              "old_generation": 1790
+            }
+          },
+          {
+            "wall_time": "2027-01-01T07:20:59.015Z",
+            "event": "luau.script.loaded",
+            "fields": {
+              "script_id": "attach_tool_script_client",
+              "world_id": "tdm-luau",
+              "path": "scripts/attach_tool_script_client.luau"
+            }
+          },
+          {
+            "wall_time": "2027-01-01T07:20:59.015Z",
+            "event": "luau.script.loaded",
+            "fields": {
+              "script_id": "tdm-client",
+              "world_id": "tdm-luau",
+              "path": "scripts/tdm-client.luau"
+            }
+          }
+        ],
+        "client-02": [
+          {
+            "wall_time": "2027-01-01T07:21:10.113Z",
+            "event": "run.started",
+            "fields": {
+              "game_generation": 1790,
+              "game_dll": "C:\\mimita-v9\\build\\game\\generation-1790\\game-g1790.dll",
+              "path": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_072049\\client-02\\events.jsonl"
+            }
+          },
+          {
+            "wall_time": "2027-01-01T07:21:15.597Z",
+            "event": "luau.script.loaded",
+            "fields": {
+              "script_id": "attach_tool_script_client",
+              "world_id": "tdm-luau",
+              "path": "scripts/attach_tool_script_client.luau"
+            }
+          },
+          {
+            "wall_time": "2027-01-01T07:21:15.597Z",
+            "event": "luau.script.loaded",
+            "fields": {
+              "script_id": "tdm-client",
+              "world_id": "tdm-luau",
+              "path": "scripts/tdm-client.luau"
+            }
+          },
+          {
+            "wall_time": "2027-01-01T07:23:48.068Z",
+            "event": "game.generation.swap_begin",
+            "fields": {
+              "generation": 1792,
+              "old_generation": 1791,
+              "dll": "build\\game\\generation-1792\\game-g1792.dll"
+            }
+          },
+          {
+            "wall_time": "2027-01-01T07:23:48.075Z",
+            "event": "game.generation.candidate_loaded",
+            "fields": {
+              "generation": 1792,
+              "old_generation": 1791,
+              "dll": "build\\game\\generation-1792\\game-g1792.dll"
+            }
+          },
+          {
+            "wall_time": "2027-01-01T07:23:48.077Z",
+            "event": "game.generation.old_shutdown",
+            "fields": {
+              "generation": 1792,
+              "old_generation": 1791
+            }
+          },
+          {
+            "wall_time": "2027-01-01T07:23:48.077Z",
+            "event": "luau.script.stopped",
+            "fields": {
+              "script_id": "attach_tool_script_client",
+              "world_id": "",
+              "path": "scripts/attach_tool_script_client.luau"
+            }
+          },
+          {
+            "wall_time": "2027-01-01T07:23:48.077Z",
+            "event": "luau.script.stopped",
+            "fields": {
+              "script_id": "tdm-client",
+              "world_id": "",
+              "path": "scripts/tdm-client.luau"
+            }
+          }
+        ]
+      }
+    }
+  }
+}

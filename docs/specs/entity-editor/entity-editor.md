@@ -1977,6 +1977,17 @@ Owner: `MapConfigRegistry` (`AuthoredConstraint` records and
   Deleting an endpoint removes dependent constraints in the same undo step;
   loading preserves dangling records for repair but creates no runtime
   constraint for them.
+- Positive finite inverse effective mass remains solvable even for very heavy
+  dynamic Parts. A geometric epsilon must not classify a heavy body as static.
+  The 3,658,651.75 kg authored sphere on a 20 m rope must remain within
+  20.25 m during Play Test, with active, unpaused samples after a save/reopen.
+
+Decision 2027-01-01, context ctx-ceeea6d6b159. The solver previously compared
+inverse effective mass to a geometric epsilon, treating a heavy dynamic sphere
+as immovable. Accept finite positive inverse effective mass for solving.
+Increasing the rope tolerance would conceal the missing constraint response.
+Falsifier: the authored 3,658,651.75 kg sphere exceeds 20.25 m on its 20 m rope
+in active Play Test samples.
 - Good events: `map-editor.constraint.created`, `map-editor.constraint.updated`,
   `map-editor.constraint.removed`, `editor.runtime.spawned` with
   `constraint_count`/`constraints`, and `editor.constraint.sample` with
@@ -2380,6 +2391,110 @@ mesh database, movement kernel or pose writer is created.
   Human visual acceptance remains separate and unclaimed; primitive
   `collision=false` runtime consumption remains the explicit follow-up above.
 
+**Playable primitive actor correctness — collision=false, rig order, server
+part hitboxes, 16-part replication (2027-01-01, issues `issue-e449b56a4e8b`,
+`issue-95ed539d592d`).** This extends the primitive-part actor contract above
+without a second actor, collision or pose owner.
+
+- `collision=false` on an authored primitive `ActorPart` keeps its render mesh,
+  authored colour, node transform and editor-pick bounds, but its shared
+  `Collider` carries no collision triangles. Every movement-containment,
+  hit-validation, body-sample and weapon/melee trace owner skips triangle-empty
+  parts, so `collision=false` removes physical collision and damage volumes
+  while the part stays visible and animatable. `collision=true` keeps the
+  existing box collision path.
+- Primitive rig node order and hash are defined once by
+  `ActorParts::primitiveRigLayout` (depth then attachment id, matching
+  `buildPrimitiveRig` and `computeRigHash`). Dedicated-server player claims and
+  `animation.rig_info` use the authored primitive layout for the playable
+  character instead of the virtual canonical six-limb order, so replicated
+  slot `i` maps to the same named part on server and clients.
+- The server validates player hits against boxes derived from the authored part
+  definitions + the owned Luau pose + the rewound root position/yaw
+  (`ActorParts::buildPlayerCharacterPoseBoxes`), excluding `collision=false`
+  parts, instead of the static humanoid template. Bounded evidence event:
+  `map-editor.actor.primitive.server_boxes` (box count/names/centres/halves,
+  player id, tick, source `server_attack_validation`).
+- Mode-5 Luau rig pose replication supports up to 16 parts
+  (`kMaxLuauRigParts`, matching the server body-part sample cap). Rigs of at
+  most six parts emit the unchanged single `RagdollStatePacket` (reserved=0,
+  count≤6). Larger rigs emit chunks for the same actor/source tick with
+  `PacketHeader::reserved` as the zero-based six-slot chunk index and `count`
+  as total parts; the client assembles all chunks before pushing one
+  `LuauRigPose` buffer sampled on the shared server-tick render clock. Claims
+  above 16 parts reject atomically. Extended client evidence:
+  `anim.primitive.rig.pose.applied` (all parts with local translation/quat);
+  six-part-first evidence stays `anim.primitive.pose.applied`.
+- Primitive bind calls `Player::clearCosmetics()` so legacy avatar hair or
+  other cosmetics do not render on a primitive character.
+- Good events: `client.player.primitive.bind` with the 8+ part names,
+  `playable_character.anim.claim` with node_count/hash, 8-part
+  `anim.primitive.rig.pose.applied`, `map-editor.actor.primitive.server_boxes`
+  with `collision=false` parts omitted, `primitive_tool.use` wound/heal. Bad
+  events: a named part receiving another part's channel, `ghost_hat` appearing
+  in server boxes while `collision=false`, `cosmetic.render` after primitive
+  bind, claim rejected above six parts, or >16-part claim accepted.
+- Implementation/proof state (2027-01-01): generation 1783
+  (`d224a040159e942e285520c9eaeab779889d9fe435efd55304ab420e54273196`)
+  single-client run `20270101_013103` 42/42 operator steps (8-part character
+  `antenna,ghost_hat,head,leftArm,leftLeg,rightArm,rightLeg,torso`, claim
+  node_count=8 rig_hash `8aac5c082f0f5687`, 55 extended pose events, named
+  mapping correct, cosmetic renders stop before first bind, tool wound/heal,
+  stable position 15 s under limb animation); two-client run
+  `20270101_020804` on generation 1785
+  (`fdf3577a9588cb8c0f53fde3c7bd755bff114f68084d8b823ec75430c3f74140`,
+  which includes 1783 plus the server yaw degrees->radians fix) 11/11 steps:
+  host Play Test on fallback port 24567, both clients bind/pose all 8 named
+  parts (max 0.036° / 0.0 m on 51 matched server ticks), server boxes
+  `box_count=7` excluding `ghost_hat` and including `antenna`, tool wound/heal
+  for both players, HUD 31/24 both clients. Evidence:
+  `docs/evidence/playable-character/20270101-actor-correctness-proof.md`,
+  `20270101-actor-correctness-metrics.json`, operator JSONs and clips
+  `20270101-013103-8part-pose.mp4`,
+  `20270101-020804-two-client-tool-a.mp4`,
+  `20270101-020804-two-client-move-b.mp4`. Human visual acceptance remains
+  separate and unclaimed.
+- Follow-up proof state (2027-01-01): generation 1788
+  (`3f3101cfb71a6547cf7ff75f0e08d6120ae5baf9770798e526895142588aa68a`)
+  includes AimTools server raycast parity (`actorBodyBoxes` consumes
+  `ActorParts::buildPlayerCharacterPoseBoxes`; player yaw/forward use degrees
+  correctly). Two-client run `20270101_033637` probe script
+  `attach_anim_script` (sha256 `c2ee2107462f2442b8b2fc9190772243b00db67178b27d1b784ef9dfead029ec`)
+  through server `combat.raycast`: at target root (12.1608,-12,2.31) yaw -90°,
+  z=root+2.10 through collision=false `ghost_hat` gives 0 actor hits,
+  z=root+1.75 through collision=true `antenna` gives one hit at 4.875 m
+  (expected antenna entry), z=root+0.40 gives one hit at 4.10 m (`leftArm`).
+  Evidence `docs/evidence/playable-character/20270101_033637-raycast-probe.json`;
+  nonstandard part names still map to the nearest `ActorBodyPart` enum
+  (`antenna` reported as `torso`) while geometry/distance is exact. Locked
+  primitive-NPC drift probe run `20270101_034326` (project
+  `actor_npc_drift_v4`, `npc.set_move_input(0,0,5s)` each 60 ticks with 6-part
+  limb swing ±1) sampled 53 `npc_drift.probe` events over 26.106 s: every
+  sample at (6,0,2.31), one distinct position, claim rig hash
+  `0183bd70f8d31821`; no root drift under locked limb animation (earlier
+  unlocked movement was AI navigation). Evidence
+  `docs/evidence/playable-character/20270101_034326-npc-drift-probe.json`.
+  Client raycast proof (2027-01-01, generation 1790, run `20270101_053933`,
+  project fixture `actor_client_raycast_probe_v1`, evidence
+  `docs/evidence/playable-character/20270101_053933-client-raycast-probe.json`):
+  with the host client's revolver fired through the normal client local weapon
+  path (`agent.shoot` -> `weapon.attack.local_request`/`weapon.attack.command`,
+  no `weapon.blocked`), a muzzle-parallax-corrected ray verified to pass
+  through the `collision=false` `ghost_hat` box (ray-center distance 0.00075 m,
+  box entry 32.188 m) claimed **0** remote hits and 0 target id, while a ray
+  through the `collision=true` `antenna` box (distance 0.0141 m, entry
+  31.889 m) claimed remote target 2 with 1 hit and 15 damage. For this isolated
+  client check the fixture moved `ghost_hat` to local z=8.0 so it sits outside
+  the revolver's 2.0 m beam thickness from other colliders, posed only the
+  host's right arm above the floor, reset target id 2 to (-20,0,2.31), and
+  measured the muzzle offset with one calibration shot; the target was left
+  unclaimed at rest pose. Decision: encode collision=false as
+  empty collision triangles with preserved render/pick bounds, derive server
+  player boxes from the authored rig + pose, and chunk existing mode-5 frames
+  via the reserved header byte instead of growing the packet schema (avoids
+  ~166-source packet header fanout and keeps six-part wire bytes identical).
+
+
 **Implementation state (2026-12-24).** Slice 1 authoring UI and persistence,
 Slice 2 Play Test health/inventory binding with fixed-tick healing and damage
 reset, and Slice 3 weapon model path override plus Script/CosmeticEffect child
@@ -2660,6 +2775,10 @@ and its Explorer row. An empty complete manifest stays complete on reload and
 never restores raw GLB spawns. Disabled points remain editable and visible in
 Explorer until deleted. Save and reload retain these changes; undo restores the
 previous effective geometry and spawn policy.
+The spawn debug overlay also uses the complete map-local manifest, excluding
+deleted, disabled and orphaned inherited points. Legacy maps without a complete
+manifest may still display raw GLB points.
+
 The original GLB remains unchanged.
 
 Good evidence is a single delete transaction, an object-deleted event for each
@@ -2948,3 +3067,56 @@ without weapon. Proof runs 20270101_003028 (38/38) and 20270101_004053
 docs/evidence/playable-character/20270101-playable-primitive-character-proof.md.
 Open: collision=false consumption, server per-part collision parity, residual
 avatar hair cosmetic on primitive bind.
+
+### R-MAP-EDITOR-LIVE-PART-01 — Live editable Parts, exact picking and stable unanchoring (2027-01-01)
+
+Context `issue-5810e023e925`, user contexts `ctx-c1add7e4095c` and the
+preceding live-parts mission. One authored Part has one stable object ID from
+Map Editor through Play Test, constraints, scripts, save/reopen and
+multiplayer. Editing position, rotation and size updates the authored record
+once through the shared operation owner and is reflected by render and
+collision owners; rejected non-finite or non-positive edits leave the previous
+valid state intact.
+
+Picking: bounding volumes are broad phase only. The final hit uses the same
+authored shape triangles as render/collision (`buildAuthoredBlockWorldTriangles`
+/ `mapBooleanTriangles`), so a ray through empty bounding-box space beside a
+cone, sphere, cylinder or wedge is a miss, holes stay open, and the selected ID
+is the hit surface. Selection outlines/gizmo handles may still use a bounding
+frame.
+
+Anchoring: while the Map Editor is in editing mode the authored static preview
+is the only representation; no second simulated/rendered runtime body exists.
+While simulation is active (Play Test or editor Play), an unanchored enabled
+colliding Part is mapped explicitly to one runtime body:
+`persistenceId = "authored-block:" + authored_id`, `networkId = runtime_body_id`.
+The mapping is recorded by `map-editor.authored.body.spawned` with authored ID,
+runtime body ID, network ID, shape, transform, anchored and collision state.
+The runtime body uses the authored shape triangles (box/sphere analytic when
+exact, otherwise `PhysicalEntityShape::TriangleMesh` with the shared local
+triangles) so dynamic render and collision match the authored Part rather than
+a crate fallback. Authored transform/size edits while simulating update the
+same runtime body ID and emit `map-editor.authored.body.updated`. Re-anchoring,
+deleting or disabling removes exactly that body but keeps the authored ID
+(`map-editor.authored.body.removed`); static geometry returns. Repeated toggles
+never create duplicate bodies. Constraint endpoints stay stable authored IDs.
+
+Good events: `map-editor.pick` at the surface distance; `map-editor.authored.body.spawned`,
+`map-editor.authored.body.updated`, `map-editor.authored.body.removed`;
+`editor.runtime.spawned` with authored entities; `editor.constraint.sample`.
+Bad events: `map-editor.pick` on empty bounding-box space; duplicate runtime
+bodies for one authored ID; static and dynamic collision copies active together;
+box fallback for cone/sphere/cylinder/wedge; stale body after re-anchor;
+non-finite transform accepted.
+
+Decision log (2027-01-01, issue-5810e023e925): gate authored dynamic body sync on
+active simulation instead of running it during Map Editor editing, map
+non-box authored shapes through `PhysicalEntityShape::TriangleMesh` using the
+shared triangle generator, and render that triangle mesh directly. Reuse
+`MapConfigRegistry`, `MapEditor`, `PhysicalEntitySystem` and `ConstraintSystem`
+without adding a parallel registry, transform store, or physics engine.
+
+Falsifier: a click inside a cone/sphere/wedge bounding box but outside its
+surface selects it; unanchoring in editor creates a second visible body;
+Play Test renders a cone as a crate box; re-anchoring leaves a body or loses
+the authored ID; two clients disagree on the mapped body's authoritative pose.

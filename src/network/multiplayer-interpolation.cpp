@@ -28,6 +28,7 @@
 #include "ragdoll/ragdoll-mode.h"
 #include "ragdoll/ragdoll-replication.h"
 #include "entities/luau-animation-authoring.h"
+#include "entities/luau-rig-replication.h"
 #include "motion/motion-policy.h"
 #include "combat/death-system.h"
 #include "combat/weapon-registry.h"
@@ -2700,11 +2701,19 @@ void mpUpdateRemoteEntities(MultiplayerContext& ctx, float dt)
             }
             if (sampled)
             {
-                if (pose.mode == RAGDOLL_NET_LUAU)
+                if (pose.mode == RAGDOLL_NET_LUAU) {
                     LuauAnim::applyReplicatedLocalPose(*target, pose);
-                else
+                    LuauRigPose fullPose;
+                    if (LuauRigReplication::sample(
+                            kv.first, ctx.interpolationRenderTick,
+                            fullPose) &&
+                        fullPose.active &&
+                        fullPose.count > kRagdollLimbCount)
+                        LuauAnim::applyReplicatedRigPose(*target, fullPose);
+                } else {
                     RagdollModeSystem::instance().applyReplicatedPose(
                         *target, kv.first, pose);
+                }
             }
             else
             {

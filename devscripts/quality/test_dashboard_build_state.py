@@ -189,12 +189,25 @@ class DashboardBuildStateTests(unittest.TestCase):
         queue, title, _, _, timer = gui._game_dll_queue_view(
             {"game_build": {"status": "building"}}, model)
 
-        self.assertIn("COMPILE · 2 compiled / 10 compile tasks pending", headline)
+        self.assertIn("2/12 compiled", headline)
+        self.assertIn("10 pending", headline)
         self.assertEqual(title, "BUILDING game DLL · selecting generation")
         self.assertTrue(queue.startswith("1 active DLL build"), queue)
-        self.assertIn("COMPILED 2 / 10 LEFT TO COMPILE", timer)
+        self.assertIn("COMPILED 2/12", timer)
+        self.assertIn("10 LEFT TO COMPILE", timer)
         self.assertIn("SUBPHASE compile.vehicle_system 00:00.7", timer)
         self.assertNotIn("{'subphase'", timer)
+
+    def test_compile_total_excludes_reused_units_and_handles_missing_counts(self) -> None:
+        self.assertEqual(gui._compile_task_total(
+            {"compiled": 86, "pending": 13, "skipped": 707}), 99)
+        self.assertEqual(gui._compile_task_total(
+            {"compiled": 2, "pending": 3, "failed": 1, "cancelled": 1}), 7)
+        self.assertIsNone(gui._compile_task_total({"compiled": 2}))
+        self.assertEqual(gui._compile_overview_text(
+            {"compiled": 86, "pending": 13, "skipped": 707}),
+            "CXX 86/99 compiled    |    13 pending")
+        self.assertEqual(gui._compile_overview_text({}), "CXX compile total unknown")
 
     def test_published_build_labels_worker_count_as_historical(self) -> None:
         progress = {"status": "published", "phase": "done", "completed": 730,

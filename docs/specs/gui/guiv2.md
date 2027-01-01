@@ -1737,6 +1737,70 @@ Falsifiable check: on a pinned run opening Settings through the normal menu
 and pause entry shows the Luau widgets; `agent.gui_button`/pointer and
 keyboard navigation change UI scale, text scale, body/small font size and font
 family live; fullscreen/resolution calls emit the VideoSettings policy events;
-creating and clicking a custom bind for `mapeditor` emits `action.invoked
-ok=true` and toggles the Map Editor; a live edit to the working script reloads
-and changes visible labels/behavior without a build.
+creating and clicking a custom bind for `mapeditor status` emits
+`action.invoked ok=true` with args `["status"]` and runs the shared terminal
+handler (the default `mapeditor` bind toggles the Map Editor); a live edit to
+the working project script through `worldproject script-save` reloads and
+changes visible labels/behavior without a build, and an invalid edit is
+rejected while the previous valid VM keeps responding.
+
+Decision log 2027-01-01 — issue-abf78ac324d9, final proof on generation 1784
+(`game-g1784.dll` sha256 `94777eeb...ebf164`, attempt
+`game-dll-20270101T012909419917Z-dbd295`, run `20270101_013658`, 19/19
+assertions; proof JSON
+`docs/evidence/luau-settings/20270101-luau-settings-proof.json`). The default
+layout uses explicit compact font sizes and separate columns so the app is
+readable at 1024x768 as well as 1080p; the working script is live-reloaded via
+`worldproject script-save` (run `20270101_011924` first proved the polished
+layout loading live on gen 1781 without a rebuild, and run `20270101_013658`
+repeated valid reload plus invalid-edit retention on gen 1784). Decision log
+2027-01-01 (issue-abf78ac324d9): durable customization keeps the live-edited
+working script across relaunch. `settingsUiTick` reads the `settings-ui-runtime`
+working scripts at process start; a non-empty `scripts/settings.luau` with a
+valid script header is preserved and the embedded default is seeded only when
+the working script is missing or header-invalid. Startup emits
+`settings.ui.working_script` with `preserved=true|false` (and
+`settings.ui.default_seed_failed` on write failure), so persistence and
+fallback are observable without a rebuild. Invalid live edits still retain the
+last valid VM for the session; a persisted invalid script is detected by the
+header check and replaced by the embedded default on next start. Falsifiable
+check: edit the working Settings title/behavior, `worldproject script-save`
+reloads it (`luau.script.reloaded`), restart an isolated run, open Settings —
+the edited title remains without re-seeding (`preserved=true`), while a missing
+or header-invalid working script seeds the embedded default (`preserved=false`).
+
+## TDM HUD, scoreboard and results — R-GUI-LUAU-TDM-HUD-01 (2027-01-01)
+
+The TDM client script (`scripts/modes/tdm/client.luau`, project doc
+`tdm-client`) is the single presentation owner for the TDM HUD, Tab-hold
+scoreboard, results overlay and map vote. It submits `LuauAppUi` widgets
+(`tdm_hud_*`, `tdm_scoreboard_*`, `tdm_results_*`, `tdm_vote_*`) from the
+read-only replicated `game.match_state()` / `game.map_vote_state()` tables and
+reuses the existing `vote_map` action owner for candidate clicks and digit
+keys. Native TDM leaderboard/timer/phase/countdown/result and the native Tab
+player list are suppressed only while the Luau HUD is actually drawing
+(`LuauAppUi::scriptDrawing("tdm-client", "tdm-hud")`); native fallback stays
+when the script is absent/failed. Live edits saved into `tdm-luau` working
+scripts reload both clients via the existing remote client-project snapshot;
+the bootstrap records bundled baseline hashes in `working/tdm-seed.json` so
+creator-edited working scripts persist across restart while unmodified old
+bundled copies update to the newer seed.
+
+Good events: `tdm.hud.state` (`luau.script.event`) with phase/scores/goal/
+time/round/winner/local-team/roster count, `tdm.scoreboard.toggled`,
+`tdm.results.shown`, `gui.rendered` widget edges, `gui.button.clicked` +
+`luau.game.vote_map_sent` (authored project candidates `project:<id>` are
+labelled `AUTHORED PROJECT: <id>` on the same vote button path),
+`luau.script.reloaded` / `luau.script.failed`, and
+`luau.tdm.project_loaded` with the active hashes. Bad events: duplicate native
+TDM HUD/Tab leaderboard while Luau is ready; HUD state disagreeing with server
+commits or the peer client; scoreboard/results staying after release/phase
+change; restart overwriting creator-edited working scripts; client authority
+mutation.
+
+Decision log 2027-01-01, issue-734b62c71cd1 / issue-abf78ac324d9: keep one
+widget/input owner (`LuauAppUi`), one replicated match owner
+(`CommunityMatchClient`) and one vote action owner; do not add a second TDM
+HUD renderer or score/roster store. Falsifiable check: two-client matching
+state events, real Tab/pointer navigation, valid/invalid live edits and
+restart persistence on a pinned generation (see the TDM spec and evidence).

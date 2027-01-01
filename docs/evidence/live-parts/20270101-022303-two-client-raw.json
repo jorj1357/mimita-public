@@ -1,0 +1,474 @@
+{
+  "client-01": {
+    "tick": 19377,
+    "by_network": {
+      "2": {
+        "density_kg_m3": 40.0,
+        "id": 2,
+        "mass_kg": 409.60003662109375,
+        "network_id": 2,
+        "persistence_id": "authored-block:hang_cone",
+        "position": [
+          -4.0,
+          0.0,
+          12.986108779907227
+        ],
+        "server_driven": false,
+        "shape": 0,
+        "velocity": [
+          0.0,
+          0.0,
+          0.5834312438964844
+        ]
+      },
+      "3": {
+        "density_kg_m3": 40.0,
+        "id": 3,
+        "mass_kg": 409.60003662109375,
+        "network_id": 3,
+        "persistence_id": "authored-block:hang_cylinder",
+        "position": [
+          0.0,
+          0.0,
+          12.986108779907227
+        ],
+        "server_driven": false,
+        "shape": 0,
+        "velocity": [
+          0.0,
+          0.0,
+          0.5834312438964844
+        ]
+      },
+      "4": {
+        "density_kg_m3": 40.0,
+        "id": 4,
+        "mass_kg": 122.1451187133789,
+        "network_id": 4,
+        "persistence_id": "authored-block:hang_sphere",
+        "position": [
+          4.0,
+          0.0,
+          10.272347450256348
+        ],
+        "server_driven": false,
+        "shape": 2,
+        "velocity": [
+          0.0,
+          0.0,
+          0.5713618397712708
+        ]
+      },
+      "5": {
+        "density_kg_m3": 40.0,
+        "id": 5,
+        "mass_kg": 109.75999450683594,
+        "network_id": 5,
+        "persistence_id": "authored-block:hang_box",
+        "position": [
+          0.0,
+          4.0,
+          22.299999237060547
+        ],
+        "server_driven": false,
+        "shape": 1,
+        "velocity": [
+          0.0,
+          0.0,
+          0.0
+        ]
+      }
+    },
+    "all_entities": [
+      {
+        "density_kg_m3": 9.426141738891602,
+        "id": 1,
+        "mass_kg": 30.0,
+        "network_id": 1,
+        "persistence_id": "arena-ball",
+        "position": [
+          -12.06033992767334,
+          566.9404296875,
+          -6390.8486328125
+        ],
+        "server_driven": false,
+        "shape": 2,
+        "velocity": [
+          3.754545559786493e-06,
+          1.940658688545227,
+          -180.1615753173828
+        ]
+      },
+      {
+        "density_kg_m3": 40.0,
+        "id": 2,
+        "mass_kg": 409.60003662109375,
+        "network_id": 2,
+        "persistence_id": "authored-block:hang_cone",
+        "position": [
+          -4.0,
+          0.0,
+          12.986108779907227
+        ],
+        "server_driven": false,
+        "shape": 0,
+        "velocity": [
+          0.0,
+          0.0,
+          0.5834312438964844
+        ]
+      },
+      {
+        "density_kg_m3": 40.0,
+        "id": 3,
+        "mass_kg": 409.60003662109375,
+        "network_id": 3,
+        "persistence_id": "authored-block:hang_cylinder",
+        "position": [
+          0.0,
+          0.0,
+          12.986108779907227
+        ],
+        "server_driven": false,
+        "shape": 0,
+        "velocity": [
+          0.0,
+          0.0,
+          0.5834312438964844
+        ]
+      },
+      {
+        "density_kg_m3": 40.0,
+        "id": 4,
+        "mass_kg": 122.1451187133789,
+        "network_id": 4,
+        "persistence_id": "authored-block:hang_sphere",
+        "position": [
+          4.0,
+          0.0,
+          10.272347450256348
+        ],
+        "server_driven": false,
+        "shape": 2,
+        "velocity": [
+          0.0,
+          0.0,
+          0.5713618397712708
+        ]
+      },
+      {
+        "density_kg_m3": 40.0,
+        "id": 5,
+        "mass_kg": 109.75999450683594,
+        "network_id": 5,
+        "persistence_id": "authored-block:hang_box",
+        "position": [
+          0.0,
+          4.0,
+          22.299999237060547
+        ],
+        "server_driven": false,
+        "shape": 1,
+        "velocity": [
+          0.0,
+          0.0,
+          0.0
+        ]
+      },
+      {
+        "density_kg_m3": 9.426141738891602,
+        "id": 6,
+        "mass_kg": 30.0,
+        "network_id": 1,
+        "persistence_id": "arena-ball",
+        "position": [
+          -12.06033992767334,
+          566.9404296875,
+          -6392.6689453125
+        ],
+        "server_driven": false,
+        "shape": 2,
+        "velocity": [
+          3.754545559786493e-06,
+          1.940658688545227,
+          -180.1615753173828
+        ]
+      }
+    ],
+    "mirrors": []
+  },
+  "client-02": {
+    "tick": 4005,
+    "by_network": {
+      "2": {
+        "density_kg_m3": 40.0,
+        "id": 2,
+        "mass_kg": 1.0,
+        "network_id": 2,
+        "persistence_id": "authored-block:hang_cone",
+        "position": [
+          -4.0,
+          0.0,
+          12.985546112060547
+        ],
+        "server_driven": true,
+        "shape": 0,
+        "velocity": [
+          0.0,
+          0.0,
+          0.6070632934570312
+        ]
+      },
+      "3": {
+        "density_kg_m3": 40.0,
+        "id": 3,
+        "mass_kg": 1.0,
+        "network_id": 3,
+        "persistence_id": "authored-block:hang_cylinder",
+        "position": [
+          0.0,
+          0.0,
+          12.985546112060547
+        ],
+        "server_driven": true,
+        "shape": 0,
+        "velocity": [
+          0.0,
+          0.0,
+          0.6070632934570312
+        ]
+      },
+      "4": {
+        "density_kg_m3": 40.0,
+        "id": 4,
+        "mass_kg": 122.1451187133789,
+        "network_id": 4,
+        "persistence_id": "authored-block:hang_sphere",
+        "position": [
+          4.0,
+          0.0,
+          10.300710678100586
+        ],
+        "server_driven": true,
+        "shape": 2,
+        "velocity": [
+          0.0,
+          0.0,
+          0.6538153886795044
+        ]
+      },
+      "5": {
+        "density_kg_m3": 40.0,
+        "id": 5,
+        "mass_kg": 1.0,
+        "network_id": 5,
+        "persistence_id": "authored-block:hang_box",
+        "position": [
+          0.0,
+          4.0,
+          22.299999237060547
+        ],
+        "server_driven": true,
+        "shape": 0,
+        "velocity": [
+          0.0,
+          0.0,
+          0.0
+        ]
+      }
+    },
+    "all_entities": [
+      {
+        "density_kg_m3": 9.426141738891602,
+        "id": 1,
+        "mass_kg": 30.0,
+        "network_id": 1,
+        "persistence_id": "arena-ball",
+        "position": [
+          -12.06033992767334,
+          730.0808715820312,
+          -9181.1435546875
+        ],
+        "server_driven": false,
+        "shape": 2,
+        "velocity": [
+          2.2555921077582752e-06,
+          1.3886882066726685,
+          -193.8887481689453
+        ]
+      },
+      {
+        "density_kg_m3": 40.0,
+        "id": 2,
+        "mass_kg": 1.0,
+        "network_id": 2,
+        "persistence_id": "authored-block:hang_cone",
+        "position": [
+          -4.0,
+          0.0,
+          12.985546112060547
+        ],
+        "server_driven": true,
+        "shape": 0,
+        "velocity": [
+          0.0,
+          0.0,
+          0.6070632934570312
+        ]
+      },
+      {
+        "density_kg_m3": 40.0,
+        "id": 3,
+        "mass_kg": 1.0,
+        "network_id": 3,
+        "persistence_id": "authored-block:hang_cylinder",
+        "position": [
+          0.0,
+          0.0,
+          12.985546112060547
+        ],
+        "server_driven": true,
+        "shape": 0,
+        "velocity": [
+          0.0,
+          0.0,
+          0.6070632934570312
+        ]
+      },
+      {
+        "density_kg_m3": 40.0,
+        "id": 4,
+        "mass_kg": 122.1451187133789,
+        "network_id": 4,
+        "persistence_id": "authored-block:hang_sphere",
+        "position": [
+          4.0,
+          0.0,
+          10.300710678100586
+        ],
+        "server_driven": true,
+        "shape": 2,
+        "velocity": [
+          0.0,
+          0.0,
+          0.6538153886795044
+        ]
+      },
+      {
+        "density_kg_m3": 40.0,
+        "id": 5,
+        "mass_kg": 1.0,
+        "network_id": 5,
+        "persistence_id": "authored-block:hang_box",
+        "position": [
+          0.0,
+          4.0,
+          22.299999237060547
+        ],
+        "server_driven": true,
+        "shape": 0,
+        "velocity": [
+          0.0,
+          0.0,
+          0.0
+        ]
+      }
+    ],
+    "mirrors": [
+      {
+        "authored_id": "hang_cone",
+        "collision_box": false,
+        "half_extents": [
+          0.800000011920929,
+          0.800000011920929,
+          2.0
+        ],
+        "local_id": 2,
+        "local_triangles": 64,
+        "motion": 2,
+        "network_id": 2,
+        "persistence_id": "authored-block:hang_cone",
+        "position": [
+          -4.0,
+          0.0,
+          12.986108779907227
+        ],
+        "reserved": 8,
+        "shape": 0,
+        "source_kind": 1
+      },
+      {
+        "authored_id": "hang_cylinder",
+        "collision_box": false,
+        "half_extents": [
+          0.800000011920929,
+          0.800000011920929,
+          2.0
+        ],
+        "local_id": 3,
+        "local_triangles": 60,
+        "motion": 2,
+        "network_id": 3,
+        "persistence_id": "authored-block:hang_cylinder",
+        "position": [
+          0.0,
+          0.0,
+          12.986108779907227
+        ],
+        "reserved": 8,
+        "shape": 0,
+        "source_kind": 1
+      },
+      {
+        "authored_id": "hang_sphere",
+        "collision_box": false,
+        "half_extents": [
+          0.8999999761581421,
+          0.8999999761581421,
+          0.8999999761581421
+        ],
+        "local_id": 4,
+        "local_triangles": 0,
+        "motion": 2,
+        "network_id": 4,
+        "persistence_id": "authored-block:hang_sphere",
+        "position": [
+          4.0,
+          0.0,
+          10.316716194152832
+        ],
+        "reserved": 8,
+        "shape": 2,
+        "source_kind": 2
+      },
+      {
+        "authored_id": "hang_box",
+        "collision_box": false,
+        "half_extents": [
+          0.699999988079071,
+          0.699999988079071,
+          0.699999988079071
+        ],
+        "local_id": 5,
+        "local_triangles": 12,
+        "motion": 2,
+        "network_id": 5,
+        "persistence_id": "authored-block:hang_box",
+        "position": [
+          0.0,
+          4.0,
+          22.299999237060547
+        ],
+        "reserved": 8,
+        "shape": 0,
+        "source_kind": 0
+      }
+    ]
+  },
+  "position_diffs_m": {
+    "2": 0.0005626678466796875,
+    "3": 0.0005626678466796875,
+    "4": 0.02836322784423828,
+    "5": 0.0
+  }
+}

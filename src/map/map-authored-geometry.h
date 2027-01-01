@@ -60,6 +60,13 @@ bool restoreDestructibleMapNode(World& world, int nodeIndex);
 // Removes authored geometry from a World and restores the GLB base counts.
 void clearAuthoredMapGeometry(World& world);
 
+// World-space triangles of one authored block, matching the render/collision
+// shape generator (box, curved/profile shape, or baked boolean). Used by the
+// Map Editor's exact-shape picking; not a second geometry implementation.
+struct CollisionTriangle;
+bool buildAuthoredBlockWorldTriangles(const AuthoredBlock& block,
+                                      std::vector<CollisionTriangle>& out);
+
 // Derives the map id from an asset path (for example assets/maps/funworld3.glb).
 std::string mapIdFromAssetPath(const std::string& path);
 

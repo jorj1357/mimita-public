@@ -434,6 +434,12 @@ capacity, or a missing accepted command.
 
 ## Live build health
 
+Decision 2027-01-01, context `ctx-71f08b128e93`. Show compiled tasks over
+the total planned compile tasks, with pending tasks separately labelled.
+The previous denominator decreased as work completed and made progress
+ambiguous. Use the existing worker counts and keep reused source units separate.
+For 86 compiled and 13 pending, the headline must read 86/99 compiled.
+
 The build card reads `build/game/progress.json`, `current.json`, and the
 dev-loop state directly on every refresh. It must show the latest true state,
 not a cached daemon phase:
@@ -441,10 +447,10 @@ not a cached daemon phase:
 - stage and phase elapsed time;
 - dependency-prepass parsed/total files and current file;
 - object-scan/compile completed/total and percentage;
-- while compilation is active, show the actual compiler completion count as
-  `compiled / pending compile tasks` in the prominent attempt line instead of
-  the wall-clock attempt duration. Pending includes queued and in-flight tasks;
-  it is not the whole source count. The phase headline must not present resolved
+- while compilation is active, show `compiled / total compile tasks` in the
+  prominent attempt line and headline. The total is compiled plus pending plus
+  failed or cancelled compile tasks. Show pending separately, including queued
+  and in-flight tasks. The phase headline must not present resolved
   source units (for example `720/730`) as the compile completion count; when the
   worker reports compile-task counts, show those counts explicitly. If a progress
   record stores `subphase` as an object, render its name and duration rather than
@@ -481,7 +487,8 @@ and job capacity are already available. There is no separate fixed status delay;
 an in-flight read is applied by the next GUI refresh. In the queue progress
 bar, show resolved source units and their percentage first, followed by actual
 compiled and reused counts. During compilation, show the worker's completed
-compile count and outstanding pending compile tasks, rather than comparing the
+compile count over the total planned compile tasks and show outstanding tasks
+separately, rather than comparing the
 compiled count to every source unit. Show the most common worker job count in the recent
 generation history as the usual capacity, including its observed/total sample
 count. Show the current resource-supported job headroom separately in the

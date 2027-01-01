@@ -1,0 +1,70 @@
+{
+  "run_id": "20270101_051322",
+  "generation": 1790,
+  "project": "actor_client_raycast_probe_v1",
+  "playtest_port": 24567,
+  "client2_pid": 21568,
+  "bind_names": [
+    "antenna",
+    "ghost_hat",
+    "head",
+    "leftArm",
+    "leftLeg",
+    "rightArm",
+    "rightLeg",
+    "torso"
+  ],
+  "shooter_id": 1,
+  "target_id": 2,
+  "results": [
+    {
+      "label": "ghost_hat_collision_false",
+      "error": "no_local_request",
+      "target_point": [
+        -20.0,
+        0.0,
+        4.369999980926513
+      ],
+      "target": {
+        "alive": true,
+        "forward": {
+          "x": 0,
+          "y": -0.9848077893257141,
+          "z": 0.1736481636762619
+        },
+        "health": 100,
+        "id": 2,
+        "pitch": 10,
+        "x": -10.744315147399902,
+        "y": 1.98395355255343e-06,
+        "yaw": -90,
+        "z": 2.309999942779541
+      }
+    },
+    {
+      "label": "antenna_collision_true",
+      "error": "no_local_request",
+      "target_point": [
+        -10.744315147399902,
+        1.98395355255343e-06,
+        4.059999942779541
+      ],
+      "target": {
+        "alive": true,
+        "forward": {
+          "x": 0,
+          "y": -0.9848077893257141,
+          "z": 0.1736481636762619
+        },
+        "health": 100,
+        "id": 2,
+        "pitch": 10,
+        "x": -10.744315147399902,
+        "y": 1.98395355255343e-06,
+        "yaw": -90,
+        "z": 2.309999942779541
+      }
+    }
+  ],
+  "captured_utc": "2027-01-01T05:14:49Z"
+}

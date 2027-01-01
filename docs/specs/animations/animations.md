@@ -1794,6 +1794,12 @@ logging configuration.
   replicated transform + state flags, so no per-part wire format is required.
 - Remote *players* may still layer the existing reconstructed wire limb pose on
   top; when present it wins for the six physical parts.
+- Luau-owned primitive-part rigs use the `R-ENTITY-POSE-08` mode-5 wire path:
+  up to 16 authored parts in shared rig order, local translation/rotation/scale
+  channels, chunked only above six parts. Claim and `rig_info` on a
+  dedicated-server player use the authored primitive layout (same node order
+  and hash as the built `Player` skeleton), not the virtual canonical order, so
+  every replicated slot maps to the same named part on server and clients.
 - Animation is deterministic given (clip, tick, speed, state flags), so client
   and server agree without extra packets.
 - Replay actors with an avatar animation set use the same shared state machine as

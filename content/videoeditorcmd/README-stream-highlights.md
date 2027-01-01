@@ -16,6 +16,19 @@ matching files from the last 24 hours. Change `patterns`, `folders` and
 skipped when the original exists.
 The watcher reloads the configuration between scans.
 
+On Windows, the current user's **MiMITA Stream Highlights** scheduled task
+can run the watcher at logon. Do not start a second watcher on port 8765.
+Manage it from the repository root with
+
+```powershell
+& .\content\videoeditorcmd\automation\stream-watcher-task.ps1
+& .\content\videoeditorcmd\automation\stream-watcher-task.ps1 -Install
+& .\content\videoeditorcmd\automation\stream-watcher-task.ps1 -Remove
+```
+
+Removing the task preserves the ledger and exports. Task logs are in
+`%LOCALAPPDATA%/MiMITA/stream-highlights/watch-task.log`.
+
 ## Capture the whole stream
 
 Your existing OBS profile is set to YouTube and records to your Videos folder.
@@ -101,8 +114,17 @@ brand in the local config before scheduling. Metricool's
 [API guide](https://help.metricool.com/basic-guide-for-api-integration-r97af)
 describes its Advanced/Custom plan requirement and account identifiers.
 Set the environment variables named in the config on the machine running
-the command. Restart the watcher after changing its environment variables.
-Never put tokens in the repository or chat.
+the command. For the scheduled task, enter values privately using
+
+```powershell
+& .\content\videoeditorcmd\automation\stream-watcher-task.ps1 -ConfigureSecrets
+Stop-ScheduledTask -TaskName 'MiMITA Stream Highlights'
+Start-ScheduledTask -TaskName 'MiMITA Stream Highlights'
+```
+
+The prompts hide input and Windows encrypts saved values for the current
+user on this machine. Enter keeps existing values. Never put tokens in the
+repository or chat. Terminal environment changes do not reach a running task.
 
 `media_put_base` must be an HTTPS endpoint accepting PUT of a video at
 `BASE/filename.mp4`. `media_public_base` must serve those files through

@@ -240,6 +240,12 @@ class Operator:
                     time.sleep(0.2)
                     received = self._matching_received(command, before_line, client=client)
                     correlation = received["correlation_id"] if received else ""
+            if not correlation:
+                # issue-eb1310e3795e: queued request id is the same correlation
+                # id terminal.command.* uses; retain it when legacy/truncated
+                # fields omit the command name.
+                send_result = send.get("result") if isinstance(send.get("result"), dict) else {}
+                correlation = str(send_result.get("request_id") or send.get("request_id") or "")
             spec = {
                 "id": step_id, "command": command, "correlation_id": correlation,
                 "client": client,

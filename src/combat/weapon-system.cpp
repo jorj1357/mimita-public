@@ -339,6 +339,7 @@ void WeaponSystem::update(Camera& camera, Player& player, NpcSystem& npcs, const
             if (npc.body.currentHp <= 0) continue;
             npc.body.updateModelWorldTransforms();
             for (const PhysicalBodyPart& part : npc.body.geometry().physicalBody.parts) {
+                if (part.collider.triangles.empty()) continue;
                 glm::vec3 localCenter = (part.collider.localMin + part.collider.localMax) * 0.5f;
                 glm::vec3 center = glm::vec3(part.worldTransform * glm::vec4(localCenter, 1.0f));
                 glm::vec3 half = glm::max((part.collider.localMax - part.collider.localMin) * 0.5f, glm::vec3(0.12f));
@@ -415,6 +416,7 @@ void WeaponSystem::update(Camera& camera, Player& player, NpcSystem& npcs, const
                         npc.body.updateModelWorldTransforms();
                         for (const PhysicalBodyPart& part : npc.body.geometry().physicalBody.parts)
                         {
+                            if (part.collider.triangles.empty()) continue;
                             glm::vec3 localCenter = (part.collider.localMin + part.collider.localMax) * 0.5f;
                             glm::vec3 center = glm::vec3(part.worldTransform * glm::vec4(localCenter, 1.0f));
                             glm::vec3 half = glm::max((part.collider.localMax - part.collider.localMin) * 0.5f, glm::vec3(0.12f));

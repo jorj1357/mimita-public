@@ -1,0 +1,2102 @@
+{
+  "run_id": "20270101_080318",
+  "generation": 1793,
+  "build_attempt_id": "game-dll-20270101T074413958939Z-06e50e",
+  "generation_changed_sources": [
+    "src/gamemode/gamemode-runtime-resolver.cpp"
+  ],
+  "game_dll_sha256": "f476efdf0e4220384057d23e6e8b42af1e5bc5b6c26e82d7a8e02f3fdde147c7",
+  "profile": "rpg-grasslands",
+  "launch_mode": "82",
+  "map": "grasslands",
+  "target_points": {
+    "baseline_camera": [
+      7.6206244,
+      [
+        23.681087493896484,
+        -62.49864959716797,
+        3.1154072284698486
+      ],
+      "presentation.render_visibility"
+    ],
+    "aim_point": [
+      38.681087493896484,
+      -58.49864959716797,
+      9.115407228469849
+    ],
+    "camera_for_degenerate": [
+      9.13498592376709,
+      -70.41402435302734,
+      3.6289753913879395
+    ]
+  },
+  "aims": {
+    "aim_baseline": {
+      "step": "aim_baseline",
+      "report": "c1_baseline",
+      "correlation_id": "parallel-859cb7bfdb9442e0",
+      "target": [
+        38.68109893798828,
+        -58.498600006103516,
+        9.115400314331055
+      ],
+      "requested_direction": [
+        0.8599743247032166,
+        0.2830868363380432,
+        0.424624502658844
+      ],
+      "camera_front": [
+        0.8599744439125061,
+        0.2830868661403656,
+        0.42462456226348877
+      ],
+      "camera_position": [
+        26.52956199645996,
+        -62.49864959716797,
+        3.1154072284698486
+      ],
+      "yaw": 18.22054100036621,
+      "pitch": 25.12689781188965,
+      "aim_mode": "camforward",
+      "dispatch": {
+        "aim_mode": "camforward",
+        "camera_front": [
+          0.8599744439125061,
+          0.2830868661403656,
+          0.42462456226348877
+        ],
+        "camera_position": [
+          26.52956199645996,
+          -62.49864959716797,
+          3.1154072284698486
+        ],
+        "command": "agent.aim",
+        "pitch": 25.12689781188965,
+        "player": "RPG Dev",
+        "request_id": "parallel-859cb7bfdb9442e0",
+        "requested_direction": [
+          0.8599743247032166,
+          0.2830868363380432,
+          0.424624502658844
+        ],
+        "target": [
+          38.68109893798828,
+          -58.498600006103516,
+          9.115400314331055
+        ],
+        "yaw": 18.22054100036621
+      },
+      "applied": {
+        "aim_mode": "camforward",
+        "camera_front": [
+          0.8599744439125061,
+          0.2830868661403656,
+          0.42462456226348877
+        ],
+        "camera_position": [
+          26.52956199645996,
+          -62.49864959716797,
+          3.1154072284698486
+        ],
+        "command": "agent.aim",
+        "pitch": 25.12689781188965,
+        "player": "RPG Dev",
+        "request_id": "parallel-859cb7bfdb9442e0",
+        "requested_direction": [
+          0.8599743247032166,
+          0.2830868363380432,
+          0.424624502658844
+        ],
+        "target": [
+          38.68109893798828,
+          -58.498600006103516,
+          9.115400314331055
+        ],
+        "yaw": 18.22054100036621
+      },
+      "requested_vs_camera_front_dot": 1.000000100578072,
+      "requested_vs_camera_front_deg": 0.0,
+      "target_minus_camera_dot": 0.9999999821574524,
+      "target_minus_camera_deg": 1.9090959104164224e-06
+    },
+    "aim_rot1": {
+      "step": "aim_rot1",
+      "report": "c1_rot1",
+      "correlation_id": "parallel-4a2af27d417447df",
+      "target": [
+        38.68109893798828,
+        -58.498600006103516,
+        9.115400314331055
+      ],
+      "requested_direction": [
+        0.940828800201416,
+        0.26566314697265625,
+        0.21039094030857086
+      ],
+      "camera_front": [
+        0.9408287405967712,
+        0.26566317677497864,
+        0.21039099991321564
+      ],
+      "camera_position": [
+        7.945695877075195,
+        -67.17739868164062,
+        2.242258071899414
+      ],
+      "yaw": 15.768162727355957,
+      "pitch": 12.145263671875,
+      "aim_mode": "camforward",
+      "dispatch": {
+        "aim_mode": "camforward",
+        "camera_front": [
+          0.9408287405967712,
+          0.26566317677497864,
+          0.21039099991321564
+        ],
+        "camera_position": [
+          7.945695877075195,
+          -67.17739868164062,
+          2.242258071899414
+        ],
+        "command": "agent.aim",
+        "pitch": 12.145263671875,
+        "player": "RPG Dev",
+        "request_id": "parallel-4a2af27d417447df",
+        "requested_direction": [
+          0.940828800201416,
+          0.26566314697265625,
+          0.21039094030857086
+        ],
+        "target": [
+          38.68109893798828,
+          -58.498600006103516,
+          9.115400314331055
+        ],
+        "yaw": 15.768162727355957
+      },
+      "applied": {
+        "aim_mode": "camforward",
+        "camera_front": [
+          0.9408287405967712,
+          0.26566317677497864,
+          0.21039099991321564
+        ],
+        "camera_position": [
+          7.945695877075195,
+          -67.17739868164062,
+          2.242258071899414
+        ],
+        "command": "agent.aim",
+        "pitch": 12.145263671875,
+        "player": "RPG Dev",
+        "request_id": "parallel-4a2af27d417447df",
+        "requested_direction": [
+          0.940828800201416,
+          0.26566314697265625,
+          0.21039094030857086
+        ],
+        "target": [
+          38.68109893798828,
+          -58.498600006103516,
+          9.115400314331055
+        ],
+        "yaw": 15.768162727355957
+      },
+      "requested_vs_camera_front_dot": 1.0000000510916653,
+      "requested_vs_camera_front_deg": 4.597711793052988e-06,
+      "target_minus_camera_dot": 1.000000043355887,
+      "target_minus_camera_deg": 0.0
+    },
+    "aim_rot2": {
+      "step": "aim_rot2",
+      "report": "c1_rot2",
+      "correlation_id": "parallel-31e6936996504ffe",
+      "target": [
+        38.68109893798828,
+        -58.498600006103516,
+        9.115400314331055
+      ],
+      "requested_direction": [
+        0.8881143927574158,
+        0.4277442693710327,
+        0.16818931698799133
+      ],
+      "camera_front": [
+        0.8881143927574158,
+        0.4277443587779999,
+        0.16818934679031372
+      ],
+      "camera_position": [
+        15.461010932922363,
+        -69.68213653564453,
+        4.718026638031006
+      ],
+      "yaw": 25.716951370239258,
+      "pitch": 9.6825590133667,
+      "aim_mode": "camforward",
+      "dispatch": {
+        "aim_mode": "camforward",
+        "camera_front": [
+          0.8881143927574158,
+          0.4277443587779999,
+          0.16818934679031372
+        ],
+        "camera_position": [
+          15.461010932922363,
+          -69.68213653564453,
+          4.718026638031006
+        ],
+        "command": "agent.aim",
+        "pitch": 9.6825590133667,
+        "player": "RPG Dev",
+        "request_id": "parallel-31e6936996504ffe",
+        "requested_direction": [
+          0.8881143927574158,
+          0.4277442693710327,
+          0.16818931698799133
+        ],
+        "target": [
+          38.68109893798828,
+          -58.498600006103516,
+          9.115400314331055
+        ],
+        "yaw": 25.716951370239258
+      },
+      "applied": {
+        "aim_mode": "camforward",
+        "camera_front": [
+          0.8881143927574158,
+          0.4277443587779999,
+          0.16818934679031372
+        ],
+        "camera_position": [
+          15.461010932922363,
+          -69.68213653564453,
+          4.718026638031006
+        ],
+        "command": "agent.aim",
+        "pitch": 9.6825590133667,
+        "player": "RPG Dev",
+        "request_id": "parallel-31e6936996504ffe",
+        "requested_direction": [
+          0.8881143927574158,
+          0.4277442693710327,
+          0.16818931698799133
+        ],
+        "target": [
+          38.68109893798828,
+          -58.498600006103516,
+          9.115400314331055
+        ],
+        "yaw": 25.716951370239258
+      },
+      "requested_vs_camera_front_dot": 1.000000024207269,
+      "requested_vs_camera_front_deg": 4.829673078902934e-06,
+      "target_minus_camera_dot": 0.9999999904757594,
+      "target_minus_camera_deg": 0.0
+    },
+    "aim_moving": {
+      "step": "aim_moving",
+      "report": "c1_moving",
+      "correlation_id": "parallel-5eb1ba823d524ac3",
+      "target": [
+        38.68109893798828,
+        -58.498600006103516,
+        9.115400314331055
+      ],
+      "requested_direction": [
+        0.9140885472297668,
+        0.3686732351779938,
+        0.16888506710529327
+      ],
+      "camera_front": [
+        0.9140885472297668,
+        0.36867329478263855,
+        0.16888509690761566
+      ],
+      "camera_position": [
+        8.985884666442871,
+        -70.47537231445312,
+        3.6289753913879395
+      ],
+      "yaw": 21.965370178222656,
+      "pitch": 9.723000526428223,
+      "aim_mode": "camforward",
+      "dispatch": {
+        "aim_mode": "camforward",
+        "camera_front": [
+          0.9140885472297668,
+          0.36867329478263855,
+          0.16888509690761566
+        ],
+        "camera_position": [
+          8.985884666442871,
+          -70.47537231445312,
+          3.6289753913879395
+        ],
+        "command": "agent.aim",
+        "pitch": 9.723000526428223,
+        "player": "RPG Dev",
+        "request_id": "parallel-5eb1ba823d524ac3",
+        "requested_direction": [
+          0.9140885472297668,
+          0.3686732351779938,
+          0.16888506710529327
+        ],
+        "target": [
+          38.68109893798828,
+          -58.498600006103516,
+          9.115400314331055
+        ],
+        "yaw": 21.965370178222656
+      },
+      "applied": {
+        "aim_mode": "camforward",
+        "camera_front": [
+          0.9140885472297668,
+          0.36867329478263855,
+          0.16888509690761566
+        ],
+        "camera_position": [
+          8.985884666442871,
+          -70.47537231445312,
+          3.6289753913879395
+        ],
+        "command": "agent.aim",
+        "pitch": 9.723000526428223,
+        "player": "RPG Dev",
+        "request_id": "parallel-5eb1ba823d524ac3",
+        "requested_direction": [
+          0.9140885472297668,
+          0.3686732351779938,
+          0.16888506710529327
+        ],
+        "target": [
+          38.68109893798828,
+          -58.498600006103516,
+          9.115400314331055
+        ],
+        "yaw": 21.965370178222656
+      },
+      "requested_vs_camera_front_dot": 1.0000000194121978,
+      "requested_vs_camera_front_deg": 3.52019892386405e-06,
+      "target_minus_camera_dot": 0.9999999962021966,
+      "target_minus_camera_deg": 0.0
+    },
+    "aim_before_invalid": {
+      "step": "aim_before_invalid",
+      "report": "c2a_valid_aim",
+      "correlation_id": "parallel-eb59bd7eb029490b",
+      "target": [
+        38.68109893798828,
+        -58.498600006103516,
+        9.115400314331055
+      ],
+      "requested_direction": [
+        0.9112457633018494,
+        0.37502527236938477,
+        0.1702561229467392
+      ],
+      "camera_front": [
+        0.9112457633018494,
+        0.37502536177635193,
+        0.17025616765022278
+      ],
+      "camera_position": [
+        9.360869407653809,
+        -70.5654067993164,
+        3.637242555618286
+      ],
+      "yaw": 22.369728088378906,
+      "pitch": 9.80271053314209,
+      "aim_mode": "camforward",
+      "dispatch": {
+        "aim_mode": "camforward",
+        "camera_front": [
+          0.9112457633018494,
+          0.37502536177635193,
+          0.17025616765022278
+        ],
+        "camera_position": [
+          9.360869407653809,
+          -70.5654067993164,
+          3.637242555618286
+        ],
+        "command": "agent.aim",
+        "pitch": 9.80271053314209,
+        "player": "RPG Dev",
+        "request_id": "parallel-eb59bd7eb029490b",
+        "requested_direction": [
+          0.9112457633018494,
+          0.37502527236938477,
+          0.1702561229467392
+        ],
+        "target": [
+          38.68109893798828,
+          -58.498600006103516,
+          9.115400314331055
+        ],
+        "yaw": 22.369728088378906
+      },
+      "applied": {
+        "aim_mode": "camforward",
+        "camera_front": [
+          0.9112457633018494,
+          0.37502536177635193,
+          0.17025616765022278
+        ],
+        "camera_position": [
+          9.360869407653809,
+          -70.5654067993164,
+          3.637242555618286
+        ],
+        "command": "agent.aim",
+        "pitch": 9.80271053314209,
+        "player": "RPG Dev",
+        "request_id": "parallel-eb59bd7eb029490b",
+        "requested_direction": [
+          0.9112457633018494,
+          0.37502527236938477,
+          0.1702561229467392
+        ],
+        "target": [
+          38.68109893798828,
+          -58.498600006103516,
+          9.115400314331055
+        ],
+        "yaw": 22.369728088378906
+      },
+      "requested_vs_camera_front_dot": 0.9999999845930705,
+      "requested_vs_camera_front_deg": 5.193302344775284e-06,
+      "target_minus_camera_dot": 0.9999999717260776,
+      "target_minus_camera_deg": 1.2074182697257333e-06
+    }
+  },
+  "aim_checks": {
+    "aim_baseline": {
+      "requested_vs_camera_front_dot": 1.000000100578072,
+      "target_minus_camera_dot": 0.9999999821574524,
+      "ok": true
+    },
+    "aim_rot1": {
+      "requested_vs_camera_front_dot": 1.0000000510916653,
+      "target_minus_camera_dot": 1.000000043355887,
+      "ok": true
+    },
+    "aim_rot2": {
+      "requested_vs_camera_front_dot": 1.000000024207269,
+      "target_minus_camera_dot": 0.9999999904757594,
+      "ok": true
+    },
+    "aim_moving": {
+      "requested_vs_camera_front_dot": 1.0000000194121978,
+      "target_minus_camera_dot": 0.9999999962021966,
+      "ok": true
+    },
+    "aim_before_invalid": {
+      "requested_vs_camera_front_dot": 0.9999999845930705,
+      "target_minus_camera_dot": 0.9999999717260776,
+      "ok": true
+    }
+  },
+  "shots": [
+    {
+      "step": "shoot_baseline",
+      "aim_step": "aim_baseline",
+      "report": "c1_baseline",
+      "correlation_id": "parallel-b8b12d65ed4646e1",
+      "attack_request_id": 1,
+      "client": {
+        "command": {
+          "fired_direction": [
+            0.8599743247032166,
+            0.2830868363380432,
+            0.424624502658844
+          ],
+          "camera_forward": [
+            0.8599744439125061,
+            0.2830868661403656,
+            0.42462456226348877
+          ],
+          "fired_camera_forward_dot": 1.0000001192092896,
+          "direction_source": "shot_result",
+          "fire_start": [
+            15.27122974395752,
+            -65.92464447021484,
+            3.7894845008850098
+          ],
+          "fire_end": [
+            101.27727508544922,
+            -37.613128662109375,
+            46.256187438964844
+          ],
+          "hit_remote": false,
+          "hit_world": false,
+          "claimed_target_id": 0,
+          "claimed_hit_count": 0,
+          "primary_body_part": 0,
+          "primary_damage": 0
+        },
+        "local_request": {
+          "request_id": 1,
+          "aim_origin": [
+            15.27122974395752,
+            -65.92464447021484,
+            3.7894845008850098
+          ],
+          "aim_dir": [
+            0.8599744439125061,
+            0.2830868661403656,
+            0.42462456226348877
+          ],
+          "claimed_target_id": 0,
+          "claimed_hit_count": 0,
+          "client_simulation_tick": 1438
+        },
+        "local_result": {
+          "request_id": 1,
+          "accepted": true,
+          "reason": 0,
+          "hit_verdict": 3,
+          "weapon_def_network_id": 2
+        }
+      },
+      "server": {
+        "received": {
+          "request_id": 1,
+          "aim_origin": [
+            15.27122974395752,
+            -65.92464447021484,
+            3.7894845008850098
+          ],
+          "aim_dir": [
+            0.8599743247032166,
+            0.2830868363380432,
+            0.424624502658844
+          ],
+          "muzzle_pos": [
+            15.27122974395752,
+            -65.92464447021484,
+            3.7894845008850098
+          ],
+          "client_simulation_tick": 1438
+        },
+        "result": {
+          "request_id": 1,
+          "accepted": true,
+          "reason": 0,
+          "hit_verdict": 3,
+          "aim_origin": [
+            15.27122974395752,
+            -65.92464447021484,
+            3.7894845008850098
+          ],
+          "aim_dir": [
+            0.8599743247032166,
+            0.2830868363380432,
+            0.424624502658844
+          ],
+          "muzzle_pos": [
+            15.27122974395752,
+            -65.92464447021484,
+            3.7894845008850098
+          ],
+          "spawn_generation": 5
+        },
+        "claims": [],
+        "hits": [],
+        "damage": []
+      },
+      "directions": {
+        "requested_direction": [
+          0.8599743247032166,
+          0.2830868363380432,
+          0.424624502658844
+        ],
+        "client_fired_direction": [
+          0.8599743247032166,
+          0.2830868363380432,
+          0.424624502658844
+        ],
+        "client_camera_forward": [
+          0.8599744439125061,
+          0.2830868661403656,
+          0.42462456226348877
+        ],
+        "local_request_aim_dir": [
+          0.8599744439125061,
+          0.2830868661403656,
+          0.42462456226348877
+        ],
+        "server_received_aim_dir": [
+          0.8599743247032166,
+          0.2830868363380432,
+          0.424624502658844
+        ],
+        "server_result_aim_dir": [
+          0.8599743247032166,
+          0.2830868363380432,
+          0.424624502658844
+        ]
+      },
+      "dots_to_requested": {
+        "requested_direction": 0.999999964314906,
+        "client_fired_direction": 0.999999964314906,
+        "client_camera_forward": 1.000000100578072,
+        "local_request_aim_dir": 1.000000100578072,
+        "server_received_aim_dir": 0.999999964314906,
+        "server_result_aim_dir": 0.999999964314906
+      },
+      "angles_deg_to_requested": {
+        "requested_direction": 1.2074182697257333e-06,
+        "client_fired_direction": 1.2074182697257333e-06,
+        "client_camera_forward": 0.0,
+        "local_request_aim_dir": 0.0,
+        "server_received_aim_dir": 1.2074182697257333e-06,
+        "server_result_aim_dir": 1.2074182697257333e-06
+      },
+      "aim_origins": {
+        "client_aim_origin": [
+          15.27122974395752,
+          -65.92464447021484,
+          3.7894845008850098
+        ],
+        "local_request_aim_origin": [
+          15.27122974395752,
+          -65.92464447021484,
+          3.7894845008850098
+        ],
+        "server_received_aim_origin": [
+          15.27122974395752,
+          -65.92464447021484,
+          3.7894845008850098
+        ],
+        "server_result_aim_origin": [
+          15.27122974395752,
+          -65.92464447021484,
+          3.7894845008850098
+        ]
+      },
+      "checks": {
+        "accepted": true,
+        "server_reason_name": "accepted",
+        "client_claimed_target_id": 0,
+        "server_hit_verdict": 3,
+        "server_hit_targets": [],
+        "client_claim_matches_server_hit": true,
+        "all_direction_dots_ge_tol": true,
+        "fired_camera_forward_dot": 1.0000001192092896,
+        "fired_camera_dot_ok": true,
+        "fired_direction_finite": true,
+        "server_has_aim_dir": true,
+        "server_has_aim_origin": true
+      }
+    },
+    {
+      "step": "shoot_rot1",
+      "aim_step": "aim_rot1",
+      "report": "c1_rot1",
+      "correlation_id": "parallel-4a0e587504f44ec4",
+      "attack_request_id": 2,
+      "client": {
+        "command": {
+          "fired_direction": [
+            0.9408287405967712,
+            0.26566317677497864,
+            0.21039099991321564
+          ],
+          "camera_forward": [
+            0.9408287405967712,
+            0.26566317677497864,
+            0.21039099991321564
+          ],
+          "fired_camera_forward_dot": 1.0,
+          "direction_source": "shot_result",
+          "fire_start": [
+            15.194986343383789,
+            -66.09544372558594,
+            3.2715907096862793
+          ],
+          "fire_end": [
+            109.28726196289062,
+            -39.52647018432617,
+            24.312795639038086
+          ],
+          "hit_remote": false,
+          "hit_world": false,
+          "claimed_target_id": 0,
+          "claimed_hit_count": 0,
+          "primary_body_part": 0,
+          "primary_damage": 0
+        },
+        "local_request": {
+          "request_id": 2,
+          "aim_origin": [
+            15.194986343383789,
+            -66.09544372558594,
+            3.2715907096862793
+          ],
+          "aim_dir": [
+            0.9408287405967712,
+            0.26566317677497864,
+            0.21039099991321564
+          ],
+          "claimed_target_id": 0,
+          "claimed_hit_count": 0,
+          "client_simulation_tick": 1764
+        },
+        "local_result": {
+          "request_id": 2,
+          "accepted": true,
+          "reason": 0,
+          "hit_verdict": 3,
+          "weapon_def_network_id": 2
+        }
+      },
+      "server": {
+        "received": {
+          "request_id": 2,
+          "aim_origin": [
+            15.194986343383789,
+            -66.09544372558594,
+            3.2715907096862793
+          ],
+          "aim_dir": [
+            0.9408287405967712,
+            0.26566317677497864,
+            0.21039099991321564
+          ],
+          "muzzle_pos": [
+            15.194986343383789,
+            -66.09544372558594,
+            3.2715907096862793
+          ],
+          "client_simulation_tick": 1764
+        },
+        "result": {
+          "request_id": 2,
+          "accepted": true,
+          "reason": 0,
+          "hit_verdict": 3,
+          "aim_origin": [
+            15.194986343383789,
+            -66.09544372558594,
+            3.2715907096862793
+          ],
+          "aim_dir": [
+            0.9408287405967712,
+            0.26566317677497864,
+            0.21039099991321564
+          ],
+          "muzzle_pos": [
+            15.194986343383789,
+            -66.09544372558594,
+            3.2715907096862793
+          ],
+          "spawn_generation": 5
+        },
+        "claims": [],
+        "hits": [],
+        "damage": []
+      },
+      "directions": {
+        "requested_direction": [
+          0.940828800201416,
+          0.26566314697265625,
+          0.21039094030857086
+        ],
+        "client_fired_direction": [
+          0.9408287405967712,
+          0.26566317677497864,
+          0.21039099991321564
+        ],
+        "client_camera_forward": [
+          0.9408287405967712,
+          0.26566317677497864,
+          0.21039099991321564
+        ],
+        "local_request_aim_dir": [
+          0.9408287405967712,
+          0.26566317677497864,
+          0.21039099991321564
+        ],
+        "server_received_aim_dir": [
+          0.9408287405967712,
+          0.26566317677497864,
+          0.21039099991321564
+        ],
+        "server_result_aim_dir": [
+          0.9408287405967712,
+          0.26566317677497864,
+          0.21039099991321564
+        ]
+      },
+      "dots_to_requested": {
+        "requested_direction": 1.0000000867117758,
+        "client_fired_direction": 1.0000000510916653,
+        "client_camera_forward": 1.0000000510916653,
+        "local_request_aim_dir": 1.0000000510916653,
+        "server_received_aim_dir": 1.0000000510916653,
+        "server_result_aim_dir": 1.0000000510916653
+      },
+      "angles_deg_to_requested": {
+        "requested_direction": 0.0,
+        "client_fired_direction": 4.597711793052988e-06,
+        "client_camera_forward": 4.597711793052988e-06,
+        "local_request_aim_dir": 4.597711793052988e-06,
+        "server_received_aim_dir": 4.597711793052988e-06,
+        "server_result_aim_dir": 4.597711793052988e-06
+      },
+      "aim_origins": {
+        "client_aim_origin": [
+          15.194986343383789,
+          -66.09544372558594,
+          3.2715907096862793
+        ],
+        "local_request_aim_origin": [
+          15.194986343383789,
+          -66.09544372558594,
+          3.2715907096862793
+        ],
+        "server_received_aim_origin": [
+          15.194986343383789,
+          -66.09544372558594,
+          3.2715907096862793
+        ],
+        "server_result_aim_origin": [
+          15.194986343383789,
+          -66.09544372558594,
+          3.2715907096862793
+        ]
+      },
+      "checks": {
+        "accepted": true,
+        "server_reason_name": "accepted",
+        "client_claimed_target_id": 0,
+        "server_hit_verdict": 3,
+        "server_hit_targets": [],
+        "client_claim_matches_server_hit": true,
+        "all_direction_dots_ge_tol": true,
+        "fired_camera_forward_dot": 1.0,
+        "fired_camera_dot_ok": true,
+        "fired_direction_finite": true,
+        "server_has_aim_dir": true,
+        "server_has_aim_origin": true
+      }
+    },
+    {
+      "step": "shoot_rot2",
+      "aim_step": "aim_rot2",
+      "report": "c1_rot2",
+      "correlation_id": "parallel-ea09d8709f284383",
+      "attack_request_id": 3,
+      "client": {
+        "command": {
+          "fired_direction": [
+            0.8881143927574158,
+            0.4277443587779999,
+            0.16818934679031372
+          ],
+          "camera_forward": [
+            0.8881143927574158,
+            0.4277443587779999,
+            0.16818934679031372
+          ],
+          "fired_camera_forward_dot": 1.0000001192092896,
+          "direction_source": "shot_result",
+          "fire_start": [
+            14.930819511413574,
+            -65.61383819580078,
+            3.267958641052246
+          ],
+          "fire_end": [
+            103.75114440917969,
+            -22.835121154785156,
+            20.08857536315918
+          ],
+          "hit_remote": false,
+          "hit_world": false,
+          "claimed_target_id": 0,
+          "claimed_hit_count": 0,
+          "primary_body_part": 0,
+          "primary_damage": 0
+        },
+        "local_request": {
+          "request_id": 3,
+          "aim_origin": [
+            14.930819511413574,
+            -65.61383819580078,
+            3.267958641052246
+          ],
+          "aim_dir": [
+            0.8881143927574158,
+            0.4277443587779999,
+            0.16818934679031372
+          ],
+          "claimed_target_id": 0,
+          "claimed_hit_count": 0,
+          "client_simulation_tick": 2102
+        },
+        "local_result": {
+          "request_id": 3,
+          "accepted": true,
+          "reason": 0,
+          "hit_verdict": 3,
+          "weapon_def_network_id": 2
+        }
+      },
+      "server": {
+        "received": {
+          "request_id": 3,
+          "aim_origin": [
+            14.930819511413574,
+            -65.61383819580078,
+            3.267958641052246
+          ],
+          "aim_dir": [
+            0.8881143927574158,
+            0.4277443587779999,
+            0.16818934679031372
+          ],
+          "muzzle_pos": [
+            14.930819511413574,
+            -65.61383819580078,
+            3.267958641052246
+          ],
+          "client_simulation_tick": 2102
+        },
+        "result": {
+          "request_id": 3,
+          "accepted": true,
+          "reason": 0,
+          "hit_verdict": 3,
+          "aim_origin": [
+            14.930819511413574,
+            -65.61383819580078,
+            3.267958641052246
+          ],
+          "aim_dir": [
+            0.8881143927574158,
+            0.4277443587779999,
+            0.16818934679031372
+          ],
+          "muzzle_pos": [
+            14.930819511413574,
+            -65.61383819580078,
+            3.267958641052246
+          ],
+          "spawn_generation": 5
+        },
+        "claims": [],
+        "hits": [],
+        "damage": []
+      },
+      "directions": {
+        "requested_direction": [
+          0.8881143927574158,
+          0.4277442693710327,
+          0.16818931698799133
+        ],
+        "client_fired_direction": [
+          0.8881143927574158,
+          0.4277443587779999,
+          0.16818934679031372
+        ],
+        "client_camera_forward": [
+          0.8881143927574158,
+          0.4277443587779999,
+          0.16818934679031372
+        ],
+        "local_request_aim_dir": [
+          0.8881143927574158,
+          0.4277443587779999,
+          0.16818934679031372
+        ],
+        "server_received_aim_dir": [
+          0.8881143927574158,
+          0.4277443587779999,
+          0.16818934679031372
+        ],
+        "server_result_aim_dir": [
+          0.8881143927574158,
+          0.4277443587779999,
+          0.16818934679031372
+        ]
+      },
+      "dots_to_requested": {
+        "requested_direction": 0.999999980951519,
+        "client_fired_direction": 1.000000024207269,
+        "client_camera_forward": 1.000000024207269,
+        "local_request_aim_dir": 1.000000024207269,
+        "server_received_aim_dir": 1.000000024207269,
+        "server_result_aim_dir": 1.000000024207269
+      },
+      "angles_deg_to_requested": {
+        "requested_direction": 8.537736462515939e-07,
+        "client_fired_direction": 4.829673078902934e-06,
+        "client_camera_forward": 4.829673078902934e-06,
+        "local_request_aim_dir": 4.829673078902934e-06,
+        "server_received_aim_dir": 4.829673078902934e-06,
+        "server_result_aim_dir": 4.829673078902934e-06
+      },
+      "aim_origins": {
+        "client_aim_origin": [
+          14.930819511413574,
+          -65.61383819580078,
+          3.267958641052246
+        ],
+        "local_request_aim_origin": [
+          14.930819511413574,
+          -65.61383819580078,
+          3.267958641052246
+        ],
+        "server_received_aim_origin": [
+          14.930819511413574,
+          -65.61383819580078,
+          3.267958641052246
+        ],
+        "server_result_aim_origin": [
+          14.930819511413574,
+          -65.61383819580078,
+          3.267958641052246
+        ]
+      },
+      "checks": {
+        "accepted": true,
+        "server_reason_name": "accepted",
+        "client_claimed_target_id": 0,
+        "server_hit_verdict": 3,
+        "server_hit_targets": [],
+        "client_claim_matches_server_hit": true,
+        "all_direction_dots_ge_tol": true,
+        "fired_camera_forward_dot": 1.0000001192092896,
+        "fired_camera_dot_ok": true,
+        "fired_direction_finite": true,
+        "server_has_aim_dir": true,
+        "server_has_aim_origin": true
+      }
+    },
+    {
+      "step": "shoot_moving",
+      "aim_step": "aim_moving",
+      "report": "c1_moving",
+      "correlation_id": "parallel-79fa40cffb9744f3",
+      "attack_request_id": 5,
+      "client": {
+        "command": {
+          "fired_direction": [
+            0.9140885472297668,
+            0.36867329478263855,
+            0.16888509690761566
+          ],
+          "camera_forward": [
+            0.9140885472297668,
+            0.36867329478263855,
+            0.16888509690761566
+          ],
+          "fired_camera_forward_dot": 1.0,
+          "direction_source": "shot_result",
+          "fire_start": [
+            37.43722915649414,
+            -57.13639450073242,
+            1.8164128065109253
+          ],
+          "fire_end": [
+            128.855224609375,
+            -20.265380859375,
+            18.70661163330078
+          ],
+          "hit_remote": false,
+          "hit_world": false,
+          "claimed_target_id": 0,
+          "claimed_hit_count": 0,
+          "primary_body_part": 0,
+          "primary_damage": 0
+        },
+        "local_request": {
+          "request_id": 5,
+          "aim_origin": [
+            37.43722915649414,
+            -57.13639450073242,
+            1.8164128065109253
+          ],
+          "aim_dir": [
+            0.9140885472297668,
+            0.36867329478263855,
+            0.16888509690761566
+          ],
+          "claimed_target_id": 0,
+          "claimed_hit_count": 0,
+          "client_simulation_tick": 3265
+        },
+        "local_result": {
+          "request_id": 5,
+          "accepted": true,
+          "reason": 0,
+          "hit_verdict": 3,
+          "weapon_def_network_id": 2
+        }
+      },
+      "server": {
+        "received": {
+          "request_id": 5,
+          "aim_origin": [
+            37.43722915649414,
+            -57.13639450073242,
+            1.8164128065109253
+          ],
+          "aim_dir": [
+            0.9140885472297668,
+            0.36867329478263855,
+            0.16888509690761566
+          ],
+          "muzzle_pos": [
+            37.43722915649414,
+            -57.13639450073242,
+            1.8164128065109253
+          ],
+          "client_simulation_tick": 3265
+        },
+        "result": {
+          "request_id": 5,
+          "accepted": true,
+          "reason": 0,
+          "hit_verdict": 3,
+          "aim_origin": [
+            37.43722915649414,
+            -57.13639450073242,
+            1.8164128065109253
+          ],
+          "aim_dir": [
+            0.9140885472297668,
+            0.36867329478263855,
+            0.16888509690761566
+          ],
+          "muzzle_pos": [
+            37.43722915649414,
+            -57.13639450073242,
+            1.8164128065109253
+          ],
+          "spawn_generation": 5
+        },
+        "claims": [],
+        "hits": [],
+        "damage": []
+      },
+      "directions": {
+        "requested_direction": [
+          0.9140885472297668,
+          0.3686732351779938,
+          0.16888506710529327
+        ],
+        "client_fired_direction": [
+          0.9140885472297668,
+          0.36867329478263855,
+          0.16888509690761566
+        ],
+        "client_camera_forward": [
+          0.9140885472297668,
+          0.36867329478263855,
+          0.16888509690761566
+        ],
+        "local_request_aim_dir": [
+          0.9140885472297668,
+          0.36867329478263855,
+          0.16888509690761566
+        ],
+        "server_received_aim_dir": [
+          0.9140885472297668,
+          0.36867329478263855,
+          0.16888509690761566
+        ],
+        "server_result_aim_dir": [
+          0.9140885472297668,
+          0.36867329478263855,
+          0.16888509690761566
+        ]
+      },
+      "dots_to_requested": {
+        "requested_direction": 0.9999999924043934,
+        "client_fired_direction": 1.0000000194121978,
+        "client_camera_forward": 1.0000000194121978,
+        "local_request_aim_dir": 1.0000000194121978,
+        "server_received_aim_dir": 1.0000000194121978,
+        "server_result_aim_dir": 1.0000000194121978
+      },
+      "angles_deg_to_requested": {
+        "requested_direction": 0.0,
+        "client_fired_direction": 3.52019892386405e-06,
+        "client_camera_forward": 3.52019892386405e-06,
+        "local_request_aim_dir": 3.52019892386405e-06,
+        "server_received_aim_dir": 3.52019892386405e-06,
+        "server_result_aim_dir": 3.52019892386405e-06
+      },
+      "aim_origins": {
+        "client_aim_origin": [
+          37.43722915649414,
+          -57.13639450073242,
+          1.8164128065109253
+        ],
+        "local_request_aim_origin": [
+          37.43722915649414,
+          -57.13639450073242,
+          1.8164128065109253
+        ],
+        "server_received_aim_origin": [
+          37.43722915649414,
+          -57.13639450073242,
+          1.8164128065109253
+        ],
+        "server_result_aim_origin": [
+          37.43722915649414,
+          -57.13639450073242,
+          1.8164128065109253
+        ]
+      },
+      "checks": {
+        "accepted": true,
+        "server_reason_name": "accepted",
+        "client_claimed_target_id": 0,
+        "server_hit_verdict": 3,
+        "server_hit_targets": [],
+        "client_claim_matches_server_hit": true,
+        "all_direction_dots_ge_tol": true,
+        "fired_camera_forward_dot": 1.0,
+        "fired_camera_dot_ok": true,
+        "fired_direction_finite": true,
+        "server_has_aim_dir": true,
+        "server_has_aim_origin": true
+      }
+    },
+    {
+      "step": "shoot_after_invalid",
+      "aim_step": "aim_before_invalid",
+      "report": "c2c_invalid_camera",
+      "correlation_id": "parallel-c3ad2a44f68b4502",
+      "attack_request_id": 4,
+      "client": {
+        "command": {
+          "fired_direction": [
+            0.9112457633018494,
+            0.37502536177635193,
+            0.17025616765022278
+          ],
+          "camera_forward": [
+            0.9112457633018494,
+            0.37502536177635193,
+            0.17025616765022278
+          ],
+          "fired_camera_forward_dot": 1.0,
+          "direction_source": "shot_result",
+          "fire_start": [
+            14.824501037597656,
+            -65.8547134399414,
+            3.2404794692993164
+          ],
+          "fire_end": [
+            105.95818328857422,
+            -28.34842300415039,
+            20.267799377441406
+          ],
+          "hit_remote": false,
+          "hit_world": false,
+          "claimed_target_id": 0,
+          "claimed_hit_count": 0,
+          "primary_body_part": 0,
+          "primary_damage": 0
+        },
+        "local_request": {
+          "request_id": 4,
+          "aim_origin": [
+            14.824501037597656,
+            -65.8547134399414,
+            3.2404794692993164
+          ],
+          "aim_dir": [
+            0.9112457633018494,
+            0.37502536177635193,
+            0.17025616765022278
+          ],
+          "claimed_target_id": 0,
+          "claimed_hit_count": 0,
+          "client_simulation_tick": 2920
+        },
+        "local_result": {
+          "request_id": 4,
+          "accepted": true,
+          "reason": 0,
+          "hit_verdict": 3,
+          "weapon_def_network_id": 2
+        }
+      },
+      "server": {
+        "received": {
+          "request_id": 4,
+          "aim_origin": [
+            14.824501037597656,
+            -65.8547134399414,
+            3.2404794692993164
+          ],
+          "aim_dir": [
+            0.9112457633018494,
+            0.37502536177635193,
+            0.17025616765022278
+          ],
+          "muzzle_pos": [
+            14.824501037597656,
+            -65.8547134399414,
+            3.2404794692993164
+          ],
+          "client_simulation_tick": 2920
+        },
+        "result": {
+          "request_id": 4,
+          "accepted": true,
+          "reason": 0,
+          "hit_verdict": 3,
+          "aim_origin": [
+            14.824501037597656,
+            -65.8547134399414,
+            3.2404794692993164
+          ],
+          "aim_dir": [
+            0.9112457633018494,
+            0.37502536177635193,
+            0.17025616765022278
+          ],
+          "muzzle_pos": [
+            14.824501037597656,
+            -65.8547134399414,
+            3.2404794692993164
+          ],
+          "spawn_generation": 5
+        },
+        "claims": [],
+        "hits": [],
+        "damage": []
+      },
+      "directions": {
+        "requested_direction": [
+          0.9112457633018494,
+          0.37502527236938477,
+          0.1702561229467392
+        ],
+        "client_fired_direction": [
+          0.9112457633018494,
+          0.37502536177635193,
+          0.17025616765022278
+        ],
+        "client_camera_forward": [
+          0.9112457633018494,
+          0.37502536177635193,
+          0.17025616765022278
+        ],
+        "local_request_aim_dir": [
+          0.9112457633018494,
+          0.37502536177635193,
+          0.17025616765022278
+        ],
+        "server_received_aim_dir": [
+          0.9112457633018494,
+          0.37502536177635193,
+          0.17025616765022278
+        ],
+        "server_result_aim_dir": [
+          0.9112457633018494,
+          0.37502536177635193,
+          0.17025616765022278
+        ]
+      },
+      "dots_to_requested": {
+        "requested_direction": 0.9999999434521565,
+        "client_fired_direction": 0.9999999845930705,
+        "client_camera_forward": 0.9999999845930705,
+        "local_request_aim_dir": 0.9999999845930705,
+        "server_received_aim_dir": 0.9999999845930705,
+        "server_result_aim_dir": 0.9999999845930705
+      },
+      "angles_deg_to_requested": {
+        "requested_direction": 0.0,
+        "client_fired_direction": 5.193302344775284e-06,
+        "client_camera_forward": 5.193302344775284e-06,
+        "local_request_aim_dir": 5.193302344775284e-06,
+        "server_received_aim_dir": 5.193302344775284e-06,
+        "server_result_aim_dir": 5.193302344775284e-06
+      },
+      "aim_origins": {
+        "client_aim_origin": [
+          14.824501037597656,
+          -65.8547134399414,
+          3.2404794692993164
+        ],
+        "local_request_aim_origin": [
+          14.824501037597656,
+          -65.8547134399414,
+          3.2404794692993164
+        ],
+        "server_received_aim_origin": [
+          14.824501037597656,
+          -65.8547134399414,
+          3.2404794692993164
+        ],
+        "server_result_aim_origin": [
+          14.824501037597656,
+          -65.8547134399414,
+          3.2404794692993164
+        ]
+      },
+      "checks": {
+        "accepted": true,
+        "server_reason_name": "accepted",
+        "client_claimed_target_id": 0,
+        "server_hit_verdict": 3,
+        "server_hit_targets": [],
+        "client_claim_matches_server_hit": true,
+        "all_direction_dots_ge_tol": true,
+        "fired_camera_forward_dot": 1.0,
+        "fired_camera_dot_ok": true,
+        "fired_direction_finite": true,
+        "server_has_aim_dir": true,
+        "server_has_aim_origin": true
+      }
+    }
+  ],
+  "shot_checks": {
+    "shoot_baseline": {
+      "accepted": true,
+      "server_reason_name": "accepted",
+      "client_claimed_target_id": 0,
+      "server_hit_verdict": 3,
+      "server_hit_targets": [],
+      "client_claim_matches_server_hit": true,
+      "all_direction_dots_ge_tol": true,
+      "fired_camera_forward_dot": 1.0000001192092896,
+      "fired_camera_dot_ok": true,
+      "fired_direction_finite": true,
+      "server_has_aim_dir": true,
+      "server_has_aim_origin": true,
+      "requested_matches_all_dots": true,
+      "ok": true
+    },
+    "shoot_rot1": {
+      "accepted": true,
+      "server_reason_name": "accepted",
+      "client_claimed_target_id": 0,
+      "server_hit_verdict": 3,
+      "server_hit_targets": [],
+      "client_claim_matches_server_hit": true,
+      "all_direction_dots_ge_tol": true,
+      "fired_camera_forward_dot": 1.0,
+      "fired_camera_dot_ok": true,
+      "fired_direction_finite": true,
+      "server_has_aim_dir": true,
+      "server_has_aim_origin": true,
+      "requested_matches_all_dots": true,
+      "ok": true
+    },
+    "shoot_rot2": {
+      "accepted": true,
+      "server_reason_name": "accepted",
+      "client_claimed_target_id": 0,
+      "server_hit_verdict": 3,
+      "server_hit_targets": [],
+      "client_claim_matches_server_hit": true,
+      "all_direction_dots_ge_tol": true,
+      "fired_camera_forward_dot": 1.0000001192092896,
+      "fired_camera_dot_ok": true,
+      "fired_direction_finite": true,
+      "server_has_aim_dir": true,
+      "server_has_aim_origin": true,
+      "requested_matches_all_dots": true,
+      "ok": true
+    },
+    "shoot_moving": {
+      "accepted": true,
+      "server_reason_name": "accepted",
+      "client_claimed_target_id": 0,
+      "server_hit_verdict": 3,
+      "server_hit_targets": [],
+      "client_claim_matches_server_hit": true,
+      "all_direction_dots_ge_tol": true,
+      "fired_camera_forward_dot": 1.0,
+      "fired_camera_dot_ok": true,
+      "fired_direction_finite": true,
+      "server_has_aim_dir": true,
+      "server_has_aim_origin": true,
+      "requested_matches_all_dots": true,
+      "ok": true
+    },
+    "shoot_after_invalid": {
+      "accepted": true,
+      "server_reason_name": "accepted",
+      "client_claimed_target_id": 0,
+      "server_hit_verdict": 3,
+      "server_hit_targets": [],
+      "client_claim_matches_server_hit": true,
+      "all_direction_dots_ge_tol": true,
+      "fired_camera_forward_dot": 1.0,
+      "fired_camera_dot_ok": true,
+      "fired_direction_finite": true,
+      "server_has_aim_dir": true,
+      "server_has_aim_origin": true,
+      "requested_matches_all_dots": true,
+      "ok": true
+    }
+  },
+  "invalid_inputs": [
+    {
+      "step": "invalid_aim_too_few",
+      "report": "c2b_invalid_syntax",
+      "correlation_id": "parallel-f423bbf649e542f1",
+      "expected_reason": "invalid_arguments",
+      "rejected": {
+        "arguments": [
+          "1",
+          "2"
+        ],
+        "command": "agent.aim",
+        "expected_usage": "agent.aim <x> <y> <z>",
+        "player": "RPG Dev",
+        "reason": "invalid_arguments",
+        "request_id": "parallel-f423bbf649e542f1"
+      },
+      "applied_with_same_correlation": 0,
+      "ok": true
+    },
+    {
+      "step": "invalid_aim_nan",
+      "report": "c2b_invalid_syntax",
+      "correlation_id": "parallel-d9d4f1cb0ec84ee8",
+      "expected_reason": "invalid_arguments",
+      "rejected": {
+        "arguments": [
+          "nan",
+          "0",
+          "0"
+        ],
+        "command": "agent.aim",
+        "expected_usage": "agent.aim <x> <y> <z>",
+        "player": "RPG Dev",
+        "reason": "invalid_arguments",
+        "request_id": "parallel-d9d4f1cb0ec84ee8"
+      },
+      "applied_with_same_correlation": 0,
+      "ok": true
+    },
+    {
+      "step": "invalid_aim_text",
+      "report": "c2b_invalid_syntax",
+      "correlation_id": "parallel-6ceb4609ec4b4acc",
+      "expected_reason": "invalid_arguments",
+      "rejected": {
+        "arguments": [
+          "x",
+          "y",
+          "z"
+        ],
+        "command": "agent.aim",
+        "expected_usage": "agent.aim <x> <y> <z>",
+        "player": "RPG Dev",
+        "reason": "invalid_arguments",
+        "request_id": "parallel-6ceb4609ec4b4acc"
+      },
+      "applied_with_same_correlation": 0,
+      "ok": true
+    },
+    {
+      "step": "invalid_aim_extra",
+      "report": "c2b_invalid_syntax",
+      "correlation_id": "parallel-c1fcfcd3c8f34d52",
+      "expected_reason": "invalid_arguments",
+      "rejected": {
+        "arguments": [
+          "1",
+          "2",
+          "3",
+          "4"
+        ],
+        "command": "agent.aim",
+        "expected_usage": "agent.aim <x> <y> <z>",
+        "player": "RPG Dev",
+        "reason": "invalid_arguments",
+        "request_id": "parallel-c1fcfcd3c8f34d52"
+      },
+      "applied_with_same_correlation": 0,
+      "ok": true
+    },
+    {
+      "step": "invalid_aim_at_camera",
+      "report": "c2c_invalid_camera",
+      "correlation_id": "parallel-5960fde4976d41f0",
+      "expected_reason": "target_at_camera_position",
+      "rejected": {
+        "arguments": [
+          "9.134986",
+          "-70.414024",
+          "3.628975"
+        ],
+        "camera_position": [
+          9.13498592376709,
+          -70.41402435302734,
+          3.6289753913879395
+        ],
+        "command": "agent.aim",
+        "player": "RPG Dev",
+        "reason": "target_at_camera_position",
+        "request_id": "parallel-5960fde4976d41f0",
+        "target": [
+          9.13498592376709,
+          -70.41402435302734,
+          3.6289749145507812
+        ]
+      },
+      "applied_with_same_correlation": 0,
+      "target_camera_distance_m": 4.76837158203125e-07,
+      "ok": true
+    }
+  ],
+  "invalid_state_check": {
+    "applied_between_aim_before_invalid_and_shoot_after_invalid": 0,
+    "ok": true,
+    "aim_before_correlation": "parallel-eb59bd7eb029490b",
+    "shoot_after_correlation": "parallel-c3ad2a44f68b4502"
+  },
+  "rotated_camera_looks": {
+    "look_rot1": {
+      "correlation_id": "parallel-62ce3a35ee6d42f5",
+      "fields": {
+        "action": "look",
+        "dx": "450",
+        "dy": "-60",
+        "request_id": "parallel-62ce3a35ee6d42f5",
+        "source": "agent"
+      },
+      "step": {
+        "id": "look_rot1",
+        "command": "agent.input look 450 -60",
+        "client": "client-01",
+        "verdict": "evidenced",
+        "first_missing_stage": "",
+        "failure_reason": "",
+        "attempts": [
+          {
+            "attempt": 1,
+            "command_result": {
+              "ok": true,
+              "command": "agent.input look 450 -60",
+              "seconds": 0.015,
+              "result": {
+                "request_id": "parallel-62ce3a35ee6d42f5",
+                "queue_path": "C:\\mimita-v9\\.dev\\agent-command-20270101_080318-client-01.jsonl"
+              },
+              "request_id": "parallel-62ce3a35ee6d42f5"
+            },
+            "packet_step": {
+              "id": "look_rot1",
+              "command": "agent.input look 450 -60",
+              "action": "agent.input",
+              "correlation_id": "parallel-62ce3a35ee6d42f5",
+              "required": [
+                "requested",
+                "delivered",
+                "consumed",
+                "visible"
+              ],
+              "stages": {
+                "requested": {
+                  "status": "present",
+                  "event_count": 1,
+                  "evidence": [
+                    {
+                      "event": "dev-loop.command.delivered",
+                      "event_id": "GENERAL_234",
+                      "instance": "client-01",
+                      "tick": 0,
+                      "client_tick": null,
+                      "journal": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_080318\\client-01\\events.jsonl",
+                      "line": 1206,
+                      "fields": {
+                        "command": "agent.input look 450 -60"
+                      }
+                    }
+                  ]
+                },
+                "delivered": {
+                  "status": "present",
+                  "event_count": 1,
+                  "evidence": [
+                    {
+                      "event": "input.normalized",
+                      "event_id": "AVATAR_121",
+                      "instance": "client-01",
+                      "tick": 0,
+                      "client_tick": null,
+                      "journal": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_080318\\client-01\\events.jsonl",
+                      "line": 1209,
+                      "fields": {}
+                    }
+                  ]
+                },
+                "consumed": {
+                  "status": "present",
+                  "event_count": 1,
+                  "evidence": [
+                    {
+                      "event": "input.normalized",
+                      "event_id": "AVATAR_121",
+                      "instance": "client-01",
+                      "tick": 0,
+                      "client_tick": null,
+                      "journal": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_080318\\client-01\\events.jsonl",
+                      "line": 1209,
+                      "fields": {}
+                    }
+                  ]
+                },
+                "state_changed": {
+                  "status": "unchecked",
+                  "event_count": 0,
+                  "evidence": []
+                },
+                "visible": {
+                  "status": "present",
+                  "event_count": 1,
+                  "evidence": [
+                    {
+                      "event": "agent.screenshot.captured",
+                      "event_id": "",
+                      "instance": "client-01",
+                      "tick": 1147,
+                      "client_tick": null,
+                      "journal": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_080318\\client-01\\events.jsonl",
+                      "line": 0,
+                      "fields": {}
+                    }
+                  ]
+                },
+                "persisted": {
+                  "status": "unchecked",
+                  "event_count": 0,
+                  "evidence": []
+                }
+              },
+              "first_missing_stage": "",
+              "verdict": "evidenced",
+              "failure_reason": "",
+              "visible_events": [
+                {
+                  "event": "agent.screenshot.captured",
+                  "event_id": "",
+                  "instance": "client-01",
+                  "tick": 1147,
+                  "client_tick": null,
+                  "journal": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_080318\\client-01\\events.jsonl",
+                  "line": 0,
+                  "fields": {}
+                }
+              ]
+            },
+            "image": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_080318\\client-01\\screenshots\\look_rot1-look_rot1.png",
+            "images": [
+              "C:\\mimita-v9\\logs\\2027-01-01\\20270101_080318\\client-01\\screenshots\\look_rot1-look_rot1.png"
+            ],
+            "frames": [
+              "C:\\mimita-v9\\logs\\2027-01-01\\20270101_080318\\client-01\\screenshots\\look_rot1-frame_00.png",
+              "C:\\mimita-v9\\logs\\2027-01-01\\20270101_080318\\client-01\\screenshots\\look_rot1-frame_01.png"
+            ],
+            "wait": {
+              "met": true
+            }
+          }
+        ],
+        "image": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_080318\\client-01\\screenshots\\look_rot1-look_rot1.png",
+        "images": [
+          "C:\\mimita-v9\\logs\\2027-01-01\\20270101_080318\\client-01\\screenshots\\look_rot1-look_rot1.png"
+        ]
+      }
+    },
+    "look_rot2": {
+      "correlation_id": "parallel-e434c361f5164f0e",
+      "fields": {
+        "action": "look",
+        "dx": "-900",
+        "dy": "180",
+        "request_id": "parallel-e434c361f5164f0e",
+        "source": "agent"
+      },
+      "step": {
+        "id": "look_rot2",
+        "command": "agent.input look -900 180",
+        "client": "client-01",
+        "verdict": "evidenced",
+        "first_missing_stage": "",
+        "failure_reason": "",
+        "attempts": [
+          {
+            "attempt": 1,
+            "command_result": {
+              "ok": true,
+              "command": "agent.input look -900 180",
+              "seconds": 0.016,
+              "result": {
+                "request_id": "parallel-e434c361f5164f0e",
+                "queue_path": "C:\\mimita-v9\\.dev\\agent-command-20270101_080318-client-01.jsonl"
+              },
+              "request_id": "parallel-e434c361f5164f0e"
+            },
+            "packet_step": {
+              "id": "look_rot2",
+              "command": "agent.input look -900 180",
+              "action": "agent.input",
+              "correlation_id": "parallel-e434c361f5164f0e",
+              "required": [
+                "requested",
+                "delivered",
+                "consumed",
+                "visible"
+              ],
+              "stages": {
+                "requested": {
+                  "status": "present",
+                  "event_count": 1,
+                  "evidence": [
+                    {
+                      "event": "dev-loop.command.delivered",
+                      "event_id": "GENERAL_378",
+                      "instance": "client-01",
+                      "tick": 0,
+                      "client_tick": null,
+                      "journal": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_080318\\client-01\\events.jsonl",
+                      "line": 1763,
+                      "fields": {
+                        "command": "agent.input look -900 180"
+                      }
+                    }
+                  ]
+                },
+                "delivered": {
+                  "status": "present",
+                  "event_count": 1,
+                  "evidence": [
+                    {
+                      "event": "input.normalized",
+                      "event_id": "AVATAR_172",
+                      "instance": "client-01",
+                      "tick": 0,
+                      "client_tick": null,
+                      "journal": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_080318\\client-01\\events.jsonl",
+                      "line": 1766,
+                      "fields": {}
+                    }
+                  ]
+                },
+                "consumed": {
+                  "status": "present",
+                  "event_count": 1,
+                  "evidence": [
+                    {
+                      "event": "input.normalized",
+                      "event_id": "AVATAR_172",
+                      "instance": "client-01",
+                      "tick": 0,
+                      "client_tick": null,
+                      "journal": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_080318\\client-01\\events.jsonl",
+                      "line": 1766,
+                      "fields": {}
+                    }
+                  ]
+                },
+                "state_changed": {
+                  "status": "unchecked",
+                  "event_count": 0,
+                  "evidence": []
+                },
+                "visible": {
+                  "status": "present",
+                  "event_count": 1,
+                  "evidence": [
+                    {
+                      "event": "agent.screenshot.captured",
+                      "event_id": "",
+                      "instance": "client-01",
+                      "tick": 1753,
+                      "client_tick": null,
+                      "journal": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_080318\\client-01\\events.jsonl",
+                      "line": 0,
+                      "fields": {}
+                    }
+                  ]
+                },
+                "persisted": {
+                  "status": "unchecked",
+                  "event_count": 0,
+                  "evidence": []
+                }
+              },
+              "first_missing_stage": "",
+              "verdict": "evidenced",
+              "failure_reason": "",
+              "visible_events": [
+                {
+                  "event": "agent.screenshot.captured",
+                  "event_id": "",
+                  "instance": "client-01",
+                  "tick": 1753,
+                  "client_tick": null,
+                  "journal": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_080318\\client-01\\events.jsonl",
+                  "line": 0,
+                  "fields": {}
+                }
+              ]
+            },
+            "image": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_080318\\client-01\\screenshots\\look_rot2-look_rot2.png",
+            "images": [
+              "C:\\mimita-v9\\logs\\2027-01-01\\20270101_080318\\client-01\\screenshots\\look_rot2-look_rot2.png"
+            ],
+            "frames": [
+              "C:\\mimita-v9\\logs\\2027-01-01\\20270101_080318\\client-01\\screenshots\\look_rot2-frame_00.png",
+              "C:\\mimita-v9\\logs\\2027-01-01\\20270101_080318\\client-01\\screenshots\\look_rot2-frame_01.png"
+            ],
+            "wait": {
+              "met": true
+            }
+          }
+        ],
+        "image": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_080318\\client-01\\screenshots\\look_rot2-look_rot2.png",
+        "images": [
+          "C:\\mimita-v9\\logs\\2027-01-01\\20270101_080318\\client-01\\screenshots\\look_rot2-look_rot2.png"
+        ]
+      }
+    }
+  },
+  "rotated_looks_ok": true,
+  "rotated_camera_deltas": {
+    "baseline_to_rot1": {
+      "requested_direction_angle_deg": 13.186802467606263,
+      "yaw_delta_deg": -2.452378273010254,
+      "pitch_delta_deg": -12.981634140014648,
+      "camera_position_distance_m": 19.183669158643514
+    },
+    "baseline_to_rot2": {
+      "requested_direction_angle_deg": 17.008439832733323,
+      "yaw_delta_deg": 7.496410369873047,
+      "pitch_delta_deg": -15.44433879852295,
+      "camera_position_distance_m": 13.292241955866768
+    },
+    "baseline_to_moving": {
+      "requested_direction_angle_deg": 15.80967984628246,
+      "yaw_delta_deg": 3.7448291778564453,
+      "pitch_delta_deg": -15.403897285461426,
+      "camera_position_distance_m": 19.278808879860076
+    }
+  },
+  "movement": {
+    "events": {
+      "move_start": {
+        "correlation_id": "parallel-0ab1117c917c469b",
+        "fields": {
+          "action": "key",
+          "down": true,
+          "key": "w",
+          "request_id": "parallel-0ab1117c917c469b",
+          "source": "agent"
+        },
+        "t": 52.9755115
+      },
+      "move_stop": {
+        "correlation_id": "parallel-a9949f10cb9b4d72",
+        "fields": {
+          "action": "key",
+          "down": false,
+          "key": "w",
+          "request_id": "parallel-a9949f10cb9b4d72",
+          "source": "agent"
+        },
+        "t": 56.498601
+      }
+    },
+    "input_state_w_true_count": 4,
+    "position_sample_count": 43,
+    "state_samples": [
+      {
+        "t": 52.1654552,
+        "position": [
+          11.679412841796875,
+          -66.66340637207031,
+          2.309999942779541
+        ]
+      },
+      {
+        "t": 53.1664017,
+        "position": [
+          14.439617156982422,
+          -65.55011749267578,
+          2.309999942779541
+        ]
+      },
+      {
+        "t": 54.1664166,
+        "position": [
+          32.36943054199219,
+          -58.3182487487793,
+          1.809999942779541
+        ]
+      },
+      {
+        "t": 55.1702433,
+        "position": [
+          50.57866668701172,
+          -50.93220901489258,
+          1.809999942779541
+        ]
+      },
+      {
+        "t": 56.1723525,
+        "position": [
+          68.19840240478516,
+          -43.822757720947266,
+          1.8099998235702515
+        ]
+      },
+      {
+        "t": 57.1757112,
+        "position": [
+          79.1639175415039,
+          -39.399959564208984,
+          1.809999942779541
+        ]
+      }
+    ],
+    "start_sample": {
+      "t": 53.1664017,
+      "position": [
+        14.439617156982422,
+        -65.55011749267578,
+        2.309999942779541
+      ]
+    },
+    "end_sample": {
+      "t": 57.1757112,
+      "position": [
+        79.1639175415039,
+        -39.399959564208984,
+        1.809999942779541
+      ]
+    },
+    "displacement_m": 69.80913851315974,
+    "horizontal_displacement_m": 69.80734789368181
+  },
+  "movement_ok": true,
+  "all_checks_ok": true,
+  "operator_reports": {
+    "a_clear_npcs": "C:\\mimita-v9\\docs\\evidence\\aim-direction\\20270101_080318-operator-a_clear_npcs.json",
+    "a_equip": "C:\\mimita-v9\\docs\\evidence\\aim-direction\\20270101_080318-operator-a_equip.json",
+    "c1_baseline": "C:\\mimita-v9\\docs\\evidence\\aim-direction\\20270101_080318-operator-c1_baseline.json",
+    "c1_moving": "C:\\mimita-v9\\docs\\evidence\\aim-direction\\20270101_080318-operator-c1_moving.json",
+    "c1_rot1": "C:\\mimita-v9\\docs\\evidence\\aim-direction\\20270101_080318-operator-c1_rot1.json",
+    "c1_rot2": "C:\\mimita-v9\\docs\\evidence\\aim-direction\\20270101_080318-operator-c1_rot2.json",
+    "c2a_valid_aim": "C:\\mimita-v9\\docs\\evidence\\aim-direction\\20270101_080318-operator-c2a_valid_aim.json",
+    "c2b_invalid_syntax": "C:\\mimita-v9\\docs\\evidence\\aim-direction\\20270101_080318-operator-c2b_invalid_syntax.json",
+    "c2c_invalid_camera": "C:\\mimita-v9\\docs\\evidence\\aim-direction\\20270101_080318-operator-c2c_invalid_camera.json"
+  }
+}

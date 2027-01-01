@@ -3,6 +3,8 @@ import assert from "node:assert/strict"
 import { mkdtemp, readFile, rm } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
+import express from "express"
+import request from "supertest"
 import { createSocialDiscordEvents, socialEventConfig, socialSignature, verifySocialSignature,
     validSocialEvent, socialPayload } from "./social-discord-events.js"
 
@@ -42,5 +44,27 @@ test("failed delivery persists, retries and deduplicates after restart", async (
         await restarted.drain()
         assert.equal(calls, 2)
         assert.equal(JSON.parse(await readFile(config.statePath, "utf8"))["instagram:published:abc123"].messageId, "123")
+    } finally { await rm(dir, { recursive: true, force: true }) }
+})
+
+test("HTTP endpoint accepts signed raw JSON and rejects unsigned requests", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "mimita-social-http-"))
+    try {
+        let sends = 0
+        const secret = "s".repeat(32)
+        const worker = createSocialDiscordEvents({ secret, statePath: join(dir, "state.json"),
+            webhook: "https://example.test", role: "" }, { log: () => {},
+            fetchImpl: async () => ({ ok: true, json: async () => ({ id: String(++sends) }) }) })
+        const app = express()
+        app.use(express.json({ verify: (req, res, raw) => { req.rawBody = raw } }))
+        app.post("/api/social-events", worker.handler)
+        const raw = JSON.stringify(event), stamp = String(Math.floor(Date.now() / 1000))
+        await request(app).post("/api/social-events").send(event).expect(401)
+        await request(app).post("/api/social-events").set("Content-Type", "application/json")
+            .set("X-MiMITA-Timestamp", stamp)
+            .set("Authorization", "Bearer " + socialSignature(secret, stamp, Buffer.from(raw)))
+            .send(raw).expect(202)
+        await worker.drain()
+        assert.equal(sends, 1)
     } finally { await rm(dir, { recursive: true, force: true }) }
 })

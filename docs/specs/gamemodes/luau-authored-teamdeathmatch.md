@@ -202,6 +202,20 @@ successful swap the server emits `map.swap.applied` with the map ID, base
 world and tick, and `network.mode.active` on both clients reports the same
 new map ID. The hosted-creation map-retention rule remains in force for the
 bundled TDM creation; ordinary TDM votes may select a project candidate.
+The server-only read capability `game.project_maps()` enumerates saved
+authored world projects whose `working/map.json` is readable, returning
+`{id, map_id="project:<id>", title}` entries and excluding internal runtime
+projects (`tdm-luau`, `settings-ui-runtime`, `updater-ui-runtime`). The TDM
+script appends these candidate IDs to `CONFIG.maps` (deduplicated, capped at
+8 vote candidates) for every vote; the client vote UI labels
+`project:<id>` as `AUTHORED PROJECT: <id>` and still votes through the existing
+`game.vote_map()` owner. Decision log 2027-01-01: reject hardcoding project
+IDs into `CONFIG.maps` or letting the client read the host filesystem; reuse
+the existing `WorldProjectStore` list/read owner and authoritative vote path.
+Falsifiable check: with a saved authored project, `luau.game.map_vote_opened`
+includes its `project:<id>` candidate, a real pointer click on that vote
+button emits `luau.game.vote_map_sent`, and the selected project map loads on
+server and both clients through `map.swap.applied`.
 
 ### `R-TDM-LUAU-WEAPON-01` — Authored revolver, shotgun and rocket launcher
 
@@ -242,6 +256,64 @@ damage ID `beam:1:27548`, reducing NPC 103 from 100 to 75. The original
 script was restored at tick 27553. The controlled NPC placement does not
 establish unaided aiming at a moving roster NPC. See
 `docs/changelog/2026-12-30/20261230-tdm-beam.md`.
+
+### `R-TDM-LUAU-HUD-01` — Luau-authored TDM HUD, scoreboard and results
+
+The bundled client script (`scripts/modes/tdm/client.luau`, project doc
+`tdm-client`) owns TDM HUD, scoreboard, results and map-vote presentation
+through the existing `LuauAppUi` widgets, input focus/pointer owner and
+`gui.rendered` / `gui.button.clicked` events. It reads the read-only
+client-context `game.match_state()` (replicated `CommunityMatchClient` state
+plus existing `MP_CONTEXT` roster names/states) and existing
+`game.map_vote_state()` / `game.vote_map()`. It does not add a second score,
+roster, timer, renderer or action owner. While the Luau HUD is active, native
+TDM score/timer/phase/countdown/result presentation and the native Tab
+player-list render are suppressed for TDM; native presentation remains the
+fallback when the client script is not loaded/ready.
+
+HUD widgets (`tdm_hud_*`) show mode/round, RED and BLUE names and scores, score
+goal, time limit/time left, local team marker and the current phase
+(intermission, countdown, GO, active, results). Holding Tab (`input.key_down`)
+shows the `tdm_scoreboard_*` roster with both teams, participant names, local
+marker, alive/dead state and team counts; releasing Tab hides it. During the
+`results` phase the `tdm_results_*` overlay shows the authoritative winner or
+STALEMATE, final score and next-round countdown, then clears on the next
+intermission. The map vote (`tdm_vote_*`) keeps existing pointer and digit-key
+selection; clicking a candidate emits `gui.button.clicked` and
+`luau.game.vote_map_sent`, and the authoritative tally is rendered from
+`game.map_vote_state()`. Client UI never mutates score, teams, phase or timer.
+
+Persistence: the TDM bootstrap stores the bundled baseline hashes in
+`working/tdm-seed.json` in the `tdm-luau` project. Existing working scripts
+that still match the previous bundled baseline are replaced by a newer repo
+seed; creator-edited working scripts are preserved across restart. A saved
+valid client or server edit persists, replicates to both clients, and is
+reported by its hash after restart. Invalid edits keep the previous valid VM
+and presentation.
+
+Good events: `luau.script.event` `tdm.hud.state` on state changes (phase,
+scores, goal, time-left second, round, winner, `match_over`, local team,
+participant count), `tdm.scoreboard.toggled` (open/close, row count),
+`tdm.results.shown` (winner, scores), widget `gui.rendered` edges, vote
+`gui.button.clicked` + vote-owner events, `luau.script.reloaded` for valid live
+edits, `luau.script.failed` for invalid edits and `luau.tdm.project_loaded`
+with the active script hashes. Bad events: native TDM HUD/scoreboard/Tab list
+drawn alongside the ready Luau HUD; HUD score/phase/timer differs from the
+server commit or peer client; scoreboard/result overlay stale after phase or
+roster change; Tab remains open after release or steals gameplay input; vote
+click does not reach the vote owner; invalid edit replaces the last-good
+screen; restart overwrites a creator-edited TDM working script; client UI
+attempts authority mutation.
+
+Falsifiable check: in a pinned two-client TDM run, both clients emit matching
+`tdm.hud.state` values against server `luau.game.match_commit` records; real
+Tab down/up opens and closes the scoreboard widgets; results overlay appears
+at results and disappears at the next intermission; a pointer click or digit
+key on a vote button reaches the vote owner; a valid client-script live save
+reloads both clients with changed visible HUD text/color without a rebuild;
+an invalid save is rejected while the previous HUD keeps rendering; a server
+restart loads the same edited client hash from the preserved `tdm-luau`
+working project. Native TDM presentation is absent while the Luau HUD is ready.
 
 ### `R-TDM-LUAU-LIVE-EDIT-01` — Safe live edits and authority
 
@@ -510,6 +582,38 @@ client authority attempts are denied; two clients see the same result.
   the map; this counter alone is not an unresolved-stuck metric. Falsify by
   repeating the same baseline/policy scenario on one pinned build with two
   clients and reverting if spacing, progress failure or detour bounds regress.
+- **2027-01-01 — TDM HUD/scoreboard/results are Luau presentation over the
+  replicated match owner (issue-734b62c71cd1, issue-abf78ac324d9).** The
+  client script reads read-only `game.match_state()` backed by
+  `CommunityMatchClient` + `MP_CONTEXT`, renders through `LuauAppUi`, and
+  keeps map-vote actions on the existing vote owner. Native TDM HUD and Tab
+  leaderboard are gated off only while the Luau HUD is actually drawing;
+  native fallback remains when the script fails to load. The TDM bootstrap
+  stores bundled baseline hashes in `working/tdm-seed.json` and preserves
+  creator-edited working scripts across restart while still updating
+  unmodified old seeds. Rejected: adding another native TDM HUD, a second
+  score/rosters store, or overwriting the working project on every start.
+  Falsify with matching two-client state/events, real Tab/pointer navigation,
+  valid/invalid live edits, and restart hash persistence.
+- **2027-01-01 — An expired map vote resolves in whatever phase it expires
+  (issue-734b62c71cd1).** Generation 1790 run `20270101_044634` (old
+  `scripts/tdm.luau` hash `9d73a254…`) opened a vote whose candidates included
+  `project:creator_tdm_map_proof_v1` and recorded a real pointer vote cast, but
+  emitted no `luau.game.map_vote_result`/`request_map`/swap: the 8-second vote
+  outlived the 5-second intermission while `updateMapVote` only ran during
+  `intermission`. Decision: remove the intermission-only gate so the script
+  closes an expired vote with `finish_map_vote`, requests the selected map,
+  and applies it in the current phase; rejected shortening
+  `map_vote_seconds` below the human vote window or changing the documented
+  five-second intermission. Falsifiable check: an expired vote emits
+  `luau.game.map_vote_result`, accepted `luau.game.request_map` and
+  `map.swap.applied`, and both clients reach `network.mode.active` on the
+  selected map. Verified on generation 1790 run `20270101_050524` with fixed
+  `scripts/tdm.luau` hash `9d05d1a4…` (no-vote vote resolved to
+  `mimita-verticaltdm` at 05:09:54Z; authored-project vote resolved
+  `project:creator_tdm_map_proof_v1` at 05:14:41.981Z and both clients were
+  active on it at 05:14:44.865/873Z). Evidence
+  `docs/evidence/luau-tdm/20270101-050524-tdm-acceptance-proof.md`.
 
 ## Slice status
 
@@ -559,3 +663,61 @@ client authority attempts are denied; two clients see the same result.
    kind 5 reaches both clients in the two-client map-swap run. A full-duration
    two-client run under low host contention, live-edit proof on this slice, and
    human visual acceptance remain open; `issue-734b62c71cd1` is not complete.
+5. **Slice 5 — Luau-authored TDM HUD, scoreboard and results
+   (`R-TDM-LUAU-HUD-01`).** Client `scripts/modes/tdm/client.luau` renders the
+   HUD/scoreboard/results/map-vote UI through `LuauAppUi` over replicated
+   `game.match_state()` + `MP_CONTEXT`; native TDM HUD/Tab leaderboard are
+   suppressed while ready; the `tdm-luau` working project preserves
+   creator-edited scripts across restart via `working/tdm-seed.json`.
+   Runtime proof is recorded in
+   `docs/evidence/luau-tdm/20270101-042113-tdm-hud-proof.md` (two clients,
+   live edit/reload, invalid retention, restart persistence, results/scoreboard
+   screenshots) and `docs/evidence/luau-tdm/20270101-050524-tdm-acceptance-proof.md`
+   (gen 1790 normal-menu TDM launch, two-client HUD/scoreboard/results, live
+   edit, authored-project vote candidate and project map switch with
+   synchronized clips/frames) and
+   `docs/evidence/luau-tdm/20270101-073909-tdm-primitive-tool-final-match-proof.md`
+   (pinned gen 1790 two-client TDM match with 8-part primitive character and
+   authored Primitive Pulse Tool on both clients). Human visual acceptance
+   remains open before this slice is claimed complete.
+
+- **2027-01-01 — Late join/reconnect snapshot reliability and final
+  integrated acceptance (issue-968b4a30abcf, issue-eb1310e3795e).** The
+  normal-menu authored-project vote and map switch on generation 1790 proved
+  the vote/swap path, but late-join/reconnect reliability was blocked by a
+  single-slot Luau snapshot assembly (interleaved kind 2/7/6/8 superseded kind
+  1; duplicate/overlap bytes could complete early) and long script-save
+  evidence was lost to the 16 KB host-log field truncation. Decision: keep one
+  bounded incomplete assembly per snapshot kind with unique byte coverage and
+  hash verification, and summarize long terminal arguments at the producer
+  while preserving correlation. Rejected: serializing all snapshot kinds
+  server-side (would add pacing/latency coupling and not fix client
+  duplicates), raising the log ABI budget, or skipping the operator evidence
+  for long saves (leaves the proof gap). Falsifiable check: repeated late
+  join/reconnect TDM runs emit `luau.remote_project.received` and load
+  `tdm-client` on both clients with zero `luau.snapshot.rejected`/`superseded`
+  cross-kind events, and an autonomous operator plan executes a 25–40 KB
+  `worldproject script-save` with `requested` and `delivered` evidenced.
+- **2027-01-01 — Final two-client primitive-character + authored Tool TDM
+  match on pinned generation 1790 (issue-e449b56a4e8b,
+  issue-1540e405a223).** Decision: keep generation 1790 as the integrated TDM
+  baseline and run the final match in the sandbox `.dev/tdm-final-worldprojects`
+  fixture (8-part `player_character` + authored Tool map from
+  `game_authoring_actor_correctness_v1`, sandbox-only `tdm-main` beam disabled,
+  single `project:tdm-luau` vote candidate), pinning all three processes to gen
+  1790 via a private `game-ready.json` + inherited `MIMITA_GAME_DLL`/
+  `MIMITA_GAME_READY` for client-02, and capturing paired frames one pair at a
+  time. Rejected: trusting auto-hot-swapped runs `065944`/`072049` (server and
+  client-01 swapped 1790→1791; client-02 swapped 1791→1792 at
+  `07:23:48.068Z` and stopped `tdm-client`/`attach_tool_script_client` at
+  `07:23:48.077Z` without reload), editing shared build/current manifests or
+  shared default WorldProjects, and burst-queueing screenshots (causes capture
+  lag). Falsifiable check: pinned run logs gen 1790 `run.started` and zero
+  `game.generation.swap_begin` on all processes; both clients bind the 8-part
+  character, load `tdm-client` + `attach_tool_script_client`, render TDM + Tool
+  HUD, produce server `primitive_tool.use` for both players, show synchronized
+  scoreboard/results, with paired capture offsets <300 ms. Verified in run
+  `20270101_073909` (all true; 0–248 ms pair offsets, mean 85.8 ms); proof
+  `docs/evidence/luau-tdm/20270101-073909-tdm-primitive-tool-final-match-proof.md`.
+  Pinning tooling fix remains open on `issue-1540e405a223`; human visual
+  acceptance remains open.

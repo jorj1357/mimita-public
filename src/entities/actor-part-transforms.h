@@ -1,5 +1,6 @@
 #pragma once
 
+#include <cstdint>
 #include <string>
 #include <vector>
 
@@ -53,6 +54,41 @@ bool buildPrimitiveRig(Player& body, const AuthoredActor& actor,
                        const std::vector<MapAttachment>& attachments,
                        const std::string& signature,
                        PrimitiveRigStats* stats = nullptr);
+
+// Shared primitive rig order/hash for callers without a loaded Player body
+// (dedicated-server player claims, server-authoritative hitboxes). Nodes follow
+// the exact buildPrimitiveRig order/hash: depth then attachment id, root
+// excluded from `nodes`.
+struct PrimitiveRigLayout
+{
+    bool found = false;
+    std::string hash;
+    std::vector<std::string> nodes;
+    std::vector<std::string> attachmentIds;
+};
+bool primitiveRigLayout(const AuthoredActor& actor,
+                        const std::vector<MapAttachment>& attachments,
+                        PrimitiveRigLayout& out);
+// The enabled playable-character authored actor when it has primitive parts.
+const AuthoredActor* findPlayerCharacterPrimitive(const MapObjectiveConfig& map);
+
+// Server-authoritative per-part world boxes for the playable primitive
+// character. Uses the authored part definitions plus the latest owned Luau
+// pose for `actorId` (rest pose when unclaimed) and the rewound root position
+// and yaw. collision=false parts are excluded. Returns true when the map has a
+// playable primitive character (out may be empty when every part is
+// non-colliding), false when the standard player template should be used.
+struct PrimitivePoseBox
+{
+    glm::vec3 center{0.0f};
+    glm::vec3 half{0.0f};
+    std::string name;
+};
+bool buildPlayerCharacterPoseBoxes(std::uint32_t actorId,
+                                   const glm::vec3& rootPos,
+                                   float rootYawDegrees,
+                                   std::uint64_t tick,
+                                   std::vector<PrimitivePoseBox>& out);
 glm::mat4 actorPartComposeMatrix(const glm::vec3& pos, const glm::vec3& rotDeg,
                         const glm::vec3& scale);
 void actorPartDecomposeMatrix(const glm::mat4& m, glm::vec3& pos, glm::vec3& rotDeg,

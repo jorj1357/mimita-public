@@ -1,0 +1,6 @@
+# issue-d9a713d6528d: Wait over budget: game-dll-build at game_build
+
+## Human report (verbatim, immutable)
+
+> game-dll-build wait at game_build exceeded the wait budget
+

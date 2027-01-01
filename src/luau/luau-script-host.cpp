@@ -102,6 +102,7 @@
 #include "replay/video-project-store.h"
 #include "mapeditor/map-editor-projects.h"
 #include "network/multiplayer-context.h"
+#include "network/community-match-client.h"
 #include "network/schema/packet-physical.h"
 #include "network/script-sound-codes.h"
 #include "network/server-gamemode.h"
@@ -665,6 +666,7 @@ struct ScriptRuntime
     std::string clientProjectJson;
     std::string clientProjectRevision;
     bool clientProjectDirty = false;
+    std::string clientProjectSourceSignature;
     std::string interactionsJson;
     std::uint64_t interactionsRevision = 0;
     bool interactionsDirty = false;
@@ -6084,6 +6086,44 @@ int api_on_attack(lua_State* L)
 // APIs expose that authoritative state to a server script so Luau can compose
 // disaster content without duplicating the timer or selection owner.
 
+int api_game_project_maps(lua_State* L)
+{
+    Script* script = t_script;
+    if (!script || !requireServer(*script, "game.project_maps") ||
+        !requireCapability(*script, "game.project_maps"))
+        return 0;
+    lua_newtable(L);
+    std::vector<MimitaWorldProject::WorldProjectSummary> projects;
+    std::string listError;
+    if (!WorldProjectStore::instance().listProjects(projects, &listError))
+        return 1;
+    int index = 1;
+    for (const MimitaWorldProject::WorldProjectSummary& summary : projects)
+    {
+        const std::string& projectId = summary.manifest.projectId;
+        if (!WorldProjectStore::validProjectId(projectId) ||
+            projectId == "tdm-luau" || projectId == "settings-ui-runtime" ||
+            projectId == "updater-ui-runtime")
+            continue;
+        std::string workingMap;
+        const bool readable = WorldProjectStore::instance().readWorking(
+            projectId, workingMap, nullptr) && !workingMap.empty();
+        if (!readable)
+            continue;
+        lua_newtable(L);
+        lua_pushlstring(L, projectId.data(), projectId.size());
+        lua_setfield(L, -2, "id");
+        const std::string mapId = "project:" + projectId;
+        lua_pushlstring(L, mapId.data(), mapId.size());
+        lua_setfield(L, -2, "map_id");
+        const std::string& title = summary.manifest.title;
+        lua_pushlstring(L, title.data(), title.size());
+        lua_setfield(L, -2, "title");
+        lua_rawseti(L, -2, index++);
+    }
+    return 1;
+}
+
 int api_game_request_map(lua_State* L)
 {
     Script* script = t_script;
@@ -6140,8 +6180,130 @@ int api_game_request_map(lua_State* L)
 int api_game_match_state(lua_State* L)
 {
     Script* script = t_script;
-    if (!script || !requireServer(*script, "game.match_state") ||
-        !requireCapability(*script, "game.match_state"))
+    if (!script || !requireCapability(*script, "game.match_state"))
+        return 0;
+    if (t_runtime && t_runtime->role == "client")
+    {
+        const MimitaNet::CommunityMatchClient& match =
+            MimitaNet::CommunityMatchClient::instance();
+        const MimitaNet::MultiplayerContext* ctx =
+            ::mimita::game::mpContextPtr();
+        const uint32_t localId = ctx ? ctx->localPlayerId : 0u;
+        const char* phaseName = "waiting";
+        switch (match.phase())
+        {
+        case MimitaNet::DUEL_PHASE_INTERMISSION: phaseName = "intermission"; break;
+        case MimitaNet::DUEL_PHASE_COUNTDOWN: phaseName = "countdown"; break;
+        case MimitaNet::DUEL_PHASE_GO: phaseName = "go"; break;
+        case MimitaNet::DUEL_PHASE_ACTIVE: phaseName = "active"; break;
+        case MimitaNet::DUEL_PHASE_RESULTS: phaseName = "results"; break;
+        case MimitaNet::DUEL_PHASE_MATCH_END: phaseName = "match_end"; break;
+        default: break;
+        }
+        const int timeLimit = match.timeLimitSeconds();
+        double timeLeft = 0.0;
+        if (match.phase() == MimitaNet::DUEL_PHASE_ACTIVE && timeLimit > 0)
+        {
+            const uint32_t serverTick = match.serverTick();
+            const uint32_t elapsed = serverTick > match.matchStartTick()
+                ? serverTick - match.matchStartTick() : 0u;
+            timeLeft = std::max(0.0, static_cast<double>(timeLimit) -
+                                       static_cast<double>(elapsed) / 60.0);
+        }
+        std::string mapId = MapConfigRegistry::instance().mapId();
+        if (mapId.empty() && ctx && !ctx->requiredMapId.empty())
+            mapId = ctx->requiredMapId;
+        json teamNames = json::array();
+        std::string redName = match.teamName(0);
+        std::string blueName = match.teamName(1);
+        teamNames.push_back(redName.empty() ? "RED" : redName);
+        teamNames.push_back(blueName.empty() ? "BLUE" : blueName);
+        const uint8_t localTeamRaw = match.localTeam(localId);
+        const int localTeam = localTeamRaw == 0u || localTeamRaw == 1u
+            ? static_cast<int>(localTeamRaw) : -1;
+        json players = json::array();
+        for (const auto& identity : match.actorIdentities())
+        {
+            std::string name;
+            bool isNpc = false;
+            int pingMs = 0;
+            if (identity.actorId == localId)
+            {
+                if (const Player* player = ::mimita::game::playerPtr();
+                    player && !player->username.empty())
+                    name = player->username;
+                if (ctx)
+                {
+                    auto info = ctx->playerRegistry.find(identity.actorId);
+                    if (name.empty() && info != ctx->playerRegistry.end())
+                        name = info->second.name;
+                    pingMs = ctx->localPingMs;
+                }
+                if (name.empty()) name = "You";
+            }
+            else if (ctx)
+            {
+                auto info = ctx->playerRegistry.find(identity.actorId);
+                if (info != ctx->playerRegistry.end())
+                {
+                    name = info->second.name;
+                    pingMs = info->second.pingMs;
+                }
+                else if (auto rp = ctx->remotePlayers.find(identity.actorId);
+                         rp != ctx->remotePlayers.end())
+                {
+                    name = rp->second.username;
+                }
+                else if (auto rn = ctx->remoteNpcs.find(identity.actorId);
+                         rn != ctx->remoteNpcs.end())
+                {
+                    name = rn->second.username;
+                    isNpc = true;
+                }
+            }
+            if (name.empty())
+                name = std::string(isNpc ? "NPC " : "Actor ") +
+                       std::to_string(identity.actorId);
+            const int team = identity.team <= 1u
+                ? static_cast<int>(identity.team) : -1;
+            players.push_back(json{
+                {"id", identity.actorId},
+                {"name", name},
+                {"team", team},
+                {"state", static_cast<int>(identity.state)},
+                {"alive", identity.state == static_cast<uint8_t>(
+                    MimitaNet::ActorState::Alive)},
+                {"is_local", identity.actorId == localId},
+                {"is_npc", isNpc},
+                {"ping_ms", pingMs},
+            });
+        }
+        pushJsonToLua(L, json{
+            {"mode", match.mode()},
+            {"phase", phaseName},
+            {"red_score", match.redScore()},
+            {"blue_score", match.blueScore()},
+            {"round", match.roundNumber()},
+            {"phase_timer_seconds", match.phaseTimer()},
+            {"winner_team", match.winnerTeam()},
+            {"match_over", match.matchOver()},
+            {"map", mapId},
+            {"luau_controlled", match.mode() == "tdm"},
+            {"goal", match.goal()},
+            {"time_limit_seconds", timeLimit},
+            {"time_left_seconds", timeLeft},
+            {"countdown_seconds_left", match.countdownSecondsLeft()},
+            {"go_visible", match.goVisible()},
+            {"server_tick", match.serverTick()},
+            {"match_start_tick", match.matchStartTick()},
+            {"team_names", teamNames},
+            {"local_team", localTeam},
+            {"local_player_id", localId},
+            {"players", players},
+        });
+        return 1;
+    }
+    if (!requireServer(*script, "game.match_state"))
         return 0;
     const MimitaNet::ServerGamemodeState& d = MimitaNet::serverGamemodeState();
     lua_newtable(L);
@@ -11835,6 +11997,7 @@ const ApiFunctionDef kApiFunctions[] = {
     {"weapon", "define", api_weapon_define},
     {"weapon", "clear", api_weapon_clear},
     {"game", "request_map", api_game_request_map},
+    {"game", "project_maps", api_game_project_maps},
     {"game", "round", api_game_round},
     {"game", "on_round_phase", api_game_on_round_phase},
     {"functions", "list", api_functions_list},
@@ -13277,6 +13440,7 @@ void pollRuntime(ScriptRuntime& runtime)
     {
         closeRuntime(runtime, "project_changed");
         runtime.projectId = projectId;
+        runtime.clientProjectSourceSignature.clear();
         runtime.nextPollMs = 0;
     }
 
@@ -13314,6 +13478,18 @@ void pollRuntime(ScriptRuntime& runtime)
         runtime.changeDetectedMs = now;
 
     const std::string signature = docsSignature(docs, runtime.role);
+    if (runtime.role == "server")
+    {
+        // R-TDM-LUAU-HUD-01: a client-context-only live edit does not change
+        // the server-role VM signature, but it must rebuild and broadcast the
+        // remote client project snapshot to connected clients.
+        const std::string clientSignature = docsSignature(docs, "client");
+        if (clientSignature != runtime.clientProjectSourceSignature)
+        {
+            runtime.clientProjectSourceSignature = clientSignature;
+            rebuildClientProjectSnapshot(runtime);
+        }
+    }
     if (!runtime.forceReload && signature == runtime.signature)
         return;
     runtime.forceReload = false;
@@ -15796,7 +15972,32 @@ bool createTdmLuauProject(std::string& sourceHash, std::string& clientHash)
         Terminal::instance().addLog("[LUAU] TDM script header error: " + header.error);
         return false;
     }
-    sourceHash = MimitaWorldProject::sha256Hex(source);
+    const std::string repoMainHash = MimitaWorldProject::sha256Hex(source);
+    std::string clientSource;
+    ScriptFileHeader clientHeader;
+    std::string repoClientHash;
+    std::ifstream clientInput(findRepoScriptSource(clientScriptPath),
+                              std::ios::binary);
+    if (clientInput)
+    {
+        clientSource.assign((std::istreambuf_iterator<char>(clientInput)),
+                            std::istreambuf_iterator<char>());
+        if (!clientSource.empty())
+        {
+            clientHeader = parseScriptFileHeader(clientSource);
+            if (!clientHeader.error.empty() ||
+                clientHeader.context != "client")
+            {
+                Terminal::instance().addLog(
+                    "[LUAU] TDM client script header error: " +
+                    (clientHeader.error.empty()
+                         ? std::string("context must be client")
+                         : clientHeader.error));
+                return false;
+            }
+            repoClientHash = MimitaWorldProject::sha256Hex(clientSource);
+        }
+    }
     CreatorProjectResult created;
     if (!creatorProjectCreate(projectId, "Team Deathmatch (Luau)", created))
     {
@@ -15811,8 +16012,10 @@ bool createTdmLuauProject(std::string& sourceHash, std::string& clientHash)
     // R-TDM-LUAU-HOST-01: Host Public resolves the working mode file
     // before the server starts. Seed old and new bundled projects without
     // replacing a creator's existing mode definition.
-    const fs::path modePath = fs::path(WorldProjectStore::instance().root()) /
-        projectId / "working" / "mode.json";
+    const fs::path projectRoot = fs::path(WorldProjectStore::instance().root()) /
+        projectId;
+    const fs::path workingDir = projectRoot / "working";
+    const fs::path modePath = workingDir / "mode.json";
     std::error_code modeError;
     if (!fs::exists(modePath, modeError))
     {
@@ -15835,42 +16038,112 @@ bool createTdmLuauProject(std::string& sourceHash, std::string& clientHash)
             return false;
         }
     }
-    std::vector<MimitaWorldProject::WorldProjectScriptDocument> docs;
-    docs.push_back(makeDoc("tdm-main", "scripts/tdm.luau", "world", "server",
-                           header.capabilities, source.c_str()));
-    clientHash.clear();
-    std::ifstream clientInput(findRepoScriptSource(clientScriptPath),
-                              std::ios::binary);
-    if (clientInput)
+
+    // R-TDM-LUAU-HUD-01 persistence: remember the bundled baseline hashes.
+    // An unmodified old bundled copy updates to the newer repo seed; a
+    // creator-edited working script is preserved across restarts.
+    const fs::path seedPath = workingDir / "tdm-seed.json";
+    bool hasSeedRecord = false;
+    nlohmann::json seedRecord = nlohmann::json::object();
     {
-        std::string clientSource((std::istreambuf_iterator<char>(clientInput)),
-                                 std::istreambuf_iterator<char>());
-        if (!clientSource.empty())
+        std::ifstream seedInput(seedPath, std::ios::binary);
+        if (seedInput)
         {
-            const ScriptFileHeader clientHeader =
-                parseScriptFileHeader(clientSource);
-            if (!clientHeader.error.empty() ||
-                clientHeader.context != "client")
+            try
             {
-                Terminal::instance().addLog(
-                    "[LUAU] TDM client script header error: " +
-                    (clientHeader.error.empty()
-                         ? std::string("context must be client")
-                         : clientHeader.error));
-                return false;
+                nlohmann::json parsed = nlohmann::json::parse(seedInput);
+                if (parsed.is_object())
+                {
+                    seedRecord = std::move(parsed);
+                    hasSeedRecord = true;
+                }
             }
-            clientHash = MimitaWorldProject::sha256Hex(clientSource);
+            catch (const std::exception&)
+            {
+                hasSeedRecord = false;
+            }
+        }
+    }
+    std::vector<MimitaWorldProject::WorldProjectScriptDocument> existing;
+    std::string existingError;
+    if (!WorldProjectStore::instance().readWorkingScripts(
+            projectId, existing, &existingError))
+    {
+        Terminal::instance().addLog(
+            "[LUAU] TDM existing working scripts unreadable, reseeding: " +
+            existingError);
+        existing.clear();
+    }
+    auto findExisting = [&](const char* id)
+        -> const MimitaWorldProject::WorldProjectScriptDocument*
+    {
+        for (const auto& doc : existing)
+            if (doc.scriptId == id) return &doc;
+        return nullptr;
+    };
+    const auto* existingMain = findExisting("tdm-main");
+    const auto* existingClient = findExisting("tdm-client");
+    auto preserved = [&](const char* id,
+                         const MimitaWorldProject::WorldProjectScriptDocument* doc)
+    {
+        if (!hasSeedRecord || !doc) return false;
+        const std::string baseline = seedRecord.value(id, std::string());
+        return !baseline.empty() && doc->sourceSha256 != baseline;
+    };
+    std::vector<MimitaWorldProject::WorldProjectScriptDocument> docs;
+    for (const auto& doc : existing)
+    {
+        if (doc.scriptId == "tdm-main" || doc.scriptId == "tdm-client")
+            continue;
+        docs.push_back(doc);
+    }
+    if (preserved("tdm-main", existingMain))
+        docs.push_back(*existingMain);
+    else
+        docs.push_back(makeDoc("tdm-main", "scripts/tdm.luau", "world", "server",
+                               header.capabilities, source.c_str()));
+    if (!clientSource.empty())
+    {
+        if (preserved("tdm-client", existingClient))
+            docs.push_back(*existingClient);
+        else
             docs.push_back(makeDoc("tdm-client", "scripts/tdm-client.luau",
                                    "world", "client",
                                    clientHeader.capabilities,
                                    clientSource.c_str()));
-        }
+    }
+    else if (existingClient)
+    {
+        docs.push_back(*existingClient);
     }
     std::string error;
     if (!WorldProjectStore::instance().writeWorkingScripts(projectId, docs, &error))
     {
         Terminal::instance().addLog("[LUAU] TDM script save failed: " + error);
         return false;
+    }
+    fs::create_directories(workingDir, modeError);
+    {
+        nlohmann::json seedOut = {
+            {"format", 1},
+            {"tdm-main", repoMainHash},
+            {"tdm-client", repoClientHash},
+        };
+        std::ofstream seedOutput(seedPath, std::ios::binary | std::ios::trunc);
+        if (seedOutput)
+        {
+            seedOutput << seedOut.dump(2) << "\n";
+            seedOutput.close();
+        }
+    }
+    sourceHash.clear();
+    clientHash.clear();
+    for (const auto& doc : docs)
+    {
+        if (doc.scriptId == "tdm-main")
+            sourceHash = MimitaWorldProject::sha256Hex(doc.source);
+        else if (doc.scriptId == "tdm-client")
+            clientHash = MimitaWorldProject::sha256Hex(doc.source);
     }
     LuauScriptHost::setProject(projectId);
     Terminal::instance().addLog("[LUAU] TDM project ready: tdm-luau (" +
@@ -16633,12 +16906,42 @@ void settingsUiTick(float dt)
                 manifest = MimitaWorldProject::WorldProjectManifest{};
             }
         }
-        const ScriptFileHeader header = parseScriptFileHeader(kSettingsUiScript);
-        std::vector<MimitaWorldProject::WorldProjectScriptDocument> docs;
-        docs.push_back(makeDoc("settings", "scripts/settings.luau",
-                               "world", "client", header.capabilities, kSettingsUiScript));
-        std::string error;
-        WorldProjectStore::instance().writeWorkingScripts(kSettingsUiRuntimeProject, docs, &error);
+        bool preserveWorking = false;
+        std::vector<MimitaWorldProject::WorldProjectScriptDocument> existing;
+        std::string readError;
+        if (WorldProjectStore::instance().readWorkingScripts(
+                kSettingsUiRuntimeProject, existing, &readError)) {
+            for (const auto& doc : existing) {
+                if (doc.path == "scripts/settings.luau" && !doc.source.empty()) {
+                    const ScriptFileHeader existingHeader =
+                        parseScriptFileHeader(doc.source);
+                    if (existingHeader.error.empty()) preserveWorking = true;
+                    break;
+                }
+            }
+        }
+        if (!preserveWorking) {
+            const ScriptFileHeader header = parseScriptFileHeader(kSettingsUiScript);
+            std::vector<MimitaWorldProject::WorldProjectScriptDocument> docs;
+            docs.push_back(makeDoc("settings", "scripts/settings.luau",
+                                   "world", "client", header.capabilities, kSettingsUiScript));
+            std::string error;
+            if (!WorldProjectStore::instance().writeWorkingScripts(
+                    kSettingsUiRuntimeProject, docs, &error)) {
+                StructuredLogger::instance().writeEvent(
+                    StructuredCategory::General, StructuredLevel::Errors,
+                    "settings.ui.default_seed_failed", kSettingsUiRuntimeProject,
+                    "failed to seed embedded Luau Settings script", 0,
+                    {{"reason", error}}, __FILE__, __LINE__, __FUNCTION__);
+            }
+        }
+        StructuredLogger::instance().writeEvent(
+            StructuredCategory::General, StructuredLevel::Important,
+            "settings.ui.working_script", kSettingsUiRuntimeProject,
+            preserveWorking ? "preserved live-edited Luau Settings working script"
+                            : "seeded embedded Luau Settings script",
+            0, {{"preserved", preserveWorking}, {"path", "scripts/settings.luau"}},
+            __FILE__, __LINE__, __FUNCTION__);
         gSettingsUiRuntime.projectOverride = kSettingsUiRuntimeProject;
         gSettingsUiRuntime.projectId.clear();
         gSettingsUiRuntime.signature.clear();
@@ -16677,6 +16980,24 @@ bool settingsUiOpen()
 bool settingsUiReady()
 {
     return gSettingsUiRuntime.hasLoaded && !gSettingsUiRuntime.scripts.empty();
+}
+
+bool tdmClientHudReady()
+{
+    if (!gClientRuntime.hasLoaded)
+        return false;
+    bool scriptActive = false;
+    for (const auto& script : gClientRuntime.scripts)
+    {
+        if (script && script->id == "tdm-client" && !script->failed)
+        {
+            scriptActive = true;
+            break;
+        }
+    }
+    if (!scriptActive)
+        return false;
+    return LuauAppUi::scriptDrawing("tdm-client", "tdm-hud");
 }
 
 bool launchVideoEditorProject(const std::string& projectId,

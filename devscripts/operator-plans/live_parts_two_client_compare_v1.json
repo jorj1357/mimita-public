@@ -1,0 +1,10 @@
+{
+  "schema_version": 1,
+  "id": "live_parts_two_client_compare_v1",
+  "description": "Two-client host Play Test comparison: synchronized screenshots, both clients' physical entity mirrors of the authored hanging assembly.",
+  "steps": [
+    {"id":"both_clients_view","client":"client-01","command":"agent.input look 0 0","visible":true,"visible_clients":["client-01","client-02"],"screenshot_name":"two_client_parts_view","record_frames":6,"record_interval_seconds":0.25,"record_clients":["client-01","client-02"],"timeout_seconds":10},
+    {"id":"host_inspect","client":"client-01","command":"editor {\"request_id\":\"two-client-host-inspect\",\"op\":\"simulation.inspect\"}","expect":{"consumed":["editor.request.completed"]},"visible":true,"timeout_seconds":12},
+    {"id":"remote_inspect","client":"client-02","command":"editor {\"request_id\":\"two-client-remote-inspect\",\"op\":\"simulation.inspect\"}","expect":{"consumed":["editor.request.completed"]},"visible":true,"screenshot_name":"two_client_remote_view","timeout_seconds":12}
+  ]
+}

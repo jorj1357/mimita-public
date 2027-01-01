@@ -1,0 +1,1630 @@
+{
+  "evidence_kind": "real-isolated-game-luau-settings-ui",
+  "rule": "R-GUI-LUAU-SETTINGS-01",
+  "game_generation": 1784,
+  "run_id": "20270101_013658",
+  "verdict": "PASS",
+  "scenario_path": "C:\\mimita-v9\\.dev\\luau-settings-proof\\scenario.json",
+  "scenario_log": "C:\\mimita-v9\\.dev\\luau-settings-proof\\scenario.log",
+  "client_journal": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_013658\\client-01\\events.jsonl",
+  "live_edit": {
+    "started_epoch": 1798767415.7908719,
+    "working_script": "C:\\Users\\guita\\AppData\\Local\\Mimita\\WorldProjects\\settings-ui-runtime\\working\\scripts\\settings.luau",
+    "journal": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_013658\\client-01\\events.jsonl",
+    "run_id": "20270101_013658",
+    "valid_edit_utc": "2027-01-01T01:37:29.770271Z",
+    "valid_bytes": 12932,
+    "valid_save": {
+      "returncode": 0,
+      "stdout": "t_size\\s=\\s0.20\\s})\\n\\s\\sif\\supdateBtn\\sand\\supdateBtn.clicked\\sthen\\n\\s\\s\\s\\slocal\\sok\\s=\\smimita.update.request(\"open_ui\")\\n\\s\\s\\s\\smimita.log.event(\"settings.updater.opened\",\\s{\\sok\\s=\\sok\\s==\\strue\\s})\\n\\s\\s\\s\\sstatus\\s=\\s\"Opened\\sLuau\\sUpdate\\s&\\sRestart\\sSettings\"\\n\\s\\send\\n\\n\\s\\smimita.gui.label({\\sid\\s=\\s\"settings_status\",\\sx\\s=\\s860,\\sy\\s=\\s906,\\sw\\s=\\s770,\\sh\\s=\\s34,\\n\\s\\s\\s\\stext\\s=\\sstatus,\\swrap\\s=\\strue,\\sfont_role\\s=\\s\"small\",\\sfont_size\\s=\\s0.20,\\n\\s\\s\\s\\stext_color\\s=\\s{\\sr\\s=\\s0.86,\\sg\\s=\\s0.92,\\sb\\s=\\s0.8,\\sa\\s=\\s1.0\\s}\\s})\\n\\s\\smimita.gui.label({\\sid\\s=\\s\"settings_hint\",\\sx\\s=\\s260,\\sy\\s=\\s958,\\sw\\s=\\s1380,\\sh\\s=\\s54,\\n\\s\\s\\s\\stext\\s=\\s\"Live-edit\\sthis\\sapp's\\sLuau\\sscript\\sto\\schange\\slayout,\\slabels,\\scolors,\\sfont\\ssizes\\sor\\sbind\\sactions\\swithout\\srebuilding\\sC++.\\sTab/arrows/Enter\\snavigate\\s-\\sEscape\\scloses.\",\\n\\s\\s\\s\\swrap\\s=\\strue,\\sfont_role\\s=\\s\"small\",\\sfont_size\\s=\\s0.18,\\n\\s\\s\\s\\stext_color\\s=\\s{\\sr\\s=\\s0.68,\\sg\\s=\\s0.74,\\sb\\s=\\s0.84,\\sa\\s=\\s1.0\\s}\\s})\\nend)\\n\" run=20270101_013658 delivered=True completed=True event=terminal.command.completed tick=309\n[DEV TEST RUN] client_events=C:\\mimita-v9\\logs\\2027-01-01\\20270101_013658\\client-01\\events.jsonl\n",
+      "stderr": ""
+    },
+    "marker_observed": true,
+    "marker_utc": "2027-01-01T01:37:33.536557Z",
+    "invalid_edit_utc": "2027-01-01T01:37:35.042694Z",
+    "invalid_save": {
+      "returncode": 0,
+      "stdout": "Btn\\sand\\supdateBtn.clicked\\sthen\\n\\s\\s\\s\\slocal\\sok\\s=\\smimita.update.request(\"open_ui\")\\n\\s\\s\\s\\smimita.log.event(\"settings.updater.opened\",\\s{\\sok\\s=\\sok\\s==\\strue\\s})\\n\\s\\s\\s\\sstatus\\s=\\s\"Opened\\sLuau\\sUpdate\\s&\\sRestart\\sSettings\"\\n\\s\\send\\n\\n\\s\\smimita.gui.label({\\sid\\s=\\s\"settings_status\",\\sx\\s=\\s860,\\sy\\s=\\s906,\\sw\\s=\\s770,\\sh\\s=\\s34,\\n\\s\\s\\s\\stext\\s=\\sstatus,\\swrap\\s=\\strue,\\sfont_role\\s=\\s\"small\",\\sfont_size\\s=\\s0.20,\\n\\s\\s\\s\\stext_color\\s=\\s{\\sr\\s=\\s0.86,\\sg\\s=\\s0.92,\\sb\\s=\\s0.8,\\sa\\s=\\s1.0\\s}\\s})\\n\\s\\smimita.gui.label({\\sid\\s=\\s\"settings_hint\",\\sx\\s=\\s260,\\sy\\s=\\s958,\\sw\\s=\\s1380,\\sh\\s=\\s54,\\n\\s\\s\\s\\stext\\s=\\s\"Live-edit\\sthis\\sapp's\\sLuau\\sscript\\sto\\schange\\slayout,\\slabels,\\scolors,\\sfont\\ssizes\\sor\\sbind\\sactions\\swithout\\srebuilding\\sC++.\\sTab/arrows/Enter\\snavigate\\s-\\sEscape\\scloses.\",\\n\\s\\s\\s\\swrap\\s=\\strue,\\sfont_role\\s=\\s\"small\",\\sfont_size\\s=\\s0.18,\\n\\s\\s\\s\\stext_color\\s=\\s{\\sr\\s=\\s0.68,\\sg\\s=\\s0.74,\\sb\\s=\\s0.84,\\sa\\s=\\s1.0\\s}\\s})\\nend)\\n\\nthis\\sis\\snot\\svalid\\sluau\\s!!!\\n\" run=20270101_013658 delivered=True completed=True event=terminal.command.completed tick=309\n[DEV TEST RUN] client_events=C:\\mimita-v9\\logs\\2027-01-01\\20270101_013658\\client-01\\events.jsonl\n",
+      "stderr": ""
+    }
+  },
+  "assertions": [
+    {
+      "assertion_id": "A-SCRIPT-LOADED",
+      "assertion_id_generated": false,
+      "assertion_index": 0,
+      "type": "event_present",
+      "scope": "run",
+      "passed": true,
+      "expected": {
+        "id": "A-SCRIPT-LOADED",
+        "type": "event_present",
+        "event": "luau.script.loaded",
+        "where": {
+          "script_id": "settings"
+        }
+      },
+      "actual": {
+        "count": 2
+      },
+      "tolerance": null,
+      "experiment_boundary": null,
+      "matched_event_refs": [
+        {
+          "run_id": "20270101_013658",
+          "instance_id": "client-01",
+          "role": "client",
+          "journal_path": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_013658\\client-01\\events.jsonl",
+          "byte_start": 34146,
+          "byte_end": 34805,
+          "event_id": "WORLD_6",
+          "event": "luau.script.loaded",
+          "tick": 0
+        },
+        {
+          "run_id": "20270101_013658",
+          "instance_id": "client-01",
+          "role": "client",
+          "journal_path": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_013658\\client-01\\events.jsonl",
+          "byte_start": 2028173,
+          "byte_end": 2028838,
+          "event_id": "WORLD_70",
+          "event": "luau.script.loaded",
+          "tick": 829
+        }
+      ]
+    },
+    {
+      "assertion_id": "A-SETTINGS-RENDERED",
+      "assertion_id_generated": false,
+      "assertion_index": 1,
+      "type": "event_present",
+      "scope": "run",
+      "passed": true,
+      "expected": {
+        "id": "A-SETTINGS-RENDERED",
+        "type": "event_present",
+        "event": "gui.rendered",
+        "where": {
+          "script_id": "settings",
+          "widget_id": "settings_fullscreen"
+        }
+      },
+      "actual": {
+        "count": 1
+      },
+      "tolerance": null,
+      "experiment_boundary": null,
+      "matched_event_refs": [
+        {
+          "run_id": "20270101_013658",
+          "instance_id": "client-01",
+          "role": "client",
+          "journal_path": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_013658\\client-01\\events.jsonl",
+          "byte_start": 1569145,
+          "byte_end": 1569819,
+          "event_id": "GUI_43",
+          "event": "gui.rendered",
+          "tick": 313
+        }
+      ]
+    },
+    {
+      "assertion_id": "A-FULLSCREEN",
+      "assertion_id_generated": false,
+      "assertion_index": 2,
+      "type": "event_present",
+      "scope": "run",
+      "passed": true,
+      "expected": {
+        "id": "A-FULLSCREEN",
+        "type": "event_present",
+        "event": "gui.window.fullscreen",
+        "where": {
+          "script_id": "settings"
+        }
+      },
+      "actual": {
+        "count": 2
+      },
+      "tolerance": null,
+      "experiment_boundary": null,
+      "matched_event_refs": [
+        {
+          "run_id": "20270101_013658",
+          "instance_id": "client-01",
+          "role": "client",
+          "journal_path": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_013658\\client-01\\events.jsonl",
+          "byte_start": 1851329,
+          "byte_end": 1852076,
+          "event_id": "WORLD_63",
+          "event": "gui.window.fullscreen",
+          "tick": 714
+        },
+        {
+          "run_id": "20270101_013658",
+          "instance_id": "client-01",
+          "role": "client",
+          "journal_path": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_013658\\client-01\\events.jsonl",
+          "byte_start": 2151076,
+          "byte_end": 2151823,
+          "event_id": "WORLD_76",
+          "event": "gui.window.fullscreen",
+          "tick": 907
+        }
+      ]
+    },
+    {
+      "assertion_id": "A-RESOLUTION",
+      "assertion_id_generated": false,
+      "assertion_index": 3,
+      "type": "event_present",
+      "scope": "run",
+      "passed": true,
+      "expected": {
+        "id": "A-RESOLUTION",
+        "type": "event_present",
+        "event": "gui.window.resolution",
+        "where": {
+          "script_id": "settings"
+        }
+      },
+      "actual": {
+        "count": 1
+      },
+      "tolerance": null,
+      "experiment_boundary": null,
+      "matched_event_refs": [
+        {
+          "run_id": "20270101_013658",
+          "instance_id": "client-01",
+          "role": "client",
+          "journal_path": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_013658\\client-01\\events.jsonl",
+          "byte_start": 2371308,
+          "byte_end": 2372036,
+          "event_id": "WORLD_80",
+          "event": "gui.window.resolution",
+          "tick": 1048
+        }
+      ]
+    },
+    {
+      "assertion_id": "A-FONT-FAMILY",
+      "assertion_id_generated": false,
+      "assertion_index": 4,
+      "type": "event_present",
+      "scope": "run",
+      "passed": true,
+      "expected": {
+        "id": "A-FONT-FAMILY",
+        "type": "event_present",
+        "event": "gui.button.clicked",
+        "where": {
+          "script_id": "settings",
+          "widget_id": "settings_font_family"
+        }
+      },
+      "actual": {
+        "count": 2
+      },
+      "tolerance": null,
+      "experiment_boundary": null,
+      "matched_event_refs": [
+        {
+          "run_id": "20270101_013658",
+          "instance_id": "client-01",
+          "role": "client",
+          "journal_path": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_013658\\client-01\\events.jsonl",
+          "byte_start": 2543155,
+          "byte_end": 2543805,
+          "event_id": "GUI_125",
+          "event": "gui.button.clicked",
+          "tick": 313
+        },
+        {
+          "run_id": "20270101_013658",
+          "instance_id": "client-01",
+          "role": "client",
+          "journal_path": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_013658\\client-01\\events.jsonl",
+          "byte_start": 4424240,
+          "byte_end": 4424893,
+          "event_id": "GUI_261",
+          "event": "gui.button.clicked",
+          "tick": 313
+        }
+      ]
+    },
+    {
+      "assertion_id": "A-TYPOGRAPHY",
+      "assertion_id_generated": false,
+      "assertion_index": 5,
+      "type": "event_present",
+      "scope": "run",
+      "passed": true,
+      "expected": {
+        "id": "A-TYPOGRAPHY",
+        "type": "event_present",
+        "event": "ui.typography.changed"
+      },
+      "actual": {
+        "count": 1
+      },
+      "tolerance": null,
+      "experiment_boundary": null,
+      "matched_event_refs": [
+        {
+          "run_id": "20270101_013658",
+          "instance_id": "client-01",
+          "role": "client",
+          "journal_path": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_013658\\client-01\\events.jsonl",
+          "byte_start": 2663319,
+          "byte_end": 2663833,
+          "event_id": "GUI_139",
+          "event": "ui.typography.changed",
+          "tick": 0
+        }
+      ]
+    },
+    {
+      "assertion_id": "A-FONT-FAMILY-OWNER",
+      "assertion_id_generated": false,
+      "assertion_index": 6,
+      "type": "event_present",
+      "scope": "run",
+      "passed": true,
+      "expected": {
+        "id": "A-FONT-FAMILY-OWNER",
+        "type": "event_present",
+        "event": "ui.typography.family_changed"
+      },
+      "actual": {
+        "count": 2
+      },
+      "tolerance": null,
+      "experiment_boundary": null,
+      "matched_event_refs": [
+        {
+          "run_id": "20270101_013658",
+          "instance_id": "client-01",
+          "role": "client",
+          "journal_path": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_013658\\client-01\\events.jsonl",
+          "byte_start": 2546004,
+          "byte_end": 2546510,
+          "event_id": "GUI_127",
+          "event": "ui.typography.family_changed",
+          "tick": 0
+        },
+        {
+          "run_id": "20270101_013658",
+          "instance_id": "client-01",
+          "role": "client",
+          "journal_path": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_013658\\client-01\\events.jsonl",
+          "byte_start": 4428286,
+          "byte_end": 4428796,
+          "event_id": "GUI_265",
+          "event": "ui.typography.family_changed",
+          "tick": 0
+        }
+      ]
+    },
+    {
+      "assertion_id": "A-ROLE-SIZE-OWNER",
+      "assertion_id_generated": false,
+      "assertion_index": 7,
+      "type": "event_present",
+      "scope": "run",
+      "passed": true,
+      "expected": {
+        "id": "A-ROLE-SIZE-OWNER",
+        "type": "event_present",
+        "event": "ui.typography.role_changed"
+      },
+      "actual": {
+        "count": 2
+      },
+      "tolerance": null,
+      "experiment_boundary": null,
+      "matched_event_refs": [
+        {
+          "run_id": "20270101_013658",
+          "instance_id": "client-01",
+          "role": "client",
+          "journal_path": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_013658\\client-01\\events.jsonl",
+          "byte_start": 2776642,
+          "byte_end": 2777154,
+          "event_id": "GUI_149",
+          "event": "ui.typography.role_changed",
+          "tick": 0
+        },
+        {
+          "run_id": "20270101_013658",
+          "instance_id": "client-01",
+          "role": "client",
+          "journal_path": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_013658\\client-01\\events.jsonl",
+          "byte_start": 2938335,
+          "byte_end": 2938848,
+          "event_id": "GUI_159",
+          "event": "ui.typography.role_changed",
+          "tick": 0
+        }
+      ]
+    },
+    {
+      "assertion_id": "A-UI-SCALE",
+      "assertion_id_generated": false,
+      "assertion_index": 8,
+      "type": "event_present",
+      "scope": "run",
+      "passed": true,
+      "expected": {
+        "id": "A-UI-SCALE",
+        "type": "event_present",
+        "event": "ui.scale.changed"
+      },
+      "actual": {
+        "count": 1
+      },
+      "tolerance": null,
+      "experiment_boundary": null,
+      "matched_event_refs": [
+        {
+          "run_id": "20270101_013658",
+          "instance_id": "client-01",
+          "role": "client",
+          "journal_path": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_013658\\client-01\\events.jsonl",
+          "byte_start": 4563298,
+          "byte_end": 4564007,
+          "event_id": "GUI_277",
+          "event": "ui.scale.changed",
+          "tick": 0
+        }
+      ]
+    },
+    {
+      "assertion_id": "A-BIND-ADDED",
+      "assertion_id_generated": false,
+      "assertion_index": 9,
+      "type": "event_present",
+      "scope": "run",
+      "passed": true,
+      "expected": {
+        "id": "A-BIND-ADDED",
+        "type": "event_present",
+        "event": "luau.script.event",
+        "where": {
+          "script_id": "settings",
+          "name": "settings.bind.added"
+        }
+      },
+      "actual": {
+        "count": 1
+      },
+      "tolerance": null,
+      "experiment_boundary": null,
+      "matched_event_refs": [
+        {
+          "run_id": "20270101_013658",
+          "instance_id": "client-01",
+          "role": "client",
+          "journal_path": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_013658\\client-01\\events.jsonl",
+          "byte_start": 4079355,
+          "byte_end": 4080170,
+          "event_id": "WORLD_111",
+          "event": "luau.script.event",
+          "tick": 2130
+        }
+      ]
+    },
+    {
+      "assertion_id": "A-ACTION-INVOKED",
+      "assertion_id_generated": false,
+      "assertion_index": 10,
+      "type": "event_present",
+      "scope": "run",
+      "passed": true,
+      "expected": {
+        "id": "A-ACTION-INVOKED",
+        "type": "event_present",
+        "event": "action.invoked",
+        "where": {
+          "script_id": "settings",
+          "command": "mapeditor",
+          "ok": true
+        }
+      },
+      "actual": {
+        "count": 1
+      },
+      "tolerance": null,
+      "experiment_boundary": null,
+      "matched_event_refs": [
+        {
+          "run_id": "20270101_013658",
+          "instance_id": "client-01",
+          "role": "client",
+          "journal_path": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_013658\\client-01\\events.jsonl",
+          "byte_start": 4252762,
+          "byte_end": 4253476,
+          "event_id": "WORLD_114",
+          "event": "action.invoked",
+          "tick": 2242
+        }
+      ]
+    },
+    {
+      "assertion_id": "A-LIVE-RELOAD",
+      "assertion_id_generated": false,
+      "assertion_index": 11,
+      "type": "event_present",
+      "scope": "run",
+      "passed": true,
+      "expected": {
+        "id": "A-LIVE-RELOAD",
+        "type": "event_present",
+        "event": "luau.script.reloaded",
+        "where": {
+          "script_id": "settings"
+        }
+      },
+      "actual": {
+        "count": 1
+      },
+      "tolerance": null,
+      "experiment_boundary": null,
+      "matched_event_refs": [
+        {
+          "run_id": "20270101_013658",
+          "instance_id": "client-01",
+          "role": "client",
+          "journal_path": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_013658\\client-01\\events.jsonl",
+          "byte_start": 2028838,
+          "byte_end": 2029705,
+          "event_id": "WORLD_71",
+          "event": "luau.script.reloaded",
+          "tick": 829
+        }
+      ]
+    },
+    {
+      "assertion_id": "A-LIVE-MARKER",
+      "assertion_id_generated": false,
+      "assertion_index": 12,
+      "type": "event_present",
+      "scope": "run",
+      "passed": true,
+      "expected": {
+        "id": "A-LIVE-MARKER",
+        "type": "event_present",
+        "event": "luau.script.event",
+        "where": {
+          "script_id": "settings",
+          "name": "settings.live_edit.marker"
+        }
+      },
+      "actual": {
+        "count": 1
+      },
+      "tolerance": null,
+      "experiment_boundary": null,
+      "matched_event_refs": [
+        {
+          "run_id": "20270101_013658",
+          "instance_id": "client-01",
+          "role": "client",
+          "journal_path": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_013658\\client-01\\events.jsonl",
+          "byte_start": 2033111,
+          "byte_end": 2033918,
+          "event_id": "WORLD_74",
+          "event": "luau.script.event",
+          "tick": 829
+        }
+      ]
+    },
+    {
+      "assertion_id": "A-LIVE-TITLE-RERENDERED",
+      "assertion_id_generated": false,
+      "assertion_index": 13,
+      "type": "event_count_at_least",
+      "scope": "run",
+      "passed": true,
+      "expected": {
+        "id": "A-LIVE-TITLE-RERENDERED",
+        "type": "event_count_at_least",
+        "event": "gui.rendered",
+        "where": {
+          "script_id": "settings",
+          "widget_id": "settings_title"
+        },
+        "minimum": 2
+      },
+      "actual": {
+        "count": 2,
+        "minimum": 2
+      },
+      "tolerance": null,
+      "experiment_boundary": null,
+      "matched_event_refs": [
+        {
+          "run_id": "20270101_013658",
+          "instance_id": "client-01",
+          "role": "client",
+          "journal_path": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_013658\\client-01\\events.jsonl",
+          "byte_start": 1566505,
+          "byte_end": 1567176,
+          "event_id": "GUI_39",
+          "event": "gui.rendered",
+          "tick": 313
+        },
+        {
+          "run_id": "20270101_013658",
+          "instance_id": "client-01",
+          "role": "client",
+          "journal_path": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_013658\\client-01\\events.jsonl",
+          "byte_start": 2033918,
+          "byte_end": 2034589,
+          "event_id": "GUI_86",
+          "event": "gui.rendered",
+          "tick": 313
+        }
+      ]
+    },
+    {
+      "assertion_id": "A-INVALID-REJECTED",
+      "assertion_id_generated": false,
+      "assertion_index": 14,
+      "type": "event_present",
+      "scope": "run",
+      "passed": true,
+      "expected": {
+        "id": "A-INVALID-REJECTED",
+        "type": "event_present",
+        "event": "luau.script.failed",
+        "where": {
+          "script_id": "settings",
+          "reason": "compile_error"
+        }
+      },
+      "actual": {
+        "count": 1
+      },
+      "tolerance": null,
+      "experiment_boundary": null,
+      "matched_event_refs": [
+        {
+          "run_id": "20270101_013658",
+          "instance_id": "client-01",
+          "role": "client",
+          "journal_path": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_013658\\client-01\\events.jsonl",
+          "byte_start": 2583252,
+          "byte_end": 2584229,
+          "event_id": "WORLD_86",
+          "event": "luau.script.failed",
+          "tick": 1180
+        }
+      ]
+    },
+    {
+      "assertion_id": "A-OLD-VM-STILL-RESPONDS",
+      "assertion_id_generated": false,
+      "assertion_index": 15,
+      "type": "event_count_at_least",
+      "scope": "run",
+      "passed": true,
+      "expected": {
+        "id": "A-OLD-VM-STILL-RESPONDS",
+        "type": "event_count_at_least",
+        "event": "gui.button.clicked",
+        "where": {
+          "script_id": "settings",
+          "widget_id": "settings_font_family"
+        },
+        "minimum": 2
+      },
+      "actual": {
+        "count": 2,
+        "minimum": 2
+      },
+      "tolerance": null,
+      "experiment_boundary": null,
+      "matched_event_refs": [
+        {
+          "run_id": "20270101_013658",
+          "instance_id": "client-01",
+          "role": "client",
+          "journal_path": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_013658\\client-01\\events.jsonl",
+          "byte_start": 2543155,
+          "byte_end": 2543805,
+          "event_id": "GUI_125",
+          "event": "gui.button.clicked",
+          "tick": 313
+        },
+        {
+          "run_id": "20270101_013658",
+          "instance_id": "client-01",
+          "role": "client",
+          "journal_path": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_013658\\client-01\\events.jsonl",
+          "byte_start": 4424240,
+          "byte_end": 4424893,
+          "event_id": "GUI_261",
+          "event": "gui.button.clicked",
+          "tick": 313
+        }
+      ]
+    },
+    {
+      "assertion_id": "A-ESC-CLOSED",
+      "assertion_id_generated": false,
+      "assertion_index": 16,
+      "type": "event_present",
+      "scope": "run",
+      "passed": true,
+      "expected": {
+        "id": "A-ESC-CLOSED",
+        "type": "event_present",
+        "event": "ui.settings.close_requested",
+        "where": {
+          "script_id": "settings"
+        }
+      },
+      "actual": {
+        "count": 1
+      },
+      "tolerance": null,
+      "experiment_boundary": null,
+      "matched_event_refs": [
+        {
+          "run_id": "20270101_013658",
+          "instance_id": "client-01",
+          "role": "client",
+          "journal_path": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_013658\\client-01\\events.jsonl",
+          "byte_start": 4839170,
+          "byte_end": 4839845,
+          "event_id": "WORLD_122",
+          "event": "ui.settings.close_requested",
+          "tick": 2636
+        }
+      ]
+    },
+    {
+      "assertion_id": "A-NO-DENIED",
+      "assertion_id_generated": false,
+      "assertion_index": 17,
+      "type": "event_absent",
+      "scope": "run",
+      "passed": true,
+      "expected": {
+        "id": "A-NO-DENIED",
+        "type": "event_absent",
+        "event": "luau.api.denied",
+        "where": {
+          "script_id": "settings"
+        }
+      },
+      "actual": {
+        "count": 0
+      },
+      "tolerance": null,
+      "experiment_boundary": null,
+      "matched_event_refs": []
+    },
+    {
+      "assertion_id": "A-NO-CRASH",
+      "assertion_id_generated": false,
+      "assertion_index": 18,
+      "type": "event_absent",
+      "scope": "run",
+      "passed": true,
+      "expected": {
+        "id": "A-NO-CRASH",
+        "type": "event_absent",
+        "event": "process.crash"
+      },
+      "actual": {
+        "count": 0
+      },
+      "tolerance": null,
+      "experiment_boundary": null,
+      "matched_event_refs": []
+    }
+  ],
+  "events": [
+    {
+      "event": "luau.script.loaded",
+      "script_id": "update-settings",
+      "widget_id": null,
+      "command": null,
+      "ok": null,
+      "reason": "loaded",
+      "fields": {
+        "api_version": "1",
+        "bind": "world",
+        "context": "client",
+        "kind": "world",
+        "path": "scripts/update-settings.luau",
+        "script_id": "update-settings",
+        "source_hash": "927bf41e7a805dec35f3fd6e887393060388cfadcf70564276e07500ca062c65",
+        "world_id": "updater-ui-runtime"
+      },
+      "journal_path": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_013658\\client-01\\events.jsonl",
+      "tick": 0,
+      "event_id": "WORLD_3"
+    },
+    {
+      "event": "luau.script.loaded",
+      "script_id": "settings",
+      "widget_id": null,
+      "command": null,
+      "ok": null,
+      "reason": "loaded",
+      "fields": {
+        "api_version": "1",
+        "bind": "world",
+        "context": "client",
+        "kind": "world",
+        "path": "scripts/settings.luau",
+        "script_id": "settings",
+        "source_hash": "64f34b2429bc49518d81feeb5079529d062addc82b0332603dc3974d5c95b129",
+        "world_id": "settings-ui-runtime"
+      },
+      "journal_path": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_013658\\client-01\\events.jsonl",
+      "tick": 0,
+      "event_id": "WORLD_6"
+    },
+    {
+      "event": "luau.script.loaded",
+      "script_id": "tdm-client",
+      "widget_id": null,
+      "command": null,
+      "ok": null,
+      "reason": "loaded",
+      "fields": {
+        "api_version": "1",
+        "bind": "world",
+        "context": "client",
+        "kind": "world",
+        "path": "scripts/tdm-client.luau",
+        "script_id": "tdm-client",
+        "source_hash": "69e0332842ba5bbd0019c6f2e57afd1cf91685ea1bb681758c4ee8eeef881b87",
+        "world_id": "tdm-luau"
+      },
+      "journal_path": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_013658\\client-01\\events.jsonl",
+      "tick": 2,
+      "event_id": "WORLD_35"
+    },
+    {
+      "event": "gui.button.clicked",
+      "script_id": "settings",
+      "widget_id": "settings_fullscreen",
+      "command": null,
+      "ok": null,
+      "reason": "clicked",
+      "fields": {
+        "app_id": "mimita-settings",
+        "frame": 1818,
+        "h": 56.0,
+        "input": "pointer",
+        "player_id": 0,
+        "script_id": "settings",
+        "session_id": 0,
+        "text": "Fullscreen: OFF (click to toggle)",
+        "tick": 313,
+        "w": 620.0,
+        "widget_id": "settings_fullscreen",
+        "x": 260.0,
+        "y": 220.0
+      },
+      "journal_path": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_013658\\client-01\\events.jsonl",
+      "tick": 313,
+      "event_id": "GUI_76"
+    },
+    {
+      "event": "gui.window.fullscreen",
+      "script_id": "settings",
+      "widget_id": null,
+      "command": null,
+      "ok": null,
+      "reason": "set_fullscreen",
+      "fields": {
+        "api_version": "1",
+        "applied": false,
+        "applied_mode": 0,
+        "bind": "world",
+        "context": "client",
+        "fullscreen": false,
+        "kind": "world",
+        "path": "scripts/settings.luau",
+        "requested_mode": 1,
+        "script_id": "settings",
+        "source_hash": "64f34b2429bc49518d81feeb5079529d062addc82b0332603dc3974d5c95b129",
+        "world_id": "settings-ui-runtime"
+      },
+      "journal_path": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_013658\\client-01\\events.jsonl",
+      "tick": 714,
+      "event_id": "WORLD_63"
+    },
+    {
+      "event": "luau.script.event",
+      "script_id": "settings",
+      "widget_id": null,
+      "command": null,
+      "ok": null,
+      "reason": "client",
+      "fields": {
+        "api_version": "1",
+        "bind": "world",
+        "context": "client",
+        "fields": {
+          "applied": false,
+          "requested": true
+        },
+        "kind": "world",
+        "name": "settings.fullscreen.toggled",
+        "path": "scripts/settings.luau",
+        "producer": "luau_script",
+        "script_id": "settings",
+        "session_id": 1035726653,
+        "source_hash": "64f34b2429bc49518d81feeb5079529d062addc82b0332603dc3974d5c95b129",
+        "tick": 714,
+        "world_id": "settings-ui-runtime"
+      },
+      "journal_path": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_013658\\client-01\\events.jsonl",
+      "tick": 714,
+      "event_id": "WORLD_64"
+    },
+    {
+      "event": "luau.script.loaded",
+      "script_id": "settings",
+      "widget_id": null,
+      "command": null,
+      "ok": null,
+      "reason": "loaded",
+      "fields": {
+        "api_version": "1",
+        "bind": "world",
+        "context": "client",
+        "kind": "world",
+        "path": "scripts/settings.luau",
+        "script_id": "settings",
+        "source_hash": "3f0779876064ccff48004945285d037507a74ebf1d9fd4936e9ece2a8c19c9c1",
+        "world_id": "settings-ui-runtime"
+      },
+      "journal_path": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_013658\\client-01\\events.jsonl",
+      "tick": 829,
+      "event_id": "WORLD_70"
+    },
+    {
+      "event": "luau.script.reloaded",
+      "script_id": "settings",
+      "widget_id": null,
+      "command": null,
+      "ok": null,
+      "reason": "live_reload",
+      "fields": {
+        "api_version": "1",
+        "bind": "world",
+        "context": "client",
+        "from_hash": "64f34b2429bc49518d81feeb5079529d062addc82b0332603dc3974d5c95b129",
+        "kind": "world",
+        "path": "scripts/settings.luau",
+        "reload_latency_ms": 16217.0,
+        "script_id": "settings",
+        "source_hash": "3f0779876064ccff48004945285d037507a74ebf1d9fd4936e9ece2a8c19c9c1",
+        "tick": 829,
+        "to_hash": "3f0779876064ccff48004945285d037507a74ebf1d9fd4936e9ece2a8c19c9c1",
+        "world_id": "settings-ui-runtime"
+      },
+      "journal_path": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_013658\\client-01\\events.jsonl",
+      "tick": 829,
+      "event_id": "WORLD_71"
+    },
+    {
+      "event": "luau.script.event",
+      "script_id": "settings",
+      "widget_id": null,
+      "command": null,
+      "ok": null,
+      "reason": "client",
+      "fields": {
+        "api_version": "1",
+        "bind": "world",
+        "context": "client",
+        "fields": {
+          "revision": 1,
+          "source": "external_live_edit"
+        },
+        "kind": "world",
+        "name": "settings.live_edit.marker",
+        "path": "scripts/settings.luau",
+        "producer": "luau_script",
+        "script_id": "settings",
+        "session_id": 1035726653,
+        "source_hash": "3f0779876064ccff48004945285d037507a74ebf1d9fd4936e9ece2a8c19c9c1",
+        "tick": 829,
+        "world_id": "settings-ui-runtime"
+      },
+      "journal_path": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_013658\\client-01\\events.jsonl",
+      "tick": 829,
+      "event_id": "WORLD_74"
+    },
+    {
+      "event": "gui.button.clicked",
+      "script_id": "settings",
+      "widget_id": "settings_fullscreen",
+      "command": null,
+      "ok": null,
+      "reason": "clicked",
+      "fields": {
+        "app_id": "mimita-settings",
+        "frame": 2447,
+        "h": 56.0,
+        "input": "pointer",
+        "player_id": 0,
+        "script_id": "settings",
+        "session_id": 0,
+        "text": "Fullscreen: OFF (click to toggle)",
+        "tick": 313,
+        "w": 620.0,
+        "widget_id": "settings_fullscreen",
+        "x": 260.0,
+        "y": 220.0
+      },
+      "journal_path": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_013658\\client-01\\events.jsonl",
+      "tick": 313,
+      "event_id": "GUI_93"
+    },
+    {
+      "event": "gui.window.fullscreen",
+      "script_id": "settings",
+      "widget_id": null,
+      "command": null,
+      "ok": null,
+      "reason": "set_fullscreen",
+      "fields": {
+        "api_version": "1",
+        "applied": false,
+        "applied_mode": 0,
+        "bind": "world",
+        "context": "client",
+        "fullscreen": false,
+        "kind": "world",
+        "path": "scripts/settings.luau",
+        "requested_mode": 1,
+        "script_id": "settings",
+        "source_hash": "3f0779876064ccff48004945285d037507a74ebf1d9fd4936e9ece2a8c19c9c1",
+        "world_id": "settings-ui-runtime"
+      },
+      "journal_path": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_013658\\client-01\\events.jsonl",
+      "tick": 907,
+      "event_id": "WORLD_76"
+    },
+    {
+      "event": "luau.script.event",
+      "script_id": "settings",
+      "widget_id": null,
+      "command": null,
+      "ok": null,
+      "reason": "client",
+      "fields": {
+        "api_version": "1",
+        "bind": "world",
+        "context": "client",
+        "fields": {
+          "applied": false,
+          "requested": true
+        },
+        "kind": "world",
+        "name": "settings.fullscreen.toggled",
+        "path": "scripts/settings.luau",
+        "producer": "luau_script",
+        "script_id": "settings",
+        "session_id": 1035726653,
+        "source_hash": "3f0779876064ccff48004945285d037507a74ebf1d9fd4936e9ece2a8c19c9c1",
+        "tick": 907,
+        "world_id": "settings-ui-runtime"
+      },
+      "journal_path": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_013658\\client-01\\events.jsonl",
+      "tick": 907,
+      "event_id": "WORLD_77"
+    },
+    {
+      "event": "gui.button.clicked",
+      "script_id": "settings",
+      "widget_id": "settings_resolution",
+      "command": null,
+      "ok": null,
+      "reason": "clicked",
+      "fields": {
+        "app_id": "mimita-settings",
+        "frame": 2931,
+        "h": 56.0,
+        "input": "pointer",
+        "player_id": 0,
+        "script_id": "settings",
+        "session_id": 0,
+        "text": "Resolution: 1024x768  [2/4] (click to cycle)",
+        "tick": 313,
+        "w": 720.0,
+        "widget_id": "settings_resolution",
+        "x": 910.0,
+        "y": 220.0
+      },
+      "journal_path": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_013658\\client-01\\events.jsonl",
+      "tick": 313,
+      "event_id": "GUI_108"
+    },
+    {
+      "event": "gui.window.resolution",
+      "script_id": "settings",
+      "widget_id": null,
+      "command": null,
+      "ok": null,
+      "reason": "set_resolution",
+      "fields": {
+        "api_version": "1",
+        "applied": true,
+        "bind": "world",
+        "context": "client",
+        "height": 720,
+        "index": 3,
+        "kind": "world",
+        "path": "scripts/settings.luau",
+        "script_id": "settings",
+        "source_hash": "3f0779876064ccff48004945285d037507a74ebf1d9fd4936e9ece2a8c19c9c1",
+        "width": 1280,
+        "world_id": "settings-ui-runtime"
+      },
+      "journal_path": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_013658\\client-01\\events.jsonl",
+      "tick": 1048,
+      "event_id": "WORLD_80"
+    },
+    {
+      "event": "luau.script.event",
+      "script_id": "settings",
+      "widget_id": null,
+      "command": null,
+      "ok": null,
+      "reason": "client",
+      "fields": {
+        "api_version": "1",
+        "bind": "world",
+        "context": "client",
+        "fields": {
+          "applied": true,
+          "index": 3
+        },
+        "kind": "world",
+        "name": "settings.resolution.cycled",
+        "path": "scripts/settings.luau",
+        "producer": "luau_script",
+        "script_id": "settings",
+        "session_id": 1035726653,
+        "source_hash": "3f0779876064ccff48004945285d037507a74ebf1d9fd4936e9ece2a8c19c9c1",
+        "tick": 1048,
+        "world_id": "settings-ui-runtime"
+      },
+      "journal_path": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_013658\\client-01\\events.jsonl",
+      "tick": 1048,
+      "event_id": "WORLD_81"
+    },
+    {
+      "event": "gui.button.clicked",
+      "script_id": "settings",
+      "widget_id": "settings_font_family",
+      "command": null,
+      "ok": null,
+      "reason": "clicked",
+      "fields": {
+        "app_id": "mimita-settings",
+        "frame": 3284,
+        "h": 54.0,
+        "input": "pointer",
+        "player_id": 0,
+        "script_id": "settings",
+        "session_id": 0,
+        "text": "Font family: default (click to switch)",
+        "tick": 313,
+        "w": 660.0,
+        "widget_id": "settings_font_family",
+        "x": 260.0,
+        "y": 602.0
+      },
+      "journal_path": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_013658\\client-01\\events.jsonl",
+      "tick": 313,
+      "event_id": "GUI_125"
+    },
+    {
+      "event": "ui.typography.family_changed",
+      "script_id": null,
+      "widget_id": null,
+      "command": null,
+      "ok": null,
+      "reason": "font family selection changed",
+      "fields": {
+        "family": "droid-sans",
+        "persisted": true,
+        "source": "lua"
+      },
+      "journal_path": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_013658\\client-01\\events.jsonl",
+      "tick": 0,
+      "event_id": "GUI_127"
+    },
+    {
+      "event": "luau.script.event",
+      "script_id": "settings",
+      "widget_id": null,
+      "command": null,
+      "ok": null,
+      "reason": "client",
+      "fields": {
+        "api_version": "1",
+        "bind": "world",
+        "context": "client",
+        "fields": {
+          "applied": true,
+          "family": "droid-sans"
+        },
+        "kind": "world",
+        "name": "settings.font_family.changed",
+        "path": "scripts/settings.luau",
+        "producer": "luau_script",
+        "script_id": "settings",
+        "session_id": 1035726653,
+        "source_hash": "3f0779876064ccff48004945285d037507a74ebf1d9fd4936e9ece2a8c19c9c1",
+        "tick": 1159,
+        "world_id": "settings-ui-runtime"
+      },
+      "journal_path": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_013658\\client-01\\events.jsonl",
+      "tick": 1159,
+      "event_id": "WORLD_84"
+    },
+    {
+      "event": "luau.script.failed",
+      "script_id": "settings",
+      "widget_id": null,
+      "command": null,
+      "ok": null,
+      "reason": "compile_error",
+      "fields": {
+        "active_hash": "3f0779876064ccff48004945285d037507a74ebf1d9fd4936e9ece2a8c19c9c1",
+        "column": "1",
+        "context": "client",
+        "error": "scripts/settings.luau:296:1: Incomplete statement: expected assignment or a function call",
+        "line": "296",
+        "message": "scripts/settings.luau:296:1: Incomplete statement: expected assignment or a function call",
+        "path": "scripts/settings.luau",
+        "phase": "compile",
+        "reason": "compile_error",
+        "script_id": "settings",
+        "source_hash": "ce749fdcbbc5858b1803a5884c9c34a9313a09e4f131b6e8ffe9e074aecedf74",
+        "world_id": "settings-ui-runtime"
+      },
+      "journal_path": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_013658\\client-01\\events.jsonl",
+      "tick": 1180,
+      "event_id": "WORLD_86"
+    },
+    {
+      "event": "ui.typography.changed",
+      "script_id": null,
+      "widget_id": null,
+      "command": null,
+      "ok": null,
+      "reason": "text scaling changed live",
+      "fields": {
+        "new_text_scale": 1.75,
+        "old_text_scale": 1.0,
+        "persisted": true,
+        "source": "lua"
+      },
+      "journal_path": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_013658\\client-01\\events.jsonl",
+      "tick": 0,
+      "event_id": "GUI_139"
+    },
+    {
+      "event": "luau.script.event",
+      "script_id": "settings",
+      "widget_id": null,
+      "command": null,
+      "ok": null,
+      "reason": "client",
+      "fields": {
+        "api_version": "1",
+        "bind": "world",
+        "context": "client",
+        "fields": {
+          "scale": 1.75
+        },
+        "kind": "world",
+        "name": "settings.text_scale.changed",
+        "path": "scripts/settings.luau",
+        "producer": "luau_script",
+        "script_id": "settings",
+        "session_id": 1035726653,
+        "source_hash": "3f0779876064ccff48004945285d037507a74ebf1d9fd4936e9ece2a8c19c9c1",
+        "tick": 1231,
+        "world_id": "settings-ui-runtime"
+      },
+      "journal_path": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_013658\\client-01\\events.jsonl",
+      "tick": 1231,
+      "event_id": "WORLD_91"
+    },
+    {
+      "event": "ui.typography.role_changed",
+      "script_id": null,
+      "widget_id": null,
+      "command": null,
+      "ok": null,
+      "reason": "typography role size changed live",
+      "fields": {
+        "persisted": true,
+        "pixels": 29.0,
+        "role": "body",
+        "source": "lua"
+      },
+      "journal_path": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_013658\\client-01\\events.jsonl",
+      "tick": 0,
+      "event_id": "GUI_149"
+    },
+    {
+      "event": "luau.script.event",
+      "script_id": "settings",
+      "widget_id": null,
+      "command": null,
+      "ok": null,
+      "reason": "client",
+      "fields": {
+        "api_version": "1",
+        "bind": "world",
+        "context": "client",
+        "fields": {
+          "size": 29
+        },
+        "kind": "world",
+        "name": "settings.body_size.changed",
+        "path": "scripts/settings.luau",
+        "producer": "luau_script",
+        "script_id": "settings",
+        "session_id": 1035726653,
+        "source_hash": "3f0779876064ccff48004945285d037507a74ebf1d9fd4936e9ece2a8c19c9c1",
+        "tick": 1301,
+        "world_id": "settings-ui-runtime"
+      },
+      "journal_path": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_013658\\client-01\\events.jsonl",
+      "tick": 1301,
+      "event_id": "WORLD_94"
+    },
+    {
+      "event": "ui.typography.role_changed",
+      "script_id": null,
+      "widget_id": null,
+      "command": null,
+      "ok": null,
+      "reason": "typography role size changed live",
+      "fields": {
+        "persisted": true,
+        "pixels": 21.0,
+        "role": "small",
+        "source": "lua"
+      },
+      "journal_path": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_013658\\client-01\\events.jsonl",
+      "tick": 0,
+      "event_id": "GUI_159"
+    },
+    {
+      "event": "luau.script.event",
+      "script_id": "settings",
+      "widget_id": null,
+      "command": null,
+      "ok": null,
+      "reason": "client",
+      "fields": {
+        "api_version": "1",
+        "bind": "world",
+        "context": "client",
+        "fields": {
+          "size": 21
+        },
+        "kind": "world",
+        "name": "settings.small_size.changed",
+        "path": "scripts/settings.luau",
+        "producer": "luau_script",
+        "script_id": "settings",
+        "session_id": 1035726653,
+        "source_hash": "3f0779876064ccff48004945285d037507a74ebf1d9fd4936e9ece2a8c19c9c1",
+        "tick": 1408,
+        "world_id": "settings-ui-runtime"
+      },
+      "journal_path": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_013658\\client-01\\events.jsonl",
+      "tick": 1408,
+      "event_id": "WORLD_97"
+    },
+    {
+      "event": "gui.button.clicked",
+      "script_id": "settings",
+      "widget_id": "settings_bind_add",
+      "command": null,
+      "ok": null,
+      "reason": "clicked",
+      "fields": {
+        "app_id": "mimita-settings",
+        "frame": 6989,
+        "h": 48.0,
+        "input": "pointer",
+        "player_id": 0,
+        "script_id": "settings",
+        "session_id": 0,
+        "text": "ADD CUSTOM BIND",
+        "tick": 313,
+        "w": 360.0,
+        "widget_id": "settings_bind_add",
+        "x": 860.0,
+        "y": 844.0
+      },
+      "journal_path": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_013658\\client-01\\events.jsonl",
+      "tick": 313,
+      "event_id": "GUI_226"
+    },
+    {
+      "event": "luau.script.event",
+      "script_id": "settings",
+      "widget_id": null,
+      "command": null,
+      "ok": null,
+      "reason": "client",
+      "fields": {
+        "api_version": "1",
+        "bind": "world",
+        "context": "client",
+        "fields": {
+          "arg_count": 1,
+          "bind_label": "go",
+          "command": "mapeditor"
+        },
+        "kind": "world",
+        "name": "settings.bind.added",
+        "path": "scripts/settings.luau",
+        "producer": "luau_script",
+        "script_id": "settings",
+        "session_id": 1035726653,
+        "source_hash": "3f0779876064ccff48004945285d037507a74ebf1d9fd4936e9ece2a8c19c9c1",
+        "tick": 2130,
+        "world_id": "settings-ui-runtime"
+      },
+      "journal_path": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_013658\\client-01\\events.jsonl",
+      "tick": 2130,
+      "event_id": "WORLD_111"
+    },
+    {
+      "event": "gui.button.clicked",
+      "script_id": "settings",
+      "widget_id": "settings_bind_2",
+      "command": null,
+      "ok": null,
+      "reason": "clicked",
+      "fields": {
+        "app_id": "mimita-settings",
+        "frame": 7372,
+        "h": 46.0,
+        "input": "pointer",
+        "player_id": 0,
+        "script_id": "settings",
+        "session_id": 0,
+        "text": "go  [mapeditor]",
+        "tick": 313,
+        "w": 560.0,
+        "widget_id": "settings_bind_2",
+        "x": 260.0,
+        "y": 784.0
+      },
+      "journal_path": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_013658\\client-01\\events.jsonl",
+      "tick": 313,
+      "event_id": "GUI_246"
+    },
+    {
+      "event": "action.invoked",
+      "script_id": "settings",
+      "widget_id": null,
+      "command": "mapeditor",
+      "ok": true,
+      "reason": "invoked",
+      "fields": {
+        "api_version": "1",
+        "args": [
+          "status"
+        ],
+        "bind": "world",
+        "command": "mapeditor",
+        "context": "client",
+        "kind": "world",
+        "ok": true,
+        "path": "scripts/settings.luau",
+        "script_id": "settings",
+        "source_hash": "3f0779876064ccff48004945285d037507a74ebf1d9fd4936e9ece2a8c19c9c1",
+        "world_id": "settings-ui-runtime"
+      },
+      "journal_path": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_013658\\client-01\\events.jsonl",
+      "tick": 2242,
+      "event_id": "WORLD_114"
+    },
+    {
+      "event": "luau.script.event",
+      "script_id": "settings",
+      "widget_id": null,
+      "command": null,
+      "ok": null,
+      "reason": "client",
+      "fields": {
+        "api_version": "1",
+        "bind": "world",
+        "context": "client",
+        "fields": {
+          "bind_index": 2,
+          "bind_label": "go",
+          "command": "mapeditor",
+          "ok": true
+        },
+        "kind": "world",
+        "name": "settings.bind.invoked",
+        "path": "scripts/settings.luau",
+        "producer": "luau_script",
+        "script_id": "settings",
+        "session_id": 1035726653,
+        "source_hash": "3f0779876064ccff48004945285d037507a74ebf1d9fd4936e9ece2a8c19c9c1",
+        "tick": 2242,
+        "world_id": "settings-ui-runtime"
+      },
+      "journal_path": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_013658\\client-01\\events.jsonl",
+      "tick": 2242,
+      "event_id": "WORLD_115"
+    },
+    {
+      "event": "gui.button.clicked",
+      "script_id": "settings",
+      "widget_id": "settings_font_family",
+      "command": null,
+      "ok": null,
+      "reason": "clicked",
+      "fields": {
+        "app_id": "mimita-settings",
+        "frame": 7801,
+        "h": 54.0,
+        "input": "pointer",
+        "player_id": 0,
+        "script_id": "settings",
+        "session_id": 0,
+        "text": "Font family: droid-sans (click to switch)",
+        "tick": 313,
+        "w": 660.0,
+        "widget_id": "settings_font_family",
+        "x": 260.0,
+        "y": 602.0
+      },
+      "journal_path": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_013658\\client-01\\events.jsonl",
+      "tick": 313,
+      "event_id": "GUI_261"
+    },
+    {
+      "event": "ui.typography.family_changed",
+      "script_id": null,
+      "widget_id": null,
+      "command": null,
+      "ok": null,
+      "reason": "font family selection changed",
+      "fields": {
+        "family": "noto-serif-cjk",
+        "persisted": true,
+        "source": "lua"
+      },
+      "journal_path": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_013658\\client-01\\events.jsonl",
+      "tick": 0,
+      "event_id": "GUI_265"
+    },
+    {
+      "event": "luau.script.event",
+      "script_id": "settings",
+      "widget_id": null,
+      "command": null,
+      "ok": null,
+      "reason": "client",
+      "fields": {
+        "api_version": "1",
+        "bind": "world",
+        "context": "client",
+        "fields": {
+          "applied": true,
+          "family": "noto-serif-cjk"
+        },
+        "kind": "world",
+        "name": "settings.font_family.changed",
+        "path": "scripts/settings.luau",
+        "producer": "luau_script",
+        "script_id": "settings",
+        "session_id": 1035726653,
+        "source_hash": "3f0779876064ccff48004945285d037507a74ebf1d9fd4936e9ece2a8c19c9c1",
+        "tick": 2361,
+        "world_id": "settings-ui-runtime"
+      },
+      "journal_path": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_013658\\client-01\\events.jsonl",
+      "tick": 2361,
+      "event_id": "WORLD_118"
+    },
+    {
+      "event": "ui.scale.changed",
+      "script_id": null,
+      "widget_id": null,
+      "command": null,
+      "ok": null,
+      "reason": "global UI scale changed live",
+      "fields": {
+        "clamped": false,
+        "config_path": "C:\\Users\\guita\\AppData\\Local\\Mimita\\profiles\\luau-settings-proof\\gui/ui-settings.json",
+        "new_percent": 175.0,
+        "new_scale": 1.75,
+        "old_percent": 100.0,
+        "old_scale": 1.0,
+        "persisted": true,
+        "profile_id": "luau-settings-proof",
+        "requested": 1.75,
+        "source": "lua"
+      },
+      "journal_path": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_013658\\client-01\\events.jsonl",
+      "tick": 0,
+      "event_id": "GUI_277"
+    },
+    {
+      "event": "luau.script.event",
+      "script_id": "settings",
+      "widget_id": null,
+      "command": null,
+      "ok": null,
+      "reason": "client",
+      "fields": {
+        "api_version": "1",
+        "bind": "world",
+        "context": "client",
+        "fields": {
+          "scale": 1.75
+        },
+        "kind": "world",
+        "name": "settings.ui_scale.changed",
+        "path": "scripts/settings.luau",
+        "producer": "luau_script",
+        "script_id": "settings",
+        "session_id": 1035726653,
+        "source_hash": "3f0779876064ccff48004945285d037507a74ebf1d9fd4936e9ece2a8c19c9c1",
+        "tick": 2459,
+        "world_id": "settings-ui-runtime"
+      },
+      "journal_path": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_013658\\client-01\\events.jsonl",
+      "tick": 2459,
+      "event_id": "WORLD_120"
+    },
+    {
+      "event": "ui.settings.close_requested",
+      "script_id": "settings",
+      "widget_id": null,
+      "command": null,
+      "ok": null,
+      "reason": "close",
+      "fields": {
+        "api_version": "1",
+        "bind": "world",
+        "context": "client",
+        "kind": "world",
+        "path": "scripts/settings.luau",
+        "script_id": "settings",
+        "source_hash": "3f0779876064ccff48004945285d037507a74ebf1d9fd4936e9ece2a8c19c9c1",
+        "world_id": "settings-ui-runtime"
+      },
+      "journal_path": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_013658\\client-01\\events.jsonl",
+      "tick": 2636,
+      "event_id": "WORLD_122"
+    }
+  ],
+  "screenshots": [
+    "C:\\mimita-v9\\logs\\2027-01-01\\20270101_013658\\client-01\\screenshots\\0-settings_closed.png",
+    "C:\\mimita-v9\\logs\\2027-01-01\\20270101_013658\\client-01\\screenshots\\0-settings_fullscreen.png",
+    "C:\\mimita-v9\\logs\\2027-01-01\\20270101_013658\\client-01\\screenshots\\0-settings_live_edited.png",
+    "C:\\mimita-v9\\logs\\2027-01-01\\20270101_013658\\client-01\\screenshots\\0-settings_open.png"
+  ],
+  "all_passed": true
+}

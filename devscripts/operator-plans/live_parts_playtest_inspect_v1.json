@@ -1,0 +1,12 @@
+{
+  "schema_version": 1,
+  "id": "live_parts_playtest_inspect_v1",
+  "description": "Start Play Test on the unanchored cone and sample simulation.inspect at two ticks while recording frames.",
+  "steps": [
+    {"id":"start_playtest","command":"agent.gui_button mapeditor_playtest_button click","expect":{"consumed":["map-editor.playtest.started"]},"visible":true,"screenshot_name":"playtest_start","record_frames":6,"record_interval_seconds":0.25,"timeout_seconds":30},
+    {"id":"inspect_early","command":"editor {\"request_id\":\"operator-inspect-1\",\"op\":\"simulation.inspect\"}","expect":{"consumed":["editor.request.completed"]},"visible":true,"record_frames":4,"record_interval_seconds":0.25,"timeout_seconds":12},
+    {"id":"observe_mid","command":"agent.input look 0 0","visible":true,"record_frames":8,"record_interval_seconds":0.25,"timeout_seconds":10},
+    {"id":"inspect_late","command":"editor {\"request_id\":\"operator-inspect-2\",\"op\":\"simulation.inspect\"}","expect":{"consumed":["editor.request.completed"]},"visible":true,"screenshot_name":"playtest_late","timeout_seconds":12},
+    {"id":"return_editor","command":"mapeditor return","visible":true,"screenshot_name":"returned","timeout_seconds":15}
+  ]
+}

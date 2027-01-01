@@ -138,6 +138,8 @@ std::vector<BodyWeaponSphere> collectBodyWeaponSpheres(Player& p, bool includeBo
         int partCount = 0;
         for (const PhysicalBodyPart& part : p.geometry().physicalBody.parts)
         {
+            if (part.collider.triangles.empty())
+                continue;
             glm::vec3 center;
             float radius;
             if (!computeBodyPartCenter(part.worldTransform, part.collider, center, radius))

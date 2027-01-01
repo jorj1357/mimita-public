@@ -1,0 +1,114 @@
+{
+  "schema_version": 1,
+  "id": "tdm_final_primitive_tool_stage2_v1",
+  "description": "Gen 1790 final two-client TDM match on sandbox tdm-luau fixture: capture primitive character + TDM HUD, use authored Primitive Pulse Tool on both clients, move client-02, and capture scoreboard.",
+  "steps": [
+    {
+      "id": "tdm_primitive_hud_capture",
+      "command": "agent.input look 0 0",
+      "client": "client-01",
+      "visible": true,
+      "visible_clients": ["client-01", "client-02"],
+      "screenshot_name": "tdm_primitive_tool_hud_both",
+      "record_frames": 8,
+      "record_interval_seconds": 0.4,
+      "record_clients": ["client-01", "client-02"],
+      "timeout_seconds": 10
+    },
+    {
+      "id": "equip_client_a",
+      "command": "equipslot 1",
+      "client": "client-01",
+      "visible": true,
+      "visible_clients": ["client-01"],
+      "screenshot_name": "tdm_primitive_client_a_equipped",
+      "timeout_seconds": 10
+    },
+    {
+      "id": "equip_client_b",
+      "command": "equipslot 1",
+      "client": "client-02",
+      "visible": true,
+      "visible_clients": ["client-02"],
+      "screenshot_name": "tdm_primitive_client_b_equipped",
+      "timeout_seconds": 10
+    },
+    {
+      "id": "client_a_tool_fire_1",
+      "command": "agent.shoot",
+      "client": "client-01",
+      "visible": true,
+      "visible_clients": ["client-01", "client-02"],
+      "screenshot_name": "tdm_primitive_client_a_tool_1",
+      "record_frames": 5,
+      "record_interval_seconds": 0.3,
+      "record_clients": ["client-01", "client-02"],
+      "timeout_seconds": 12
+    },
+    {
+      "id": "client_a_tool_fire_2",
+      "command": "agent.shoot",
+      "client": "client-01",
+      "visible": true,
+      "visible_clients": ["client-01", "client-02"],
+      "screenshot_name": "tdm_primitive_client_a_tool_2",
+      "timeout_seconds": 12
+    },
+    {
+      "id": "client_b_tool_fire_1",
+      "command": "agent.shoot",
+      "client": "client-02",
+      "visible": true,
+      "visible_clients": ["client-01", "client-02"],
+      "screenshot_name": "tdm_primitive_client_b_tool_1",
+      "record_frames": 5,
+      "record_interval_seconds": 0.3,
+      "record_clients": ["client-01", "client-02"],
+      "timeout_seconds": 12
+    },
+    {
+      "id": "client_b_tool_fire_2",
+      "command": "agent.shoot",
+      "client": "client-02",
+      "visible": true,
+      "visible_clients": ["client-01", "client-02"],
+      "screenshot_name": "tdm_primitive_client_b_tool_2",
+      "timeout_seconds": 12
+    },
+    {
+      "id": "client_b_move",
+      "command": "agent.move 1 0 30",
+      "client": "client-02",
+      "visible": true,
+      "visible_clients": ["client-01", "client-02"],
+      "screenshot_name": "tdm_primitive_client_b_move",
+      "record_frames": 6,
+      "record_interval_seconds": 0.35,
+      "record_clients": ["client-01", "client-02"],
+      "timeout_seconds": 20
+    },
+    {
+      "id": "tdm_primitive_scoreboard_open",
+      "command": "agent.input key TAB down",
+      "client": "client-01",
+      "expect": {"consumed": ["luau\\.script\\.event"]},
+      "visible": true,
+      "visible_clients": ["client-01", "client-02"],
+      "screenshot_name": "tdm_primitive_scoreboard_open",
+      "record_frames": 4,
+      "record_interval_seconds": 0.3,
+      "record_clients": ["client-01", "client-02"],
+      "timeout_seconds": 10
+    },
+    {
+      "id": "tdm_primitive_scoreboard_close",
+      "command": "agent.input key TAB up",
+      "client": "client-01",
+      "expect": {"consumed": ["luau\\.script\\.event"]},
+      "visible": true,
+      "visible_clients": ["client-01", "client-02"],
+      "screenshot_name": "tdm_primitive_scoreboard_closed",
+      "timeout_seconds": 10
+    }
+  ]
+}

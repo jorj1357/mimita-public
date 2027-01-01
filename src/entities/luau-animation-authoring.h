@@ -12,6 +12,7 @@
 
 struct Player;
 struct RagdollReplicationPose;
+struct LuauRigPose;
 
 namespace LuauAnim {
 
@@ -135,5 +136,11 @@ bool replicatedPose(std::uint32_t actorId, RagdollReplicationPose& out,
 // Apply a server-authored local limb rotation pose to a client presentation
 // Player. Used for remote actors and the local player when server owns limbs.
 bool applyReplicatedLocalPose(Player& player, const RagdollReplicationPose& pose);
+
+// Full-rig Luau pose (up to kMaxLuauRigParts local channels) for replication
+// and client presentation beyond the legacy six-limb packet slots.
+bool replicatedRigPose(std::uint32_t actorId, LuauRigPose& out,
+                       std::uint64_t tick = 0);
+bool applyReplicatedRigPose(Player& player, const LuauRigPose& pose);
 
 } // namespace LuauAnim

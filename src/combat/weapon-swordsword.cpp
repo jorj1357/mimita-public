@@ -149,6 +149,7 @@ static void checkCapsuleHits(SwordswordState& state, const WeaponDefinition& def
         if (cd > 0.0f) continue;
 
         for (const auto& part : npc.body.geometry().physicalBody.parts) {
+            if (part.collider.triangles.empty()) continue;
             glm::vec3 localCenter = (part.collider.localMin + part.collider.localMax) * 0.5f;
             glm::vec3 worldCenter = glm::vec3(part.worldTransform * glm::vec4(localCenter, 1.0f));
             glm::vec3 halfSize = glm::max((part.collider.localMax - part.collider.localMin) * 0.5f, glm::vec3(0.12f));

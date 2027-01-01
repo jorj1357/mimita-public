@@ -42,6 +42,7 @@
 #include "luau/luau-session-state.h"
 #include "tools/aim-tool-runtime.h"
 #include "entities/luau-animation-authoring.h"
+#include "entities/luau-rig-replication.h"
 #include "ragdoll/ragdoll-replication.h"
 #include "editor/creative-authoring.h"
 #include "vehicles/vehicle-script-capabilities.h"
@@ -11810,45 +11811,51 @@ void serverGamemodeTick(SOCKET sock,
         {
             sLastLuauPoseTick = tick;
             auto broadcastOwnedPose = [&](uint32_t actorId) {
-                RagdollReplicationPose pose;
-                if (!LuauAnim::replicatedPose(actorId, pose, tick) ||
+                LuauRigPose pose;
+                if (!LuauAnim::replicatedRigPose(actorId, pose, tick) ||
                     !pose.active || pose.count == 0)
                     return;
-                RagdollStatePacket pkt{};
-                pkt.header.type = PACKET_RAGDOLL_STATE;
-                pkt.header.tick = tick;
-                pkt.header.playerId = actorId;
-                pkt.ownerPlayerId = actorId;
-                pkt.sourceTick = pose.sourceTick;
-                pkt.ownershipRevision = pose.ownershipRevision;
-                pkt.ownedMask = pose.ownedMask;
-                pkt.rootX = pose.rootPosition.x;
-                pkt.rootY = pose.rootPosition.y;
-                pkt.rootZ = pose.rootPosition.z;
-                pkt.rootYaw = pose.rootYaw;
-                pkt.active = pose.active ? 1u : 0u;
-                pkt.mode = pose.mode;
-                pkt.count = pose.count > kRagdollLimbCount
-                    ? static_cast<uint8_t>(kRagdollLimbCount)
-                    : pose.count;
-                for (int i = 0; i < pkt.count; ++i)
+                const int total = std::min<int>(pose.count, kMaxLuauRigParts);
+                const int chunks =
+                    (total + kLuauRigPartsPerChunk - 1) / kLuauRigPartsPerChunk;
+                for (int chunk = 0; chunk < chunks; ++chunk)
                 {
-                    pkt.limbs[i].px = pose.limbs[i].position.x;
-                    pkt.limbs[i].py = pose.limbs[i].position.y;
-                    pkt.limbs[i].pz = pose.limbs[i].position.z;
-                    pkt.limbs[i].qx = pose.limbs[i].orientation.x;
-                    pkt.limbs[i].qy = pose.limbs[i].orientation.y;
-                    pkt.limbs[i].qz = pose.limbs[i].orientation.z;
-                    pkt.limbs[i].qw = pose.limbs[i].orientation.w;
-                    pkt.limbs[i].hx = pose.limbs[i].hitCenter.x;
-                    pkt.limbs[i].hy = pose.limbs[i].hitCenter.y;
-                    pkt.limbs[i].hz = pose.limbs[i].hitCenter.z;
-                    pkt.limbs[i].hhx = pose.limbs[i].hitHalf.x;
-                    pkt.limbs[i].hhy = pose.limbs[i].hitHalf.y;
-                    pkt.limbs[i].hhz = pose.limbs[i].hitHalf.z;
+                    RagdollStatePacket pkt{};
+                    pkt.header.type = PACKET_RAGDOLL_STATE;
+                    pkt.header.tick = tick;
+                    pkt.header.playerId = actorId;
+                    pkt.header.reserved = static_cast<uint8_t>(chunk);
+                    pkt.ownerPlayerId = actorId;
+                    pkt.sourceTick = pose.sourceTick;
+                    pkt.ownershipRevision = pose.ownershipRevision;
+                    pkt.ownedMask = pose.ownedMask;
+                    pkt.rootX = 0.0f;
+                    pkt.rootY = 0.0f;
+                    pkt.rootZ = 0.0f;
+                    pkt.rootYaw = 0.0f;
+                    pkt.active = 1u;
+                    pkt.mode = RAGDOLL_NET_LUAU;
+                    pkt.count = static_cast<uint8_t>(total);
+                    const int base = chunk * kLuauRigPartsPerChunk;
+                    const int count =
+                        std::min(kLuauRigPartsPerChunk, total - base);
+                    for (int i = 0; i < count; ++i)
+                    {
+                        const LuauRigLimbPose& limb = pose.limbs[base + i];
+                        pkt.limbs[i].px = limb.translation.x;
+                        pkt.limbs[i].py = limb.translation.y;
+                        pkt.limbs[i].pz = limb.translation.z;
+                        pkt.limbs[i].qx = limb.orientation.x;
+                        pkt.limbs[i].qy = limb.orientation.y;
+                        pkt.limbs[i].qz = limb.orientation.z;
+                        pkt.limbs[i].qw = limb.orientation.w;
+                        pkt.limbs[i].hx = limb.scale.x;
+                        pkt.limbs[i].hy = limb.scale.y;
+                        pkt.limbs[i].hz = limb.scale.z;
+                    }
+                    for (const auto& peer : players)
+                        serverSendToPlayer(sock, peer.second, &pkt, sizeof(pkt));
                 }
-                for (const auto& peer : players)
-                    serverSendToPlayer(sock, peer.second, &pkt, sizeof(pkt));
             };
             for (const auto& kv : players)
                 broadcastOwnedPose(kv.first);

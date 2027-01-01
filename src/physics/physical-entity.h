@@ -52,6 +52,10 @@ struct PartSpawnSpec
     PhysicalEntityMotion motion = PhysicalEntityMotion::Dynamic;
     glm::mat4 transform{1.0f};
     glm::vec3 halfExtents{0.5f};
+    // Optional exact entity-local collision surface for TriangleMesh parts
+    // (authored cone/cylinder/wedge/boolean/non-uniform sphere). When supplied
+    // the shared physical owner uses these triangles instead of a box fallback.
+    std::vector<CollisionTriangle> localTriangles;
     float density = 1.0f;
     float friction = 0.6f;
     float restitution = 0.0f;

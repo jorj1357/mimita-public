@@ -43,10 +43,11 @@ MIMITA_TWITCH_CLIENT_SECRET=<Twitch application secret>
 MIMITA_TWITCH_CHANNEL_LOGIN=<your channel login>
 ```
 
-On the machine running the ClipForge watcher, set
+On the machine running the ClipForge watcher, use the private
+`stream-watcher-task.ps1 -ConfigureSecrets` prompts to set
 `MIMITA_SOCIAL_EVENTS_URL` to the website's HTTPS `/api/social-events` URL
-and `MIMITA_SOCIAL_EVENTS_SECRET` to the same secret. Restart the watcher
-after changing its environment. The producer signs the timestamp and exact
+and `MIMITA_SOCIAL_EVENTS_SECRET` to the same secret. Restart the scheduled
+task after changing values. The producer signs the timestamp and exact
 JSON body. The website persists accepted events before replying. It retries
 Discord delivery every minute and records confirmed message IDs. A crash
 between Discord acceptance and the state save can duplicate a message.

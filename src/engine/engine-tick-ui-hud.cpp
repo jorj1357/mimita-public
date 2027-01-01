@@ -22,6 +22,8 @@
 #include "gui/hud/match-leaderboard.h"
 #include "gui/hud/match-timer.h"
 #include "gui/gui-editor.h"
+#include "luau/luau-script-host.h"
+#include "network/community-match-client.h"
 #include "ui/hitmarker.h"
 #include "crosshair/crosshair-render.h"
 #include "crosshair/crosshair-config.h"
@@ -80,13 +82,19 @@ void engineTickUIHUD(Engine& engine, float dt)
     if (kf.mode() == "hud")
         kf.render(); }
 
-    // Online match HUD: leaderboard + timer
+    // Online match HUD: leaderboard + timer. R-TDM-LUAU-HUD-01: while the
+    // bundled Luau client script is drawing the TDM HUD, keep the native TDM
+    // score/elapsed overlays off to avoid duplicate presentation.
+    const bool luauTdmHud =
+        MimitaNet::CommunityMatchClient::instance().mode() == "tdm" &&
+        LuauScriptHost::tdmClientHudReady();
     { MIMITA_PERF_SCOPE("HUD::Leaderboard");
     MatchLeaderboard::instance().update(dt);
-    MatchLeaderboard::instance().render(); }
+    if (!luauTdmHud)
+        MatchLeaderboard::instance().render(); }
     { MIMITA_PERF_SCOPE("HUD::Timer");
     MatchTimer::instance().update(dt);
-    if (MatchTimer::instance().isActive()) {
+    if (!luauTdmHud && MatchTimer::instance().isActive()) {
         std::string timer = MatchTimer::instance().formatElapsed();
         float timerW = uiMeasureText(timer.c_str(), 0.40f);
         uiDrawText(timer.c_str(), uiScreenW() * 0.5f - timerW * 0.5f, 18.0f, 0.40f,

@@ -1,0 +1,275 @@
+{
+  "run_id": "20270101_053316",
+  "generation": 1790,
+  "project": "actor_client_raycast_probe_v1",
+  "playtest_port": 1357,
+  "client2_pid": 27140,
+  "bind_names": [
+    "antenna",
+    "ghost_hat",
+    "head",
+    "leftArm",
+    "leftLeg",
+    "rightArm",
+    "rightLeg",
+    "torso"
+  ],
+  "shooter_id": 1,
+  "target_id": 2,
+  "claims": [
+    {
+      "t": 9.0241518,
+      "fields": {
+        "node_count": 8,
+        "nodes": "antenna,ghost_hat,head,leftArm,leftLeg,rightArm,rightLeg,torso",
+        "player": 1,
+        "rev": 1,
+        "rig_hash": "8aac5c082f0f5687",
+        "tick": 1
+      }
+    },
+    {
+      "t": 9.7867932,
+      "fields": {
+        "node_count": 8,
+        "nodes": "antenna,ghost_hat,head,leftArm,leftLeg,rightArm,rightLeg,torso",
+        "player": 2,
+        "rev": 2,
+        "rig_hash": "8aac5c082f0f5687",
+        "tick": 47
+      }
+    }
+  ],
+  "clearance_events": [],
+  "results": [
+    {
+      "label": "ghost_hat_collision_false",
+      "t": 24.2249121,
+      "wall_time": "2027-01-01T05:33:41.460Z",
+      "event_id": "WEAPONS_43",
+      "target_id": 2,
+      "target_root": [
+        -20,
+        0,
+        2.309999942779541
+      ],
+      "target_point": [
+        -20.0,
+        0.0,
+        4.409999942779541
+      ],
+      "camera_pos": [
+        16.700841903686523,
+        -10.720134735107422,
+        4.2971110343933105
+      ],
+      "local_request": {
+        "aim_dir": [
+          -0.9543775916099548,
+          0.298242449760437,
+          0.014659667387604713
+        ],
+        "aim_origin": [
+          9.848907470703125,
+          -10.575607299804688,
+          3.2500007152557373
+        ],
+        "attack_variant": 0,
+        "claimed_hit_count": 1,
+        "claimed_target_id": 2,
+        "client_simulation_tick": 906,
+        "client_tick": 4286,
+        "request_id": 1,
+        "slot": 1,
+        "weapon_def_network_id": 2
+      },
+      "weapon_attack_command": {
+        "attack_request_id": 1,
+        "camera_forward": [
+          -0.9599864482879639,
+          0.28002825379371643,
+          0.0032222310546785593
+        ],
+        "claimed_hit_count": 1,
+        "claimed_target_id": 2,
+        "client_tick": 4286,
+        "command": "shoot",
+        "direction_source": "shot_result",
+        "fire_end": [
+          -19.099246978759766,
+          -2.154325485229492,
+          3.6639363765716553
+        ],
+        "fire_start": [
+          9.848907470703125,
+          -10.575607299804688,
+          3.2500007152557373
+        ],
+        "fired_camera_forward_dot": 0.9997531175613403,
+        "fired_direction": [
+          -0.9543775916099548,
+          0.298242449760437,
+          0.014659667387604713
+        ],
+        "gameplay_active": true,
+        "hit_remote": true,
+        "hit_world": false,
+        "logical_slot": 1,
+        "native_slot": 1,
+        "player": "Guest8746",
+        "primary_body_part": 2,
+        "primary_damage": 15,
+        "request_id": "parallel-1bb56f983e2c414c",
+        "weapon": "revolver",
+        "weapon_allowed_body_parts": [],
+        "weapon_def_network_id": 2
+      },
+      "weapon_blocked": [],
+      "claims": {
+        "claimed_target_id": 2,
+        "claimed_hit_count": 1,
+        "claimed_body_part_cmd": 2,
+        "primary_damage_cmd": 15,
+        "claimed_target_id_cmd": 2,
+        "hit_world_cmd": false,
+        "hit_remote_cmd": true,
+        "direction_source": "shot_result",
+        "fired_direction": [
+          -0.9543775916099548,
+          0.298242449760437,
+          0.014659667387604713
+        ],
+        "camera_forward": [
+          -0.9599864482879639,
+          0.28002825379371643,
+          0.0032222310546785593
+        ],
+        "fire_start": [
+          9.848907470703125,
+          -10.575607299804688,
+          3.2500007152557373
+        ],
+        "fire_end": [
+          -19.099246978759766,
+          -2.154325485229492,
+          3.6639363765716553
+        ]
+      }
+    },
+    {
+      "label": "antenna_collision_true",
+      "t": 27.1363525,
+      "wall_time": "2027-01-01T05:33:44.371Z",
+      "event_id": "WEAPONS_57",
+      "target_id": 2,
+      "target_root": [
+        -20,
+        0,
+        2.309999942779541
+      ],
+      "target_point": [
+        -20.0,
+        0.0,
+        4.059999942779541
+      ],
+      "camera_pos": [
+        16.856063842773438,
+        -10.766780853271484,
+        4.334412574768066
+      ],
+      "local_request": {
+        "aim_dir": [
+          -0.942296028137207,
+          0.3337043523788452,
+          0.026828311383724213
+        ],
+        "aim_origin": [
+          10.00423526763916,
+          -10.61982536315918,
+          3.250000238418579
+        ],
+        "attack_variant": 0,
+        "claimed_hit_count": 1,
+        "claimed_target_id": 2,
+        "client_simulation_tick": 1081,
+        "client_tick": 5068,
+        "request_id": 2,
+        "slot": 1,
+        "weapon_def_network_id": 2
+      },
+      "weapon_attack_command": {
+        "attack_request_id": 2,
+        "camera_forward": [
+          -0.9598735570907593,
+          0.28036680817604065,
+          -0.006103146821260452
+        ],
+        "claimed_hit_count": 1,
+        "claimed_target_id": 2,
+        "client_tick": 5068,
+        "command": "shoot",
+        "direction_source": "shot_result",
+        "fire_end": [
+          -19.104814529418945,
+          -1.0194368362426758,
+          4.021827697753906
+        ],
+        "fire_start": [
+          10.00423526763916,
+          -10.61982536315918,
+          3.250000238418579
+        ],
+        "fired_camera_forward_dot": 0.9978809356689453,
+        "fired_direction": [
+          -0.942296028137207,
+          0.3337043523788452,
+          0.026828311383724213
+        ],
+        "gameplay_active": true,
+        "hit_remote": true,
+        "hit_world": false,
+        "logical_slot": 1,
+        "native_slot": 1,
+        "player": "Guest8746",
+        "primary_body_part": 2,
+        "primary_damage": 15,
+        "request_id": "parallel-897ab523d0a74601",
+        "weapon": "revolver",
+        "weapon_allowed_body_parts": [],
+        "weapon_def_network_id": 2
+      },
+      "weapon_blocked": [],
+      "claims": {
+        "claimed_target_id": 2,
+        "claimed_hit_count": 1,
+        "claimed_body_part_cmd": 2,
+        "primary_damage_cmd": 15,
+        "claimed_target_id_cmd": 2,
+        "hit_world_cmd": false,
+        "hit_remote_cmd": true,
+        "direction_source": "shot_result",
+        "fired_direction": [
+          -0.942296028137207,
+          0.3337043523788452,
+          0.026828311383724213
+        ],
+        "camera_forward": [
+          -0.9598735570907593,
+          0.28036680817604065,
+          -0.006103146821260452
+        ],
+        "fire_start": [
+          10.00423526763916,
+          -10.61982536315918,
+          3.250000238418579
+        ],
+        "fire_end": [
+          -19.104814529418945,
+          -1.0194368362426758,
+          4.021827697753906
+        ]
+      }
+    }
+  ],
+  "captured_utc": "2027-01-01T05:33:45Z"
+}

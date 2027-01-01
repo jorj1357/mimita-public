@@ -1,0 +1,267 @@
+{
+  "run_id": "20270101_073909",
+  "pairs": [
+    {
+      "step": "tdm_final2_equipped",
+      "frame": 0,
+      "client-01": {
+        "wall_time": "2027-01-01T07:44:06.791Z",
+        "captured_tick": 23088
+      },
+      "client-02": {
+        "wall_time": "2027-01-01T07:44:06.899Z",
+        "captured_tick": 23140
+      },
+      "offset_ms": 108
+    },
+    {
+      "step": "tdm_final2_hud",
+      "frame": 0,
+      "client-01": {
+        "wall_time": "2027-01-01T07:44:07.659Z",
+        "captured_tick": 23119
+      },
+      "client-02": {
+        "wall_time": "2027-01-01T07:44:07.660Z",
+        "captured_tick": 23170
+      },
+      "offset_ms": 1
+    },
+    {
+      "step": "tdm_final2_hud",
+      "frame": 1,
+      "client-01": {
+        "wall_time": "2027-01-01T07:44:08.050Z",
+        "captured_tick": 23134
+      },
+      "client-02": {
+        "wall_time": "2027-01-01T07:44:08.094Z",
+        "captured_tick": 23191
+      },
+      "offset_ms": 44
+    },
+    {
+      "step": "tdm_final2_hud",
+      "frame": 2,
+      "client-01": {
+        "wall_time": "2027-01-01T07:44:08.489Z",
+        "captured_tick": 23155
+      },
+      "client-02": {
+        "wall_time": "2027-01-01T07:44:08.536Z",
+        "captured_tick": 23216
+      },
+      "offset_ms": 47
+    },
+    {
+      "step": "tdm_final2_hud",
+      "frame": 3,
+      "client-01": {
+        "wall_time": "2027-01-01T07:44:08.934Z",
+        "captured_tick": 23178
+      },
+      "client-02": {
+        "wall_time": "2027-01-01T07:44:08.972Z",
+        "captured_tick": 23241
+      },
+      "offset_ms": 38
+    },
+    {
+      "step": "tdm_final2_move",
+      "frame": 0,
+      "client-01": {
+        "wall_time": "2027-01-01T07:44:11.331Z",
+        "captured_tick": 23322
+      },
+      "client-02": {
+        "wall_time": "2027-01-01T07:44:11.331Z",
+        "captured_tick": 23391
+      },
+      "offset_ms": 0
+    },
+    {
+      "step": "tdm_final2_move",
+      "frame": 1,
+      "client-01": {
+        "wall_time": "2027-01-01T07:44:11.736Z",
+        "captured_tick": 23337
+      },
+      "client-02": {
+        "wall_time": "2027-01-01T07:44:11.984Z",
+        "captured_tick": 23424
+      },
+      "offset_ms": 248
+    },
+    {
+      "step": "tdm_final2_move",
+      "frame": 2,
+      "client-01": {
+        "wall_time": "2027-01-01T07:44:12.425Z",
+        "captured_tick": 23385
+      },
+      "client-02": {
+        "wall_time": "2027-01-01T07:44:12.509Z",
+        "captured_tick": 23450
+      },
+      "offset_ms": 84
+    },
+    {
+      "step": "tdm_final2_results",
+      "frame": 0,
+      "client-01": {
+        "wall_time": "2027-01-01T07:46:17.793Z",
+        "captured_tick": 38154
+      },
+      "client-02": {
+        "wall_time": "2027-01-01T07:46:17.962Z",
+        "captured_tick": 38239
+      },
+      "offset_ms": 169
+    },
+    {
+      "step": "tdm_final2_results",
+      "frame": 1,
+      "client-01": {
+        "wall_time": "2027-01-01T07:46:18.607Z",
+        "captured_tick": 38209
+      },
+      "client-02": {
+        "wall_time": "2027-01-01T07:46:18.751Z",
+        "captured_tick": 38291
+      },
+      "offset_ms": 144
+    },
+    {
+      "step": "tdm_final2_results",
+      "frame": 2,
+      "client-01": {
+        "wall_time": "2027-01-01T07:46:19.361Z",
+        "captured_tick": 38262
+      },
+      "client-02": {
+        "wall_time": "2027-01-01T07:46:19.500Z",
+        "captured_tick": 38344
+      },
+      "offset_ms": 139
+    },
+    {
+      "step": "tdm_final2_results",
+      "frame": 3,
+      "client-01": {
+        "wall_time": "2027-01-01T07:46:20.179Z",
+        "captured_tick": 38318
+      },
+      "client-02": {
+        "wall_time": "2027-01-01T07:46:20.275Z",
+        "captured_tick": 38390
+      },
+      "offset_ms": 96
+    },
+    {
+      "step": "tdm_final2_results",
+      "frame": 4,
+      "client-01": {
+        "wall_time": "2027-01-01T07:46:20.903Z",
+        "captured_tick": 38366
+      },
+      "client-02": {
+        "wall_time": "2027-01-01T07:46:21.011Z",
+        "captured_tick": 38441
+      },
+      "offset_ms": 108
+    },
+    {
+      "step": "tdm_final2_results",
+      "frame": 5,
+      "client-01": {
+        "wall_time": "2027-01-01T07:46:21.717Z",
+        "captured_tick": 38396
+      },
+      "client-02": {
+        "wall_time": "2027-01-01T07:46:21.760Z",
+        "captured_tick": 38457
+      },
+      "offset_ms": 43
+    },
+    {
+      "step": "tdm_final2_scoreboard",
+      "frame": 0,
+      "client-01": {
+        "wall_time": "2027-01-01T07:44:13.232Z",
+        "captured_tick": 23451
+      },
+      "client-02": {
+        "wall_time": "2027-01-01T07:44:13.370Z",
+        "captured_tick": 23525
+      },
+      "offset_ms": 138
+    },
+    {
+      "step": "tdm_final2_scoreboard",
+      "frame": 1,
+      "client-01": {
+        "wall_time": "2027-01-01T07:44:13.835Z",
+        "captured_tick": 23490
+      },
+      "client-02": {
+        "wall_time": "2027-01-01T07:44:13.898Z",
+        "captured_tick": 23553
+      },
+      "offset_ms": 63
+    },
+    {
+      "step": "tdm_final2_scoreboard_closed",
+      "frame": 0,
+      "client-01": {
+        "wall_time": "2027-01-01T07:44:14.640Z",
+        "captured_tick": 23552
+      },
+      "client-02": {
+        "wall_time": "2027-01-01T07:44:14.722Z",
+        "captured_tick": 23615
+      },
+      "offset_ms": 82
+    },
+    {
+      "step": "tdm_final2_tool",
+      "frame": 0,
+      "client-01": {
+        "wall_time": "2027-01-01T07:44:09.574Z",
+        "captured_tick": 23223
+      },
+      "client-02": {
+        "wall_time": "2027-01-01T07:44:09.671Z",
+        "captured_tick": 23296
+      },
+      "offset_ms": 97
+    },
+    {
+      "step": "tdm_final2_tool",
+      "frame": 1,
+      "client-01": {
+        "wall_time": "2027-01-01T07:44:10.101Z",
+        "captured_tick": 23253
+      },
+      "client-02": {
+        "wall_time": "2027-01-01T07:44:10.115Z",
+        "captured_tick": 23321
+      },
+      "offset_ms": 14
+    },
+    {
+      "step": "tdm_final2_tool",
+      "frame": 2,
+      "client-01": {
+        "wall_time": "2027-01-01T07:44:10.602Z",
+        "captured_tick": 23273
+      },
+      "client-02": {
+        "wall_time": "2027-01-01T07:44:10.655Z",
+        "captured_tick": 23347
+      },
+      "offset_ms": 53
+    }
+  ],
+  "max_offset_ms": 248,
+  "mean_offset_ms": 85.8
+}

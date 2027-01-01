@@ -170,11 +170,18 @@ def refresh_status(db, clip_id: str, config: dict) -> None:
             allowed = config.get("social_event_platforms", ["instagram", "tiktok"])
             if network not in allowed or network not in {"youtube", "twitch", "instagram", "tiktok"} or not isinstance(url, str):
                 continue
-            if not url.startswith("https://"):
+            hosts = {"youtube": {"youtube.com", "www.youtube.com", "youtu.be"},
+                     "twitch": {"twitch.tv", "www.twitch.tv"},
+                     "instagram": {"instagram.com", "www.instagram.com"},
+                     "tiktok": {"tiktok.com", "www.tiktok.com"}}
+            parsed = urlparse(url)
+            if parsed.scheme != "https" or parsed.hostname not in hosts[network] or parsed.username or parsed.password:
                 continue
             ident = hashlib.sha256(url.encode()).hexdigest()
             published = provider.get("publishedAt")
-            if not isinstance(published, str):
+            try:
+                datetime.fromisoformat(published.replace("Z", "+00:00"))
+            except (ValueError, TypeError, AttributeError):
                 published = datetime.now(timezone.utc).isoformat()
             payload = {"platform": network, "kind": "published", "id": ident,
                        "title": clip["title"] or "MiMITA clip", "url": url, "time": published}

@@ -1,0 +1,66 @@
+{
+  "run_id": "20270101_034326",
+  "game_generation": 1788,
+  "game_dll_sha256": "3f3101cfb71a6547cf7ff75f0e08d6120ae5baf9770798e526895142588aa68a",
+  "project": "actor_npc_drift_v4",
+  "fixture": "copied primitive actor with locked npc.set_move_input(x=0,y=0,duration=5) every 60 ticks and limb swing animation",
+  "claim": [
+    {
+      "t": 35.6524966,
+      "tick": 0,
+      "wall_time": "2027-01-01T03:44:03.522Z",
+      "fields": {
+        "actor": 1073741824,
+        "node_count": 6,
+        "nodes": "head,leftArm,leftLeg,rightArm,rightLeg,torso",
+        "rev": 1,
+        "rig_hash": "0183bd70f8d31821",
+        "tick": 1
+      }
+    }
+  ],
+  "probe_count": 53,
+  "probe_span_seconds": 26.106,
+  "probe_first": {
+    "t": 36.1023933,
+    "tick": 29,
+    "wall_time": "2027-01-01T03:44:03.972Z",
+    "x": 6,
+    "y": 0,
+    "z": 2.309999942779541,
+    "swing": 0.1411200080598672
+  },
+  "probe_last": {
+    "t": 62.2086418,
+    "tick": 1589,
+    "wall_time": "2027-01-01T03:44:30.078Z",
+    "x": 6,
+    "y": 0,
+    "z": 2.309999942779541,
+    "swing": 0.9395197317131483
+  },
+  "distinct_positions": 1,
+  "position_range": {
+    "x": [
+      6,
+      6
+    ],
+    "y": [
+      0,
+      0
+    ],
+    "z": [
+      2.309999942779541,
+      2.309999942779541
+    ]
+  },
+  "swing_range": [
+    -0.9992068341863537,
+    0.9999118601072672
+  ],
+  "result": "no_root_drift_observed_during_locked_limb_animation",
+  "operator_report": "docs/evidence/playable-character/20270101_034326-npc-drift-operator.json",
+  "screenshot": "docs/evidence/playable-character/20270101_034326-npc-drift-playtest.png",
+  "journal": "logs/2027-01-01/20270101_034326/client-01/events.jsonl",
+  "captured_utc": "2027-01-01T03:45:10Z"
+}

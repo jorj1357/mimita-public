@@ -11,6 +11,16 @@
 
 **Status:** Desired behavior contract.
 
+## Decision log
+
+- 2027-01-01, issue-8bb6ec2c4ad6, context ctx-f692d1a346f3. Automatically
+  stop managed test runs when their owning work session ends. The user reports
+  manually killing unneeded AI processes in Task Manager due to resource
+  pressure. Bind new runs to the active work session and reuse the dev-loop's
+  identity-checked stop. Age alone cannot establish disuse. Runs without a
+  verified session binding remain untouched. Verify that ending one session
+  stops only its bound runs and records failures for identity mismatches.
+
 ## Why
 
 A machine can accumulate MiMITA clients and servers that nobody is watching.
@@ -76,6 +86,21 @@ admission.revoked      the resource gate requires this run to stop
 When a release event fires, the owning runtime stops its own processes and
 verifies exit. If the owner is gone, `process-guard` performs the stop only
 when checkout, run ID, PID, executable, and start time match.
+
+For isolated dev-loop test runs, bind the manifest to the active coordination
+work-session ID at launch. A completed work session requests stop for its
+bound runs through the existing dev-loop stop command. An explicit retain
+option exempts a run until explicitly stopped. A missing binding, a different
+session, or an unverifiable process identity must never authorize termination.
+Record the release reason and any stop failures in the run journal and report
+failures to the caller. A session that disappears without a recorded release
+requires review until an owner can establish its end.
+
+Rule R-AGENT-RUN-RELEASE-01 owns this binding and release. Good evidence is
+`dev-loop.parallel-run.stopped` with the owner session and verified stopped
+PIDs. A stop failure or identity mismatch must be reported and preserved for
+review. The target is zero live verified, non-retained runs after a successful
+session release.
 
 No timer kills a run. A stale journal, a missing heartbeat, or an old start time
 raises `NEEDS_REVIEW`; it does not by itself authorize a kill.

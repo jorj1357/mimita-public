@@ -9,11 +9,34 @@ from unittest.mock import patch
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from automation.stream_highlights import connect, render_clip, select_candidates
-from automation.stream_publish import schedule, next_daily_slot, refresh_status
+from automation.stream_publish import schedule, next_daily_slot, refresh_status, flush_social_events
 from datetime import datetime, timezone
 
 
 class StreamHighlightsTests(unittest.TestCase):
+    def test_social_outbox_signs_exact_body_and_marks_only_acceptance(self):
+        import hashlib
+        import hmac
+        with tempfile.TemporaryDirectory() as root:
+            with connect({"data_dir": root}) as db:
+                db.execute("INSERT INTO social_outbox(id,payload) VALUES('event','{\"kind\":\"published\"}')")
+                def receive(request, timeout):
+                    headers = dict(request.header_items())
+                    stamp = headers["X-mimita-timestamp"]
+                    expected = hmac.new(b"s" * 32, stamp.encode() + b"." + request.data, hashlib.sha256).hexdigest()
+                    self.assertEqual(headers["Authorization"], "Bearer " + expected)
+                    from unittest.mock import MagicMock
+                    response = MagicMock()
+                    response.__enter__.return_value.status = 202
+                    return response
+                with patch.dict("os.environ", {"MIMITA_SOCIAL_EVENTS_URL": "https://example.test/api/social-events",
+                                                "MIMITA_SOCIAL_EVENTS_SECRET": "s" * 32}), \
+                     patch("urllib.request.urlopen", side_effect=receive) as send:
+                    flush_social_events(db, {})
+                    flush_social_events(db, {})
+                    self.assertEqual(send.call_count, 1)
+                self.assertIsNotNone(db.execute("SELECT sent FROM social_outbox").fetchone()[0])
+
     def test_only_confirmed_publications_enter_social_outbox(self):
         with tempfile.TemporaryDirectory() as root:
             with connect({"data_dir": root}) as db:

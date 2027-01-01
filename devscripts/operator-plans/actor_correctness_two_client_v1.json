@@ -1,0 +1,150 @@
+{
+  "schema_version": 1,
+  "id": "actor_correctness_two_client_v1",
+  "description": "Two clients open the saved 8-part playable primitive character project, verify both bind/pose all 8 parts, fire the authored tool so the server validates player hitboxes from authored primitive parts excluding collision=false ghost_hat, and record synchronized evidence.",
+  "project_id": "game_authoring_actor_correctness_v1",
+  "steps": [
+    {
+      "id": "open_character_project",
+      "command": "mapeditor open game_authoring_actor_correctness_v1",
+      "timeout_seconds": 35,
+      "visible": true,
+      "screenshot_name": "opened_character_project"
+    },
+    {
+      "id": "start_playtest_host",
+      "command": "agent.gui_button mapeditor_playtest_button click",
+      "timeout_seconds": 30,
+      "expect": {
+        "consumed": [
+          "map-editor.playtest.started"
+        ],
+        "state_changed": [
+          "map-editor.playtest.started"
+        ]
+      },
+      "visible": true,
+      "screenshot_name": "host_playtest_started"
+    },
+    {
+      "id": "join_client_b",
+      "command": "agent.join 127.0.0.1:1357",
+      "timeout_seconds": 35,
+      "client": "client-02",
+      "visible": true,
+      "screenshot_name": "client_b_joined",
+      "visible_clients": [
+        "client-01",
+        "client-02"
+      ]
+    },
+    {
+      "id": "capture_two_clients_character",
+      "command": "agent.gui_scan",
+      "timeout_seconds": 12,
+      "visible": true,
+      "screenshot_name": "two_clients_playable_character",
+      "visible_clients": [
+        "client-01",
+        "client-02"
+      ]
+    },
+    {
+      "id": "equip_client_a",
+      "command": "equipslot 1",
+      "timeout_seconds": 10,
+      "visible": true,
+      "screenshot_name": "client_a_equipped",
+      "visible_clients": [
+        "client-01"
+      ]
+    },
+    {
+      "id": "equip_client_b",
+      "command": "equipslot 1",
+      "timeout_seconds": 10,
+      "client": "client-02",
+      "visible": true,
+      "screenshot_name": "client_b_equipped",
+      "visible_clients": [
+        "client-02"
+      ]
+    },
+    {
+      "id": "client_a_tool_wound",
+      "command": "agent.shoot",
+      "timeout_seconds": 12,
+      "visible": true,
+      "screenshot_name": "client_a_tool_wound",
+      "visible_clients": [
+        "client-01",
+        "client-02"
+      ],
+      "record_frames": 4,
+      "record_interval_seconds": 0.25,
+      "record_clients": [
+        "client-01",
+        "client-02"
+      ]
+    },
+    {
+      "id": "client_a_tool_heal",
+      "command": "agent.shoot",
+      "timeout_seconds": 12,
+      "visible": true,
+      "screenshot_name": "client_a_tool_heal",
+      "visible_clients": [
+        "client-01",
+        "client-02"
+      ]
+    },
+    {
+      "id": "client_b_tool_wound",
+      "command": "agent.shoot",
+      "timeout_seconds": 12,
+      "client": "client-02",
+      "visible": true,
+      "screenshot_name": "client_b_tool_wound",
+      "visible_clients": [
+        "client-01",
+        "client-02"
+      ],
+      "record_frames": 4,
+      "record_interval_seconds": 0.25,
+      "record_clients": [
+        "client-01",
+        "client-02"
+      ]
+    },
+    {
+      "id": "client_b_tool_heal",
+      "command": "agent.shoot",
+      "timeout_seconds": 12,
+      "client": "client-02",
+      "visible": true,
+      "screenshot_name": "client_b_tool_heal",
+      "visible_clients": [
+        "client-01",
+        "client-02"
+      ]
+    },
+    {
+      "id": "client_b_move",
+      "command": "agent.move 1 0 30",
+      "timeout_seconds": 20,
+      "client": "client-02",
+      "visible": true,
+      "screenshot_name": "both_after_client_b_move",
+      "visible_clients": [
+        "client-01",
+        "client-02"
+      ],
+      "record_frames": 6,
+      "record_interval_seconds": 0.25,
+      "record_clients": [
+        "client-01",
+        "client-02"
+      ]
+    }
+  ]
+}

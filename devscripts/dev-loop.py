@@ -12757,6 +12757,7 @@ def main() -> int:
                     game_generation=int(getattr(args, "test_game_generation", 0) or 0),
                     agent=(getattr(args, "coord_agent", "") or
                            os.environ.get("MIMITA_AGENT_ID", "") or "").strip(),
+                    retain_until_stopped=bool(args.test_retain_until_stopped),
                     visible=not bool(getattr(args, "test_headless", False)),
                     perf_report_mode=2)
                 print(json.dumps(result, indent=2) if args.json else
@@ -12785,10 +12786,12 @@ def main() -> int:
                       "[DEV TEST RUN] no isolated test runs")
                 return 0
             if args.stop_test_run:
+                # R-AGENT-RUN-RELEASE-01 checks the releasing session.
                 result = parallel_test_runs.stop_parallel_run(
                     args.stop_test_run,
                     lambda pid: windows_process_identity(
-                        pid, fresh=True, timeout_seconds=10.0))
+                        pid, fresh=True, timeout_seconds=10.0),
+                    owner_session=args.stop_test_run_session)
                 print(json.dumps(result, indent=2) if args.json else
                       f"[DEV TEST RUN] run={result['run_id']} status={result['status']} "
                       f"stopped={result['stopped_pids']} failures={result['failures']}")

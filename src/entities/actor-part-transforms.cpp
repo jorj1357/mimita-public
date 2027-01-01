@@ -5,6 +5,8 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdio>
+#include <cstdint>
 #include <limits>
 #include <map>
 #include <unordered_map>
@@ -14,6 +16,8 @@
 #include <glm/gtc/quaternion.hpp>
 
 #include "entities/player.h"
+#include "entities/luau-animation-authoring.h"
+#include "entities/luau-rig-replication.h"
 #include "gamemode/map-config.h"
 
 namespace ActorParts
@@ -237,24 +241,27 @@ static int primitiveAttachmentDepth(const std::vector<MapAttachment>& attachment
     return depth;
 }
 
-bool buildPrimitiveRig(Player& body, const AuthoredActor& actor,
-                       const std::vector<MapAttachment>& attachments,
-                       const std::string& signature,
-                       PrimitiveRigStats* outStats)
+struct PrimitivePartSpec
 {
-    PrimitiveRigStats stats;
-    struct PartSpec
-    {
-        const MapAttachment* attachment = nullptr;
-        std::string nodeName;
-        glm::vec3 size{0.25f};
-        glm::vec3 offset{0.0f};
-        glm::vec4 color{1.0f};
-        glm::mat4 local{1.0f};
-        int depth = 0;
-        int parentNode = 0;
-    };
-    std::vector<PartSpec> specs;
+    const MapAttachment* attachment = nullptr;
+    std::string nodeName;
+    glm::vec3 size{0.25f};
+    glm::vec3 offset{0.0f};
+    glm::vec4 color{1.0f};
+    glm::mat4 local{1.0f};
+    int depth = 0;
+    int parentNode = 0;
+    bool collision = true;
+};
+
+static bool collectPrimitiveSpecs(
+    const AuthoredActor& actor,
+    const std::vector<MapAttachment>& attachments,
+    std::vector<PrimitivePartSpec>& specs,
+    PrimitiveRigStats& stats)
+{
+    specs.clear();
+    stats = PrimitiveRigStats{};
     std::unordered_set<std::string> names;
     for (const MapAttachment& attachment : attachments) {
         if (!actorPartIsPrimitive(attachment)) continue;
@@ -274,10 +281,11 @@ bool buildPrimitiveRig(Player& body, const AuthoredActor& actor,
             stats.error = "unsupported_shape";
             continue;
         }
-        PartSpec spec;
+        PrimitivePartSpec spec;
         spec.attachment = &attachment;
         spec.nodeName = primitivePartNodeName(attachment);
         spec.depth = depth;
+        spec.collision = actorPartXmlBool(doc, "collision", true);
         if (spec.nodeName.empty() || spec.nodeName.size() > 64) {
             stats.rejected++;
             stats.error = "invalid_part_name";
@@ -356,17 +364,16 @@ bool buildPrimitiveRig(Player& body, const AuthoredActor& actor,
     }
     if (stats.rejected > 0 || specs.empty()) {
         if (stats.error.empty()) stats.error = "no_primitive_parts";
-        if (outStats) *outStats = stats;
         return false;
     }
     std::sort(specs.begin(), specs.end(),
-              [](const PartSpec& a, const PartSpec& b) {
+              [](const PrimitivePartSpec& a, const PrimitivePartSpec& b) {
                   if (a.depth != b.depth) return a.depth < b.depth;
                   return a.attachment->id < b.attachment->id;
               });
     std::unordered_map<std::string, int> nodeByAttachment;
     for (std::size_t i = 0; i < specs.size(); ++i) {
-        PartSpec& spec = specs[i];
+        PrimitivePartSpec& spec = specs[i];
         if (spec.attachment->parentKind == "attachment") {
             const auto parent = nodeByAttachment.find(
                 spec.attachment->parentId);
@@ -374,6 +381,144 @@ bool buildPrimitiveRig(Player& body, const AuthoredActor& actor,
                 ? parent->second : 0;
         }
         nodeByAttachment[spec.attachment->id] = static_cast<int>(i) + 1;
+    }
+    return true;
+}
+
+static void hashPrimitiveLayoutBytes(std::uint64_t& h, const void* data,
+                                     std::size_t size)
+{
+    const auto* bytes = static_cast<const unsigned char*>(data);
+    for (std::size_t i = 0; i < size; ++i)
+    {
+        h ^= bytes[i];
+        h *= 1099511628211ull;
+    }
+}
+
+bool primitiveRigLayout(const AuthoredActor& actor,
+                        const std::vector<MapAttachment>& attachments,
+                        PrimitiveRigLayout& out)
+{
+    out = PrimitiveRigLayout{};
+    std::vector<PrimitivePartSpec> specs;
+    PrimitiveRigStats stats;
+    if (!collectPrimitiveSpecs(actor, attachments, specs, stats))
+        return false;
+    std::uint64_t h = 1469598103934665603ull;
+    const std::string rootName = "__primitive_root";
+    const int rootParent = -1;
+    const glm::mat4 identity(1.0f);
+    hashPrimitiveLayoutBytes(h, rootName.data(), rootName.size());
+    hashPrimitiveLayoutBytes(h, &rootParent, sizeof(rootParent));
+    hashPrimitiveLayoutBytes(h, &identity, sizeof(identity));
+    for (const PrimitivePartSpec& spec : specs) {
+        hashPrimitiveLayoutBytes(h, spec.nodeName.data(), spec.nodeName.size());
+        hashPrimitiveLayoutBytes(h, &spec.parentNode, sizeof(spec.parentNode));
+        hashPrimitiveLayoutBytes(h, &spec.local, sizeof(spec.local));
+        out.nodes.push_back(spec.nodeName);
+        out.attachmentIds.push_back(spec.attachment->id);
+    }
+    char text[32]{};
+    std::snprintf(text, sizeof(text), "%016llx",
+                  static_cast<unsigned long long>(h));
+    out.hash = text;
+    out.found = true;
+    return true;
+}
+
+const AuthoredActor* findPlayerCharacterPrimitive(const MapObjectiveConfig& map)
+{
+    const AuthoredActor* actor = findPlayerCharacterActor(map);
+    if (!actor || !actorHasPrimitiveParts(map.attachments, actor->id))
+        return nullptr;
+    return actor;
+}
+
+bool buildPlayerCharacterPoseBoxes(std::uint32_t actorId,
+                                   const glm::vec3& rootPos,
+                                   float rootYawDegrees,
+                                   std::uint64_t tick,
+                                   std::vector<PrimitivePoseBox>& out)
+{
+    out.clear();
+    const MapObjectiveConfig& map = MapConfigRegistry::instance().current();
+    const AuthoredActor* actor = findPlayerCharacterPrimitive(map);
+    if (!actor) return false;
+    std::vector<PrimitivePartSpec> specs;
+    PrimitiveRigStats stats;
+    if (!collectPrimitiveSpecs(*actor, map.attachments, specs, stats))
+        return false;
+
+    LuauRigPose pose;
+    const bool posed = LuauAnim::replicatedRigPose(actorId, pose, tick) &&
+                       pose.active && pose.count > 0;
+    std::vector<glm::mat4> world(specs.size() + 1, glm::mat4(1.0f));
+    const glm::quat rootQ = glm::angleAxis(glm::radians(rootYawDegrees),
+                                           glm::vec3(0.0f, 0.0f, 1.0f));
+    const glm::mat4 rootWorld =
+        glm::translate(glm::mat4(1.0f), rootPos) * glm::mat4_cast(rootQ);
+    world[0] = rootWorld;
+    for (std::size_t i = 0; i < specs.size(); ++i) {
+        const PrimitivePartSpec& spec = specs[i];
+        glm::mat4 local = spec.local;
+        if (posed && i < pose.count) {
+            const LuauRigLimbPose& limb = pose.limbs[i];
+            glm::vec3 scale = limb.scale;
+            if (!std::isfinite(scale.x) || !std::isfinite(scale.y) ||
+                !std::isfinite(scale.z) || scale.x <= 0.0f ||
+                scale.y <= 0.0f || scale.z <= 0.0f)
+                scale = glm::vec3(1.0f);
+            const glm::quat q = glm::normalize(limb.orientation);
+            glm::vec3 t = limb.translation;
+            if (!std::isfinite(t.x) || !std::isfinite(t.y) ||
+                !std::isfinite(t.z))
+                t = glm::vec3(0.0f);
+            const glm::mat4 delta =
+                glm::translate(glm::mat4(1.0f), t) *
+                glm::mat4_cast(q) * glm::scale(glm::mat4(1.0f), scale);
+            local = spec.local * delta;
+        }
+        const int parent = spec.parentNode >= 0 &&
+                spec.parentNode <= static_cast<int>(i)
+            ? spec.parentNode : 0;
+        world[i + 1] = world[parent] * local;
+    }
+    for (std::size_t i = 0; i < specs.size(); ++i) {
+        const PrimitivePartSpec& spec = specs[i];
+        if (!spec.collision) continue;
+        const glm::vec3 half = spec.size * 0.5f;
+        glm::vec3 lo(std::numeric_limits<float>::max());
+        glm::vec3 hi = -lo;
+        for (int corner = 0; corner < 8; ++corner) {
+            const glm::vec3 local =
+                spec.offset + glm::vec3((corner & 1) ? half.x : -half.x,
+                                        (corner & 2) ? half.y : -half.y,
+                                        (corner & 4) ? half.z : -half.z);
+            const glm::vec3 w = glm::vec3(world[i + 1] * glm::vec4(local, 1.0f));
+            lo = glm::min(lo, w);
+            hi = glm::max(hi, w);
+        }
+        if (glm::any(glm::greaterThan(lo, hi))) continue;
+        PrimitivePoseBox box;
+        box.center = (lo + hi) * 0.5f;
+        box.half = (hi - lo) * 0.5f;
+        box.name = spec.nodeName;
+        out.push_back(std::move(box));
+    }
+    return true;
+}
+
+bool buildPrimitiveRig(Player& body, const AuthoredActor& actor,
+                       const std::vector<MapAttachment>& attachments,
+                       const std::string& signature,
+                       PrimitiveRigStats* outStats)
+{
+    PrimitiveRigStats stats;
+    std::vector<PrimitivePartSpec> specs;
+    if (!collectPrimitiveSpecs(actor, attachments, specs, stats)) {
+        if (outStats) *outStats = stats;
+        return false;
     }
 
     // Validation passed: replace the Player geometry with the primitive rig.
@@ -389,6 +534,7 @@ bool buildPrimitiveRig(Player& body, const AuthoredActor& actor,
     body.avatarInstance = nullptr;
     body.avatarAtlasUvs = false;
     body.avatarAtlasFinalizeAttempted = false;
+    body.clearCosmetics();
     body.setAvatarName("primitive_actor");
 
     const glm::mat4 identity(1.0f);
@@ -403,7 +549,7 @@ bool buildPrimitiveRig(Player& body, const AuthoredActor& actor,
     body.geometry().perfectPoseSkeleton.restLocalTransforms.push_back(identity);
 
     stats.built = true;
-    for (const PartSpec& spec : specs) {
+    for (const PrimitivePartSpec& spec : specs) {
         const int nodeIndex = static_cast<int>(body.geometry().nodes.size());
         TransformNode node;
         node.name = spec.nodeName;
@@ -423,12 +569,19 @@ bool buildPrimitiveRig(Player& body, const AuthoredActor& actor,
         }
         Collider collider = makePrimitiveBoxCollider(spec.size, spec.offset);
         collider.name = spec.nodeName;
-        BodyPart bodyPart;
-        bodyPart.name = spec.nodeName;
-        bodyPart.nodeIndex = nodeIndex;
-        bodyPart.collider = collider;
-        body.geometry().bodyColliders.push_back(collider);
-        body.geometry().bodyParts.push_back(bodyPart);
+        if (!spec.collision) {
+            // collision=false keeps render bounds for rendering/picking but
+            // removes the part from every triangle-based collision/hit owner.
+            collider.triangles.clear();
+        }
+        if (spec.collision) {
+            BodyPart bodyPart;
+            bodyPart.name = spec.nodeName;
+            bodyPart.nodeIndex = nodeIndex;
+            bodyPart.collider = collider;
+            body.geometry().bodyColliders.push_back(collider);
+            body.geometry().bodyParts.push_back(bodyPart);
+        }
         PhysicalBodyPart physicalPart;
         physicalPart.name = spec.nodeName;
         physicalPart.nodeIndex = nodeIndex;

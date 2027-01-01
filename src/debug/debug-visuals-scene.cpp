@@ -493,35 +493,46 @@ void drawDebugStuff(const Player& player, const Camera& camera, const World& wor
     if (DebugVis::render()) {
         drawLine(camera, camera.pos, camera.pos + camera.front * 5.0f, {0.2f,0.8f,1.0f,1.0f});
 
-        for (size_t i = 0; i < world.spawnPoints.size(); ++i)
-        {
-            const SpawnPoint& spawn = world.spawnPoints[i];
-            const bool selected = (int)i == world.selectedSpawnIndex;
+        const auto drawSpawn = [&](size_t i, const glm::vec3& position,
+                                   const glm::vec3& forward, const std::string& tag,
+                                   bool selected) {
             const glm::vec4 color = selected
                 ? glm::vec4(1.0f, 0.85f, 0.1f, 1.0f)
                 : glm::vec4(0.2f, 1.0f, 0.55f, 1.0f);
             const float radius = selected ? 0.55f : 0.35f;
-
-            DebugVis::drawWireSphere(camera, spawn.position, radius, color);
-            DebugVis::drawPointCross(camera, spawn.position, radius * 1.4f, color);
-            DebugVis::drawLine(
-                camera, spawn.position,
-                spawn.position + glm::vec3(0.0f, 0.0f, 1.5f), color);
-
-            const glm::vec3 forward = spawn.rotation * glm::vec3(0.0f, 1.0f, 0.0f);
-            DebugVis::drawLine(
-                camera, spawn.position,
-                spawn.position + forward * 1.2f,
-                {0.25f, 0.65f, 1.0f, 1.0f});
-
+            DebugVis::drawWireSphere(camera, position, radius, color);
+            DebugVis::drawPointCross(camera, position, radius * 1.4f, color);
+            DebugVis::drawLine(camera, position,
+                               position + glm::vec3(0.0f, 0.0f, 1.5f), color);
+            DebugVis::drawLine(camera, position, position + forward * 1.2f,
+                               {0.25f, 0.65f, 1.0f, 1.0f});
             char label[192];
             snprintf(label, sizeof(label),
                      "SPAWN %zu%s %s (%.2f %.2f %.2f)",
-                     i, selected ? " SELECTED" : "", spawn.tag.c_str(),
-                     spawn.position.x, spawn.position.y, spawn.position.z);
+                     i, selected ? " SELECTED" : "", tag.c_str(),
+                     position.x, position.y, position.z);
             DebugVis::drawWorldLabel(
-                spawn.position + glm::vec3(0.0f, 0.0f, 1.7f),
-                label, color);
+                position + glm::vec3(0.0f, 0.0f, 1.7f), label, color);
+        };
+        const auto& registry = MapConfigRegistry::instance();
+        if (registry.hasCompleteSpawnManifest()) {
+            // R-MAP-EDITOR-DELETE-03: do not redraw deleted raw GLB points.
+            const auto& entries = registry.spawnManifestEntries();
+            for (size_t i = 0; i < entries.size(); ++i) {
+                const auto& entry = entries[i];
+                if (entry.source != "map_glb" || !entry.enabled || entry.orphaned)
+                    continue;
+                const float yaw = glm::radians(entry.yaw);
+                const glm::vec3 forward(-std::sin(yaw), std::cos(yaw), 0.0f);
+                drawSpawn(i, entry.position, forward, entry.tag, false);
+            }
+        } else {
+            for (size_t i = 0; i < world.spawnPoints.size(); ++i) {
+                const SpawnPoint& spawn = world.spawnPoints[i];
+                drawSpawn(i, spawn.position,
+                          spawn.rotation * glm::vec3(0.0f, 1.0f, 0.0f),
+                          spawn.tag, (int)i == world.selectedSpawnIndex);
+            }
         }
     }
 

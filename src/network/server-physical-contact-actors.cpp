@@ -395,6 +395,7 @@ bool preparePose(ActorView& actor, const std::string& avatar, uint32_t tick)
                        replicatedPose->limbs[i].hitHalf);
     }
     if (target.bodyParts.empty()) for (const auto& part : pose.geometry().physicalBody.parts) {
+        if (part.collider.triangles.empty()) continue;
         glm::vec3 low(std::numeric_limits<float>::max()), high = -low;
         for (int corner = 0; corner < 8; ++corner) {
             const glm::vec3 local((corner & 1) ? part.collider.localMax.x : part.collider.localMin.x,

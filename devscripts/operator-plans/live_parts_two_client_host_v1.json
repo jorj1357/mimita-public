@@ -1,0 +1,8 @@
+{
+  "schema_version": 1,
+  "id": "live_parts_two_client_host_v1",
+  "description": "Host client-01 starts Play Test listen server on the saved hanging assembly project.",
+  "steps": [
+    {"id":"host_start_playtest","command":"agent.gui_button mapeditor_playtest_button click","expect":{"consumed":["map-editor.playtest.started"]},"visible":true,"screenshot_name":"host_playtest_started","record_frames":8,"record_interval_seconds":0.3,"timeout_seconds":30}
+  ]
+}

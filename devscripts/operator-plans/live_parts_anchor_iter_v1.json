@@ -1,0 +1,11 @@
+{
+  "schema_version": 1,
+  "id": "live_parts_anchor_iter_v1",
+  "description": "Unanchor the selected authored cone via real UI, start Play Test, observe gravity/fall frames, return to editor.",
+  "steps": [
+    {"id":"click_anchor_toggle","command":"agent.gui_button mapeditor_anchor_toggle click","expect":{"consumed":["map-editor.surface.applied"]},"visible":true,"screenshot_name":"cone_unanchored_editor","timeout_seconds":10},
+    {"id":"start_playtest","command":"agent.gui_button mapeditor_playtest_button click","expect":{"consumed":["map-editor.playtest.started"]},"visible":true,"screenshot_name":"playtest_started","record_frames":10,"record_interval_seconds":0.35,"timeout_seconds":30},
+    {"id":"observe_fall","command":"agent.input look 0 0","visible":true,"screenshot_name":"playtest_falling","record_frames":8,"record_interval_seconds":0.35,"timeout_seconds":10},
+    {"id":"return_editor","command":"mapeditor return","visible":true,"screenshot_name":"returned_editor","timeout_seconds":15}
+  ]
+}

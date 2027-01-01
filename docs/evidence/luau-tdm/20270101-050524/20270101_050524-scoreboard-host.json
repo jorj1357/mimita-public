@@ -1,0 +1,34 @@
+{
+  "schema_version": 1,
+  "kind": "agent_framebuffer_clip",
+  "created_utc": "2027-01-01T05:17:52.415607Z",
+  "run_id": "20270101_050524",
+  "step": "tdm_scoreboard_open",
+  "client": "client-01",
+  "source": "client framebuffer PNG samples; not desktop capture",
+  "fps": 4.0,
+  "output": "C:\\mimita-v9\\docs\\evidence\\luau-tdm\\20270101-050524\\20270101_050524-scoreboard-host.mp4",
+  "output_sha256": "58950f0e48dad9fd6d21167ae8b114c620e71e3e46fb517108c4eac26a1f9d50",
+  "frames": [
+    {
+      "png": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_050524\\client-01\\screenshots\\tdm_scoreboard_open-frame_00.png",
+      "sidecar": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_050524\\client-01\\screenshots\\tdm_scoreboard_open-frame_00.json",
+      "png_sha256": "80daf7be3b60ee0c408ba5ed4053af2bfb4e7c4ff3716436b3a5c93b787d809c"
+    },
+    {
+      "png": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_050524\\client-01\\screenshots\\tdm_scoreboard_open-frame_01.png",
+      "sidecar": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_050524\\client-01\\screenshots\\tdm_scoreboard_open-frame_01.json",
+      "png_sha256": "1259bb99153d25b1b28e1c8b7bd8aea14b800bb6662eae821decda69e3fbb7e8"
+    },
+    {
+      "png": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_050524\\client-01\\screenshots\\tdm_scoreboard_open-frame_02.png",
+      "sidecar": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_050524\\client-01\\screenshots\\tdm_scoreboard_open-frame_02.json",
+      "png_sha256": "279478c181b8809dcac0added979c3856175edf394bbd24d15d68b0e15be892a"
+    },
+    {
+      "png": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_050524\\client-01\\screenshots\\tdm_scoreboard_open-frame_03.png",
+      "sidecar": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_050524\\client-01\\screenshots\\tdm_scoreboard_open-frame_03.json",
+      "png_sha256": "620e98bbdb9050f57b383298a9ec88f9119b8de423673e98d7aa04e0fd1cf31e"
+    }
+  ]
+}

@@ -1,0 +1,306 @@
+{
+  "client-01": {
+    "tick": 20465,
+    "by_network": {
+      "2": {
+        "density_kg_m3": 40.0,
+        "id": 2,
+        "mass_kg": 409.60003662109375,
+        "network_id": 2,
+        "persistence_id": "authored-block:hang_cone",
+        "position": [
+          -4.0,
+          0.0,
+          12.986108779907227
+        ],
+        "server_driven": false,
+        "shape": 0,
+        "velocity": [
+          0.0,
+          0.0,
+          0.5834312438964844
+        ]
+      },
+      "3": {
+        "density_kg_m3": 40.0,
+        "id": 3,
+        "mass_kg": 409.60003662109375,
+        "network_id": 3,
+        "persistence_id": "authored-block:hang_cylinder",
+        "position": [
+          0.0,
+          0.0,
+          12.986108779907227
+        ],
+        "server_driven": false,
+        "shape": 0,
+        "velocity": [
+          0.0,
+          0.0,
+          0.5834312438964844
+        ]
+      },
+      "4": {
+        "density_kg_m3": 40.0,
+        "id": 7,
+        "mass_kg": 122.1451187133789,
+        "network_id": 4,
+        "persistence_id": "runtime-physical-7",
+        "position": [
+          4.0,
+          0.0,
+          10.309377670288086
+        ],
+        "server_driven": true,
+        "shape": 2,
+        "velocity": [
+          0.0,
+          0.0,
+          0.6072080731391907
+        ]
+      },
+      "5": {
+        "density_kg_m3": 40.0,
+        "id": 8,
+        "mass_kg": 1.0,
+        "network_id": 5,
+        "persistence_id": "runtime-physical-8",
+        "position": [
+          0.0,
+          4.0,
+          22.299999237060547
+        ],
+        "server_driven": true,
+        "shape": 0,
+        "velocity": [
+          0.0,
+          0.0,
+          0.0
+        ]
+      }
+    },
+    "mirrors": [
+      {
+        "authored_id": "",
+        "collision_box": false,
+        "half_extents": [
+          0.8999999761581421,
+          0.8999999761581421,
+          0.8999999761581421
+        ],
+        "local_id": 7,
+        "local_triangles": 0,
+        "motion": 2,
+        "network_id": 4,
+        "persistence_id": "runtime-physical-7",
+        "position": [
+          4.0,
+          0.0,
+          15.865416526794434
+        ],
+        "reserved": 8,
+        "shape": 2,
+        "source_kind": 2
+      },
+      {
+        "authored_id": "",
+        "collision_box": false,
+        "half_extents": [
+          0.699999988079071,
+          0.699999988079071,
+          0.699999988079071
+        ],
+        "local_id": 8,
+        "local_triangles": 12,
+        "motion": 2,
+        "network_id": 5,
+        "persistence_id": "runtime-physical-8",
+        "position": [
+          0.0,
+          4.0,
+          22.299999237060547
+        ],
+        "reserved": 8,
+        "shape": 0,
+        "source_kind": 0
+      }
+    ]
+  },
+  "client-02": {
+    "tick": 3643,
+    "by_network": {
+      "2": {
+        "density_kg_m3": 40.0,
+        "id": 2,
+        "mass_kg": 1.0,
+        "network_id": 2,
+        "persistence_id": "authored-block:hang_cone",
+        "position": [
+          -4.0,
+          0.0,
+          12.986108779907227
+        ],
+        "server_driven": true,
+        "shape": 0,
+        "velocity": [
+          0.0,
+          0.0,
+          0.5834312438964844
+        ]
+      },
+      "3": {
+        "density_kg_m3": 40.0,
+        "id": 3,
+        "mass_kg": 1.0,
+        "network_id": 3,
+        "persistence_id": "authored-block:hang_cylinder",
+        "position": [
+          0.0,
+          0.0,
+          12.986108779907227
+        ],
+        "server_driven": true,
+        "shape": 0,
+        "velocity": [
+          0.0,
+          0.0,
+          0.5834312438964844
+        ]
+      },
+      "4": {
+        "density_kg_m3": 40.0,
+        "id": 4,
+        "mass_kg": 122.1451187133789,
+        "network_id": 4,
+        "persistence_id": "runtime-physical-4",
+        "position": [
+          4.0,
+          0.0,
+          10.30273723602295
+        ],
+        "server_driven": true,
+        "shape": 2,
+        "velocity": [
+          0.0,
+          0.0,
+          0.571736216545105
+        ]
+      },
+      "5": {
+        "density_kg_m3": 40.0,
+        "id": 5,
+        "mass_kg": 1.0,
+        "network_id": 5,
+        "persistence_id": "runtime-physical-5",
+        "position": [
+          0.0,
+          4.0,
+          22.299999237060547
+        ],
+        "server_driven": true,
+        "shape": 0,
+        "velocity": [
+          0.0,
+          0.0,
+          0.0
+        ]
+      }
+    },
+    "mirrors": [
+      {
+        "authored_id": "hang_cone",
+        "collision_box": false,
+        "half_extents": [
+          0.800000011920929,
+          0.800000011920929,
+          2.0
+        ],
+        "local_id": 2,
+        "local_triangles": 64,
+        "motion": 2,
+        "network_id": 2,
+        "persistence_id": "authored-block:hang_cone",
+        "position": [
+          -4.0,
+          0.0,
+          12.986112594604492
+        ],
+        "reserved": 8,
+        "shape": 0,
+        "source_kind": 1
+      },
+      {
+        "authored_id": "hang_cylinder",
+        "collision_box": false,
+        "half_extents": [
+          0.800000011920929,
+          0.800000011920929,
+          2.0
+        ],
+        "local_id": 3,
+        "local_triangles": 60,
+        "motion": 2,
+        "network_id": 3,
+        "persistence_id": "authored-block:hang_cylinder",
+        "position": [
+          0.0,
+          0.0,
+          12.986108779907227
+        ],
+        "reserved": 8,
+        "shape": 0,
+        "source_kind": 1
+      },
+      {
+        "authored_id": "",
+        "collision_box": false,
+        "half_extents": [
+          0.8999999761581421,
+          0.8999999761581421,
+          0.8999999761581421
+        ],
+        "local_id": 4,
+        "local_triangles": 0,
+        "motion": 2,
+        "network_id": 4,
+        "persistence_id": "runtime-physical-4",
+        "position": [
+          4.0,
+          0.0,
+          10.298863410949707
+        ],
+        "reserved": 8,
+        "shape": 2,
+        "source_kind": 2
+      },
+      {
+        "authored_id": "",
+        "collision_box": false,
+        "half_extents": [
+          0.699999988079071,
+          0.699999988079071,
+          0.699999988079071
+        ],
+        "local_id": 5,
+        "local_triangles": 12,
+        "motion": 2,
+        "network_id": 5,
+        "persistence_id": "runtime-physical-5",
+        "position": [
+          0.0,
+          4.0,
+          22.299999237060547
+        ],
+        "reserved": 8,
+        "shape": 0,
+        "source_kind": 0
+      }
+    ]
+  },
+  "position_diffs_m": {
+    "2": 0.0,
+    "3": 0.0,
+    "4": 0.006640434265136719,
+    "5": 0.0
+  }
+}

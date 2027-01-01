@@ -33,6 +33,7 @@
 #include "combat/weapon-melee-config.h"
 #include "combat/spyknife-damage.h"
 #include "physics/movement/physics-collision.h"
+#include "ragdoll/ragdoll-replication.h"
 #include "debug/debug-log.h"
 #include "debug/structured-log.h"
 
@@ -872,43 +873,49 @@ void handleRagdollState(SOCKET sock,
     auto it = players.find(ownerId);
     if (it == players.end()) return;
     pkt->ownerPlayerId = ownerId;
-    if (pkt->count > 6) pkt->count = 6;
 
-    // Store the pose for authoritative hit validation rewind.
+    // Store the pose for authoritative hit validation rewind. Mode-5 Luau rig
+    // chunks beyond the first six slots are presentation channels only and are
+    // not stored in the legacy six-limb RagdollReplicationPose history.
     ServerPlayer& p = it->second;
-    RagdollReplicationPose pose;
-    pose.active = pkt->active != 0;
-    pose.mode = pkt->mode;
-    pose.sourceTick = pkt->sourceTick;
-    pose.serverTick = pkt->header.tick;
-    pose.ownershipRevision = pkt->ownershipRevision;
-    pose.ownedMask = pkt->ownedMask;
-    pose.rootPosition = {pkt->rootX, pkt->rootY, pkt->rootZ};
-    pose.rootYaw = pkt->rootYaw;
-    pose.count = pkt->count;
-    for (int i = 0; i < pose.count; ++i) {
-        pose.limbs[i].position = {pkt->limbs[i].px, pkt->limbs[i].py, pkt->limbs[i].pz};
-        pose.limbs[i].orientation = glm::normalize(glm::quat(
-            pkt->limbs[i].qw, pkt->limbs[i].qx,
-            pkt->limbs[i].qy, pkt->limbs[i].qz));
-        pose.limbs[i].hitCenter = {pkt->limbs[i].hx, pkt->limbs[i].hy, pkt->limbs[i].hz};
-        // The hitbox comes from the owning client; clamp the extents so a
-        // malformed or hostile packet cannot claim an oversized hitbox.
-        pose.limbs[i].hitHalf = glm::clamp(
-            glm::vec3(pkt->limbs[i].hhx, pkt->limbs[i].hhy, pkt->limbs[i].hhz),
-            glm::vec3(0.0f), glm::vec3(1.0f));
-    }
-    if (pose.active) {
-        p.hasRagdollPose = true;
-        ServerPlayer::RagdollPoseSample sample;
-        sample.pose = pose;
-        sample.tick = pkt->sourceTick;
-        p.ragdollHistory.push_back(sample);
-        while (p.ragdollHistory.size() > 32)
-            p.ragdollHistory.pop_front();
-    } else {
-        p.hasRagdollPose = false;
-        p.ragdollHistory.clear();
+    const bool luauExtensionChunk =
+        pkt->mode == RAGDOLL_NET_LUAU && pkt->header.reserved != 0;
+    if (!luauExtensionChunk) {
+        RagdollReplicationPose pose;
+        pose.active = pkt->active != 0;
+        pose.mode = pkt->mode;
+        pose.sourceTick = pkt->sourceTick;
+        pose.serverTick = pkt->header.tick;
+        pose.ownershipRevision = pkt->ownershipRevision;
+        pose.ownedMask = pkt->ownedMask;
+        pose.rootPosition = {pkt->rootX, pkt->rootY, pkt->rootZ};
+        pose.rootYaw = pkt->rootYaw;
+        pose.count = static_cast<uint8_t>(
+            pkt->count > kRagdollLimbCount ? kRagdollLimbCount : pkt->count);
+        for (int i = 0; i < pose.count; ++i) {
+            pose.limbs[i].position = {pkt->limbs[i].px, pkt->limbs[i].py, pkt->limbs[i].pz};
+            pose.limbs[i].orientation = glm::normalize(glm::quat(
+                pkt->limbs[i].qw, pkt->limbs[i].qx,
+                pkt->limbs[i].qy, pkt->limbs[i].qz));
+            pose.limbs[i].hitCenter = {pkt->limbs[i].hx, pkt->limbs[i].hy, pkt->limbs[i].hz};
+            // The hitbox comes from the owning client; clamp the extents so a
+            // malformed or hostile packet cannot claim an oversized hitbox.
+            pose.limbs[i].hitHalf = glm::clamp(
+                glm::vec3(pkt->limbs[i].hhx, pkt->limbs[i].hhy, pkt->limbs[i].hhz),
+                glm::vec3(0.0f), glm::vec3(1.0f));
+        }
+        if (pose.active) {
+            p.hasRagdollPose = true;
+            ServerPlayer::RagdollPoseSample sample;
+            sample.pose = pose;
+            sample.tick = pkt->sourceTick;
+            p.ragdollHistory.push_back(sample);
+            while (p.ragdollHistory.size() > 32)
+                p.ragdollHistory.pop_front();
+        } else {
+            p.hasRagdollPose = false;
+            p.ragdollHistory.clear();
+        }
     }
 
     for (auto& kv : players) {

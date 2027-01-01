@@ -256,6 +256,8 @@ WeaponExecution::PlayerTarget makeClientTarget(const Player& player,
     target.dead = player.dead;
     for (const PhysicalBodyPart& part : player.geometry().physicalBody.parts)
     {
+        if (part.collider.triangles.empty())
+            continue;
         glm::vec3 low(std::numeric_limits<float>::max());
         glm::vec3 high = -low;
         for (int corner = 0; corner < 8; ++corner)

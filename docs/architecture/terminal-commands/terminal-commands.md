@@ -260,3 +260,20 @@ Rules:
 The AI runtime proof contract is in
 `docs/specs/dev-loop/dev-loop.md`; event names are in
 `docs/specs/debug-logging/canonical-jsonl.md`.
+
+## Command evidence argument bounds — 2027-01-01 (issue-eb1310e3795e)
+
+`terminal.command.received` and `terminal.command.resolved` record the command
+name, bounded arguments, request/correlation id and client tick so an
+operator/evidence packet can correlate every queued command, including
+full-source `worldproject script-save`. Arguments that would push the record
+over the host log payload budget (16 KB) MUST be summarized deterministically
+(for example an omitted marker with byte count and digest) while preserving the
+command name and short identifiers; the command itself still executes with its
+complete original argument. Raw multi-kilobyte source bodies are never required
+in the journal. Good events: `terminal.command.received`,
+`terminal.command.resolved`, and `terminal.command.completed` present with
+matching correlation id for a 25–40 KB script-save and operator verdict
+`requested`/`delivered` = present. Bad events: an oversized fields payload
+collapsed to only `{"truncated": true, "original_bytes": N}`, losing
+`command`/`arguments` and breaking operator correlation.

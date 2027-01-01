@@ -1,0 +1,44 @@
+{
+  "schema_version": 1,
+  "kind": "agent_framebuffer_clip",
+  "created_utc": "2027-01-01T02:25:36.427707Z",
+  "run_id": "20270101_022303",
+  "step": "both_clients_view",
+  "client": "client-02",
+  "source": "client framebuffer PNG samples; not desktop capture",
+  "fps": 4.0,
+  "output": "C:\\mimita-v9\\docs\\evidence\\live-parts\\20270101-022303-two-client-remote.mp4",
+  "output_sha256": "60ee70fb1b7b5b0f889148ae48c42d1a296accc88d9529903f21bf4600be6e2f",
+  "frames": [
+    {
+      "png": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_022303\\client-02\\screenshots\\both_clients_view-frame_00.png",
+      "sidecar": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_022303\\client-02\\screenshots\\both_clients_view-frame_00.json",
+      "png_sha256": "d099a3b1c4f550060b8fdd3c126f671c20a937ef9dee40363d75909ff1542286"
+    },
+    {
+      "png": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_022303\\client-02\\screenshots\\both_clients_view-frame_01.png",
+      "sidecar": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_022303\\client-02\\screenshots\\both_clients_view-frame_01.json",
+      "png_sha256": "e57de5aefeefe1a55f56458f95d279e088288dcbc1e8e38651b529c366784cfa"
+    },
+    {
+      "png": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_022303\\client-02\\screenshots\\both_clients_view-frame_02.png",
+      "sidecar": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_022303\\client-02\\screenshots\\both_clients_view-frame_02.json",
+      "png_sha256": "41c6b4343be9946048669e2b2559cdb311a2f516e2b1f2468258387f84f6662f"
+    },
+    {
+      "png": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_022303\\client-02\\screenshots\\both_clients_view-frame_03.png",
+      "sidecar": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_022303\\client-02\\screenshots\\both_clients_view-frame_03.json",
+      "png_sha256": "774f74feabb147545129229d4fad2f33c4d17e1492991375ed5debb49d440455"
+    },
+    {
+      "png": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_022303\\client-02\\screenshots\\both_clients_view-frame_04.png",
+      "sidecar": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_022303\\client-02\\screenshots\\both_clients_view-frame_04.json",
+      "png_sha256": "824c4a3b4d99f2ca534b09ec6a5a3c892b4be358992cf3cafc6a91b48db82594"
+    },
+    {
+      "png": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_022303\\client-02\\screenshots\\both_clients_view-frame_05.png",
+      "sidecar": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_022303\\client-02\\screenshots\\both_clients_view-frame_05.json",
+      "png_sha256": "0565e670bedfe88e06862b9a5d412eca130c3e4a856edcca6259fc0e370fe701"
+    }
+  ]
+}

@@ -21,8 +21,8 @@ local binds = nil
 mimita.app.register({
   id = APP,
   title = "MiMITA Settings",
-  width = 1440,
-  height = 940,
+  width = 1540,
+  height = 980,
   nav = true,
 })
 
@@ -106,7 +106,7 @@ mimita.on_tick(function()
   local win = mimita.gui.window({
     id = "settings_window",
     title = "MiMITA Settings - Luau",
-    x = 240, y = 70, w = 1440, h = 940,
+    x = 190, y = 60, w = 1540, h = 980,
     draggable = false, resizable = false,
     color = { r = 0.04, g = 0.07, b = 0.12, a = 0.97 },
   })
@@ -115,11 +115,11 @@ mimita.on_tick(function()
     return
   end
 
-  mimita.gui.label({ id = "settings_title", x = 280, y = 100, w = 900, h = 40,
+  mimita.gui.label({ id = "settings_title", x = 260, y = 112, w = 1040, h = 44,
     text = "SETTINGS - LUAU-AUTHORED LIVE UI", font_role = "heading",
-    text_color = { r = 0.72, g = 0.9, b = 1.0, a = 1.0 } })
-  local backBtn = mimita.gui.button({ id = "settings_back", x = 1420, y = 100, w = 220, h = 48,
-    text = "SAVE & BACK" })
+    font_size = 0.34, text_color = { r = 0.72, g = 0.9, b = 1.0, a = 1.0 } })
+  local backBtn = mimita.gui.button({ id = "settings_back", x = 1400, y = 108, w = 260, h = 48,
+    text = "SAVE & BACK", font_size = 0.22 })
   if backBtn and backBtn.clicked then
     mimita.log.event("settings.closed", { source = "pointer_or_keyboard" })
     close_settings()
@@ -127,11 +127,12 @@ mimita.on_tick(function()
   end
 
   -- VIDEO / window / resolution (same owner as native Settings: VideoSettings).
-  mimita.gui.label({ id = "settings_video_heading", x = 280, y = 164, w = 500, h = 32,
-    text = "VIDEO", font_role = "heading",
+  mimita.gui.label({ id = "settings_video_heading", x = 260, y = 172, w = 600, h = 38,
+    text = "VIDEO", font_role = "heading", font_size = 0.28,
     text_color = { r = 0.65, g = 0.85, b = 1.0, a = 1.0 } })
-  local fsBtn = mimita.gui.button({ id = "settings_fullscreen", x = 280, y = 204, w = 460, h = 48,
-    text = "Fullscreen: " .. (fullscreen and "ON" or "OFF") .. " (click to toggle)" })
+  local fsBtn = mimita.gui.button({ id = "settings_fullscreen", x = 260, y = 220, w = 620, h = 56,
+    text = "Fullscreen: " .. (fullscreen and "ON" or "OFF") .. " (click to toggle)",
+    font_size = 0.22 })
   if fsBtn and fsBtn.clicked then
     local ok = mimita.window.set_fullscreen(not fullscreen)
     mimita.log.event("settings.fullscreen.toggled", {
@@ -139,9 +140,9 @@ mimita.on_tick(function()
     })
     status = "Fullscreen toggle applied=" .. tostring(ok == true)
   end
-  local resBtn = mimita.gui.button({ id = "settings_resolution", x = 780, y = 204, w = 620, h = 48,
+  local resBtn = mimita.gui.button({ id = "settings_resolution", x = 910, y = 220, w = 720, h = 56,
     text = "Resolution: " .. tostring(resW) .. "x" .. tostring(resH) ..
-           " (index " .. tostring(resIndex) .. "/4, click to cycle)" })
+           "  [" .. tostring(resIndex) .. "/4] (click to cycle)", font_size = 0.22 })
   if resBtn and resBtn.clicked then
     local nextIndex = (resIndex % 4) + 1
     local ok = mimita.window.set_resolution(nextIndex)
@@ -152,20 +153,20 @@ mimita.on_tick(function()
   end
 
   -- INTERFACE (same owners as native Settings: UiScale + UiTypography).
-  mimita.gui.label({ id = "settings_interface_heading", x = 280, y = 276, w = 600, h = 32,
-    text = "INTERFACE", font_role = "heading",
+  mimita.gui.label({ id = "settings_interface_heading", x = 260, y = 300, w = 600, h = 38,
+    text = "INTERFACE", font_role = "heading", font_size = 0.28,
     text_color = { r = 0.65, g = 0.85, b = 1.0, a = 1.0 } })
-  local uiSlider = mimita.gui.slider({ id = "settings_ui_scale", x = 280, y = 316, w = 700, h = 40,
+  local uiSlider = mimita.gui.slider({ id = "settings_ui_scale", x = 260, y = 358, w = 780, h = 44,
     min = 0.5, max = 3.0, value = uiScale })
   if uiSlider and math.abs((tonumber(uiSlider.value) or uiScale) - uiScale) > 0.005 then
     local applied = tonumber(mimita.ui.set_scale(uiSlider.value)) or uiSlider.value
     mimita.log.event("settings.ui_scale.changed", { scale = applied })
     status = "UI scale " .. string.format("%.0f%%", applied * 100)
   end
-  mimita.gui.label({ id = "settings_ui_scale_value", x = 1000, y = 322, w = 200, h = 30,
-    text = string.format("UI %d%%", math.floor(uiScale * 100 + 0.5)) })
+  mimita.gui.label({ id = "settings_ui_scale_value", x = 1080, y = 362, w = 320, h = 34,
+    text = string.format("UI %d%%", math.floor(uiScale * 100 + 0.5)), font_size = 0.22 })
 
-  local textSlider = mimita.gui.slider({ id = "settings_text_scale", x = 280, y = 374, w = 700, h = 40,
+  local textSlider = mimita.gui.slider({ id = "settings_text_scale", x = 260, y = 418, w = 780, h = 44,
     min = 0.5, max = 3.0, value = textScale })
   if textSlider and math.abs((tonumber(textSlider.value) or textScale) - textScale) > 0.005 then
     local applied = tonumber(textSlider.value) or textScale
@@ -173,10 +174,10 @@ mimita.on_tick(function()
     mimita.log.event("settings.text_scale.changed", { scale = applied })
     status = "Text scale " .. string.format("%.0f%%", applied * 100)
   end
-  mimita.gui.label({ id = "settings_text_scale_value", x = 1000, y = 380, w = 200, h = 30,
-    text = string.format("Text %d%%", math.floor(textScale * 100 + 0.5)) })
+  mimita.gui.label({ id = "settings_text_scale_value", x = 1080, y = 422, w = 320, h = 34,
+    text = string.format("Text %d%%", math.floor(textScale * 100 + 0.5)), font_size = 0.22 })
 
-  local bodySlider = mimita.gui.slider({ id = "settings_body_size", x = 280, y = 432, w = 700, h = 40,
+  local bodySlider = mimita.gui.slider({ id = "settings_body_size", x = 260, y = 478, w = 780, h = 44,
     min = 10, max = 48, value = bodySize })
   if bodySlider and math.abs((tonumber(bodySlider.value) or bodySize) - bodySize) > 0.05 then
     local applied = tonumber(bodySlider.value) or bodySize
@@ -184,10 +185,10 @@ mimita.on_tick(function()
     mimita.log.event("settings.body_size.changed", { size = applied })
     status = "Body text size " .. tostring(math.floor(applied + 0.5))
   end
-  mimita.gui.label({ id = "settings_body_size_value", x = 1000, y = 438, w = 200, h = 30,
-    text = "Body " .. tostring(math.floor(bodySize + 0.5)) .. "px" })
+  mimita.gui.label({ id = "settings_body_size_value", x = 1080, y = 482, w = 320, h = 34,
+    text = "Body " .. tostring(math.floor(bodySize + 0.5)) .. "px", font_size = 0.22 })
 
-  local smallSlider = mimita.gui.slider({ id = "settings_small_size", x = 280, y = 490, w = 700, h = 40,
+  local smallSlider = mimita.gui.slider({ id = "settings_small_size", x = 260, y = 538, w = 780, h = 44,
     min = 10, max = 32, value = smallSize })
   if smallSlider and math.abs((tonumber(smallSlider.value) or smallSize) - smallSize) > 0.05 then
     local applied = tonumber(smallSlider.value) or smallSize
@@ -195,11 +196,11 @@ mimita.on_tick(function()
     mimita.log.event("settings.small_size.changed", { size = applied })
     status = "Small text size " .. tostring(math.floor(applied + 0.5))
   end
-  mimita.gui.label({ id = "settings_small_size_value", x = 1000, y = 496, w = 200, h = 30,
-    text = "Small " .. tostring(math.floor(smallSize + 0.5)) .. "px" })
+  mimita.gui.label({ id = "settings_small_size_value", x = 1080, y = 542, w = 320, h = 34,
+    text = "Small " .. tostring(math.floor(smallSize + 0.5)) .. "px", font_size = 0.22 })
 
-  local familyBtn = mimita.gui.button({ id = "settings_font_family", x = 280, y = 548, w = 620, h = 48,
-    text = "Font family: " .. family .. " (click to switch)" })
+  local familyBtn = mimita.gui.button({ id = "settings_font_family", x = 260, y = 602, w = 660, h = 54,
+    text = "Font family: " .. family .. " (click to switch)", font_size = 0.22 })
   if familyBtn and familyBtn.clicked then
     local nextFamily = FONT_FAMILIES[1]
     for i = 1, #FONT_FAMILIES do
@@ -217,13 +218,14 @@ mimita.on_tick(function()
   end
 
   -- CUSTOM BINDS: author buttons in Luau / data and invoke shared actions.
-  mimita.gui.label({ id = "settings_binds_heading", x = 280, y = 630, w = 900, h = 32,
-    text = "CUSTOM BINDS - SHARED ACTIONS (same owner as terminal commands)",
-    font_role = "heading", text_color = { r = 0.65, g = 0.85, b = 1.0, a = 1.0 } })
+  mimita.gui.label({ id = "settings_binds_heading", x = 260, y = 682, w = 1100, h = 38,
+    text = "CUSTOM BINDS - SHARED TERMINAL ACTIONS",
+    font_role = "heading", font_size = 0.28,
+    text_color = { r = 0.65, g = 0.85, b = 1.0, a = 1.0 } })
   for i, bind in ipairs(binds) do
-    local by = 670 + (i - 1) * 52
-    local b = mimita.gui.button({ id = "settings_bind_" .. tostring(i), x = 280, y = by, w = 440, h = 44,
-      text = bind.label .. "  [" .. bind.command .. "]" })
+    local by = 732 + (i - 1) * 52
+    local b = mimita.gui.button({ id = "settings_bind_" .. tostring(i), x = 260, y = by, w = 560, h = 46,
+      text = bind.label .. "  [" .. bind.command .. "]", font_size = 0.20 })
     if b and b.clicked then
       local ok = mimita.action.invoke(bind.command, bind.args or {})
       mimita.log.event("settings.bind.invoked", {
@@ -234,18 +236,18 @@ mimita.on_tick(function()
     end
   end
 
-  local labelInput = mimita.gui.text_input({ id = "settings_bind_label", x = 740, y = 670, w = 640, h = 40,
+  local labelInput = mimita.gui.text_input({ id = "settings_bind_label", x = 860, y = 732, w = 770, h = 44,
     text = bindLabel, placeholder = "New button label" })
   if labelInput then
     bindLabel = tostring(labelInput.text or bindLabel)
   end
-  local cmdInput = mimita.gui.text_input({ id = "settings_bind_command", x = 740, y = 722, w = 640, h = 40,
+  local cmdInput = mimita.gui.text_input({ id = "settings_bind_command", x = 860, y = 788, w = 770, h = 44,
     text = bindCommand, placeholder = "Console command e.g. mapeditor 1" })
   if cmdInput then
     bindCommand = tostring(cmdInput.text or bindCommand)
   end
-  local addBtn = mimita.gui.button({ id = "settings_bind_add", x = 740, y = 776, w = 320, h = 44,
-    text = "ADD CUSTOM BIND" })
+  local addBtn = mimita.gui.button({ id = "settings_bind_add", x = 860, y = 844, w = 360, h = 48,
+    text = "ADD CUSTOM BIND", font_size = 0.20 })
   if addBtn and addBtn.clicked then
     local label = trim(bindLabel)
     local command = trim(bindCommand)
@@ -268,19 +270,19 @@ mimita.on_tick(function()
     end
   end
 
-  local updateBtn = mimita.gui.button({ id = "settings_update_open", x = 1080, y = 776, w = 300, h = 44,
-    text = "UPDATE & RESTART SETTINGS" })
+  local updateBtn = mimita.gui.button({ id = "settings_update_open", x = 1240, y = 844, w = 390, h = 48,
+    text = "UPDATE & RESTART", font_size = 0.20 })
   if updateBtn and updateBtn.clicked then
     local ok = mimita.update.request("open_ui")
     mimita.log.event("settings.updater.opened", { ok = ok == true })
     status = "Opened Luau Update & Restart Settings"
   end
 
-  mimita.gui.label({ id = "settings_status", x = 740, y = 838, w = 900, h = 34,
-    text = status, wrap = true, font_role = "small",
+  mimita.gui.label({ id = "settings_status", x = 860, y = 906, w = 770, h = 34,
+    text = status, wrap = true, font_role = "small", font_size = 0.20,
     text_color = { r = 0.86, g = 0.92, b = 0.8, a = 1.0 } })
-  mimita.gui.label({ id = "settings_hint", x = 280, y = 944, w = 1100, h = 34,
+  mimita.gui.label({ id = "settings_hint", x = 260, y = 958, w = 1380, h = 54,
     text = "Live-edit this app's Luau script to change layout, labels, colors, font sizes or bind actions without rebuilding C++. Tab/arrows/Enter navigate; Escape closes.",
-    wrap = true, font_role = "small",
+    wrap = true, font_role = "small", font_size = 0.18,
     text_color = { r = 0.68, g = 0.74, b = 0.84, a = 1.0 } })
 end)

@@ -1,0 +1,64 @@
+{
+  "schema_version": 1,
+  "kind": "agent_framebuffer_clip",
+  "created_utc": "2027-01-01T02:59:13.192319Z",
+  "run_id": "20270101_025207",
+  "step": "tdm_both_clients_view_b",
+  "client": "client-02",
+  "source": "client framebuffer PNG samples; not desktop capture",
+  "fps": 4.0,
+  "output": "C:\\mimita-v9\\docs\\evidence\\luau-tdm\\20270101-025207-two-client-remote.mp4",
+  "output_sha256": "f55b3837c8d18760c135648eb2b154ed84bfee6db6ed562d9da36057a41147ab",
+  "frames": [
+    {
+      "png": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_025207\\client-02\\screenshots\\tdm_both_clients_view_b-frame_00.png",
+      "sidecar": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_025207\\client-02\\screenshots\\tdm_both_clients_view_b-frame_00.json",
+      "png_sha256": "f136ee538b4bdc3b21d058a9d461448c68614f24f454983dd2b570b7a159cadd"
+    },
+    {
+      "png": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_025207\\client-02\\screenshots\\tdm_both_clients_view_b-frame_01.png",
+      "sidecar": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_025207\\client-02\\screenshots\\tdm_both_clients_view_b-frame_01.json",
+      "png_sha256": "c17c36d8f4c51086c0a0768d803bdfec0f8e6464ac7df992ebad5fa10b37d53f"
+    },
+    {
+      "png": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_025207\\client-02\\screenshots\\tdm_both_clients_view_b-frame_02.png",
+      "sidecar": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_025207\\client-02\\screenshots\\tdm_both_clients_view_b-frame_02.json",
+      "png_sha256": "fdc152d4268fd97b2fea0f078116340722f3248a465b69518f368816e9af2c59"
+    },
+    {
+      "png": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_025207\\client-02\\screenshots\\tdm_both_clients_view_b-frame_03.png",
+      "sidecar": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_025207\\client-02\\screenshots\\tdm_both_clients_view_b-frame_03.json",
+      "png_sha256": "078c3b7b88bce5f0c54e4b64873dd4c9e8efff1d206f06d4fdeaedab726dbf9a"
+    },
+    {
+      "png": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_025207\\client-02\\screenshots\\tdm_both_clients_view_b-frame_04.png",
+      "sidecar": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_025207\\client-02\\screenshots\\tdm_both_clients_view_b-frame_04.json",
+      "png_sha256": "5f7b711703dc28712d50161ab07c55409bb5a52f86d056b2ea46f5942883b3a5"
+    },
+    {
+      "png": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_025207\\client-02\\screenshots\\tdm_both_clients_view_b-frame_05.png",
+      "sidecar": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_025207\\client-02\\screenshots\\tdm_both_clients_view_b-frame_05.json",
+      "png_sha256": "0a0115906747b276da14982c1a204bcc533e7ae5e89c97c05f8c3a16db41413d"
+    },
+    {
+      "png": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_025207\\client-02\\screenshots\\tdm_both_clients_view_b-frame_06.png",
+      "sidecar": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_025207\\client-02\\screenshots\\tdm_both_clients_view_b-frame_06.json",
+      "png_sha256": "88440a021f1d6d22c1f284eb5e69961bf66210aaff9e5d2606f94a1daeed629b"
+    },
+    {
+      "png": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_025207\\client-02\\screenshots\\tdm_both_clients_view_b-frame_07.png",
+      "sidecar": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_025207\\client-02\\screenshots\\tdm_both_clients_view_b-frame_07.json",
+      "png_sha256": "91a711ee3496e1c9d4d86b784030808b9087650682402052bef9fab777775125"
+    },
+    {
+      "png": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_025207\\client-02\\screenshots\\tdm_both_clients_view_b-frame_08.png",
+      "sidecar": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_025207\\client-02\\screenshots\\tdm_both_clients_view_b-frame_08.json",
+      "png_sha256": "e2156783b7243562ba7ed3557626605edddda2b17fde3c3574169da831ad745b"
+    },
+    {
+      "png": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_025207\\client-02\\screenshots\\tdm_both_clients_view_b-frame_09.png",
+      "sidecar": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_025207\\client-02\\screenshots\\tdm_both_clients_view_b-frame_09.json",
+      "png_sha256": "57f6d3d2325050acfd97cc891f4fecdbbed8cede1fa41302ff65af218e31868a"
+    }
+  ]
+}

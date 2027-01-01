@@ -1,0 +1,34 @@
+{
+  "run": "20270101_014739",
+  "generation": 1784,
+  "clicks": [
+    {
+      "cursor": [
+        472.0,
+        333.0
+      ],
+      "object": "",
+      "chosen_action": "box_select",
+      "selection_count": 0
+    },
+    {
+      "event": "map-editor.pick",
+      "id": "pick_cone",
+      "distance": 6.493021488189697,
+      "cursor": [
+        515.0,
+        380.0
+      ],
+      "selection_count": 1
+    },
+    {
+      "cursor": [
+        515.0,
+        380.0
+      ],
+      "object": "pick_cone",
+      "chosen_action": "select_object",
+      "selection_count": 1
+    }
+  ]
+}

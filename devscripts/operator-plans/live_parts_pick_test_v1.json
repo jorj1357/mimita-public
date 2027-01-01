@@ -1,0 +1,10 @@
+{
+  "schema_version": 1,
+  "id": "live_parts_pick_test_v1",
+  "description": "Exact-shape picking: clear selection, click empty space inside the cone bounding box (miss), then click the visible cone surface (hit).",
+  "steps": [
+    {"id":"clear_selection","command":"mapeditor clear_selection","visible":true,"timeout_seconds":8},
+    {"id":"click_bbox_empty","command":"agent.mouse_click 472 333 left","visible":true,"screenshot_name":"after_bbox_empty_click","timeout_seconds":8},
+    {"id":"click_surface","command":"agent.mouse_click 515 380 left","expect":{"consumed":["map-editor.pick"]},"visible":true,"screenshot_name":"after_surface_click","timeout_seconds":8}
+  ]
+}

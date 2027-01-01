@@ -1,0 +1,77 @@
+{
+  "run_id": "20270101_073909",
+  "started_utc": "2027-01-01T07:45:06.895Z",
+  "finished_utc": "2027-01-01T07:46:21.949Z",
+  "verdict": "results_captured",
+  "server_commit": {
+    "wall_time": "2027-01-01T07:46:17.238Z",
+    "tick": 23495,
+    "fields": {
+      "blue_score": 30,
+      "disaster_id": "tdm",
+      "goal_value": 30,
+      "match_over": true,
+      "path": "scripts/tdm.luau",
+      "phase": "results",
+      "phase_timer_seconds": 15.0,
+      "red_score": 18,
+      "respawn_seconds": 0.009999999776482582,
+      "round": 5,
+      "script_id": "tdm-main",
+      "seed": 855,
+      "source_hash": "d406fe415da4677c365bb37b601db14d3a941d1273a8e9dbfc8953ec6545e979",
+      "team_assignment_count": 10,
+      "team_capacity": {
+        "blue": 5,
+        "red": 5
+      },
+      "time_limit_seconds": 60,
+      "winner_team": 1,
+      "world_id": "tdm-luau"
+    }
+  },
+  "pairs": [
+    {
+      "frame": 0,
+      "sent_utc": "2027-01-01T07:46:17.376Z",
+      "ready_utc": "2027-01-01T07:46:17.996Z",
+      "ready_in_s": 0.62,
+      "both": true
+    },
+    {
+      "frame": 1,
+      "sent_utc": "2027-01-01T07:46:18.149Z",
+      "ready_utc": "2027-01-01T07:46:18.785Z",
+      "ready_in_s": 0.64,
+      "both": true
+    },
+    {
+      "frame": 2,
+      "sent_utc": "2027-01-01T07:46:18.937Z",
+      "ready_utc": "2027-01-01T07:46:19.536Z",
+      "ready_in_s": 0.6,
+      "both": true
+    },
+    {
+      "frame": 3,
+      "sent_utc": "2027-01-01T07:46:19.691Z",
+      "ready_utc": "2027-01-01T07:46:20.321Z",
+      "ready_in_s": 0.63,
+      "both": true
+    },
+    {
+      "frame": 4,
+      "sent_utc": "2027-01-01T07:46:20.487Z",
+      "ready_utc": "2027-01-01T07:46:21.027Z",
+      "ready_in_s": 0.54,
+      "both": true
+    },
+    {
+      "frame": 5,
+      "sent_utc": "2027-01-01T07:46:21.178Z",
+      "ready_utc": "2027-01-01T07:46:21.798Z",
+      "ready_in_s": 0.62,
+      "both": true
+    }
+  ]
+}

@@ -865,6 +865,26 @@ def _recent_game_generations(root: Path) -> list[dict]:
     return result
 
 
+def _compile_task_total(progress: dict) -> int | None:
+    """Count planned compile tasks, excluding reused source units."""
+    pending = progress.get("pending")
+    compiled = progress.get("compiled")
+    if not isinstance(pending, int) or pending < 0:
+        return None
+    if not isinstance(compiled, int) or compiled < 0:
+        return None
+    return (compiled + pending + int(progress.get("failed") or 0)
+            + int(progress.get("cancelled") or 0))
+
+
+def _compile_overview_text(progress: dict) -> str:
+    total = _compile_task_total(progress)
+    if total is None:
+        return "CXX compile total unknown"
+    return (f"CXX {int(progress.get('compiled') or 0)}/{total} compiled"
+            f"    |    {int(progress.get('pending') or 0)} pending")
+
+
 def _game_dll_progress(checkout: str) -> tuple[str, str, dict]:
     """Read the root dev-loop's live whole-game DLL progress and identity."""
     if not checkout:
@@ -904,7 +924,7 @@ def _game_dll_progress(checkout: str) -> tuple[str, str, dict]:
                              if isinstance(state_data.get("game_build"), dict) else {})
         if (str(daemon_game_build.get("status") or "").lower() == "building"
                 or state_data.get("active_build_generation") is not None):
-            return ("Game DLL: BUILDING x progress unavailable",
+            return ("Game DLL: BUILDING · progress unavailable",
                     "Dev-loop reports an active build but progress.json is missing or invalid",
                     {"progress_age_s": progress_age_s,
                      "status": "unavailable",
@@ -952,7 +972,7 @@ def _game_dll_progress(checkout: str) -> tuple[str, str, dict]:
     if progress.get("no_op") or progress_status == "no_op":
         headline = "Game DLL: NO-OP x published generation reused"
     elif resolved_health == "STALE":
-        headline = "Game DLL: IDLE x stale progress record"
+        headline = "Game DLL: IDLE · stale progress record"
     elif scan_phase == "dependency_prepass":
         parsed_text = f"{scan_parsed}/{scan_total}" if scan_total else str(scan_parsed)
         headline = f"Game DLL: DEPENDENCY PREPASS {parsed_text}  x  {health}"
@@ -967,8 +987,9 @@ def _game_dll_progress(checkout: str) -> tuple[str, str, dict]:
         else:
             headline = f"Game DLL: MANIFEST {manifest_subphase_name}  x  {health}"
     elif active and phase == "COMPILE" and pending_compile_count is not None:
-        headline = (f"Game DLL: COMPILE x {compiled} compiled / "
-                    f"{pending_compile_count} compile tasks pending x {health}")
+        compile_total = _compile_task_total(progress)
+        headline = (f"Game DLL: COMPILE x {compiled}/{compile_total} compiled x "
+                    f"{pending_compile_count} pending x {health}")
     elif active and percent is not None:
         headline = f"Game DLL: {phase} {completed}/{source_count} ({percent}%)  x  {health}"
     else:
@@ -1459,7 +1480,7 @@ def _game_dll_queue_view(model: dict, progress: dict) -> tuple[str, str, str, fl
     age_text = (f"{float(progress_age):.0f}s" if isinstance(progress_age, (int, float))
                 else "unknown")
     if active:
-        job_title = f"BUILDING game-g{generation}.dll" if generation else "BUILDING game DLL x selecting generation"
+        job_title = f"BUILDING game-g{generation}.dll" if generation else "BUILDING game DLL · selecting generation"
         if scan_phase == "dependency_prepass":
             job_title += "  x  DEPENDENCY PREPASS"
         if health.startswith("NO PROGRESS"):
@@ -1469,13 +1490,13 @@ def _game_dll_queue_view(model: dict, progress: dict) -> tuple[str, str, str, fl
     elif queued:
         job_title = "QUEUED x edits coalesce into the next game DLL generation"
     elif not active and activity_health == "STALE" and progress_active:
-        job_title = f"INCOMPLETE x NOT RUNNING x last progress {age_text} ago"
+        job_title = f"INCOMPLETE · NOT RUNNING · last progress {age_text} ago"
     elif daemon_status == "failed" or progress_status == "failed":
         job_title = "LAST GAME DLL BUILD FAILED"
     elif progress_status in ("ok", "published", "success", "succeeded", "no_op") and (
             bool(progress.get("no_op")) or progress_status == "no_op" or
             (source_total > 0 and completed >= source_total)):
-        job_title = (f"PUBLISHED x game-g{generation}.dll x 100%"
+        job_title = (f"PUBLISHED · game-g{generation}.dll · 100%"
                      if generation else "PUBLISHED x game DLL x 100%")
         if progress.get("no_op") or progress_status == "no_op":
             job_title += " x NO-OP"
@@ -1513,17 +1534,18 @@ def _game_dll_queue_view(model: dict, progress: dict) -> tuple[str, str, str, fl
                           and pending_compile_count is not None)
     attempt_display = f"ATTEMPT {total_text}"
     if not active and activity_health == "STALE" and progress_active:
-        attempt_state = f"INCOMPLETE x NOT RUNNING x last progress {age_text} ago"
+        attempt_state = f"INCOMPLETE · NOT RUNNING · last progress {age_text} ago"
     else:
         attempt_state = "RUNNING" if active else "TOTAL"
-    timer = (f"G{generation}  x  {attempt_display}  x  {attempt_state}"
-             if generation else f"DLL build  x  {attempt_display}  x  {attempt_state}")
+    timer = (f"G{generation}  ·  {attempt_display}  ·  {attempt_state}"
+             if generation else f"DLL build  ·  {attempt_display}  ·  {attempt_state}")
     if active and isinstance(progress_age, (int, float)) and progress_age > 5:
         timer += f"\nSNAPSHOT STALE x last update {age_text} ago x clocks frozen"
+    compile_total = _compile_task_total(progress)
     timer += (f"\nATTEMPT ELAPSED {total_text} x PHASE ELAPSED {phase_text}"
-              f"\nCOMPILED {compiled} / "
-              f"{pending_compile_count if pending_compile_count is not None else 'unknown'} "
-              f"PENDING / REPORTED IN FLIGHT {progress.get('reported_in_flight_count', 0)}"
+              f"\nCOMPILED {compiled}/{compile_total if compile_total is not None else 'unknown'}"
+              f" x {pending_compile_count if pending_compile_count is not None else 'unknown'} PENDING"
+              f" / REPORTED IN FLIGHT {progress.get('reported_in_flight_count', 0)}"
               + (f" (CAPACITY {progress.get('reported_in_flight_capacity')})"
                  if isinstance(progress.get("reported_in_flight_capacity"), int)
                  else ""))
@@ -1556,7 +1578,7 @@ def _game_dll_queue_view(model: dict, progress: dict) -> tuple[str, str, str, fl
               f"RESULT {progress.get('request_result') or 'unknown'}")
     if progress.get("published_generation") is not None:
         timer += f"\nPUBLISHED GENERATION {progress.get('published_generation')}"
-    timer += (f"\nPHASE {phase} {phase_text} x COMPILED {compiled} / "
+    timer += (f"\nPHASE {phase} {phase_text} x COMPILED {compiled}/{compile_total} x "
               f"{pending_compile_count} LEFT TO COMPILE" if show_compile_count
               else f"\nPHASE {phase} {phase_text}")
     if active and phase == "COMPILE":
@@ -5152,8 +5174,10 @@ def run(status_provider: Callable[[], dict],
         elapsed_text = _format_duration(elapsed) if elapsed is not None else "unknown"
         phase_text = (_format_duration(phase_elapsed)
                       if phase_elapsed is not None else "unknown")
-        overview_phase.configure(
-            text=f"Elapsed {elapsed_text}    |    Phase {phase} ({phase_text})")
+        overview_text = f"Elapsed {elapsed_text}    |    Phase {phase} ({phase_text})"
+        if phase == "COMPILE" or status == "PUBLISHED":
+            overview_text += "\n" + _compile_overview_text(progress)
+        overview_phase.configure(text=overview_text)
         ratio = snapshot.get("ratio")
         if status == "PUBLISHED":
             ratio = 1.0

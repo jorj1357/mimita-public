@@ -1,0 +1,34 @@
+{
+  "schema_version": 1,
+  "kind": "agent_framebuffer_clip",
+  "created_utc": "2027-01-01T01:44:12.748804Z",
+  "run_id": "20270101_014154",
+  "step": "client_a_tool_wound",
+  "client": "client-01",
+  "source": "client framebuffer PNG samples; not desktop capture",
+  "fps": 4.0,
+  "output": "C:\\mimita-v9\\docs\\evidence\\playable-character\\20270101-014154-two-client-tool-a.mp4",
+  "output_sha256": "3e4e75d2d667a730e5a103a6d2c0ed71779e4980b26ef92915dae4ab8b2822ca",
+  "frames": [
+    {
+      "png": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_014154\\client-01\\screenshots\\client_a_tool_wound-frame_00.png",
+      "sidecar": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_014154\\client-01\\screenshots\\client_a_tool_wound-frame_00.json",
+      "png_sha256": "a8799f38d51b77bb06717cc195e6274a49a844ddc5d63084f09cb21d91ef3e89"
+    },
+    {
+      "png": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_014154\\client-01\\screenshots\\client_a_tool_wound-frame_01.png",
+      "sidecar": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_014154\\client-01\\screenshots\\client_a_tool_wound-frame_01.json",
+      "png_sha256": "3f7df27cf4a91adf3d59e39ab4bb0e579be4a288f0c6f9947405df4499db7c9a"
+    },
+    {
+      "png": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_014154\\client-01\\screenshots\\client_a_tool_wound-frame_02.png",
+      "sidecar": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_014154\\client-01\\screenshots\\client_a_tool_wound-frame_02.json",
+      "png_sha256": "f3d5913e35d385e6f218f85bc3f845c9500e2b065a879626dc39da54e2046f8f"
+    },
+    {
+      "png": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_014154\\client-01\\screenshots\\client_a_tool_wound-frame_03.png",
+      "sidecar": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_014154\\client-01\\screenshots\\client_a_tool_wound-frame_03.json",
+      "png_sha256": "92d866aaa6b5498adf9825e187a65bd77586d53a16c7b24da334bdc707ad762c"
+    }
+  ]
+}

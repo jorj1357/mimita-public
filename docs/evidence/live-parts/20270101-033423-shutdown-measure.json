@@ -1,0 +1,73 @@
+{
+  "run": "20270101_033423",
+  "generation": 1788,
+  "events": [
+    {
+      "wall_time": "2027-01-01T03:35:19.190Z",
+      "event": "editor.runtime.reset",
+      "authored_id": null,
+      "reason": "network-shutdown",
+      "project_id": null,
+      "runtime_body_id": null,
+      "position": null
+    },
+    {
+      "wall_time": "2027-01-01T03:35:22.772Z",
+      "event": "editor.runtime.reset",
+      "authored_id": null,
+      "reason": "listen-server-start",
+      "project_id": null,
+      "runtime_body_id": null,
+      "position": null
+    },
+    {
+      "wall_time": "2027-01-01T03:35:22.773Z",
+      "event": "map-editor.playtest.started",
+      "authored_id": null,
+      "reason": null,
+      "project_id": "operator_live_parts_shutdown_20270101a",
+      "runtime_body_id": null,
+      "position": null
+    },
+    {
+      "wall_time": "2027-01-01T03:35:22.814Z",
+      "event": "map-editor.authored.body.spawned",
+      "authored_id": "shutdown_part",
+      "reason": null,
+      "project_id": null,
+      "runtime_body_id": 2,
+      "position": [
+        40.0,
+        0.0,
+        10.0
+      ]
+    },
+    {
+      "wall_time": "2027-01-01T03:35:27.763Z",
+      "event": "editor.runtime.reset",
+      "authored_id": null,
+      "reason": "network-shutdown",
+      "project_id": null,
+      "runtime_body_id": null,
+      "position": null
+    },
+    {
+      "wall_time": "2027-01-01T03:35:27.778Z",
+      "event": "editor.runtime.reset",
+      "authored_id": null,
+      "reason": "listen-server-stop",
+      "project_id": null,
+      "runtime_body_id": null,
+      "position": null
+    },
+    {
+      "wall_time": "2027-01-01T03:35:27.795Z",
+      "event": "map-editor.returned",
+      "authored_id": null,
+      "reason": null,
+      "project_id": "operator_live_parts_shutdown_20270101a",
+      "runtime_body_id": null,
+      "position": null
+    }
+  ]
+}

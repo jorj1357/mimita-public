@@ -1,0 +1,4775 @@
+{
+  "schema_version": 1,
+  "kind": "agent_operator_report",
+  "updated_utc": "2027-01-01T05:17:03.591213Z",
+  "run_id": "20270101_050524",
+  "owner": "",
+  "status": "complete",
+  "current": {
+    "id": "",
+    "status": "complete"
+  },
+  "steps": [
+    {
+      "id": "menu_fixture_mainmenu",
+      "command": "mainmenu",
+      "client": "client-01",
+      "verdict": "evidenced",
+      "first_missing_stage": "",
+      "failure_reason": "",
+      "attempts": [
+        {
+          "attempt": 1,
+          "command_result": {
+            "ok": true,
+            "command": "mainmenu",
+            "seconds": 0.046,
+            "result": {
+              "request_id": "parallel-312b8cd0f3ac447a",
+              "queue_path": "C:\\mimita-v9\\.dev\\agent-command-20270101_050524-client-01.jsonl"
+            },
+            "request_id": "parallel-312b8cd0f3ac447a"
+          },
+          "packet_step": {
+            "id": "menu_fixture_mainmenu",
+            "command": "mainmenu",
+            "action": "mainmenu",
+            "correlation_id": "parallel-312b8cd0f3ac447a",
+            "required": [
+              "requested",
+              "delivered",
+              "consumed",
+              "visible"
+            ],
+            "stages": {
+              "requested": {
+                "status": "present",
+                "event_count": 1,
+                "evidence": [
+                  {
+                    "event": "dev-loop.command.delivered",
+                    "event_id": "GENERAL_869",
+                    "instance": "client-01",
+                    "tick": 0,
+                    "client_tick": null,
+                    "journal": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_050524\\client-01\\events.jsonl",
+                    "line": 5243,
+                    "fields": {
+                      "command": "mainmenu"
+                    }
+                  }
+                ]
+              },
+              "delivered": {
+                "status": "present",
+                "event_count": 1,
+                "evidence": [
+                  {
+                    "event": "terminal.command.resolved",
+                    "event_id": "GENERAL_871",
+                    "instance": "client-01",
+                    "tick": 1606,
+                    "client_tick": 1606,
+                    "journal": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_050524\\client-01\\events.jsonl",
+                    "line": 5245,
+                    "fields": {
+                      "command": "mainmenu"
+                    }
+                  }
+                ]
+              },
+              "consumed": {
+                "status": "present",
+                "event_count": 2,
+                "evidence": [
+                  {
+                    "event": "terminal.command.resolved",
+                    "event_id": "GENERAL_871",
+                    "instance": "client-01",
+                    "tick": 1606,
+                    "client_tick": 1606,
+                    "journal": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_050524\\client-01\\events.jsonl",
+                    "line": 5245,
+                    "fields": {
+                      "command": "mainmenu"
+                    }
+                  },
+                  {
+                    "event": "terminal.command.resolved",
+                    "event_id": "GENERAL_887",
+                    "instance": "client-01",
+                    "tick": 1606,
+                    "client_tick": 1606,
+                    "journal": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_050524\\client-01\\events.jsonl",
+                    "line": 5298,
+                    "fields": {
+                      "command": "agent.screenshot"
+                    }
+                  }
+                ]
+              },
+              "state_changed": {
+                "status": "unchecked",
+                "event_count": 0,
+                "evidence": []
+              },
+              "visible": {
+                "status": "present",
+                "event_count": 1,
+                "evidence": [
+                  {
+                    "event": "agent.screenshot.captured",
+                    "event_id": "",
+                    "instance": "client-01",
+                    "tick": 0,
+                    "client_tick": null,
+                    "journal": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_050524\\client-01\\events.jsonl",
+                    "line": 0,
+                    "fields": {}
+                  }
+                ]
+              },
+              "persisted": {
+                "status": "unchecked",
+                "event_count": 0,
+                "evidence": []
+              }
+            },
+            "first_missing_stage": "",
+            "verdict": "evidenced",
+            "failure_reason": "",
+            "visible_events": [
+              {
+                "event": "agent.screenshot.captured",
+                "event_id": "",
+                "instance": "client-01",
+                "tick": 0,
+                "client_tick": null,
+                "journal": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_050524\\client-01\\events.jsonl",
+                "line": 0,
+                "fields": {}
+              }
+            ]
+          },
+          "image": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_050524\\client-01\\screenshots\\menu_fixture_mainmenu-tdm_main_menu.png",
+          "images": [
+            "C:\\mimita-v9\\logs\\2027-01-01\\20270101_050524\\client-01\\screenshots\\menu_fixture_mainmenu-tdm_main_menu.png"
+          ],
+          "frames": [],
+          "wait": {
+            "met": true
+          }
+        }
+      ],
+      "image": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_050524\\client-01\\screenshots\\menu_fixture_mainmenu-tdm_main_menu.png",
+      "images": [
+        "C:\\mimita-v9\\logs\\2027-01-01\\20270101_050524\\client-01\\screenshots\\menu_fixture_mainmenu-tdm_main_menu.png"
+      ]
+    },
+    {
+      "id": "menu_scan_main",
+      "command": "agent.gui_scan",
+      "client": "client-01",
+      "verdict": "evidenced",
+      "first_missing_stage": "",
+      "failure_reason": "",
+      "attempts": [
+        {
+          "attempt": 1,
+          "command_result": {
+            "ok": true,
+            "command": "agent.gui_scan",
+            "seconds": 0.032,
+            "result": {
+              "request_id": "parallel-344b6dd53f0b4fae",
+              "queue_path": "C:\\mimita-v9\\.dev\\agent-command-20270101_050524-client-01.jsonl"
+            },
+            "request_id": "parallel-344b6dd53f0b4fae"
+          },
+          "packet_step": {
+            "id": "menu_scan_main",
+            "command": "agent.gui_scan",
+            "action": "agent.gui_scan",
+            "correlation_id": "parallel-344b6dd53f0b4fae",
+            "required": [
+              "requested",
+              "delivered",
+              "consumed",
+              "visible"
+            ],
+            "stages": {
+              "requested": {
+                "status": "present",
+                "event_count": 1,
+                "evidence": [
+                  {
+                    "event": "dev-loop.command.delivered",
+                    "event_id": "GENERAL_894",
+                    "instance": "client-01",
+                    "tick": 0,
+                    "client_tick": null,
+                    "journal": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_050524\\client-01\\events.jsonl",
+                    "line": 5324,
+                    "fields": {
+                      "command": "agent.gui_scan"
+                    }
+                  }
+                ]
+              },
+              "delivered": {
+                "status": "present",
+                "event_count": 1,
+                "evidence": [
+                  {
+                    "event": "terminal.command.resolved",
+                    "event_id": "GENERAL_896",
+                    "instance": "client-01",
+                    "tick": 1606,
+                    "client_tick": 1606,
+                    "journal": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_050524\\client-01\\events.jsonl",
+                    "line": 5326,
+                    "fields": {
+                      "command": "agent.gui_scan"
+                    }
+                  }
+                ]
+              },
+              "consumed": {
+                "status": "present",
+                "event_count": 1,
+                "evidence": [
+                  {
+                    "event": "agent.gui.scan",
+                    "event_id": "GUI_143",
+                    "instance": "client-01",
+                    "tick": 0,
+                    "client_tick": null,
+                    "journal": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_050524\\client-01\\events.jsonl",
+                    "line": 5327,
+                    "fields": {}
+                  }
+                ]
+              },
+              "state_changed": {
+                "status": "unchecked",
+                "event_count": 0,
+                "evidence": []
+              },
+              "visible": {
+                "status": "present",
+                "event_count": 1,
+                "evidence": [
+                  {
+                    "event": "agent.screenshot.captured",
+                    "event_id": "",
+                    "instance": "client-01",
+                    "tick": 0,
+                    "client_tick": null,
+                    "journal": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_050524\\client-01\\events.jsonl",
+                    "line": 0,
+                    "fields": {}
+                  }
+                ]
+              },
+              "persisted": {
+                "status": "unchecked",
+                "event_count": 0,
+                "evidence": []
+              }
+            },
+            "first_missing_stage": "",
+            "verdict": "evidenced",
+            "failure_reason": "",
+            "visible_events": [
+              {
+                "event": "agent.screenshot.captured",
+                "event_id": "",
+                "instance": "client-01",
+                "tick": 0,
+                "client_tick": null,
+                "journal": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_050524\\client-01\\events.jsonl",
+                "line": 0,
+                "fields": {}
+              }
+            ]
+          },
+          "image": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_050524\\client-01\\screenshots\\menu_scan_main-tdm_main_menu_scan.png",
+          "images": [
+            "C:\\mimita-v9\\logs\\2027-01-01\\20270101_050524\\client-01\\screenshots\\menu_scan_main-tdm_main_menu_scan.png"
+          ],
+          "frames": [],
+          "wait": {
+            "met": true
+          }
+        }
+      ],
+      "image": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_050524\\client-01\\screenshots\\menu_scan_main-tdm_main_menu_scan.png",
+      "images": [
+        "C:\\mimita-v9\\logs\\2027-01-01\\20270101_050524\\client-01\\screenshots\\menu_scan_main-tdm_main_menu_scan.png"
+      ]
+    },
+    {
+      "id": "menu_click_play",
+      "command": "agent.mouse_click 350 406 left",
+      "client": "client-01",
+      "verdict": "evidenced",
+      "first_missing_stage": "",
+      "failure_reason": "",
+      "attempts": [
+        {
+          "attempt": 1,
+          "command_result": {
+            "ok": true,
+            "command": "agent.mouse_click 350 406 left",
+            "seconds": 0.016,
+            "result": {
+              "request_id": "parallel-ae84ab1a6b6149ad",
+              "queue_path": "C:\\mimita-v9\\.dev\\agent-command-20270101_050524-client-01.jsonl"
+            },
+            "request_id": "parallel-ae84ab1a6b6149ad"
+          },
+          "packet_step": {
+            "id": "menu_click_play",
+            "command": "agent.mouse_click 350 406 left",
+            "action": "agent.mouse_click",
+            "correlation_id": "parallel-ae84ab1a6b6149ad",
+            "required": [
+              "requested",
+              "delivered",
+              "visible"
+            ],
+            "stages": {
+              "requested": {
+                "status": "present",
+                "event_count": 1,
+                "evidence": [
+                  {
+                    "event": "dev-loop.command.delivered",
+                    "event_id": "GENERAL_909",
+                    "instance": "client-01",
+                    "tick": 0,
+                    "client_tick": null,
+                    "journal": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_050524\\client-01\\events.jsonl",
+                    "line": 5418,
+                    "fields": {
+                      "command": "agent.mouse_click 350 406 left"
+                    }
+                  }
+                ]
+              },
+              "delivered": {
+                "status": "present",
+                "event_count": 1,
+                "evidence": [
+                  {
+                    "event": "input.normalized",
+                    "event_id": "AVATAR_855",
+                    "instance": "client-01",
+                    "tick": 0,
+                    "client_tick": null,
+                    "journal": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_050524\\client-01\\events.jsonl",
+                    "line": 5421,
+                    "fields": {}
+                  }
+                ]
+              },
+              "consumed": {
+                "status": "unchecked",
+                "event_count": 0,
+                "evidence": []
+              },
+              "state_changed": {
+                "status": "unchecked",
+                "event_count": 0,
+                "evidence": []
+              },
+              "visible": {
+                "status": "present",
+                "event_count": 1,
+                "evidence": [
+                  {
+                    "event": "agent.screenshot.captured",
+                    "event_id": "",
+                    "instance": "client-01",
+                    "tick": 0,
+                    "client_tick": null,
+                    "journal": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_050524\\client-01\\events.jsonl",
+                    "line": 0,
+                    "fields": {}
+                  }
+                ]
+              },
+              "persisted": {
+                "status": "unchecked",
+                "event_count": 0,
+                "evidence": []
+              }
+            },
+            "first_missing_stage": "",
+            "verdict": "evidenced",
+            "failure_reason": "",
+            "visible_events": [
+              {
+                "event": "agent.screenshot.captured",
+                "event_id": "",
+                "instance": "client-01",
+                "tick": 0,
+                "client_tick": null,
+                "journal": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_050524\\client-01\\events.jsonl",
+                "line": 0,
+                "fields": {}
+              }
+            ]
+          },
+          "image": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_050524\\client-01\\screenshots\\menu_click_play-tdm_play_menu.png",
+          "images": [
+            "C:\\mimita-v9\\logs\\2027-01-01\\20270101_050524\\client-01\\screenshots\\menu_click_play-tdm_play_menu.png"
+          ],
+          "frames": [
+            "C:\\mimita-v9\\logs\\2027-01-01\\20270101_050524\\client-01\\screenshots\\menu_click_play-frame_00.png",
+            "C:\\mimita-v9\\logs\\2027-01-01\\20270101_050524\\client-01\\screenshots\\menu_click_play-frame_01.png"
+          ],
+          "wait": {
+            "met": true
+          }
+        }
+      ],
+      "image": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_050524\\client-01\\screenshots\\menu_click_play-tdm_play_menu.png",
+      "images": [
+        "C:\\mimita-v9\\logs\\2027-01-01\\20270101_050524\\client-01\\screenshots\\menu_click_play-tdm_play_menu.png"
+      ]
+    },
+    {
+      "id": "menu_click_community",
+      "command": "agent.mouse_click 517 490 left",
+      "client": "client-01",
+      "verdict": "evidenced",
+      "first_missing_stage": "",
+      "failure_reason": "",
+      "attempts": [
+        {
+          "attempt": 1,
+          "command_result": {
+            "ok": true,
+            "command": "agent.mouse_click 517 490 left",
+            "seconds": 0.031,
+            "result": {
+              "request_id": "parallel-f58cd04129954c90",
+              "queue_path": "C:\\mimita-v9\\.dev\\agent-command-20270101_050524-client-01.jsonl"
+            },
+            "request_id": "parallel-f58cd04129954c90"
+          },
+          "packet_step": {
+            "id": "menu_click_community",
+            "command": "agent.mouse_click 517 490 left",
+            "action": "agent.mouse_click",
+            "correlation_id": "parallel-f58cd04129954c90",
+            "required": [
+              "requested",
+              "delivered",
+              "visible"
+            ],
+            "stages": {
+              "requested": {
+                "status": "present",
+                "event_count": 1,
+                "evidence": [
+                  {
+                    "event": "dev-loop.command.delivered",
+                    "event_id": "GENERAL_942",
+                    "instance": "client-01",
+                    "tick": 0,
+                    "client_tick": null,
+                    "journal": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_050524\\client-01\\events.jsonl",
+                    "line": 5538,
+                    "fields": {
+                      "command": "agent.mouse_click 517 490 left"
+                    }
+                  }
+                ]
+              },
+              "delivered": {
+                "status": "present",
+                "event_count": 1,
+                "evidence": [
+                  {
+                    "event": "input.normalized",
+                    "event_id": "AVATAR_859",
+                    "instance": "client-01",
+                    "tick": 0,
+                    "client_tick": null,
+                    "journal": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_050524\\client-01\\events.jsonl",
+                    "line": 5541,
+                    "fields": {}
+                  }
+                ]
+              },
+              "consumed": {
+                "status": "unchecked",
+                "event_count": 0,
+                "evidence": []
+              },
+              "state_changed": {
+                "status": "unchecked",
+                "event_count": 0,
+                "evidence": []
+              },
+              "visible": {
+                "status": "present",
+                "event_count": 1,
+                "evidence": [
+                  {
+                    "event": "agent.screenshot.captured",
+                    "event_id": "",
+                    "instance": "client-01",
+                    "tick": 0,
+                    "client_tick": null,
+                    "journal": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_050524\\client-01\\events.jsonl",
+                    "line": 0,
+                    "fields": {}
+                  }
+                ]
+              },
+              "persisted": {
+                "status": "unchecked",
+                "event_count": 0,
+                "evidence": []
+              }
+            },
+            "first_missing_stage": "",
+            "verdict": "evidenced",
+            "failure_reason": "",
+            "visible_events": [
+              {
+                "event": "agent.screenshot.captured",
+                "event_id": "",
+                "instance": "client-01",
+                "tick": 0,
+                "client_tick": null,
+                "journal": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_050524\\client-01\\events.jsonl",
+                "line": 0,
+                "fields": {}
+              }
+            ]
+          },
+          "image": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_050524\\client-01\\screenshots\\menu_click_community-tdm_community_menu.png",
+          "images": [
+            "C:\\mimita-v9\\logs\\2027-01-01\\20270101_050524\\client-01\\screenshots\\menu_click_community-tdm_community_menu.png"
+          ],
+          "frames": [
+            "C:\\mimita-v9\\logs\\2027-01-01\\20270101_050524\\client-01\\screenshots\\menu_click_community-frame_00.png",
+            "C:\\mimita-v9\\logs\\2027-01-01\\20270101_050524\\client-01\\screenshots\\menu_click_community-frame_01.png",
+            "C:\\mimita-v9\\logs\\2027-01-01\\20270101_050524\\client-01\\screenshots\\menu_click_community-frame_02.png"
+          ],
+          "wait": {
+            "met": true
+          }
+        }
+      ],
+      "image": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_050524\\client-01\\screenshots\\menu_click_community-tdm_community_menu.png",
+      "images": [
+        "C:\\mimita-v9\\logs\\2027-01-01\\20270101_050524\\client-01\\screenshots\\menu_click_community-tdm_community_menu.png"
+      ]
+    },
+    {
+      "id": "menu_open_category",
+      "command": "agent.mouse_click 811 270 left",
+      "client": "client-01",
+      "verdict": "evidenced",
+      "first_missing_stage": "",
+      "failure_reason": "",
+      "attempts": [
+        {
+          "attempt": 1,
+          "command_result": {
+            "ok": true,
+            "command": "agent.mouse_click 811 270 left",
+            "seconds": 0.016,
+            "result": {
+              "request_id": "parallel-9067bd4e1b2e45cc",
+              "queue_path": "C:\\mimita-v9\\.dev\\agent-command-20270101_050524-client-01.jsonl"
+            },
+            "request_id": "parallel-9067bd4e1b2e45cc"
+          },
+          "packet_step": {
+            "id": "menu_open_category",
+            "command": "agent.mouse_click 811 270 left",
+            "action": "agent.mouse_click",
+            "correlation_id": "parallel-9067bd4e1b2e45cc",
+            "required": [
+              "requested",
+              "delivered",
+              "visible"
+            ],
+            "stages": {
+              "requested": {
+                "status": "present",
+                "event_count": 1,
+                "evidence": [
+                  {
+                    "event": "dev-loop.command.delivered",
+                    "event_id": "GENERAL_981",
+                    "instance": "client-01",
+                    "tick": 0,
+                    "client_tick": null,
+                    "journal": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_050524\\client-01\\events.jsonl",
+                    "line": 5664,
+                    "fields": {
+                      "command": "agent.mouse_click 811 270 left"
+                    }
+                  }
+                ]
+              },
+              "delivered": {
+                "status": "present",
+                "event_count": 1,
+                "evidence": [
+                  {
+                    "event": "input.normalized",
+                    "event_id": "AVATAR_864",
+                    "instance": "client-01",
+                    "tick": 0,
+                    "client_tick": null,
+                    "journal": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_050524\\client-01\\events.jsonl",
+                    "line": 5667,
+                    "fields": {}
+                  }
+                ]
+              },
+              "consumed": {
+                "status": "unchecked",
+                "event_count": 0,
+                "evidence": []
+              },
+              "state_changed": {
+                "status": "unchecked",
+                "event_count": 0,
+                "evidence": []
+              },
+              "visible": {
+                "status": "present",
+                "event_count": 1,
+                "evidence": [
+                  {
+                    "event": "agent.screenshot.captured",
+                    "event_id": "",
+                    "instance": "client-01",
+                    "tick": 0,
+                    "client_tick": null,
+                    "journal": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_050524\\client-01\\events.jsonl",
+                    "line": 0,
+                    "fields": {}
+                  }
+                ]
+              },
+              "persisted": {
+                "status": "unchecked",
+                "event_count": 0,
+                "evidence": []
+              }
+            },
+            "first_missing_stage": "",
+            "verdict": "evidenced",
+            "failure_reason": "",
+            "visible_events": [
+              {
+                "event": "agent.screenshot.captured",
+                "event_id": "",
+                "instance": "client-01",
+                "tick": 0,
+                "client_tick": null,
+                "journal": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_050524\\client-01\\events.jsonl",
+                "line": 0,
+                "fields": {}
+              }
+            ]
+          },
+          "image": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_050524\\client-01\\screenshots\\menu_open_category-tdm_category_open.png",
+          "images": [
+            "C:\\mimita-v9\\logs\\2027-01-01\\20270101_050524\\client-01\\screenshots\\menu_open_category-tdm_category_open.png"
+          ],
+          "frames": [],
+          "wait": {
+            "met": true
+          }
+        }
+      ],
+      "image": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_050524\\client-01\\screenshots\\menu_open_category-tdm_category_open.png",
+      "images": [
+        "C:\\mimita-v9\\logs\\2027-01-01\\20270101_050524\\client-01\\screenshots\\menu_open_category-tdm_category_open.png"
+      ]
+    },
+    {
+      "id": "menu_select_competitive_plus",
+      "command": "agent.mouse_click 811 348 left",
+      "client": "client-01",
+      "verdict": "evidenced",
+      "first_missing_stage": "",
+      "failure_reason": "",
+      "attempts": [
+        {
+          "attempt": 1,
+          "command_result": {
+            "ok": true,
+            "command": "agent.mouse_click 811 348 left",
+            "seconds": 0.015,
+            "result": {
+              "request_id": "parallel-5321f55bc1de46a3",
+              "queue_path": "C:\\mimita-v9\\.dev\\agent-command-20270101_050524-client-01.jsonl"
+            },
+            "request_id": "parallel-5321f55bc1de46a3"
+          },
+          "packet_step": {
+            "id": "menu_select_competitive_plus",
+            "command": "agent.mouse_click 811 348 left",
+            "action": "agent.mouse_click",
+            "correlation_id": "parallel-5321f55bc1de46a3",
+            "required": [
+              "requested",
+              "delivered",
+              "consumed",
+              "visible"
+            ],
+            "stages": {
+              "requested": {
+                "status": "present",
+                "event_count": 1,
+                "evidence": [
+                  {
+                    "event": "dev-loop.command.delivered",
+                    "event_id": "GENERAL_996",
+                    "instance": "client-01",
+                    "tick": 0,
+                    "client_tick": null,
+                    "journal": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_050524\\client-01\\events.jsonl",
+                    "line": 5721,
+                    "fields": {
+                      "command": "agent.mouse_click 811 348 left"
+                    }
+                  }
+                ]
+              },
+              "delivered": {
+                "status": "present",
+                "event_count": 1,
+                "evidence": [
+                  {
+                    "event": "input.normalized",
+                    "event_id": "AVATAR_866",
+                    "instance": "client-01",
+                    "tick": 0,
+                    "client_tick": null,
+                    "journal": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_050524\\client-01\\events.jsonl",
+                    "line": 5724,
+                    "fields": {}
+                  }
+                ]
+              },
+              "consumed": {
+                "status": "present",
+                "event_count": 1,
+                "evidence": [
+                  {
+                    "event": "community.preset.selected",
+                    "event_id": "NETWORK_294",
+                    "instance": "client-01",
+                    "tick": 0,
+                    "client_tick": null,
+                    "journal": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_050524\\client-01\\events.jsonl",
+                    "line": 5729,
+                    "fields": {}
+                  }
+                ]
+              },
+              "state_changed": {
+                "status": "unchecked",
+                "event_count": 0,
+                "evidence": []
+              },
+              "visible": {
+                "status": "present",
+                "event_count": 1,
+                "evidence": [
+                  {
+                    "event": "agent.screenshot.captured",
+                    "event_id": "",
+                    "instance": "client-01",
+                    "tick": 0,
+                    "client_tick": null,
+                    "journal": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_050524\\client-01\\events.jsonl",
+                    "line": 0,
+                    "fields": {}
+                  }
+                ]
+              },
+              "persisted": {
+                "status": "unchecked",
+                "event_count": 0,
+                "evidence": []
+              }
+            },
+            "first_missing_stage": "",
+            "verdict": "evidenced",
+            "failure_reason": "",
+            "visible_events": [
+              {
+                "event": "agent.screenshot.captured",
+                "event_id": "",
+                "instance": "client-01",
+                "tick": 0,
+                "client_tick": null,
+                "journal": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_050524\\client-01\\events.jsonl",
+                "line": 0,
+                "fields": {}
+              }
+            ]
+          },
+          "image": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_050524\\client-01\\screenshots\\menu_select_competitive_plus-tdm_category_competitive_plus.png",
+          "images": [
+            "C:\\mimita-v9\\logs\\2027-01-01\\20270101_050524\\client-01\\screenshots\\menu_select_competitive_plus-tdm_category_competitive_plus.png"
+          ],
+          "frames": [],
+          "wait": {
+            "met": true
+          }
+        }
+      ],
+      "image": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_050524\\client-01\\screenshots\\menu_select_competitive_plus-tdm_category_competitive_plus.png",
+      "images": [
+        "C:\\mimita-v9\\logs\\2027-01-01\\20270101_050524\\client-01\\screenshots\\menu_select_competitive_plus-tdm_category_competitive_plus.png"
+      ]
+    },
+    {
+      "id": "menu_open_presets",
+      "command": "agent.mouse_click 811 316 left",
+      "client": "client-01",
+      "verdict": "evidenced",
+      "first_missing_stage": "",
+      "failure_reason": "",
+      "attempts": [
+        {
+          "attempt": 1,
+          "command_result": {
+            "ok": true,
+            "command": "agent.mouse_click 811 316 left",
+            "seconds": 0.015,
+            "result": {
+              "request_id": "parallel-f150c051ade34342",
+              "queue_path": "C:\\mimita-v9\\.dev\\agent-command-20270101_050524-client-01.jsonl"
+            },
+            "request_id": "parallel-f150c051ade34342"
+          },
+          "packet_step": {
+            "id": "menu_open_presets",
+            "command": "agent.mouse_click 811 316 left",
+            "action": "agent.mouse_click",
+            "correlation_id": "parallel-f150c051ade34342",
+            "required": [
+              "requested",
+              "delivered",
+              "visible"
+            ],
+            "stages": {
+              "requested": {
+                "status": "present",
+                "event_count": 1,
+                "evidence": [
+                  {
+                    "event": "dev-loop.command.delivered",
+                    "event_id": "GENERAL_1015",
+                    "instance": "client-01",
+                    "tick": 0,
+                    "client_tick": null,
+                    "journal": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_050524\\client-01\\events.jsonl",
+                    "line": 5791,
+                    "fields": {
+                      "command": "agent.mouse_click 811 316 left"
+                    }
+                  }
+                ]
+              },
+              "delivered": {
+                "status": "present",
+                "event_count": 1,
+                "evidence": [
+                  {
+                    "event": "input.normalized",
+                    "event_id": "AVATAR_868",
+                    "instance": "client-01",
+                    "tick": 0,
+                    "client_tick": null,
+                    "journal": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_050524\\client-01\\events.jsonl",
+                    "line": 5794,
+                    "fields": {}
+                  }
+                ]
+              },
+              "consumed": {
+                "status": "unchecked",
+                "event_count": 0,
+                "evidence": []
+              },
+              "state_changed": {
+                "status": "unchecked",
+                "event_count": 0,
+                "evidence": []
+              },
+              "visible": {
+                "status": "present",
+                "event_count": 1,
+                "evidence": [
+                  {
+                    "event": "agent.screenshot.captured",
+                    "event_id": "",
+                    "instance": "client-01",
+                    "tick": 0,
+                    "client_tick": null,
+                    "journal": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_050524\\client-01\\events.jsonl",
+                    "line": 0,
+                    "fields": {}
+                  }
+                ]
+              },
+              "persisted": {
+                "status": "unchecked",
+                "event_count": 0,
+                "evidence": []
+              }
+            },
+            "first_missing_stage": "",
+            "verdict": "evidenced",
+            "failure_reason": "",
+            "visible_events": [
+              {
+                "event": "agent.screenshot.captured",
+                "event_id": "",
+                "instance": "client-01",
+                "tick": 0,
+                "client_tick": null,
+                "journal": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_050524\\client-01\\events.jsonl",
+                "line": 0,
+                "fields": {}
+              }
+            ]
+          },
+          "image": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_050524\\client-01\\screenshots\\menu_open_presets-tdm_preset_open.png",
+          "images": [
+            "C:\\mimita-v9\\logs\\2027-01-01\\20270101_050524\\client-01\\screenshots\\menu_open_presets-tdm_preset_open.png"
+          ],
+          "frames": [],
+          "wait": {
+            "met": true
+          }
+        }
+      ],
+      "image": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_050524\\client-01\\screenshots\\menu_open_presets-tdm_preset_open.png",
+      "images": [
+        "C:\\mimita-v9\\logs\\2027-01-01\\20270101_050524\\client-01\\screenshots\\menu_open_presets-tdm_preset_open.png"
+      ]
+    },
+    {
+      "id": "menu_select_tdm_preset",
+      "command": "agent.mouse_click 811 445 left",
+      "client": "client-01",
+      "verdict": "evidenced",
+      "first_missing_stage": "",
+      "failure_reason": "",
+      "attempts": [
+        {
+          "attempt": 1,
+          "command_result": {
+            "ok": true,
+            "command": "agent.mouse_click 811 445 left",
+            "seconds": 0.016,
+            "result": {
+              "request_id": "parallel-0b8723381a9d4ff5",
+              "queue_path": "C:\\mimita-v9\\.dev\\agent-command-20270101_050524-client-01.jsonl"
+            },
+            "request_id": "parallel-0b8723381a9d4ff5"
+          },
+          "packet_step": {
+            "id": "menu_select_tdm_preset",
+            "command": "agent.mouse_click 811 445 left",
+            "action": "agent.mouse_click",
+            "correlation_id": "parallel-0b8723381a9d4ff5",
+            "required": [
+              "requested",
+              "delivered",
+              "consumed",
+              "visible"
+            ],
+            "stages": {
+              "requested": {
+                "status": "present",
+                "event_count": 1,
+                "evidence": [
+                  {
+                    "event": "dev-loop.command.delivered",
+                    "event_id": "GENERAL_1030",
+                    "instance": "client-01",
+                    "tick": 0,
+                    "client_tick": null,
+                    "journal": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_050524\\client-01\\events.jsonl",
+                    "line": 5850,
+                    "fields": {
+                      "command": "agent.mouse_click 811 445 left"
+                    }
+                  }
+                ]
+              },
+              "delivered": {
+                "status": "present",
+                "event_count": 1,
+                "evidence": [
+                  {
+                    "event": "input.normalized",
+                    "event_id": "AVATAR_870",
+                    "instance": "client-01",
+                    "tick": 0,
+                    "client_tick": null,
+                    "journal": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_050524\\client-01\\events.jsonl",
+                    "line": 5853,
+                    "fields": {}
+                  }
+                ]
+              },
+              "consumed": {
+                "status": "present",
+                "event_count": 1,
+                "evidence": [
+                  {
+                    "event": "community.preset.selected",
+                    "event_id": "NETWORK_295",
+                    "instance": "client-01",
+                    "tick": 0,
+                    "client_tick": null,
+                    "journal": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_050524\\client-01\\events.jsonl",
+                    "line": 5858,
+                    "fields": {}
+                  }
+                ]
+              },
+              "state_changed": {
+                "status": "unchecked",
+                "event_count": 0,
+                "evidence": []
+              },
+              "visible": {
+                "status": "present",
+                "event_count": 1,
+                "evidence": [
+                  {
+                    "event": "agent.screenshot.captured",
+                    "event_id": "",
+                    "instance": "client-01",
+                    "tick": 0,
+                    "client_tick": null,
+                    "journal": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_050524\\client-01\\events.jsonl",
+                    "line": 0,
+                    "fields": {}
+                  }
+                ]
+              },
+              "persisted": {
+                "status": "unchecked",
+                "event_count": 0,
+                "evidence": []
+              }
+            },
+            "first_missing_stage": "",
+            "verdict": "evidenced",
+            "failure_reason": "",
+            "visible_events": [
+              {
+                "event": "agent.screenshot.captured",
+                "event_id": "",
+                "instance": "client-01",
+                "tick": 0,
+                "client_tick": null,
+                "journal": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_050524\\client-01\\events.jsonl",
+                "line": 0,
+                "fields": {}
+              }
+            ]
+          },
+          "image": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_050524\\client-01\\screenshots\\menu_select_tdm_preset-tdm_preset_selected.png",
+          "images": [
+            "C:\\mimita-v9\\logs\\2027-01-01\\20270101_050524\\client-01\\screenshots\\menu_select_tdm_preset-tdm_preset_selected.png"
+          ],
+          "frames": [],
+          "wait": {
+            "met": true
+          }
+        }
+      ],
+      "image": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_050524\\client-01\\screenshots\\menu_select_tdm_preset-tdm_preset_selected.png",
+      "images": [
+        "C:\\mimita-v9\\logs\\2027-01-01\\20270101_050524\\client-01\\screenshots\\menu_select_tdm_preset-tdm_preset_selected.png"
+      ]
+    },
+    {
+      "id": "menu_launch_tdm_preset",
+      "command": "agent.mouse_click 752 412 left",
+      "client": "client-01",
+      "verdict": "evidenced",
+      "first_missing_stage": "",
+      "failure_reason": "",
+      "attempts": [
+        {
+          "attempt": 1,
+          "command_result": {
+            "ok": true,
+            "command": "agent.mouse_click 752 412 left",
+            "seconds": 0.016,
+            "result": {
+              "request_id": "parallel-0adcaee19b12407e",
+              "queue_path": "C:\\mimita-v9\\.dev\\agent-command-20270101_050524-client-01.jsonl"
+            },
+            "request_id": "parallel-0adcaee19b12407e"
+          },
+          "packet_step": {
+            "id": "menu_launch_tdm_preset",
+            "command": "agent.mouse_click 752 412 left",
+            "action": "agent.mouse_click",
+            "correlation_id": "parallel-0adcaee19b12407e",
+            "required": [
+              "requested",
+              "delivered",
+              "consumed",
+              "visible"
+            ],
+            "stages": {
+              "requested": {
+                "status": "present",
+                "event_count": 1,
+                "evidence": [
+                  {
+                    "event": "dev-loop.command.delivered",
+                    "event_id": "GENERAL_1049",
+                    "instance": "client-01",
+                    "tick": 0,
+                    "client_tick": null,
+                    "journal": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_050524\\client-01\\events.jsonl",
+                    "line": 5929,
+                    "fields": {
+                      "command": "agent.mouse_click 752 412 left"
+                    }
+                  }
+                ]
+              },
+              "delivered": {
+                "status": "present",
+                "event_count": 1,
+                "evidence": [
+                  {
+                    "event": "input.normalized",
+                    "event_id": "AVATAR_872",
+                    "instance": "client-01",
+                    "tick": 0,
+                    "client_tick": null,
+                    "journal": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_050524\\client-01\\events.jsonl",
+                    "line": 5932,
+                    "fields": {}
+                  }
+                ]
+              },
+              "consumed": {
+                "status": "present",
+                "event_count": 1,
+                "evidence": [
+                  {
+                    "event": "community.preset.launch_requested",
+                    "event_id": "NETWORK_296",
+                    "instance": "client-01",
+                    "tick": 3578,
+                    "client_tick": null,
+                    "journal": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_050524\\client-01\\events.jsonl",
+                    "line": 5936,
+                    "fields": {}
+                  }
+                ]
+              },
+              "state_changed": {
+                "status": "unchecked",
+                "event_count": 0,
+                "evidence": []
+              },
+              "visible": {
+                "status": "present",
+                "event_count": 1,
+                "evidence": [
+                  {
+                    "event": "agent.screenshot.captured",
+                    "event_id": "",
+                    "instance": "client-01",
+                    "tick": 420,
+                    "client_tick": null,
+                    "journal": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_050524\\client-01\\events.jsonl",
+                    "line": 0,
+                    "fields": {}
+                  }
+                ]
+              },
+              "persisted": {
+                "status": "unchecked",
+                "event_count": 0,
+                "evidence": []
+              }
+            },
+            "first_missing_stage": "",
+            "verdict": "evidenced",
+            "failure_reason": "",
+            "visible_events": [
+              {
+                "event": "agent.screenshot.captured",
+                "event_id": "",
+                "instance": "client-01",
+                "tick": 420,
+                "client_tick": null,
+                "journal": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_050524\\client-01\\events.jsonl",
+                "line": 0,
+                "fields": {}
+              }
+            ]
+          },
+          "image": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_050524\\client-01\\screenshots\\menu_launch_tdm_preset-tdm_preset_launch.png",
+          "images": [
+            "C:\\mimita-v9\\logs\\2027-01-01\\20270101_050524\\client-01\\screenshots\\menu_launch_tdm_preset-tdm_preset_launch.png"
+          ],
+          "frames": [
+            "C:\\mimita-v9\\logs\\2027-01-01\\20270101_050524\\client-01\\screenshots\\menu_launch_tdm_preset-frame_00.png",
+            "C:\\mimita-v9\\logs\\2027-01-01\\20270101_050524\\client-01\\screenshots\\menu_launch_tdm_preset-frame_01.png",
+            "C:\\mimita-v9\\logs\\2027-01-01\\20270101_050524\\client-01\\screenshots\\menu_launch_tdm_preset-frame_02.png",
+            "C:\\mimita-v9\\logs\\2027-01-01\\20270101_050524\\client-01\\screenshots\\menu_launch_tdm_preset-frame_03.png"
+          ],
+          "wait": {
+            "met": true
+          }
+        }
+      ],
+      "image": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_050524\\client-01\\screenshots\\menu_launch_tdm_preset-tdm_preset_launch.png",
+      "images": [
+        "C:\\mimita-v9\\logs\\2027-01-01\\20270101_050524\\client-01\\screenshots\\menu_launch_tdm_preset-tdm_preset_launch.png"
+      ]
+    },
+    {
+      "id": "menu_wait_hosted_tdm_active",
+      "command": "agent.input look 0 0",
+      "client": "client-01",
+      "verdict": "evidenced",
+      "first_missing_stage": "",
+      "failure_reason": "",
+      "attempts": [
+        {
+          "attempt": 1,
+          "command_result": {
+            "ok": true,
+            "command": "agent.input look 0 0",
+            "seconds": 0.015,
+            "result": {
+              "request_id": "parallel-5b09c540f6854a09",
+              "queue_path": "C:\\mimita-v9\\.dev\\agent-command-20270101_050524-client-01.jsonl"
+            },
+            "request_id": "parallel-5b09c540f6854a09"
+          },
+          "packet_step": {
+            "id": "menu_wait_hosted_tdm_active",
+            "command": "agent.input look 0 0",
+            "action": "agent.input",
+            "correlation_id": "parallel-5b09c540f6854a09",
+            "required": [
+              "requested",
+              "delivered",
+              "consumed",
+              "visible"
+            ],
+            "stages": {
+              "requested": {
+                "status": "present",
+                "event_count": 1,
+                "evidence": [
+                  {
+                    "event": "dev-loop.command.delivered",
+                    "event_id": "GENERAL_1185",
+                    "instance": "client-01",
+                    "tick": 0,
+                    "client_tick": null,
+                    "journal": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_050524\\client-01\\events.jsonl",
+                    "line": 6503,
+                    "fields": {
+                      "command": "agent.input look 0 0"
+                    }
+                  }
+                ]
+              },
+              "delivered": {
+                "status": "present",
+                "event_count": 1,
+                "evidence": [
+                  {
+                    "event": "input.normalized",
+                    "event_id": "AVATAR_890",
+                    "instance": "client-01",
+                    "tick": 0,
+                    "client_tick": null,
+                    "journal": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_050524\\client-01\\events.jsonl",
+                    "line": 6506,
+                    "fields": {}
+                  }
+                ]
+              },
+              "consumed": {
+                "status": "present",
+                "event_count": 1,
+                "evidence": [
+                  {
+                    "event": "network.mode.active",
+                    "event_id": "NETWORK_387",
+                    "instance": "client-01",
+                    "tick": 527,
+                    "client_tick": null,
+                    "journal": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_050524\\client-01\\events.jsonl",
+                    "line": 7420,
+                    "fields": {
+                      "phase": 2
+                    }
+                  }
+                ]
+              },
+              "state_changed": {
+                "status": "unchecked",
+                "event_count": 0,
+                "evidence": []
+              },
+              "visible": {
+                "status": "present",
+                "event_count": 1,
+                "evidence": [
+                  {
+                    "event": "agent.screenshot.captured",
+                    "event_id": "",
+                    "instance": "client-01",
+                    "tick": 1411,
+                    "client_tick": null,
+                    "journal": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_050524\\client-01\\events.jsonl",
+                    "line": 0,
+                    "fields": {}
+                  }
+                ]
+              },
+              "persisted": {
+                "status": "unchecked",
+                "event_count": 0,
+                "evidence": []
+              }
+            },
+            "first_missing_stage": "",
+            "verdict": "evidenced",
+            "failure_reason": "",
+            "visible_events": [
+              {
+                "event": "agent.screenshot.captured",
+                "event_id": "",
+                "instance": "client-01",
+                "tick": 1411,
+                "client_tick": null,
+                "journal": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_050524\\client-01\\events.jsonl",
+                "line": 0,
+                "fields": {}
+              }
+            ]
+          },
+          "image": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_050524\\client-01\\screenshots\\menu_wait_hosted_tdm_active-tdm_normal_menu_hosted_active.png",
+          "images": [
+            "C:\\mimita-v9\\logs\\2027-01-01\\20270101_050524\\client-01\\screenshots\\menu_wait_hosted_tdm_active-tdm_normal_menu_hosted_active.png"
+          ],
+          "frames": [],
+          "wait": {
+            "met": true
+          }
+        }
+      ],
+      "image": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_050524\\client-01\\screenshots\\menu_wait_hosted_tdm_active-tdm_normal_menu_hosted_active.png",
+      "images": [
+        "C:\\mimita-v9\\logs\\2027-01-01\\20270101_050524\\client-01\\screenshots\\menu_wait_hosted_tdm_active-tdm_normal_menu_hosted_active.png"
+      ]
+    },
+    {
+      "id": "tdm_two_client_hud_capture",
+      "command": "agent.input look 0 0",
+      "client": "client-01",
+      "verdict": "evidenced",
+      "first_missing_stage": "",
+      "failure_reason": "",
+      "attempts": [
+        {
+          "attempt": 1,
+          "command_result": {
+            "ok": true,
+            "command": "agent.input look 0 0",
+            "seconds": 0.016,
+            "result": {
+              "request_id": "parallel-8deecac9362746a0",
+              "queue_path": "C:\\mimita-v9\\.dev\\agent-command-20270101_050524-client-01.jsonl"
+            },
+            "request_id": "parallel-8deecac9362746a0"
+          },
+          "packet_step": {
+            "id": "tdm_two_client_hud_capture",
+            "command": "agent.input look 0 0",
+            "action": "agent.input",
+            "correlation_id": "parallel-8deecac9362746a0",
+            "required": [
+              "requested",
+              "delivered",
+              "visible"
+            ],
+            "stages": {
+              "requested": {
+                "status": "present",
+                "event_count": 1,
+                "evidence": [
+                  {
+                    "event": "dev-loop.command.delivered",
+                    "event_id": "GENERAL_2543",
+                    "instance": "client-01",
+                    "tick": 0,
+                    "client_tick": null,
+                    "journal": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_050524\\client-01\\events.jsonl",
+                    "line": 15033,
+                    "fields": {
+                      "command": "agent.input look 0 0"
+                    }
+                  }
+                ]
+              },
+              "delivered": {
+                "status": "present",
+                "event_count": 1,
+                "evidence": [
+                  {
+                    "event": "input.normalized",
+                    "event_id": "AVATAR_2533",
+                    "instance": "client-01",
+                    "tick": 0,
+                    "client_tick": null,
+                    "journal": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_050524\\client-01\\events.jsonl",
+                    "line": 15036,
+                    "fields": {}
+                  }
+                ]
+              },
+              "consumed": {
+                "status": "unchecked",
+                "event_count": 0,
+                "evidence": []
+              },
+              "state_changed": {
+                "status": "unchecked",
+                "event_count": 0,
+                "evidence": []
+              },
+              "visible": {
+                "status": "present",
+                "event_count": 2,
+                "evidence": [
+                  {
+                    "event": "agent.screenshot.captured",
+                    "event_id": "",
+                    "instance": "client-01",
+                    "tick": 11144,
+                    "client_tick": null,
+                    "journal": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_050524\\client-01\\events.jsonl",
+                    "line": 0,
+                    "fields": {}
+                  },
+                  {
+                    "event": "agent.screenshot.captured",
+                    "event_id": "",
+                    "instance": "client-02",
+                    "tick": 13533,
+                    "client_tick": null,
+                    "journal": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_050524\\client-02\\events.jsonl",
+                    "line": 0,
+                    "fields": {}
+                  }
+                ]
+              },
+              "persisted": {
+                "status": "unchecked",
+                "event_count": 0,
+                "evidence": []
+              }
+            },
+            "first_missing_stage": "",
+            "verdict": "evidenced",
+            "failure_reason": "",
+            "visible_events": [
+              {
+                "event": "agent.screenshot.captured",
+                "event_id": "",
+                "instance": "client-01",
+                "tick": 11144,
+                "client_tick": null,
+                "journal": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_050524\\client-01\\events.jsonl",
+                "line": 0,
+                "fields": {}
+              },
+              {
+                "event": "agent.screenshot.captured",
+                "event_id": "",
+                "instance": "client-02",
+                "tick": 13533,
+                "client_tick": null,
+                "journal": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_050524\\client-02\\events.jsonl",
+                "line": 0,
+                "fields": {}
+              }
+            ]
+          },
+          "image": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_050524\\client-01\\screenshots\\tdm_two_client_hud_capture-tdm_hud_active_both.png",
+          "images": [
+            "C:\\mimita-v9\\logs\\2027-01-01\\20270101_050524\\client-01\\screenshots\\tdm_two_client_hud_capture-tdm_hud_active_both.png",
+            "C:\\mimita-v9\\logs\\2027-01-01\\20270101_050524\\client-02\\screenshots\\tdm_two_client_hud_capture-tdm_hud_active_both.png"
+          ],
+          "frames": [
+            "C:\\mimita-v9\\logs\\2027-01-01\\20270101_050524\\client-01\\screenshots\\tdm_two_client_hud_capture-frame_00.png",
+            "C:\\mimita-v9\\logs\\2027-01-01\\20270101_050524\\client-02\\screenshots\\tdm_two_client_hud_capture-frame_00.png",
+            "C:\\mimita-v9\\logs\\2027-01-01\\20270101_050524\\client-01\\screenshots\\tdm_two_client_hud_capture-frame_01.png",
+            "C:\\mimita-v9\\logs\\2027-01-01\\20270101_050524\\client-02\\screenshots\\tdm_two_client_hud_capture-frame_01.png",
+            "C:\\mimita-v9\\logs\\2027-01-01\\20270101_050524\\client-01\\screenshots\\tdm_two_client_hud_capture-frame_02.png",
+            "C:\\mimita-v9\\logs\\2027-01-01\\20270101_050524\\client-02\\screenshots\\tdm_two_client_hud_capture-frame_02.png",
+            "C:\\mimita-v9\\logs\\2027-01-01\\20270101_050524\\client-01\\screenshots\\tdm_two_client_hud_capture-frame_03.png",
+            "C:\\mimita-v9\\logs\\2027-01-01\\20270101_050524\\client-02\\screenshots\\tdm_two_client_hud_capture-frame_03.png",
+            "C:\\mimita-v9\\logs\\2027-01-01\\20270101_050524\\client-01\\screenshots\\tdm_two_client_hud_capture-frame_04.png",
+            "C:\\mimita-v9\\logs\\2027-01-01\\20270101_050524\\client-02\\screenshots\\tdm_two_client_hud_capture-frame_04.png",
+            "C:\\mimita-v9\\logs\\2027-01-01\\20270101_050524\\client-01\\screenshots\\tdm_two_client_hud_capture-frame_05.png",
+            "C:\\mimita-v9\\logs\\2027-01-01\\20270101_050524\\client-02\\screenshots\\tdm_two_client_hud_capture-frame_05.png",
+            "C:\\mimita-v9\\logs\\2027-01-01\\20270101_050524\\client-02\\screenshots\\tdm_two_client_hud_capture-frame_06.png"
+          ],
+          "wait": {
+            "met": true
+          }
+        }
+      ],
+      "image": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_050524\\client-01\\screenshots\\tdm_two_client_hud_capture-tdm_hud_active_both.png",
+      "images": [
+        "C:\\mimita-v9\\logs\\2027-01-01\\20270101_050524\\client-01\\screenshots\\tdm_two_client_hud_capture-tdm_hud_active_both.png",
+        "C:\\mimita-v9\\logs\\2027-01-01\\20270101_050524\\client-02\\screenshots\\tdm_two_client_hud_capture-tdm_hud_active_both.png"
+      ]
+    },
+    {
+      "id": "tdm_scoreboard_open",
+      "command": "agent.input key TAB down",
+      "client": "client-01",
+      "verdict": "evidenced",
+      "first_missing_stage": "",
+      "failure_reason": "",
+      "attempts": [
+        {
+          "attempt": 1,
+          "command_result": {
+            "ok": true,
+            "command": "agent.input key TAB down",
+            "seconds": 0.016,
+            "result": {
+              "request_id": "parallel-953bd1f925694995",
+              "queue_path": "C:\\mimita-v9\\.dev\\agent-command-20270101_050524-client-01.jsonl"
+            },
+            "request_id": "parallel-953bd1f925694995"
+          },
+          "packet_step": {
+            "id": "tdm_scoreboard_open",
+            "command": "agent.input key TAB down",
+            "action": "agent.input",
+            "correlation_id": "parallel-953bd1f925694995",
+            "required": [
+              "requested",
+              "delivered",
+              "consumed",
+              "visible"
+            ],
+            "stages": {
+              "requested": {
+                "status": "present",
+                "event_count": 1,
+                "evidence": [
+                  {
+                    "event": "dev-loop.command.delivered",
+                    "event_id": "GENERAL_4250",
+                    "instance": "client-01",
+                    "tick": 0,
+                    "client_tick": null,
+                    "journal": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_050524\\client-01\\events.jsonl",
+                    "line": 21564,
+                    "fields": {
+                      "command": "agent.input key TAB down"
+                    }
+                  }
+                ]
+              },
+              "delivered": {
+                "status": "present",
+                "event_count": 1,
+                "evidence": [
+                  {
+                    "event": "input.normalized",
+                    "event_id": "AVATAR_5142",
+                    "instance": "client-01",
+                    "tick": 0,
+                    "client_tick": null,
+                    "journal": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_050524\\client-01\\events.jsonl",
+                    "line": 21567,
+                    "fields": {}
+                  }
+                ]
+              },
+              "consumed": {
+                "status": "present",
+                "event_count": 6,
+                "evidence": [
+                  {
+                    "event": "luau.script.event",
+                    "event_id": "WORLD_335",
+                    "instance": "client-01",
+                    "tick": 7766,
+                    "client_tick": null,
+                    "journal": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_050524\\client-01\\events.jsonl",
+                    "line": 21569,
+                    "fields": {
+                      "path": "scripts/tdm-client.luau"
+                    }
+                  },
+                  {
+                    "event": "luau.script.event",
+                    "event_id": "WORLD_336",
+                    "instance": "client-01",
+                    "tick": 7766,
+                    "client_tick": null,
+                    "journal": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_050524\\client-01\\events.jsonl",
+                    "line": 21570,
+                    "fields": {
+                      "path": "scripts/tdm-client.luau"
+                    }
+                  },
+                  {
+                    "event": "luau.script.event",
+                    "event_id": "WORLD_337",
+                    "instance": "client-01",
+                    "tick": 7804,
+                    "client_tick": null,
+                    "journal": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_050524\\client-01\\events.jsonl",
+                    "line": 21750,
+                    "fields": {
+                      "path": "scripts/tdm-client.luau"
+                    }
+                  },
+                  {
+                    "event": "luau.script.event",
+                    "event_id": "WORLD_338",
+                    "instance": "client-01",
+                    "tick": 7805,
+                    "client_tick": null,
+                    "journal": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_050524\\client-01\\events.jsonl",
+                    "line": 21755,
+                    "fields": {
+                      "path": "scripts/tdm-client.luau"
+                    }
+                  }
+                ]
+              },
+              "state_changed": {
+                "status": "unchecked",
+                "event_count": 0,
+                "evidence": []
+              },
+              "visible": {
+                "status": "present",
+                "event_count": 2,
+                "evidence": [
+                  {
+                    "event": "agent.screenshot.captured",
+                    "event_id": "",
+                    "instance": "client-01",
+                    "tick": 12823,
+                    "client_tick": null,
+                    "journal": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_050524\\client-01\\events.jsonl",
+                    "line": 0,
+                    "fields": {}
+                  },
+                  {
+                    "event": "agent.screenshot.captured",
+                    "event_id": "",
+                    "instance": "client-02",
+                    "tick": 15162,
+                    "client_tick": null,
+                    "journal": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_050524\\client-02\\events.jsonl",
+                    "line": 0,
+                    "fields": {}
+                  }
+                ]
+              },
+              "persisted": {
+                "status": "unchecked",
+                "event_count": 0,
+                "evidence": []
+              }
+            },
+            "first_missing_stage": "",
+            "verdict": "evidenced",
+            "failure_reason": "",
+            "visible_events": [
+              {
+                "event": "agent.screenshot.captured",
+                "event_id": "",
+                "instance": "client-01",
+                "tick": 12823,
+                "client_tick": null,
+                "journal": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_050524\\client-01\\events.jsonl",
+                "line": 0,
+                "fields": {}
+              },
+              {
+                "event": "agent.screenshot.captured",
+                "event_id": "",
+                "instance": "client-02",
+                "tick": 15162,
+                "client_tick": null,
+                "journal": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_050524\\client-02\\events.jsonl",
+                "line": 0,
+                "fields": {}
+              }
+            ]
+          },
+          "image": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_050524\\client-01\\screenshots\\tdm_scoreboard_open-tdm_scoreboard_open.png",
+          "images": [
+            "C:\\mimita-v9\\logs\\2027-01-01\\20270101_050524\\client-01\\screenshots\\tdm_scoreboard_open-tdm_scoreboard_open.png",
+            "C:\\mimita-v9\\logs\\2027-01-01\\20270101_050524\\client-02\\screenshots\\tdm_scoreboard_open-tdm_scoreboard_open.png"
+          ],
+          "frames": [
+            "C:\\mimita-v9\\logs\\2027-01-01\\20270101_050524\\client-01\\screenshots\\tdm_scoreboard_open-frame_00.png",
+            "C:\\mimita-v9\\logs\\2027-01-01\\20270101_050524\\client-02\\screenshots\\tdm_scoreboard_open-frame_00.png",
+            "C:\\mimita-v9\\logs\\2027-01-01\\20270101_050524\\client-01\\screenshots\\tdm_scoreboard_open-frame_01.png",
+            "C:\\mimita-v9\\logs\\2027-01-01\\20270101_050524\\client-02\\screenshots\\tdm_scoreboard_open-frame_01.png",
+            "C:\\mimita-v9\\logs\\2027-01-01\\20270101_050524\\client-01\\screenshots\\tdm_scoreboard_open-frame_02.png",
+            "C:\\mimita-v9\\logs\\2027-01-01\\20270101_050524\\client-02\\screenshots\\tdm_scoreboard_open-frame_02.png",
+            "C:\\mimita-v9\\logs\\2027-01-01\\20270101_050524\\client-01\\screenshots\\tdm_scoreboard_open-frame_03.png",
+            "C:\\mimita-v9\\logs\\2027-01-01\\20270101_050524\\client-02\\screenshots\\tdm_scoreboard_open-frame_03.png"
+          ],
+          "wait": {
+            "met": true
+          }
+        }
+      ],
+      "image": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_050524\\client-01\\screenshots\\tdm_scoreboard_open-tdm_scoreboard_open.png",
+      "images": [
+        "C:\\mimita-v9\\logs\\2027-01-01\\20270101_050524\\client-01\\screenshots\\tdm_scoreboard_open-tdm_scoreboard_open.png",
+        "C:\\mimita-v9\\logs\\2027-01-01\\20270101_050524\\client-02\\screenshots\\tdm_scoreboard_open-tdm_scoreboard_open.png"
+      ]
+    },
+    {
+      "id": "tdm_scoreboard_close",
+      "command": "agent.input key TAB up",
+      "client": "client-01",
+      "verdict": "evidenced",
+      "first_missing_stage": "",
+      "failure_reason": "",
+      "attempts": [
+        {
+          "attempt": 1,
+          "command_result": {
+            "ok": true,
+            "command": "agent.input key TAB up",
+            "seconds": 0.016,
+            "result": {
+              "request_id": "parallel-88f579b6ff574976",
+              "queue_path": "C:\\mimita-v9\\.dev\\agent-command-20270101_050524-client-01.jsonl"
+            },
+            "request_id": "parallel-88f579b6ff574976"
+          },
+          "packet_step": {
+            "id": "tdm_scoreboard_close",
+            "command": "agent.input key TAB up",
+            "action": "agent.input",
+            "correlation_id": "parallel-88f579b6ff574976",
+            "required": [
+              "requested",
+              "delivered",
+              "consumed",
+              "visible"
+            ],
+            "stages": {
+              "requested": {
+                "status": "present",
+                "event_count": 1,
+                "evidence": [
+                  {
+                    "event": "dev-loop.command.delivered",
+                    "event_id": "GENERAL_4687",
+                    "instance": "client-01",
+                    "tick": 0,
+                    "client_tick": null,
+                    "journal": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_050524\\client-01\\events.jsonl",
+                    "line": 24542,
+                    "fields": {
+                      "command": "agent.input key TAB up"
+                    }
+                  }
+                ]
+              },
+              "delivered": {
+                "status": "present",
+                "event_count": 1,
+                "evidence": [
+                  {
+                    "event": "input.normalized",
+                    "event_id": "AVATAR_5708",
+                    "instance": "client-01",
+                    "tick": 0,
+                    "client_tick": null,
+                    "journal": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_050524\\client-01\\events.jsonl",
+                    "line": 24545,
+                    "fields": {}
+                  }
+                ]
+              },
+              "consumed": {
+                "status": "present",
+                "event_count": 6,
+                "evidence": [
+                  {
+                    "event": "luau.script.event",
+                    "event_id": "WORLD_360",
+                    "instance": "client-01",
+                    "tick": 8495,
+                    "client_tick": null,
+                    "journal": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_050524\\client-01\\events.jsonl",
+                    "line": 24551,
+                    "fields": {
+                      "path": "scripts/tdm-client.luau"
+                    }
+                  },
+                  {
+                    "event": "luau.script.event",
+                    "event_id": "WORLD_361",
+                    "instance": "client-01",
+                    "tick": 8495,
+                    "client_tick": null,
+                    "journal": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_050524\\client-01\\events.jsonl",
+                    "line": 24552,
+                    "fields": {
+                      "path": "scripts/tdm-client.luau"
+                    }
+                  },
+                  {
+                    "event": "luau.script.event",
+                    "event_id": "WORLD_362",
+                    "instance": "client-01",
+                    "tick": 8506,
+                    "client_tick": null,
+                    "journal": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_050524\\client-01\\events.jsonl",
+                    "line": 24591,
+                    "fields": {
+                      "path": "scripts/tdm-client.luau"
+                    }
+                  },
+                  {
+                    "event": "luau.script.event",
+                    "event_id": "WORLD_363",
+                    "instance": "client-01",
+                    "tick": 8507,
+                    "client_tick": null,
+                    "journal": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_050524\\client-01\\events.jsonl",
+                    "line": 24597,
+                    "fields": {
+                      "path": "scripts/tdm-client.luau"
+                    }
+                  }
+                ]
+              },
+              "state_changed": {
+                "status": "unchecked",
+                "event_count": 0,
+                "evidence": []
+              },
+              "visible": {
+                "status": "present",
+                "event_count": 2,
+                "evidence": [
+                  {
+                    "event": "agent.screenshot.captured",
+                    "event_id": "",
+                    "instance": "client-01",
+                    "tick": 13741,
+                    "client_tick": null,
+                    "journal": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_050524\\client-01\\events.jsonl",
+                    "line": 0,
+                    "fields": {}
+                  },
+                  {
+                    "event": "agent.screenshot.captured",
+                    "event_id": "",
+                    "instance": "client-02",
+                    "tick": 16070,
+                    "client_tick": null,
+                    "journal": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_050524\\client-02\\events.jsonl",
+                    "line": 0,
+                    "fields": {}
+                  }
+                ]
+              },
+              "persisted": {
+                "status": "unchecked",
+                "event_count": 0,
+                "evidence": []
+              }
+            },
+            "first_missing_stage": "",
+            "verdict": "evidenced",
+            "failure_reason": "",
+            "visible_events": [
+              {
+                "event": "agent.screenshot.captured",
+                "event_id": "",
+                "instance": "client-01",
+                "tick": 13741,
+                "client_tick": null,
+                "journal": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_050524\\client-01\\events.jsonl",
+                "line": 0,
+                "fields": {}
+              },
+              {
+                "event": "agent.screenshot.captured",
+                "event_id": "",
+                "instance": "client-02",
+                "tick": 16070,
+                "client_tick": null,
+                "journal": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_050524\\client-02\\events.jsonl",
+                "line": 0,
+                "fields": {}
+              }
+            ]
+          },
+          "image": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_050524\\client-01\\screenshots\\tdm_scoreboard_close-tdm_scoreboard_closed.png",
+          "images": [
+            "C:\\mimita-v9\\logs\\2027-01-01\\20270101_050524\\client-01\\screenshots\\tdm_scoreboard_close-tdm_scoreboard_closed.png",
+            "C:\\mimita-v9\\logs\\2027-01-01\\20270101_050524\\client-02\\screenshots\\tdm_scoreboard_close-tdm_scoreboard_closed.png"
+          ],
+          "frames": [],
+          "wait": {
+            "met": true
+          }
+        }
+      ],
+      "image": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_050524\\client-01\\screenshots\\tdm_scoreboard_close-tdm_scoreboard_closed.png",
+      "images": [
+        "C:\\mimita-v9\\logs\\2027-01-01\\20270101_050524\\client-01\\screenshots\\tdm_scoreboard_close-tdm_scoreboard_closed.png",
+        "C:\\mimita-v9\\logs\\2027-01-01\\20270101_050524\\client-02\\screenshots\\tdm_scoreboard_close-tdm_scoreboard_closed.png"
+      ]
+    },
+    {
+      "id": "tdm_live_edit_capture",
+      "command": "agent.input look 0 0",
+      "client": "client-01",
+      "verdict": "evidenced",
+      "first_missing_stage": "",
+      "failure_reason": "",
+      "attempts": [
+        {
+          "attempt": 1,
+          "command_result": {
+            "ok": true,
+            "command": "agent.input look 0 0",
+            "seconds": 0.078,
+            "result": {
+              "request_id": "parallel-d162c27eb7e744c2",
+              "queue_path": "C:\\mimita-v9\\.dev\\agent-command-20270101_050524-client-01.jsonl"
+            },
+            "request_id": "parallel-d162c27eb7e744c2"
+          },
+          "packet_step": {
+            "id": "tdm_live_edit_capture",
+            "command": "agent.input look 0 0",
+            "action": "agent.input",
+            "correlation_id": "parallel-d162c27eb7e744c2",
+            "required": [
+              "requested",
+              "delivered",
+              "visible"
+            ],
+            "stages": {
+              "requested": {
+                "status": "present",
+                "event_count": 1,
+                "evidence": [
+                  {
+                    "event": "dev-loop.command.delivered",
+                    "event_id": "GENERAL_7596",
+                    "instance": "client-01",
+                    "tick": 0,
+                    "client_tick": null,
+                    "journal": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_050524\\client-01\\events.jsonl",
+                    "line": 44027,
+                    "fields": {
+                      "command": "agent.input look 0 0"
+                    }
+                  }
+                ]
+              },
+              "delivered": {
+                "status": "present",
+                "event_count": 1,
+                "evidence": [
+                  {
+                    "event": "input.normalized",
+                    "event_id": "AVATAR_9860",
+                    "instance": "client-01",
+                    "tick": 0,
+                    "client_tick": null,
+                    "journal": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_050524\\client-01\\events.jsonl",
+                    "line": 44030,
+                    "fields": {}
+                  }
+                ]
+              },
+              "consumed": {
+                "status": "unchecked",
+                "event_count": 0,
+                "evidence": []
+              },
+              "state_changed": {
+                "status": "unchecked",
+                "event_count": 0,
+                "evidence": []
+              },
+              "visible": {
+                "status": "present",
+                "event_count": 2,
+                "evidence": [
+                  {
+                    "event": "agent.screenshot.captured",
+                    "event_id": "",
+                    "instance": "client-01",
+                    "tick": 1250,
+                    "client_tick": null,
+                    "journal": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_050524\\client-01\\events.jsonl",
+                    "line": 0,
+                    "fields": {}
+                  },
+                  {
+                    "event": "agent.screenshot.captured",
+                    "event_id": "",
+                    "instance": "client-02",
+                    "tick": 605,
+                    "client_tick": null,
+                    "journal": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_050524\\client-02\\events.jsonl",
+                    "line": 0,
+                    "fields": {}
+                  }
+                ]
+              },
+              "persisted": {
+                "status": "unchecked",
+                "event_count": 0,
+                "evidence": []
+              }
+            },
+            "first_missing_stage": "",
+            "verdict": "evidenced",
+            "failure_reason": "",
+            "visible_events": [
+              {
+                "event": "agent.screenshot.captured",
+                "event_id": "",
+                "instance": "client-01",
+                "tick": 1250,
+                "client_tick": null,
+                "journal": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_050524\\client-01\\events.jsonl",
+                "line": 0,
+                "fields": {}
+              },
+              {
+                "event": "agent.screenshot.captured",
+                "event_id": "",
+                "instance": "client-02",
+                "tick": 605,
+                "client_tick": null,
+                "journal": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_050524\\client-02\\events.jsonl",
+                "line": 0,
+                "fields": {}
+              }
+            ]
+          },
+          "image": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_050524\\client-01\\screenshots\\tdm_live_edit_capture-tdm_live_edit_reloaded.png",
+          "images": [
+            "C:\\mimita-v9\\logs\\2027-01-01\\20270101_050524\\client-01\\screenshots\\tdm_live_edit_capture-tdm_live_edit_reloaded.png",
+            "C:\\mimita-v9\\logs\\2027-01-01\\20270101_050524\\client-02\\screenshots\\tdm_live_edit_capture-tdm_live_edit_reloaded.png"
+          ],
+          "frames": [
+            "C:\\mimita-v9\\logs\\2027-01-01\\20270101_050524\\client-01\\screenshots\\tdm_live_edit_capture-frame_00.png",
+            "C:\\mimita-v9\\logs\\2027-01-01\\20270101_050524\\client-02\\screenshots\\tdm_live_edit_capture-frame_00.png",
+            "C:\\mimita-v9\\logs\\2027-01-01\\20270101_050524\\client-01\\screenshots\\tdm_live_edit_capture-frame_01.png",
+            "C:\\mimita-v9\\logs\\2027-01-01\\20270101_050524\\client-02\\screenshots\\tdm_live_edit_capture-frame_01.png",
+            "C:\\mimita-v9\\logs\\2027-01-01\\20270101_050524\\client-01\\screenshots\\tdm_live_edit_capture-frame_02.png",
+            "C:\\mimita-v9\\logs\\2027-01-01\\20270101_050524\\client-02\\screenshots\\tdm_live_edit_capture-frame_02.png",
+            "C:\\mimita-v9\\logs\\2027-01-01\\20270101_050524\\client-01\\screenshots\\tdm_live_edit_capture-frame_03.png",
+            "C:\\mimita-v9\\logs\\2027-01-01\\20270101_050524\\client-02\\screenshots\\tdm_live_edit_capture-frame_03.png",
+            "C:\\mimita-v9\\logs\\2027-01-01\\20270101_050524\\client-01\\screenshots\\tdm_live_edit_capture-frame_04.png",
+            "C:\\mimita-v9\\logs\\2027-01-01\\20270101_050524\\client-02\\screenshots\\tdm_live_edit_capture-frame_04.png",
+            "C:\\mimita-v9\\logs\\2027-01-01\\20270101_050524\\client-01\\screenshots\\tdm_live_edit_capture-frame_05.png",
+            "C:\\mimita-v9\\logs\\2027-01-01\\20270101_050524\\client-02\\screenshots\\tdm_live_edit_capture-frame_05.png"
+          ],
+          "wait": {
+            "met": true
+          }
+        }
+      ],
+      "image": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_050524\\client-01\\screenshots\\tdm_live_edit_capture-tdm_live_edit_reloaded.png",
+      "images": [
+        "C:\\mimita-v9\\logs\\2027-01-01\\20270101_050524\\client-01\\screenshots\\tdm_live_edit_capture-tdm_live_edit_reloaded.png",
+        "C:\\mimita-v9\\logs\\2027-01-01\\20270101_050524\\client-02\\screenshots\\tdm_live_edit_capture-tdm_live_edit_reloaded.png"
+      ]
+    },
+    {
+      "id": "tdm_project_map_capture",
+      "command": "agent.input look 0 0",
+      "client": "client-01",
+      "verdict": "evidenced",
+      "first_missing_stage": "",
+      "failure_reason": "",
+      "attempts": [
+        {
+          "attempt": 1,
+          "command_result": {
+            "ok": true,
+            "command": "agent.input look 0 0",
+            "seconds": 0.016,
+            "result": {
+              "request_id": "parallel-cc8719f3fc1d4d6a",
+              "queue_path": "C:\\mimita-v9\\.dev\\agent-command-20270101_050524-client-01.jsonl"
+            },
+            "request_id": "parallel-cc8719f3fc1d4d6a"
+          },
+          "packet_step": {
+            "id": "tdm_project_map_capture",
+            "command": "agent.input look 0 0",
+            "action": "agent.input",
+            "correlation_id": "parallel-cc8719f3fc1d4d6a",
+            "required": [
+              "requested",
+              "delivered",
+              "visible"
+            ],
+            "stages": {
+              "requested": {
+                "status": "present",
+                "event_count": 1,
+                "evidence": [
+                  {
+                    "event": "dev-loop.command.delivered",
+                    "event_id": "GENERAL_16798",
+                    "instance": "client-01",
+                    "tick": 0,
+                    "client_tick": null,
+                    "journal": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_050524\\client-01\\events.jsonl",
+                    "line": 110869,
+                    "fields": {
+                      "command": "agent.input look 0 0"
+                    }
+                  }
+                ]
+              },
+              "delivered": {
+                "status": "present",
+                "event_count": 1,
+                "evidence": [
+                  {
+                    "event": "input.normalized",
+                    "event_id": "AVATAR_16099",
+                    "instance": "client-01",
+                    "tick": 0,
+                    "client_tick": null,
+                    "journal": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_050524\\client-01\\events.jsonl",
+                    "line": 110872,
+                    "fields": {}
+                  }
+                ]
+              },
+              "consumed": {
+                "status": "unchecked",
+                "event_count": 0,
+                "evidence": []
+              },
+              "state_changed": {
+                "status": "unchecked",
+                "event_count": 0,
+                "evidence": []
+              },
+              "visible": {
+                "status": "present",
+                "event_count": 2,
+                "evidence": [
+                  {
+                    "event": "agent.screenshot.captured",
+                    "event_id": "",
+                    "instance": "client-01",
+                    "tick": 9038,
+                    "client_tick": null,
+                    "journal": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_050524\\client-01\\events.jsonl",
+                    "line": 0,
+                    "fields": {}
+                  },
+                  {
+                    "event": "agent.screenshot.captured",
+                    "event_id": "",
+                    "instance": "client-02",
+                    "tick": 8995,
+                    "client_tick": null,
+                    "journal": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_050524\\client-02\\events.jsonl",
+                    "line": 0,
+                    "fields": {}
+                  }
+                ]
+              },
+              "persisted": {
+                "status": "unchecked",
+                "event_count": 0,
+                "evidence": []
+              }
+            },
+            "first_missing_stage": "",
+            "verdict": "evidenced",
+            "failure_reason": "",
+            "visible_events": [
+              {
+                "event": "agent.screenshot.captured",
+                "event_id": "",
+                "instance": "client-01",
+                "tick": 9038,
+                "client_tick": null,
+                "journal": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_050524\\client-01\\events.jsonl",
+                "line": 0,
+                "fields": {}
+              },
+              {
+                "event": "agent.screenshot.captured",
+                "event_id": "",
+                "instance": "client-02",
+                "tick": 8995,
+                "client_tick": null,
+                "journal": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_050524\\client-02\\events.jsonl",
+                "line": 0,
+                "fields": {}
+              }
+            ]
+          },
+          "image": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_050524\\client-01\\screenshots\\tdm_project_map_capture-tdm_project_map_active_both.png",
+          "images": [
+            "C:\\mimita-v9\\logs\\2027-01-01\\20270101_050524\\client-01\\screenshots\\tdm_project_map_capture-tdm_project_map_active_both.png",
+            "C:\\mimita-v9\\logs\\2027-01-01\\20270101_050524\\client-02\\screenshots\\tdm_project_map_capture-tdm_project_map_active_both.png"
+          ],
+          "frames": [
+            "C:\\mimita-v9\\logs\\2027-01-01\\20270101_050524\\client-01\\screenshots\\tdm_project_map_capture-frame_00.png",
+            "C:\\mimita-v9\\logs\\2027-01-01\\20270101_050524\\client-02\\screenshots\\tdm_project_map_capture-frame_00.png",
+            "C:\\mimita-v9\\logs\\2027-01-01\\20270101_050524\\client-01\\screenshots\\tdm_project_map_capture-frame_01.png",
+            "C:\\mimita-v9\\logs\\2027-01-01\\20270101_050524\\client-02\\screenshots\\tdm_project_map_capture-frame_01.png",
+            "C:\\mimita-v9\\logs\\2027-01-01\\20270101_050524\\client-01\\screenshots\\tdm_project_map_capture-frame_02.png",
+            "C:\\mimita-v9\\logs\\2027-01-01\\20270101_050524\\client-02\\screenshots\\tdm_project_map_capture-frame_02.png",
+            "C:\\mimita-v9\\logs\\2027-01-01\\20270101_050524\\client-01\\screenshots\\tdm_project_map_capture-frame_03.png",
+            "C:\\mimita-v9\\logs\\2027-01-01\\20270101_050524\\client-02\\screenshots\\tdm_project_map_capture-frame_03.png",
+            "C:\\mimita-v9\\logs\\2027-01-01\\20270101_050524\\client-01\\screenshots\\tdm_project_map_capture-frame_04.png",
+            "C:\\mimita-v9\\logs\\2027-01-01\\20270101_050524\\client-02\\screenshots\\tdm_project_map_capture-frame_04.png",
+            "C:\\mimita-v9\\logs\\2027-01-01\\20270101_050524\\client-01\\screenshots\\tdm_project_map_capture-frame_05.png",
+            "C:\\mimita-v9\\logs\\2027-01-01\\20270101_050524\\client-02\\screenshots\\tdm_project_map_capture-frame_05.png",
+            "C:\\mimita-v9\\logs\\2027-01-01\\20270101_050524\\client-01\\screenshots\\tdm_project_map_capture-frame_06.png",
+            "C:\\mimita-v9\\logs\\2027-01-01\\20270101_050524\\client-02\\screenshots\\tdm_project_map_capture-frame_06.png",
+            "C:\\mimita-v9\\logs\\2027-01-01\\20270101_050524\\client-01\\screenshots\\tdm_project_map_capture-frame_07.png",
+            "C:\\mimita-v9\\logs\\2027-01-01\\20270101_050524\\client-02\\screenshots\\tdm_project_map_capture-frame_07.png",
+            "C:\\mimita-v9\\logs\\2027-01-01\\20270101_050524\\client-01\\screenshots\\tdm_project_map_capture-frame_08.png",
+            "C:\\mimita-v9\\logs\\2027-01-01\\20270101_050524\\client-02\\screenshots\\tdm_project_map_capture-frame_08.png",
+            "C:\\mimita-v9\\logs\\2027-01-01\\20270101_050524\\client-01\\screenshots\\tdm_project_map_capture-frame_09.png",
+            "C:\\mimita-v9\\logs\\2027-01-01\\20270101_050524\\client-02\\screenshots\\tdm_project_map_capture-frame_09.png"
+          ],
+          "wait": {
+            "met": true
+          }
+        }
+      ],
+      "image": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_050524\\client-01\\screenshots\\tdm_project_map_capture-tdm_project_map_active_both.png",
+      "images": [
+        "C:\\mimita-v9\\logs\\2027-01-01\\20270101_050524\\client-01\\screenshots\\tdm_project_map_capture-tdm_project_map_active_both.png",
+        "C:\\mimita-v9\\logs\\2027-01-01\\20270101_050524\\client-02\\screenshots\\tdm_project_map_capture-tdm_project_map_active_both.png"
+      ]
+    },
+    {
+      "id": "tdm_project_scoreboard_open",
+      "command": "agent.input key TAB down",
+      "client": "client-01",
+      "verdict": "evidenced",
+      "first_missing_stage": "",
+      "failure_reason": "",
+      "attempts": [
+        {
+          "attempt": 1,
+          "command_result": {
+            "ok": true,
+            "command": "agent.input key TAB down",
+            "seconds": 0.016,
+            "result": {
+              "request_id": "parallel-df9f7018686c4c79",
+              "queue_path": "C:\\mimita-v9\\.dev\\agent-command-20270101_050524-client-01.jsonl"
+            },
+            "request_id": "parallel-df9f7018686c4c79"
+          },
+          "packet_step": {
+            "id": "tdm_project_scoreboard_open",
+            "command": "agent.input key TAB down",
+            "action": "agent.input",
+            "correlation_id": "parallel-df9f7018686c4c79",
+            "required": [
+              "requested",
+              "delivered",
+              "consumed",
+              "visible"
+            ],
+            "stages": {
+              "requested": {
+                "status": "present",
+                "event_count": 1,
+                "evidence": [
+                  {
+                    "event": "dev-loop.command.delivered",
+                    "event_id": "GENERAL_17784",
+                    "instance": "client-01",
+                    "tick": 0,
+                    "client_tick": null,
+                    "journal": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_050524\\client-01\\events.jsonl",
+                    "line": 118978,
+                    "fields": {
+                      "command": "agent.input key TAB down"
+                    }
+                  }
+                ]
+              },
+              "delivered": {
+                "status": "present",
+                "event_count": 1,
+                "evidence": [
+                  {
+                    "event": "input.normalized",
+                    "event_id": "AVATAR_16780",
+                    "instance": "client-01",
+                    "tick": 0,
+                    "client_tick": null,
+                    "journal": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_050524\\client-01\\events.jsonl",
+                    "line": 118981,
+                    "fields": {}
+                  }
+                ]
+              },
+              "consumed": {
+                "status": "present",
+                "event_count": 12,
+                "evidence": [
+                  {
+                    "event": "luau.script.event",
+                    "event_id": "WORLD_1874",
+                    "instance": "client-01",
+                    "tick": 36483,
+                    "client_tick": null,
+                    "journal": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_050524\\client-01\\events.jsonl",
+                    "line": 118983,
+                    "fields": {
+                      "path": "scripts/tdm-client.luau"
+                    }
+                  },
+                  {
+                    "event": "luau.script.event",
+                    "event_id": "WORLD_1875",
+                    "instance": "client-01",
+                    "tick": 36483,
+                    "client_tick": null,
+                    "journal": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_050524\\client-01\\events.jsonl",
+                    "line": 118984,
+                    "fields": {
+                      "path": "scripts/tdm-client.luau"
+                    }
+                  },
+                  {
+                    "event": "luau.script.event",
+                    "event_id": "WORLD_1876",
+                    "instance": "client-01",
+                    "tick": 36489,
+                    "client_tick": null,
+                    "journal": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_050524\\client-01\\events.jsonl",
+                    "line": 119047,
+                    "fields": {
+                      "path": "scripts/tdm-client.luau"
+                    }
+                  },
+                  {
+                    "event": "luau.script.event",
+                    "event_id": "WORLD_1877",
+                    "instance": "client-01",
+                    "tick": 36490,
+                    "client_tick": null,
+                    "journal": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_050524\\client-01\\events.jsonl",
+                    "line": 119082,
+                    "fields": {
+                      "path": "scripts/tdm-client.luau"
+                    }
+                  }
+                ]
+              },
+              "state_changed": {
+                "status": "unchecked",
+                "event_count": 0,
+                "evidence": []
+              },
+              "visible": {
+                "status": "present",
+                "event_count": 2,
+                "evidence": [
+                  {
+                    "event": "agent.screenshot.captured",
+                    "event_id": "",
+                    "instance": "client-01",
+                    "tick": 1131,
+                    "client_tick": null,
+                    "journal": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_050524\\client-01\\events.jsonl",
+                    "line": 0,
+                    "fields": {}
+                  },
+                  {
+                    "event": "agent.screenshot.captured",
+                    "event_id": "",
+                    "instance": "client-02",
+                    "tick": 1061,
+                    "client_tick": null,
+                    "journal": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_050524\\client-02\\events.jsonl",
+                    "line": 0,
+                    "fields": {}
+                  }
+                ]
+              },
+              "persisted": {
+                "status": "unchecked",
+                "event_count": 0,
+                "evidence": []
+              }
+            },
+            "first_missing_stage": "",
+            "verdict": "evidenced",
+            "failure_reason": "",
+            "visible_events": [
+              {
+                "event": "agent.screenshot.captured",
+                "event_id": "",
+                "instance": "client-01",
+                "tick": 1131,
+                "client_tick": null,
+                "journal": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_050524\\client-01\\events.jsonl",
+                "line": 0,
+                "fields": {}
+              },
+              {
+                "event": "agent.screenshot.captured",
+                "event_id": "",
+                "instance": "client-02",
+                "tick": 1061,
+                "client_tick": null,
+                "journal": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_050524\\client-02\\events.jsonl",
+                "line": 0,
+                "fields": {}
+              }
+            ]
+          },
+          "image": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_050524\\client-01\\screenshots\\tdm_project_scoreboard_open-tdm_project_scoreboard_open.png",
+          "images": [
+            "C:\\mimita-v9\\logs\\2027-01-01\\20270101_050524\\client-01\\screenshots\\tdm_project_scoreboard_open-tdm_project_scoreboard_open.png",
+            "C:\\mimita-v9\\logs\\2027-01-01\\20270101_050524\\client-02\\screenshots\\tdm_project_scoreboard_open-tdm_project_scoreboard_open.png"
+          ],
+          "frames": [
+            "C:\\mimita-v9\\logs\\2027-01-01\\20270101_050524\\client-01\\screenshots\\tdm_project_scoreboard_open-frame_00.png",
+            "C:\\mimita-v9\\logs\\2027-01-01\\20270101_050524\\client-02\\screenshots\\tdm_project_scoreboard_open-frame_00.png",
+            "C:\\mimita-v9\\logs\\2027-01-01\\20270101_050524\\client-01\\screenshots\\tdm_project_scoreboard_open-frame_01.png",
+            "C:\\mimita-v9\\logs\\2027-01-01\\20270101_050524\\client-02\\screenshots\\tdm_project_scoreboard_open-frame_01.png",
+            "C:\\mimita-v9\\logs\\2027-01-01\\20270101_050524\\client-01\\screenshots\\tdm_project_scoreboard_open-frame_02.png",
+            "C:\\mimita-v9\\logs\\2027-01-01\\20270101_050524\\client-02\\screenshots\\tdm_project_scoreboard_open-frame_02.png",
+            "C:\\mimita-v9\\logs\\2027-01-01\\20270101_050524\\client-01\\screenshots\\tdm_project_scoreboard_open-frame_03.png",
+            "C:\\mimita-v9\\logs\\2027-01-01\\20270101_050524\\client-02\\screenshots\\tdm_project_scoreboard_open-frame_03.png"
+          ],
+          "wait": {
+            "met": true
+          }
+        }
+      ],
+      "image": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_050524\\client-01\\screenshots\\tdm_project_scoreboard_open-tdm_project_scoreboard_open.png",
+      "images": [
+        "C:\\mimita-v9\\logs\\2027-01-01\\20270101_050524\\client-01\\screenshots\\tdm_project_scoreboard_open-tdm_project_scoreboard_open.png",
+        "C:\\mimita-v9\\logs\\2027-01-01\\20270101_050524\\client-02\\screenshots\\tdm_project_scoreboard_open-tdm_project_scoreboard_open.png"
+      ]
+    },
+    {
+      "id": "tdm_project_scoreboard_close",
+      "command": "agent.input key TAB up",
+      "client": "client-01",
+      "verdict": "evidenced",
+      "first_missing_stage": "",
+      "failure_reason": "",
+      "attempts": [
+        {
+          "attempt": 1,
+          "command_result": {
+            "ok": true,
+            "command": "agent.input key TAB up",
+            "seconds": 0.016,
+            "result": {
+              "request_id": "parallel-63cd2eebda194d2f",
+              "queue_path": "C:\\mimita-v9\\.dev\\agent-command-20270101_050524-client-01.jsonl"
+            },
+            "request_id": "parallel-63cd2eebda194d2f"
+          },
+          "packet_step": {
+            "id": "tdm_project_scoreboard_close",
+            "command": "agent.input key TAB up",
+            "action": "agent.input",
+            "correlation_id": "parallel-63cd2eebda194d2f",
+            "required": [
+              "requested",
+              "delivered",
+              "consumed",
+              "visible"
+            ],
+            "stages": {
+              "requested": {
+                "status": "present",
+                "event_count": 1,
+                "evidence": [
+                  {
+                    "event": "dev-loop.command.delivered",
+                    "event_id": "GENERAL_18508",
+                    "instance": "client-01",
+                    "tick": 0,
+                    "client_tick": null,
+                    "journal": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_050524\\client-01\\events.jsonl",
+                    "line": 125579,
+                    "fields": {
+                      "command": "agent.input key TAB up"
+                    }
+                  }
+                ]
+              },
+              "delivered": {
+                "status": "present",
+                "event_count": 1,
+                "evidence": [
+                  {
+                    "event": "input.normalized",
+                    "event_id": "AVATAR_17161",
+                    "instance": "client-01",
+                    "tick": 0,
+                    "client_tick": null,
+                    "journal": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_050524\\client-01\\events.jsonl",
+                    "line": 125582,
+                    "fields": {}
+                  }
+                ]
+              },
+              "consumed": {
+                "status": "present",
+                "event_count": 6,
+                "evidence": [
+                  {
+                    "event": "luau.script.event",
+                    "event_id": "WORLD_1984",
+                    "instance": "client-01",
+                    "tick": 37758,
+                    "client_tick": null,
+                    "journal": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_050524\\client-01\\events.jsonl",
+                    "line": 125587,
+                    "fields": {
+                      "path": "scripts/tdm-client.luau"
+                    }
+                  },
+                  {
+                    "event": "luau.script.event",
+                    "event_id": "WORLD_1985",
+                    "instance": "client-01",
+                    "tick": 37758,
+                    "client_tick": null,
+                    "journal": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_050524\\client-01\\events.jsonl",
+                    "line": 125588,
+                    "fields": {
+                      "path": "scripts/tdm-client.luau"
+                    }
+                  },
+                  {
+                    "event": "luau.script.event",
+                    "event_id": "WORLD_1986",
+                    "instance": "client-01",
+                    "tick": 37798,
+                    "client_tick": null,
+                    "journal": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_050524\\client-01\\events.jsonl",
+                    "line": 125713,
+                    "fields": {
+                      "path": "scripts/tdm-client.luau"
+                    }
+                  },
+                  {
+                    "event": "luau.script.event",
+                    "event_id": "WORLD_1991",
+                    "instance": "client-01",
+                    "tick": 37844,
+                    "client_tick": null,
+                    "journal": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_050524\\client-01\\events.jsonl",
+                    "line": 125960,
+                    "fields": {
+                      "path": "scripts/tdm-client.luau"
+                    }
+                  }
+                ]
+              },
+              "state_changed": {
+                "status": "unchecked",
+                "event_count": 0,
+                "evidence": []
+              },
+              "visible": {
+                "status": "present",
+                "event_count": 2,
+                "evidence": [
+                  {
+                    "event": "agent.screenshot.captured",
+                    "event_id": "",
+                    "instance": "client-01",
+                    "tick": 3309,
+                    "client_tick": null,
+                    "journal": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_050524\\client-01\\events.jsonl",
+                    "line": 0,
+                    "fields": {}
+                  },
+                  {
+                    "event": "agent.screenshot.captured",
+                    "event_id": "",
+                    "instance": "client-02",
+                    "tick": 3277,
+                    "client_tick": null,
+                    "journal": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_050524\\client-02\\events.jsonl",
+                    "line": 0,
+                    "fields": {}
+                  }
+                ]
+              },
+              "persisted": {
+                "status": "unchecked",
+                "event_count": 0,
+                "evidence": []
+              }
+            },
+            "first_missing_stage": "",
+            "verdict": "evidenced",
+            "failure_reason": "",
+            "visible_events": [
+              {
+                "event": "agent.screenshot.captured",
+                "event_id": "",
+                "instance": "client-01",
+                "tick": 3309,
+                "client_tick": null,
+                "journal": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_050524\\client-01\\events.jsonl",
+                "line": 0,
+                "fields": {}
+              },
+              {
+                "event": "agent.screenshot.captured",
+                "event_id": "",
+                "instance": "client-02",
+                "tick": 3277,
+                "client_tick": null,
+                "journal": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_050524\\client-02\\events.jsonl",
+                "line": 0,
+                "fields": {}
+              }
+            ]
+          },
+          "image": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_050524\\client-01\\screenshots\\tdm_project_scoreboard_close-tdm_project_scoreboard_closed.png",
+          "images": [
+            "C:\\mimita-v9\\logs\\2027-01-01\\20270101_050524\\client-01\\screenshots\\tdm_project_scoreboard_close-tdm_project_scoreboard_closed.png",
+            "C:\\mimita-v9\\logs\\2027-01-01\\20270101_050524\\client-02\\screenshots\\tdm_project_scoreboard_close-tdm_project_scoreboard_closed.png"
+          ],
+          "frames": [],
+          "wait": {
+            "met": true
+          }
+        }
+      ],
+      "image": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_050524\\client-01\\screenshots\\tdm_project_scoreboard_close-tdm_project_scoreboard_closed.png",
+      "images": [
+        "C:\\mimita-v9\\logs\\2027-01-01\\20270101_050524\\client-01\\screenshots\\tdm_project_scoreboard_close-tdm_project_scoreboard_closed.png",
+        "C:\\mimita-v9\\logs\\2027-01-01\\20270101_050524\\client-02\\screenshots\\tdm_project_scoreboard_close-tdm_project_scoreboard_closed.png"
+      ]
+    }
+  ],
+  "packet_summary": {
+    "step_count": 17,
+    "evidenced": 17,
+    "failed": 0,
+    "first_failure": null
+  },
+  "packet": {
+    "schema_version": 1,
+    "kind": "agent_evidence_packet",
+    "generated_utc": "2027-01-01T05:17:03.544888Z",
+    "run_id": "20270101_050524",
+    "run_dir": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_050524",
+    "run_status": "online",
+    "build": {
+      "game_generation": 1790,
+      "game_dll_sha256": "000b45fe0d600b8e06c1811513a33e5261e3a544ad02293b163ee28f19b59a20",
+      "executable_sha256": "d0284707dd94b823377769dcf112c5eb173de01b7491ebbfb2bc5f740dd4556c",
+      "build_id": "2026-12-31T07:40:12.041170Z:d0284707dd94b823377769dcf112c5eb173de01b7491ebbfb2bc5f740dd4556c"
+    },
+    "instances": [
+      {
+        "instance_id": "server-01",
+        "role": "server",
+        "pid": 22152,
+        "journal_path": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_050524\\server-01\\events.jsonl"
+      },
+      {
+        "instance_id": "client-01",
+        "role": "client",
+        "pid": 10036,
+        "journal_path": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_050524\\client-01\\events.jsonl"
+      },
+      {
+        "instance_id": "client-02",
+        "role": "client",
+        "pid": 20296,
+        "journal_path": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_050524\\client-02\\events.jsonl"
+      }
+    ],
+    "steps": [
+      {
+        "id": "menu_fixture_mainmenu",
+        "command": "mainmenu",
+        "action": "mainmenu",
+        "correlation_id": "parallel-312b8cd0f3ac447a",
+        "required": [
+          "requested",
+          "delivered",
+          "consumed",
+          "visible"
+        ],
+        "stages": {
+          "requested": {
+            "status": "present",
+            "event_count": 1,
+            "evidence": [
+              {
+                "event": "dev-loop.command.delivered",
+                "event_id": "GENERAL_869",
+                "instance": "client-01",
+                "tick": 0,
+                "client_tick": null,
+                "journal": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_050524\\client-01\\events-0020.jsonl",
+                "line": 5243,
+                "fields": {
+                  "command": "mainmenu"
+                }
+              }
+            ]
+          },
+          "delivered": {
+            "status": "present",
+            "event_count": 1,
+            "evidence": [
+              {
+                "event": "terminal.command.resolved",
+                "event_id": "GENERAL_871",
+                "instance": "client-01",
+                "tick": 1606,
+                "client_tick": 1606,
+                "journal": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_050524\\client-01\\events-0020.jsonl",
+                "line": 5245,
+                "fields": {
+                  "command": "mainmenu"
+                }
+              }
+            ]
+          },
+          "consumed": {
+            "status": "present",
+            "event_count": 2,
+            "evidence": [
+              {
+                "event": "terminal.command.resolved",
+                "event_id": "GENERAL_871",
+                "instance": "client-01",
+                "tick": 1606,
+                "client_tick": 1606,
+                "journal": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_050524\\client-01\\events-0020.jsonl",
+                "line": 5245,
+                "fields": {
+                  "command": "mainmenu"
+                }
+              },
+              {
+                "event": "terminal.command.resolved",
+                "event_id": "GENERAL_887",
+                "instance": "client-01",
+                "tick": 1606,
+                "client_tick": 1606,
+                "journal": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_050524\\client-01\\events-0020.jsonl",
+                "line": 5298,
+                "fields": {
+                  "command": "agent.screenshot"
+                }
+              }
+            ]
+          },
+          "state_changed": {
+            "status": "unchecked",
+            "event_count": 0,
+            "evidence": []
+          },
+          "visible": {
+            "status": "present",
+            "event_count": 1,
+            "evidence": [
+              {
+                "event": "agent.screenshot.captured",
+                "event_id": "",
+                "instance": "client-01",
+                "tick": 0,
+                "client_tick": null,
+                "journal": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_050524\\client-01\\events.jsonl",
+                "line": 0,
+                "fields": {}
+              }
+            ]
+          },
+          "persisted": {
+            "status": "unchecked",
+            "event_count": 0,
+            "evidence": []
+          }
+        },
+        "first_missing_stage": "",
+        "verdict": "evidenced",
+        "failure_reason": "",
+        "visible_events": [
+          {
+            "event": "agent.screenshot.captured",
+            "event_id": "",
+            "instance": "client-01",
+            "tick": 0,
+            "client_tick": null,
+            "journal": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_050524\\client-01\\events.jsonl",
+            "line": 0,
+            "fields": {}
+          }
+        ]
+      },
+      {
+        "id": "menu_scan_main",
+        "command": "agent.gui_scan",
+        "action": "agent.gui_scan",
+        "correlation_id": "parallel-344b6dd53f0b4fae",
+        "required": [
+          "requested",
+          "delivered",
+          "consumed",
+          "visible"
+        ],
+        "stages": {
+          "requested": {
+            "status": "present",
+            "event_count": 1,
+            "evidence": [
+              {
+                "event": "dev-loop.command.delivered",
+                "event_id": "GENERAL_894",
+                "instance": "client-01",
+                "tick": 0,
+                "client_tick": null,
+                "journal": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_050524\\client-01\\events-0020.jsonl",
+                "line": 5324,
+                "fields": {
+                  "command": "agent.gui_scan"
+                }
+              }
+            ]
+          },
+          "delivered": {
+            "status": "present",
+            "event_count": 1,
+            "evidence": [
+              {
+                "event": "terminal.command.resolved",
+                "event_id": "GENERAL_896",
+                "instance": "client-01",
+                "tick": 1606,
+                "client_tick": 1606,
+                "journal": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_050524\\client-01\\events-0020.jsonl",
+                "line": 5326,
+                "fields": {
+                  "command": "agent.gui_scan"
+                }
+              }
+            ]
+          },
+          "consumed": {
+            "status": "present",
+            "event_count": 1,
+            "evidence": [
+              {
+                "event": "agent.gui.scan",
+                "event_id": "GUI_143",
+                "instance": "client-01",
+                "tick": 0,
+                "client_tick": null,
+                "journal": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_050524\\client-01\\events-0020.jsonl",
+                "line": 5327,
+                "fields": {}
+              }
+            ]
+          },
+          "state_changed": {
+            "status": "unchecked",
+            "event_count": 0,
+            "evidence": []
+          },
+          "visible": {
+            "status": "present",
+            "event_count": 1,
+            "evidence": [
+              {
+                "event": "agent.screenshot.captured",
+                "event_id": "",
+                "instance": "client-01",
+                "tick": 0,
+                "client_tick": null,
+                "journal": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_050524\\client-01\\events.jsonl",
+                "line": 0,
+                "fields": {}
+              }
+            ]
+          },
+          "persisted": {
+            "status": "unchecked",
+            "event_count": 0,
+            "evidence": []
+          }
+        },
+        "first_missing_stage": "",
+        "verdict": "evidenced",
+        "failure_reason": "",
+        "visible_events": [
+          {
+            "event": "agent.screenshot.captured",
+            "event_id": "",
+            "instance": "client-01",
+            "tick": 0,
+            "client_tick": null,
+            "journal": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_050524\\client-01\\events.jsonl",
+            "line": 0,
+            "fields": {}
+          }
+        ]
+      },
+      {
+        "id": "menu_click_play",
+        "command": "agent.mouse_click 350 406 left",
+        "action": "agent.mouse_click",
+        "correlation_id": "parallel-ae84ab1a6b6149ad",
+        "required": [
+          "requested",
+          "delivered",
+          "visible"
+        ],
+        "stages": {
+          "requested": {
+            "status": "present",
+            "event_count": 1,
+            "evidence": [
+              {
+                "event": "dev-loop.command.delivered",
+                "event_id": "GENERAL_909",
+                "instance": "client-01",
+                "tick": 0,
+                "client_tick": null,
+                "journal": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_050524\\client-01\\events-0020.jsonl",
+                "line": 5418,
+                "fields": {
+                  "command": "agent.mouse_click 350 406 left"
+                }
+              }
+            ]
+          },
+          "delivered": {
+            "status": "present",
+            "event_count": 1,
+            "evidence": [
+              {
+                "event": "input.normalized",
+                "event_id": "AVATAR_855",
+                "instance": "client-01",
+                "tick": 0,
+                "client_tick": null,
+                "journal": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_050524\\client-01\\events-0020.jsonl",
+                "line": 5421,
+                "fields": {}
+              }
+            ]
+          },
+          "consumed": {
+            "status": "unchecked",
+            "event_count": 0,
+            "evidence": []
+          },
+          "state_changed": {
+            "status": "unchecked",
+            "event_count": 0,
+            "evidence": []
+          },
+          "visible": {
+            "status": "present",
+            "event_count": 1,
+            "evidence": [
+              {
+                "event": "agent.screenshot.captured",
+                "event_id": "",
+                "instance": "client-01",
+                "tick": 0,
+                "client_tick": null,
+                "journal": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_050524\\client-01\\events.jsonl",
+                "line": 0,
+                "fields": {}
+              }
+            ]
+          },
+          "persisted": {
+            "status": "unchecked",
+            "event_count": 0,
+            "evidence": []
+          }
+        },
+        "first_missing_stage": "",
+        "verdict": "evidenced",
+        "failure_reason": "",
+        "visible_events": [
+          {
+            "event": "agent.screenshot.captured",
+            "event_id": "",
+            "instance": "client-01",
+            "tick": 0,
+            "client_tick": null,
+            "journal": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_050524\\client-01\\events.jsonl",
+            "line": 0,
+            "fields": {}
+          }
+        ]
+      },
+      {
+        "id": "menu_click_community",
+        "command": "agent.mouse_click 517 490 left",
+        "action": "agent.mouse_click",
+        "correlation_id": "parallel-f58cd04129954c90",
+        "required": [
+          "requested",
+          "delivered",
+          "visible"
+        ],
+        "stages": {
+          "requested": {
+            "status": "present",
+            "event_count": 1,
+            "evidence": [
+              {
+                "event": "dev-loop.command.delivered",
+                "event_id": "GENERAL_942",
+                "instance": "client-01",
+                "tick": 0,
+                "client_tick": null,
+                "journal": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_050524\\client-01\\events-0020.jsonl",
+                "line": 5538,
+                "fields": {
+                  "command": "agent.mouse_click 517 490 left"
+                }
+              }
+            ]
+          },
+          "delivered": {
+            "status": "present",
+            "event_count": 1,
+            "evidence": [
+              {
+                "event": "input.normalized",
+                "event_id": "AVATAR_859",
+                "instance": "client-01",
+                "tick": 0,
+                "client_tick": null,
+                "journal": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_050524\\client-01\\events-0020.jsonl",
+                "line": 5541,
+                "fields": {}
+              }
+            ]
+          },
+          "consumed": {
+            "status": "unchecked",
+            "event_count": 0,
+            "evidence": []
+          },
+          "state_changed": {
+            "status": "unchecked",
+            "event_count": 0,
+            "evidence": []
+          },
+          "visible": {
+            "status": "present",
+            "event_count": 1,
+            "evidence": [
+              {
+                "event": "agent.screenshot.captured",
+                "event_id": "",
+                "instance": "client-01",
+                "tick": 0,
+                "client_tick": null,
+                "journal": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_050524\\client-01\\events.jsonl",
+                "line": 0,
+                "fields": {}
+              }
+            ]
+          },
+          "persisted": {
+            "status": "unchecked",
+            "event_count": 0,
+            "evidence": []
+          }
+        },
+        "first_missing_stage": "",
+        "verdict": "evidenced",
+        "failure_reason": "",
+        "visible_events": [
+          {
+            "event": "agent.screenshot.captured",
+            "event_id": "",
+            "instance": "client-01",
+            "tick": 0,
+            "client_tick": null,
+            "journal": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_050524\\client-01\\events.jsonl",
+            "line": 0,
+            "fields": {}
+          }
+        ]
+      },
+      {
+        "id": "menu_open_category",
+        "command": "agent.mouse_click 811 270 left",
+        "action": "agent.mouse_click",
+        "correlation_id": "parallel-9067bd4e1b2e45cc",
+        "required": [
+          "requested",
+          "delivered",
+          "visible"
+        ],
+        "stages": {
+          "requested": {
+            "status": "present",
+            "event_count": 1,
+            "evidence": [
+              {
+                "event": "dev-loop.command.delivered",
+                "event_id": "GENERAL_981",
+                "instance": "client-01",
+                "tick": 0,
+                "client_tick": null,
+                "journal": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_050524\\client-01\\events-0020.jsonl",
+                "line": 5664,
+                "fields": {
+                  "command": "agent.mouse_click 811 270 left"
+                }
+              }
+            ]
+          },
+          "delivered": {
+            "status": "present",
+            "event_count": 1,
+            "evidence": [
+              {
+                "event": "input.normalized",
+                "event_id": "AVATAR_864",
+                "instance": "client-01",
+                "tick": 0,
+                "client_tick": null,
+                "journal": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_050524\\client-01\\events-0020.jsonl",
+                "line": 5667,
+                "fields": {}
+              }
+            ]
+          },
+          "consumed": {
+            "status": "unchecked",
+            "event_count": 0,
+            "evidence": []
+          },
+          "state_changed": {
+            "status": "unchecked",
+            "event_count": 0,
+            "evidence": []
+          },
+          "visible": {
+            "status": "present",
+            "event_count": 1,
+            "evidence": [
+              {
+                "event": "agent.screenshot.captured",
+                "event_id": "",
+                "instance": "client-01",
+                "tick": 0,
+                "client_tick": null,
+                "journal": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_050524\\client-01\\events.jsonl",
+                "line": 0,
+                "fields": {}
+              }
+            ]
+          },
+          "persisted": {
+            "status": "unchecked",
+            "event_count": 0,
+            "evidence": []
+          }
+        },
+        "first_missing_stage": "",
+        "verdict": "evidenced",
+        "failure_reason": "",
+        "visible_events": [
+          {
+            "event": "agent.screenshot.captured",
+            "event_id": "",
+            "instance": "client-01",
+            "tick": 0,
+            "client_tick": null,
+            "journal": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_050524\\client-01\\events.jsonl",
+            "line": 0,
+            "fields": {}
+          }
+        ]
+      },
+      {
+        "id": "menu_select_competitive_plus",
+        "command": "agent.mouse_click 811 348 left",
+        "action": "agent.mouse_click",
+        "correlation_id": "parallel-5321f55bc1de46a3",
+        "required": [
+          "requested",
+          "delivered",
+          "consumed",
+          "visible"
+        ],
+        "stages": {
+          "requested": {
+            "status": "present",
+            "event_count": 1,
+            "evidence": [
+              {
+                "event": "dev-loop.command.delivered",
+                "event_id": "GENERAL_996",
+                "instance": "client-01",
+                "tick": 0,
+                "client_tick": null,
+                "journal": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_050524\\client-01\\events-0020.jsonl",
+                "line": 5721,
+                "fields": {
+                  "command": "agent.mouse_click 811 348 left"
+                }
+              }
+            ]
+          },
+          "delivered": {
+            "status": "present",
+            "event_count": 1,
+            "evidence": [
+              {
+                "event": "input.normalized",
+                "event_id": "AVATAR_866",
+                "instance": "client-01",
+                "tick": 0,
+                "client_tick": null,
+                "journal": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_050524\\client-01\\events-0020.jsonl",
+                "line": 5724,
+                "fields": {}
+              }
+            ]
+          },
+          "consumed": {
+            "status": "present",
+            "event_count": 1,
+            "evidence": [
+              {
+                "event": "community.preset.selected",
+                "event_id": "NETWORK_294",
+                "instance": "client-01",
+                "tick": 0,
+                "client_tick": null,
+                "journal": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_050524\\client-01\\events-0020.jsonl",
+                "line": 5729,
+                "fields": {}
+              }
+            ]
+          },
+          "state_changed": {
+            "status": "unchecked",
+            "event_count": 0,
+            "evidence": []
+          },
+          "visible": {
+            "status": "present",
+            "event_count": 1,
+            "evidence": [
+              {
+                "event": "agent.screenshot.captured",
+                "event_id": "",
+                "instance": "client-01",
+                "tick": 0,
+                "client_tick": null,
+                "journal": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_050524\\client-01\\events.jsonl",
+                "line": 0,
+                "fields": {}
+              }
+            ]
+          },
+          "persisted": {
+            "status": "unchecked",
+            "event_count": 0,
+            "evidence": []
+          }
+        },
+        "first_missing_stage": "",
+        "verdict": "evidenced",
+        "failure_reason": "",
+        "visible_events": [
+          {
+            "event": "agent.screenshot.captured",
+            "event_id": "",
+            "instance": "client-01",
+            "tick": 0,
+            "client_tick": null,
+            "journal": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_050524\\client-01\\events.jsonl",
+            "line": 0,
+            "fields": {}
+          }
+        ]
+      },
+      {
+        "id": "menu_open_presets",
+        "command": "agent.mouse_click 811 316 left",
+        "action": "agent.mouse_click",
+        "correlation_id": "parallel-f150c051ade34342",
+        "required": [
+          "requested",
+          "delivered",
+          "visible"
+        ],
+        "stages": {
+          "requested": {
+            "status": "present",
+            "event_count": 1,
+            "evidence": [
+              {
+                "event": "dev-loop.command.delivered",
+                "event_id": "GENERAL_1015",
+                "instance": "client-01",
+                "tick": 0,
+                "client_tick": null,
+                "journal": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_050524\\client-01\\events-0020.jsonl",
+                "line": 5791,
+                "fields": {
+                  "command": "agent.mouse_click 811 316 left"
+                }
+              }
+            ]
+          },
+          "delivered": {
+            "status": "present",
+            "event_count": 1,
+            "evidence": [
+              {
+                "event": "input.normalized",
+                "event_id": "AVATAR_868",
+                "instance": "client-01",
+                "tick": 0,
+                "client_tick": null,
+                "journal": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_050524\\client-01\\events-0020.jsonl",
+                "line": 5794,
+                "fields": {}
+              }
+            ]
+          },
+          "consumed": {
+            "status": "unchecked",
+            "event_count": 0,
+            "evidence": []
+          },
+          "state_changed": {
+            "status": "unchecked",
+            "event_count": 0,
+            "evidence": []
+          },
+          "visible": {
+            "status": "present",
+            "event_count": 1,
+            "evidence": [
+              {
+                "event": "agent.screenshot.captured",
+                "event_id": "",
+                "instance": "client-01",
+                "tick": 0,
+                "client_tick": null,
+                "journal": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_050524\\client-01\\events.jsonl",
+                "line": 0,
+                "fields": {}
+              }
+            ]
+          },
+          "persisted": {
+            "status": "unchecked",
+            "event_count": 0,
+            "evidence": []
+          }
+        },
+        "first_missing_stage": "",
+        "verdict": "evidenced",
+        "failure_reason": "",
+        "visible_events": [
+          {
+            "event": "agent.screenshot.captured",
+            "event_id": "",
+            "instance": "client-01",
+            "tick": 0,
+            "client_tick": null,
+            "journal": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_050524\\client-01\\events.jsonl",
+            "line": 0,
+            "fields": {}
+          }
+        ]
+      },
+      {
+        "id": "menu_select_tdm_preset",
+        "command": "agent.mouse_click 811 445 left",
+        "action": "agent.mouse_click",
+        "correlation_id": "parallel-0b8723381a9d4ff5",
+        "required": [
+          "requested",
+          "delivered",
+          "consumed",
+          "visible"
+        ],
+        "stages": {
+          "requested": {
+            "status": "present",
+            "event_count": 1,
+            "evidence": [
+              {
+                "event": "dev-loop.command.delivered",
+                "event_id": "GENERAL_1030",
+                "instance": "client-01",
+                "tick": 0,
+                "client_tick": null,
+                "journal": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_050524\\client-01\\events-0020.jsonl",
+                "line": 5850,
+                "fields": {
+                  "command": "agent.mouse_click 811 445 left"
+                }
+              }
+            ]
+          },
+          "delivered": {
+            "status": "present",
+            "event_count": 1,
+            "evidence": [
+              {
+                "event": "input.normalized",
+                "event_id": "AVATAR_870",
+                "instance": "client-01",
+                "tick": 0,
+                "client_tick": null,
+                "journal": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_050524\\client-01\\events-0020.jsonl",
+                "line": 5853,
+                "fields": {}
+              }
+            ]
+          },
+          "consumed": {
+            "status": "present",
+            "event_count": 1,
+            "evidence": [
+              {
+                "event": "community.preset.selected",
+                "event_id": "NETWORK_295",
+                "instance": "client-01",
+                "tick": 0,
+                "client_tick": null,
+                "journal": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_050524\\client-01\\events-0020.jsonl",
+                "line": 5858,
+                "fields": {}
+              }
+            ]
+          },
+          "state_changed": {
+            "status": "unchecked",
+            "event_count": 0,
+            "evidence": []
+          },
+          "visible": {
+            "status": "present",
+            "event_count": 1,
+            "evidence": [
+              {
+                "event": "agent.screenshot.captured",
+                "event_id": "",
+                "instance": "client-01",
+                "tick": 0,
+                "client_tick": null,
+                "journal": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_050524\\client-01\\events.jsonl",
+                "line": 0,
+                "fields": {}
+              }
+            ]
+          },
+          "persisted": {
+            "status": "unchecked",
+            "event_count": 0,
+            "evidence": []
+          }
+        },
+        "first_missing_stage": "",
+        "verdict": "evidenced",
+        "failure_reason": "",
+        "visible_events": [
+          {
+            "event": "agent.screenshot.captured",
+            "event_id": "",
+            "instance": "client-01",
+            "tick": 0,
+            "client_tick": null,
+            "journal": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_050524\\client-01\\events.jsonl",
+            "line": 0,
+            "fields": {}
+          }
+        ]
+      },
+      {
+        "id": "menu_launch_tdm_preset",
+        "command": "agent.mouse_click 752 412 left",
+        "action": "agent.mouse_click",
+        "correlation_id": "parallel-0adcaee19b12407e",
+        "required": [
+          "requested",
+          "delivered",
+          "consumed",
+          "visible"
+        ],
+        "stages": {
+          "requested": {
+            "status": "present",
+            "event_count": 1,
+            "evidence": [
+              {
+                "event": "dev-loop.command.delivered",
+                "event_id": "GENERAL_1049",
+                "instance": "client-01",
+                "tick": 0,
+                "client_tick": null,
+                "journal": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_050524\\client-01\\events-0020.jsonl",
+                "line": 5929,
+                "fields": {
+                  "command": "agent.mouse_click 752 412 left"
+                }
+              }
+            ]
+          },
+          "delivered": {
+            "status": "present",
+            "event_count": 1,
+            "evidence": [
+              {
+                "event": "input.normalized",
+                "event_id": "AVATAR_872",
+                "instance": "client-01",
+                "tick": 0,
+                "client_tick": null,
+                "journal": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_050524\\client-01\\events-0020.jsonl",
+                "line": 5932,
+                "fields": {}
+              }
+            ]
+          },
+          "consumed": {
+            "status": "present",
+            "event_count": 1,
+            "evidence": [
+              {
+                "event": "community.preset.launch_requested",
+                "event_id": "NETWORK_296",
+                "instance": "client-01",
+                "tick": 3578,
+                "client_tick": null,
+                "journal": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_050524\\client-01\\events-0020.jsonl",
+                "line": 5936,
+                "fields": {}
+              }
+            ]
+          },
+          "state_changed": {
+            "status": "unchecked",
+            "event_count": 0,
+            "evidence": []
+          },
+          "visible": {
+            "status": "present",
+            "event_count": 1,
+            "evidence": [
+              {
+                "event": "agent.screenshot.captured",
+                "event_id": "",
+                "instance": "client-01",
+                "tick": 420,
+                "client_tick": null,
+                "journal": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_050524\\client-01\\events.jsonl",
+                "line": 0,
+                "fields": {}
+              }
+            ]
+          },
+          "persisted": {
+            "status": "unchecked",
+            "event_count": 0,
+            "evidence": []
+          }
+        },
+        "first_missing_stage": "",
+        "verdict": "evidenced",
+        "failure_reason": "",
+        "visible_events": [
+          {
+            "event": "agent.screenshot.captured",
+            "event_id": "",
+            "instance": "client-01",
+            "tick": 420,
+            "client_tick": null,
+            "journal": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_050524\\client-01\\events.jsonl",
+            "line": 0,
+            "fields": {}
+          }
+        ]
+      },
+      {
+        "id": "menu_wait_hosted_tdm_active",
+        "command": "agent.input look 0 0",
+        "action": "agent.input",
+        "correlation_id": "parallel-5b09c540f6854a09",
+        "required": [
+          "requested",
+          "delivered",
+          "consumed",
+          "visible"
+        ],
+        "stages": {
+          "requested": {
+            "status": "present",
+            "event_count": 1,
+            "evidence": [
+              {
+                "event": "dev-loop.command.delivered",
+                "event_id": "GENERAL_1185",
+                "instance": "client-01",
+                "tick": 0,
+                "client_tick": null,
+                "journal": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_050524\\client-01\\events-0020.jsonl",
+                "line": 6503,
+                "fields": {
+                  "command": "agent.input look 0 0"
+                }
+              }
+            ]
+          },
+          "delivered": {
+            "status": "present",
+            "event_count": 1,
+            "evidence": [
+              {
+                "event": "input.normalized",
+                "event_id": "AVATAR_890",
+                "instance": "client-01",
+                "tick": 0,
+                "client_tick": null,
+                "journal": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_050524\\client-01\\events-0020.jsonl",
+                "line": 6506,
+                "fields": {}
+              }
+            ]
+          },
+          "consumed": {
+            "status": "present",
+            "event_count": 1,
+            "evidence": [
+              {
+                "event": "network.mode.active",
+                "event_id": "NETWORK_387",
+                "instance": "client-01",
+                "tick": 527,
+                "client_tick": null,
+                "journal": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_050524\\client-01\\events-0020.jsonl",
+                "line": 7420,
+                "fields": {
+                  "phase": 2
+                }
+              }
+            ]
+          },
+          "state_changed": {
+            "status": "unchecked",
+            "event_count": 0,
+            "evidence": []
+          },
+          "visible": {
+            "status": "present",
+            "event_count": 1,
+            "evidence": [
+              {
+                "event": "agent.screenshot.captured",
+                "event_id": "",
+                "instance": "client-01",
+                "tick": 1411,
+                "client_tick": null,
+                "journal": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_050524\\client-01\\events.jsonl",
+                "line": 0,
+                "fields": {}
+              }
+            ]
+          },
+          "persisted": {
+            "status": "unchecked",
+            "event_count": 0,
+            "evidence": []
+          }
+        },
+        "first_missing_stage": "",
+        "verdict": "evidenced",
+        "failure_reason": "",
+        "visible_events": [
+          {
+            "event": "agent.screenshot.captured",
+            "event_id": "",
+            "instance": "client-01",
+            "tick": 1411,
+            "client_tick": null,
+            "journal": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_050524\\client-01\\events.jsonl",
+            "line": 0,
+            "fields": {}
+          }
+        ]
+      },
+      {
+        "id": "tdm_two_client_hud_capture",
+        "command": "agent.input look 0 0",
+        "action": "agent.input",
+        "correlation_id": "parallel-8deecac9362746a0",
+        "required": [
+          "requested",
+          "delivered",
+          "visible"
+        ],
+        "stages": {
+          "requested": {
+            "status": "present",
+            "event_count": 1,
+            "evidence": [
+              {
+                "event": "dev-loop.command.delivered",
+                "event_id": "GENERAL_2543",
+                "instance": "client-01",
+                "tick": 0,
+                "client_tick": null,
+                "journal": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_050524\\client-01\\events-0020.jsonl",
+                "line": 15033,
+                "fields": {
+                  "command": "agent.input look 0 0"
+                }
+              }
+            ]
+          },
+          "delivered": {
+            "status": "present",
+            "event_count": 1,
+            "evidence": [
+              {
+                "event": "input.normalized",
+                "event_id": "AVATAR_2533",
+                "instance": "client-01",
+                "tick": 0,
+                "client_tick": null,
+                "journal": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_050524\\client-01\\events-0020.jsonl",
+                "line": 15036,
+                "fields": {}
+              }
+            ]
+          },
+          "consumed": {
+            "status": "unchecked",
+            "event_count": 0,
+            "evidence": []
+          },
+          "state_changed": {
+            "status": "unchecked",
+            "event_count": 0,
+            "evidence": []
+          },
+          "visible": {
+            "status": "present",
+            "event_count": 2,
+            "evidence": [
+              {
+                "event": "agent.screenshot.captured",
+                "event_id": "",
+                "instance": "client-01",
+                "tick": 11144,
+                "client_tick": null,
+                "journal": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_050524\\client-01\\events.jsonl",
+                "line": 0,
+                "fields": {}
+              },
+              {
+                "event": "agent.screenshot.captured",
+                "event_id": "",
+                "instance": "client-02",
+                "tick": 13533,
+                "client_tick": null,
+                "journal": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_050524\\client-02\\events.jsonl",
+                "line": 0,
+                "fields": {}
+              }
+            ]
+          },
+          "persisted": {
+            "status": "unchecked",
+            "event_count": 0,
+            "evidence": []
+          }
+        },
+        "first_missing_stage": "",
+        "verdict": "evidenced",
+        "failure_reason": "",
+        "visible_events": [
+          {
+            "event": "agent.screenshot.captured",
+            "event_id": "",
+            "instance": "client-01",
+            "tick": 11144,
+            "client_tick": null,
+            "journal": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_050524\\client-01\\events.jsonl",
+            "line": 0,
+            "fields": {}
+          },
+          {
+            "event": "agent.screenshot.captured",
+            "event_id": "",
+            "instance": "client-02",
+            "tick": 13533,
+            "client_tick": null,
+            "journal": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_050524\\client-02\\events.jsonl",
+            "line": 0,
+            "fields": {}
+          }
+        ]
+      },
+      {
+        "id": "tdm_scoreboard_open",
+        "command": "agent.input key TAB down",
+        "action": "agent.input",
+        "correlation_id": "parallel-953bd1f925694995",
+        "required": [
+          "requested",
+          "delivered",
+          "consumed",
+          "visible"
+        ],
+        "stages": {
+          "requested": {
+            "status": "present",
+            "event_count": 1,
+            "evidence": [
+              {
+                "event": "dev-loop.command.delivered",
+                "event_id": "GENERAL_4250",
+                "instance": "client-01",
+                "tick": 0,
+                "client_tick": null,
+                "journal": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_050524\\client-01\\events-0020.jsonl",
+                "line": 21564,
+                "fields": {
+                  "command": "agent.input key TAB down"
+                }
+              }
+            ]
+          },
+          "delivered": {
+            "status": "present",
+            "event_count": 1,
+            "evidence": [
+              {
+                "event": "input.normalized",
+                "event_id": "AVATAR_5142",
+                "instance": "client-01",
+                "tick": 0,
+                "client_tick": null,
+                "journal": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_050524\\client-01\\events-0020.jsonl",
+                "line": 21567,
+                "fields": {}
+              }
+            ]
+          },
+          "consumed": {
+            "status": "present",
+            "event_count": 6,
+            "evidence": [
+              {
+                "event": "luau.script.event",
+                "event_id": "WORLD_335",
+                "instance": "client-01",
+                "tick": 7766,
+                "client_tick": null,
+                "journal": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_050524\\client-01\\events-0020.jsonl",
+                "line": 21569,
+                "fields": {
+                  "path": "scripts/tdm-client.luau"
+                }
+              },
+              {
+                "event": "luau.script.event",
+                "event_id": "WORLD_336",
+                "instance": "client-01",
+                "tick": 7766,
+                "client_tick": null,
+                "journal": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_050524\\client-01\\events-0020.jsonl",
+                "line": 21570,
+                "fields": {
+                  "path": "scripts/tdm-client.luau"
+                }
+              },
+              {
+                "event": "luau.script.event",
+                "event_id": "WORLD_337",
+                "instance": "client-01",
+                "tick": 7804,
+                "client_tick": null,
+                "journal": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_050524\\client-01\\events-0020.jsonl",
+                "line": 21750,
+                "fields": {
+                  "path": "scripts/tdm-client.luau"
+                }
+              },
+              {
+                "event": "luau.script.event",
+                "event_id": "WORLD_338",
+                "instance": "client-01",
+                "tick": 7805,
+                "client_tick": null,
+                "journal": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_050524\\client-01\\events-0020.jsonl",
+                "line": 21755,
+                "fields": {
+                  "path": "scripts/tdm-client.luau"
+                }
+              }
+            ]
+          },
+          "state_changed": {
+            "status": "unchecked",
+            "event_count": 0,
+            "evidence": []
+          },
+          "visible": {
+            "status": "present",
+            "event_count": 2,
+            "evidence": [
+              {
+                "event": "agent.screenshot.captured",
+                "event_id": "",
+                "instance": "client-01",
+                "tick": 12823,
+                "client_tick": null,
+                "journal": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_050524\\client-01\\events.jsonl",
+                "line": 0,
+                "fields": {}
+              },
+              {
+                "event": "agent.screenshot.captured",
+                "event_id": "",
+                "instance": "client-02",
+                "tick": 15162,
+                "client_tick": null,
+                "journal": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_050524\\client-02\\events.jsonl",
+                "line": 0,
+                "fields": {}
+              }
+            ]
+          },
+          "persisted": {
+            "status": "unchecked",
+            "event_count": 0,
+            "evidence": []
+          }
+        },
+        "first_missing_stage": "",
+        "verdict": "evidenced",
+        "failure_reason": "",
+        "visible_events": [
+          {
+            "event": "agent.screenshot.captured",
+            "event_id": "",
+            "instance": "client-01",
+            "tick": 12823,
+            "client_tick": null,
+            "journal": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_050524\\client-01\\events.jsonl",
+            "line": 0,
+            "fields": {}
+          },
+          {
+            "event": "agent.screenshot.captured",
+            "event_id": "",
+            "instance": "client-02",
+            "tick": 15162,
+            "client_tick": null,
+            "journal": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_050524\\client-02\\events.jsonl",
+            "line": 0,
+            "fields": {}
+          }
+        ]
+      },
+      {
+        "id": "tdm_scoreboard_close",
+        "command": "agent.input key TAB up",
+        "action": "agent.input",
+        "correlation_id": "parallel-88f579b6ff574976",
+        "required": [
+          "requested",
+          "delivered",
+          "consumed",
+          "visible"
+        ],
+        "stages": {
+          "requested": {
+            "status": "present",
+            "event_count": 1,
+            "evidence": [
+              {
+                "event": "dev-loop.command.delivered",
+                "event_id": "GENERAL_4687",
+                "instance": "client-01",
+                "tick": 0,
+                "client_tick": null,
+                "journal": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_050524\\client-01\\events-0020.jsonl",
+                "line": 24542,
+                "fields": {
+                  "command": "agent.input key TAB up"
+                }
+              }
+            ]
+          },
+          "delivered": {
+            "status": "present",
+            "event_count": 1,
+            "evidence": [
+              {
+                "event": "input.normalized",
+                "event_id": "AVATAR_5708",
+                "instance": "client-01",
+                "tick": 0,
+                "client_tick": null,
+                "journal": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_050524\\client-01\\events-0020.jsonl",
+                "line": 24545,
+                "fields": {}
+              }
+            ]
+          },
+          "consumed": {
+            "status": "present",
+            "event_count": 6,
+            "evidence": [
+              {
+                "event": "luau.script.event",
+                "event_id": "WORLD_360",
+                "instance": "client-01",
+                "tick": 8495,
+                "client_tick": null,
+                "journal": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_050524\\client-01\\events-0020.jsonl",
+                "line": 24551,
+                "fields": {
+                  "path": "scripts/tdm-client.luau"
+                }
+              },
+              {
+                "event": "luau.script.event",
+                "event_id": "WORLD_361",
+                "instance": "client-01",
+                "tick": 8495,
+                "client_tick": null,
+                "journal": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_050524\\client-01\\events-0020.jsonl",
+                "line": 24552,
+                "fields": {
+                  "path": "scripts/tdm-client.luau"
+                }
+              },
+              {
+                "event": "luau.script.event",
+                "event_id": "WORLD_362",
+                "instance": "client-01",
+                "tick": 8506,
+                "client_tick": null,
+                "journal": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_050524\\client-01\\events-0020.jsonl",
+                "line": 24591,
+                "fields": {
+                  "path": "scripts/tdm-client.luau"
+                }
+              },
+              {
+                "event": "luau.script.event",
+                "event_id": "WORLD_363",
+                "instance": "client-01",
+                "tick": 8507,
+                "client_tick": null,
+                "journal": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_050524\\client-01\\events-0020.jsonl",
+                "line": 24597,
+                "fields": {
+                  "path": "scripts/tdm-client.luau"
+                }
+              }
+            ]
+          },
+          "state_changed": {
+            "status": "unchecked",
+            "event_count": 0,
+            "evidence": []
+          },
+          "visible": {
+            "status": "present",
+            "event_count": 2,
+            "evidence": [
+              {
+                "event": "agent.screenshot.captured",
+                "event_id": "",
+                "instance": "client-01",
+                "tick": 13741,
+                "client_tick": null,
+                "journal": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_050524\\client-01\\events.jsonl",
+                "line": 0,
+                "fields": {}
+              },
+              {
+                "event": "agent.screenshot.captured",
+                "event_id": "",
+                "instance": "client-02",
+                "tick": 16070,
+                "client_tick": null,
+                "journal": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_050524\\client-02\\events.jsonl",
+                "line": 0,
+                "fields": {}
+              }
+            ]
+          },
+          "persisted": {
+            "status": "unchecked",
+            "event_count": 0,
+            "evidence": []
+          }
+        },
+        "first_missing_stage": "",
+        "verdict": "evidenced",
+        "failure_reason": "",
+        "visible_events": [
+          {
+            "event": "agent.screenshot.captured",
+            "event_id": "",
+            "instance": "client-01",
+            "tick": 13741,
+            "client_tick": null,
+            "journal": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_050524\\client-01\\events.jsonl",
+            "line": 0,
+            "fields": {}
+          },
+          {
+            "event": "agent.screenshot.captured",
+            "event_id": "",
+            "instance": "client-02",
+            "tick": 16070,
+            "client_tick": null,
+            "journal": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_050524\\client-02\\events.jsonl",
+            "line": 0,
+            "fields": {}
+          }
+        ]
+      },
+      {
+        "id": "tdm_live_edit_capture",
+        "command": "agent.input look 0 0",
+        "action": "agent.input",
+        "correlation_id": "parallel-d162c27eb7e744c2",
+        "required": [
+          "requested",
+          "delivered",
+          "visible"
+        ],
+        "stages": {
+          "requested": {
+            "status": "present",
+            "event_count": 1,
+            "evidence": [
+              {
+                "event": "dev-loop.command.delivered",
+                "event_id": "GENERAL_7596",
+                "instance": "client-01",
+                "tick": 0,
+                "client_tick": null,
+                "journal": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_050524\\client-01\\events-0020.jsonl",
+                "line": 44027,
+                "fields": {
+                  "command": "agent.input look 0 0"
+                }
+              }
+            ]
+          },
+          "delivered": {
+            "status": "present",
+            "event_count": 1,
+            "evidence": [
+              {
+                "event": "input.normalized",
+                "event_id": "AVATAR_9860",
+                "instance": "client-01",
+                "tick": 0,
+                "client_tick": null,
+                "journal": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_050524\\client-01\\events-0020.jsonl",
+                "line": 44030,
+                "fields": {}
+              }
+            ]
+          },
+          "consumed": {
+            "status": "unchecked",
+            "event_count": 0,
+            "evidence": []
+          },
+          "state_changed": {
+            "status": "unchecked",
+            "event_count": 0,
+            "evidence": []
+          },
+          "visible": {
+            "status": "present",
+            "event_count": 2,
+            "evidence": [
+              {
+                "event": "agent.screenshot.captured",
+                "event_id": "",
+                "instance": "client-01",
+                "tick": 1250,
+                "client_tick": null,
+                "journal": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_050524\\client-01\\events.jsonl",
+                "line": 0,
+                "fields": {}
+              },
+              {
+                "event": "agent.screenshot.captured",
+                "event_id": "",
+                "instance": "client-02",
+                "tick": 605,
+                "client_tick": null,
+                "journal": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_050524\\client-02\\events.jsonl",
+                "line": 0,
+                "fields": {}
+              }
+            ]
+          },
+          "persisted": {
+            "status": "unchecked",
+            "event_count": 0,
+            "evidence": []
+          }
+        },
+        "first_missing_stage": "",
+        "verdict": "evidenced",
+        "failure_reason": "",
+        "visible_events": [
+          {
+            "event": "agent.screenshot.captured",
+            "event_id": "",
+            "instance": "client-01",
+            "tick": 1250,
+            "client_tick": null,
+            "journal": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_050524\\client-01\\events.jsonl",
+            "line": 0,
+            "fields": {}
+          },
+          {
+            "event": "agent.screenshot.captured",
+            "event_id": "",
+            "instance": "client-02",
+            "tick": 605,
+            "client_tick": null,
+            "journal": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_050524\\client-02\\events.jsonl",
+            "line": 0,
+            "fields": {}
+          }
+        ]
+      },
+      {
+        "id": "tdm_project_map_capture",
+        "command": "agent.input look 0 0",
+        "action": "agent.input",
+        "correlation_id": "parallel-cc8719f3fc1d4d6a",
+        "required": [
+          "requested",
+          "delivered",
+          "visible"
+        ],
+        "stages": {
+          "requested": {
+            "status": "present",
+            "event_count": 1,
+            "evidence": [
+              {
+                "event": "dev-loop.command.delivered",
+                "event_id": "GENERAL_16798",
+                "instance": "client-01",
+                "tick": 0,
+                "client_tick": null,
+                "journal": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_050524\\client-01\\events.jsonl",
+                "line": 110869,
+                "fields": {
+                  "command": "agent.input look 0 0"
+                }
+              }
+            ]
+          },
+          "delivered": {
+            "status": "present",
+            "event_count": 1,
+            "evidence": [
+              {
+                "event": "input.normalized",
+                "event_id": "AVATAR_16099",
+                "instance": "client-01",
+                "tick": 0,
+                "client_tick": null,
+                "journal": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_050524\\client-01\\events.jsonl",
+                "line": 110872,
+                "fields": {}
+              }
+            ]
+          },
+          "consumed": {
+            "status": "unchecked",
+            "event_count": 0,
+            "evidence": []
+          },
+          "state_changed": {
+            "status": "unchecked",
+            "event_count": 0,
+            "evidence": []
+          },
+          "visible": {
+            "status": "present",
+            "event_count": 2,
+            "evidence": [
+              {
+                "event": "agent.screenshot.captured",
+                "event_id": "",
+                "instance": "client-01",
+                "tick": 9038,
+                "client_tick": null,
+                "journal": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_050524\\client-01\\events.jsonl",
+                "line": 0,
+                "fields": {}
+              },
+              {
+                "event": "agent.screenshot.captured",
+                "event_id": "",
+                "instance": "client-02",
+                "tick": 8995,
+                "client_tick": null,
+                "journal": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_050524\\client-02\\events.jsonl",
+                "line": 0,
+                "fields": {}
+              }
+            ]
+          },
+          "persisted": {
+            "status": "unchecked",
+            "event_count": 0,
+            "evidence": []
+          }
+        },
+        "first_missing_stage": "",
+        "verdict": "evidenced",
+        "failure_reason": "",
+        "visible_events": [
+          {
+            "event": "agent.screenshot.captured",
+            "event_id": "",
+            "instance": "client-01",
+            "tick": 9038,
+            "client_tick": null,
+            "journal": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_050524\\client-01\\events.jsonl",
+            "line": 0,
+            "fields": {}
+          },
+          {
+            "event": "agent.screenshot.captured",
+            "event_id": "",
+            "instance": "client-02",
+            "tick": 8995,
+            "client_tick": null,
+            "journal": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_050524\\client-02\\events.jsonl",
+            "line": 0,
+            "fields": {}
+          }
+        ]
+      },
+      {
+        "id": "tdm_project_scoreboard_open",
+        "command": "agent.input key TAB down",
+        "action": "agent.input",
+        "correlation_id": "parallel-df9f7018686c4c79",
+        "required": [
+          "requested",
+          "delivered",
+          "consumed",
+          "visible"
+        ],
+        "stages": {
+          "requested": {
+            "status": "present",
+            "event_count": 1,
+            "evidence": [
+              {
+                "event": "dev-loop.command.delivered",
+                "event_id": "GENERAL_17784",
+                "instance": "client-01",
+                "tick": 0,
+                "client_tick": null,
+                "journal": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_050524\\client-01\\events.jsonl",
+                "line": 118978,
+                "fields": {
+                  "command": "agent.input key TAB down"
+                }
+              }
+            ]
+          },
+          "delivered": {
+            "status": "present",
+            "event_count": 1,
+            "evidence": [
+              {
+                "event": "input.normalized",
+                "event_id": "AVATAR_16780",
+                "instance": "client-01",
+                "tick": 0,
+                "client_tick": null,
+                "journal": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_050524\\client-01\\events.jsonl",
+                "line": 118981,
+                "fields": {}
+              }
+            ]
+          },
+          "consumed": {
+            "status": "present",
+            "event_count": 12,
+            "evidence": [
+              {
+                "event": "luau.script.event",
+                "event_id": "WORLD_1874",
+                "instance": "client-01",
+                "tick": 36483,
+                "client_tick": null,
+                "journal": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_050524\\client-01\\events.jsonl",
+                "line": 118983,
+                "fields": {
+                  "path": "scripts/tdm-client.luau"
+                }
+              },
+              {
+                "event": "luau.script.event",
+                "event_id": "WORLD_1875",
+                "instance": "client-01",
+                "tick": 36483,
+                "client_tick": null,
+                "journal": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_050524\\client-01\\events.jsonl",
+                "line": 118984,
+                "fields": {
+                  "path": "scripts/tdm-client.luau"
+                }
+              },
+              {
+                "event": "luau.script.event",
+                "event_id": "WORLD_1876",
+                "instance": "client-01",
+                "tick": 36489,
+                "client_tick": null,
+                "journal": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_050524\\client-01\\events.jsonl",
+                "line": 119047,
+                "fields": {
+                  "path": "scripts/tdm-client.luau"
+                }
+              },
+              {
+                "event": "luau.script.event",
+                "event_id": "WORLD_1877",
+                "instance": "client-01",
+                "tick": 36490,
+                "client_tick": null,
+                "journal": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_050524\\client-01\\events.jsonl",
+                "line": 119082,
+                "fields": {
+                  "path": "scripts/tdm-client.luau"
+                }
+              }
+            ]
+          },
+          "state_changed": {
+            "status": "unchecked",
+            "event_count": 0,
+            "evidence": []
+          },
+          "visible": {
+            "status": "present",
+            "event_count": 2,
+            "evidence": [
+              {
+                "event": "agent.screenshot.captured",
+                "event_id": "",
+                "instance": "client-01",
+                "tick": 1131,
+                "client_tick": null,
+                "journal": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_050524\\client-01\\events.jsonl",
+                "line": 0,
+                "fields": {}
+              },
+              {
+                "event": "agent.screenshot.captured",
+                "event_id": "",
+                "instance": "client-02",
+                "tick": 1061,
+                "client_tick": null,
+                "journal": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_050524\\client-02\\events.jsonl",
+                "line": 0,
+                "fields": {}
+              }
+            ]
+          },
+          "persisted": {
+            "status": "unchecked",
+            "event_count": 0,
+            "evidence": []
+          }
+        },
+        "first_missing_stage": "",
+        "verdict": "evidenced",
+        "failure_reason": "",
+        "visible_events": [
+          {
+            "event": "agent.screenshot.captured",
+            "event_id": "",
+            "instance": "client-01",
+            "tick": 1131,
+            "client_tick": null,
+            "journal": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_050524\\client-01\\events.jsonl",
+            "line": 0,
+            "fields": {}
+          },
+          {
+            "event": "agent.screenshot.captured",
+            "event_id": "",
+            "instance": "client-02",
+            "tick": 1061,
+            "client_tick": null,
+            "journal": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_050524\\client-02\\events.jsonl",
+            "line": 0,
+            "fields": {}
+          }
+        ]
+      },
+      {
+        "id": "tdm_project_scoreboard_close",
+        "command": "agent.input key TAB up",
+        "action": "agent.input",
+        "correlation_id": "parallel-63cd2eebda194d2f",
+        "required": [
+          "requested",
+          "delivered",
+          "consumed",
+          "visible"
+        ],
+        "stages": {
+          "requested": {
+            "status": "present",
+            "event_count": 1,
+            "evidence": [
+              {
+                "event": "dev-loop.command.delivered",
+                "event_id": "GENERAL_18508",
+                "instance": "client-01",
+                "tick": 0,
+                "client_tick": null,
+                "journal": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_050524\\client-01\\events.jsonl",
+                "line": 125579,
+                "fields": {
+                  "command": "agent.input key TAB up"
+                }
+              }
+            ]
+          },
+          "delivered": {
+            "status": "present",
+            "event_count": 1,
+            "evidence": [
+              {
+                "event": "input.normalized",
+                "event_id": "AVATAR_17161",
+                "instance": "client-01",
+                "tick": 0,
+                "client_tick": null,
+                "journal": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_050524\\client-01\\events.jsonl",
+                "line": 125582,
+                "fields": {}
+              }
+            ]
+          },
+          "consumed": {
+            "status": "present",
+            "event_count": 6,
+            "evidence": [
+              {
+                "event": "luau.script.event",
+                "event_id": "WORLD_1984",
+                "instance": "client-01",
+                "tick": 37758,
+                "client_tick": null,
+                "journal": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_050524\\client-01\\events.jsonl",
+                "line": 125587,
+                "fields": {
+                  "path": "scripts/tdm-client.luau"
+                }
+              },
+              {
+                "event": "luau.script.event",
+                "event_id": "WORLD_1985",
+                "instance": "client-01",
+                "tick": 37758,
+                "client_tick": null,
+                "journal": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_050524\\client-01\\events.jsonl",
+                "line": 125588,
+                "fields": {
+                  "path": "scripts/tdm-client.luau"
+                }
+              },
+              {
+                "event": "luau.script.event",
+                "event_id": "WORLD_1986",
+                "instance": "client-01",
+                "tick": 37798,
+                "client_tick": null,
+                "journal": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_050524\\client-01\\events.jsonl",
+                "line": 125713,
+                "fields": {
+                  "path": "scripts/tdm-client.luau"
+                }
+              },
+              {
+                "event": "luau.script.event",
+                "event_id": "WORLD_1991",
+                "instance": "client-01",
+                "tick": 37844,
+                "client_tick": null,
+                "journal": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_050524\\client-01\\events.jsonl",
+                "line": 125960,
+                "fields": {
+                  "path": "scripts/tdm-client.luau"
+                }
+              }
+            ]
+          },
+          "state_changed": {
+            "status": "unchecked",
+            "event_count": 0,
+            "evidence": []
+          },
+          "visible": {
+            "status": "present",
+            "event_count": 2,
+            "evidence": [
+              {
+                "event": "agent.screenshot.captured",
+                "event_id": "",
+                "instance": "client-01",
+                "tick": 3309,
+                "client_tick": null,
+                "journal": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_050524\\client-01\\events.jsonl",
+                "line": 0,
+                "fields": {}
+              },
+              {
+                "event": "agent.screenshot.captured",
+                "event_id": "",
+                "instance": "client-02",
+                "tick": 3277,
+                "client_tick": null,
+                "journal": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_050524\\client-02\\events.jsonl",
+                "line": 0,
+                "fields": {}
+              }
+            ]
+          },
+          "persisted": {
+            "status": "unchecked",
+            "event_count": 0,
+            "evidence": []
+          }
+        },
+        "first_missing_stage": "",
+        "verdict": "evidenced",
+        "failure_reason": "",
+        "visible_events": [
+          {
+            "event": "agent.screenshot.captured",
+            "event_id": "",
+            "instance": "client-01",
+            "tick": 3309,
+            "client_tick": null,
+            "journal": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_050524\\client-01\\events.jsonl",
+            "line": 0,
+            "fields": {}
+          },
+          {
+            "event": "agent.screenshot.captured",
+            "event_id": "",
+            "instance": "client-02",
+            "tick": 3277,
+            "client_tick": null,
+            "journal": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_050524\\client-02\\events.jsonl",
+            "line": 0,
+            "fields": {}
+          }
+        ]
+      }
+    ],
+    "summary": {
+      "step_count": 17,
+      "evidenced": 17,
+      "failed": 0,
+      "first_failure": null
+    }
+  }
+}

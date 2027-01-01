@@ -535,9 +535,9 @@ void engineTickSimulate(Engine& engine, EngineFrameState& state)
             const bool compatible = a.protocolVersion == 0 ||
                 a.protocolVersion == (int)MimitaNet::PROTOCOL_VERSION;
             const bool full = a.maxPlayers > 0 && a.players >= a.maxPlayers;
-            std::string status = "Press K or click JOIN";
-            if (!compatible) status = "Incompatible game version";
-            else if (full) status = "Server full";
+            std::string status = "Press K or click JOIN!!!1!!!!!";
+            if (!compatible) status = "Incompatible game version dude.... Noooo dude....";
+            else if (full) status = "Server full... Wtf.... ";
             const std::string message = host + " started " + name + "\n"
                 "Mode: " + (a.gamemode.empty() ? "unknown" : a.gamemode) +
                 "   Map: " + (a.map.empty() ? "unknown" : a.map) + "\n"

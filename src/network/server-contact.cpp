@@ -12,6 +12,8 @@
 #include "network/server-headless-world.h"
 
 #include "combat/projectile-simulation.h"
+#include "entities/actor-body.h"
+#include "entities/actor-part-transforms.h"
 #include "network/server-gamemode.h"
 
 #include <algorithm>
@@ -67,6 +69,22 @@ int collectBodyBoxes(const ServerPlayer& player, uint32_t tick,
                      std::array<BodyBox, kMaxBodyBoxes>& out)
 {
     int count = 0;
+    {
+        const ActorPose pose = actorPose(player, tick);
+        std::vector<ActorParts::PrimitivePoseBox> primitive;
+        if (ActorParts::buildPlayerCharacterPoseBoxes(
+                player.id, pose.pos, pose.yaw, tick, primitive))
+        {
+            for (const ActorParts::PrimitivePoseBox& box : primitive)
+            {
+                if (count >= kMaxBodyBoxes) break;
+                out[count++] = {box.center, box.half,
+                                static_cast<uint8_t>(
+                                    actorBodyPartFromName(box.name))};
+            }
+            return count;
+        }
+    }
     RagdollReplicationPose ragdoll;
     if (getPlayerRagdollPoseAtTick(player, tick, ragdoll) &&
         ragdoll.active && ragdoll.count > 0)

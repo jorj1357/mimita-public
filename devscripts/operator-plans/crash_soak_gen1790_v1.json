@@ -1,0 +1,25 @@
+{
+  "schema_version": 1,
+  "id": "crash_soak_gen1790_v1",
+  "description": "Gen 1790 host stale-peer crash soak: open beacon project fixture and click the real Play Test button.",
+  "steps": [
+    {
+      "id": "open_beacon_project",
+      "command": "mapeditor open creator_item_beacon_proof_v3",
+      "timeout_seconds": 35,
+      "visible": true,
+      "screenshot_name": "soak_open_beacon_project"
+    },
+    {
+      "id": "start_playtest_host",
+      "command": "agent.gui_button mapeditor_playtest_button click",
+      "timeout_seconds": 30,
+      "expect": {
+        "consumed": ["map-editor\\.playtest\\.started"],
+        "state_changed": ["map-editor\\.playtest\\.started"]
+      },
+      "visible": true,
+      "screenshot_name": "soak_playtest_started"
+    }
+  ]
+}

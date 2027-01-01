@@ -1,0 +1,24 @@
+{
+  "schema_version": 1,
+  "kind": "agent_framebuffer_clip",
+  "created_utc": "2027-01-01T07:49:05.092681Z",
+  "run_id": "20270101_073909",
+  "step": "tdm_final2_scoreboard",
+  "client": "client-01",
+  "source": "client framebuffer PNG samples; not desktop capture",
+  "fps": 4.0,
+  "output": "C:\\mimita-v9\\docs\\evidence\\luau-tdm\\20270101-073909\\20270101_073909-scoreboard-host.mp4",
+  "output_sha256": "88adc5f4ecfb20fa3e10d0983c626761ba025169209c0b31606cb5a9df9a89ce",
+  "frames": [
+    {
+      "png": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_073909\\client-01\\screenshots\\tdm_final2_scoreboard-frame_00.png",
+      "sidecar": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_073909\\client-01\\screenshots\\tdm_final2_scoreboard-frame_00.json",
+      "png_sha256": "2c9ca82238e753c8df91431726131a1ff88ddb9a1e9f631b63dc9c413adb8153"
+    },
+    {
+      "png": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_073909\\client-01\\screenshots\\tdm_final2_scoreboard-frame_01.png",
+      "sidecar": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_073909\\client-01\\screenshots\\tdm_final2_scoreboard-frame_01.json",
+      "png_sha256": "fcbff586cc7fa9fec081b05f199acc824348f92fd6d8e80a905fd5e3af73dea2"
+    }
+  ]
+}

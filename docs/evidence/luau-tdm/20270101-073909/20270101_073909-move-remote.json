@@ -1,0 +1,29 @@
+{
+  "schema_version": 1,
+  "kind": "agent_framebuffer_clip",
+  "created_utc": "2027-01-01T07:49:08.456108Z",
+  "run_id": "20270101_073909",
+  "step": "tdm_final2_move",
+  "client": "client-02",
+  "source": "client framebuffer PNG samples; not desktop capture",
+  "fps": 4.0,
+  "output": "C:\\mimita-v9\\docs\\evidence\\luau-tdm\\20270101-073909\\20270101_073909-move-remote.mp4",
+  "output_sha256": "51dd9d66598c219be77a250793730d125500a2a13d453ce532a03463eb6c5016",
+  "frames": [
+    {
+      "png": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_073909\\client-02\\screenshots\\tdm_final2_move-frame_00.png",
+      "sidecar": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_073909\\client-02\\screenshots\\tdm_final2_move-frame_00.json",
+      "png_sha256": "f803c54d3494fc568d48849c51488d0676033fec930f783602e15035d357f724"
+    },
+    {
+      "png": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_073909\\client-02\\screenshots\\tdm_final2_move-frame_01.png",
+      "sidecar": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_073909\\client-02\\screenshots\\tdm_final2_move-frame_01.json",
+      "png_sha256": "68c9cc20ef0e6cd67e15d27bdebb0040af66e28159102715c346ea63daccc9c4"
+    },
+    {
+      "png": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_073909\\client-02\\screenshots\\tdm_final2_move-frame_02.png",
+      "sidecar": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_073909\\client-02\\screenshots\\tdm_final2_move-frame_02.json",
+      "png_sha256": "6cd6c08e8baaf3e0150b94b527dff9c50e02017e6db499f7624bfa25a4ac7453"
+    }
+  ]
+}

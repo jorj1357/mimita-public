@@ -1,5 +1,5 @@
 -- @bind world
--- @capabilities actor.get_state, animation.claim, animation.rig_info, animation.set_pose, game.assign_team, game.commit_match, game.finish_map_vote, game.map_vote_state, game.match_state, game.mode, game.on_round_phase, game.request_map, game.round, game.start_map_vote, log.error, log.info, log.warn, motion.clear_policy, npc.request_goal, npc.set_combat, npc.set_loadout, npc.set_move_input, player.unequip_weapon, player.weapon_state, reward.on_kill, tool.configure, tool.equip, tool.state, weapon.define, world.find_actors, world.get_time
+-- @capabilities actor.get_state, animation.claim, animation.rig_info, animation.set_pose, game.assign_team, game.commit_match, game.finish_map_vote, game.map_vote_state, game.match_state, game.mode, game.on_round_phase, game.project_maps, game.request_map, game.round, game.start_map_vote, log.error, log.info, log.warn, motion.clear_policy, npc.request_goal, npc.set_combat, npc.set_loadout, npc.set_move_input, player.unequip_weapon, player.weapon_state, reward.on_kill, tool.configure, tool.equip, tool.state, weapon.define, world.find_actors, world.get_time
 -- Luau-authored Team Deathmatch control slice (issue-734b62c71cd1).
 -- TDM selects the source movement preset in mode.json. This script owns
 -- NPC target/move decisions and rig poses. Native code supplies the shared
@@ -878,20 +878,46 @@ local function isHostedTdmCreation()
     local state = mimita.game.match_state()
     return state and state.map == "tdm-luau"
 end
+local function buildVoteCandidates()
+    local candidates = {}
+    local seen = {}
+    local function add(mapId)
+        if type(mapId) ~= "string" or mapId == "" or seen[mapId] then return end
+        if #candidates >= 8 then return end
+        seen[mapId] = true
+        candidates[#candidates + 1] = mapId
+    end
+    for i = 1, #CONFIG.maps do add(CONFIG.maps[i]) end
+    if mimita.game.project_maps then
+        local ok, projects = pcall(mimita.game.project_maps)
+        if ok and type(projects) == "table" then
+            for i = 1, #projects do
+                local entry = projects[i]
+                if type(entry) == "table" then
+                    add(entry.map_id or (entry.id and ("project:" .. tostring(entry.id))))
+                end
+            end
+        end
+    end
+    return candidates
+end
+
 local function ensureMapVote()
     if isHostedTdmCreation() then return end
     if match.phase ~= "intermission" then return end
-    if #CONFIG.maps == 0 then return end
+    local candidates = buildVoteCandidates()
+    if #candidates == 0 then return end
     -- Keep the startup map for the pre-match intermission so joining clients
     -- share the launch map; vote for the next map after each completed round.
     if match.round < 1 then return end
     if lastMapVoteRound == match.round then return end
     lastMapVoteRound = match.round
-    local ok = mimita.game.start_map_vote(CONFIG.maps, CONFIG.match.map_vote_seconds)
+    local ok = mimita.game.start_map_vote(candidates, CONFIG.match.map_vote_seconds)
     mimita.log.info("TDM Luau map vote open round=" .. tostring(match.round) ..
-        " maps=" .. tostring(#CONFIG.maps) .. " accepted=" .. tostring(ok))
+        " maps=" .. tostring(#candidates) .. " accepted=" .. tostring(ok) ..
+        " candidates=" .. table.concat(candidates, ","))
     if not ok then
-        local fallback = CONFIG.maps[((match.round or 0) % #CONFIG.maps) + 1]
+        local fallback = candidates[((match.round or 0) % #candidates) + 1]
         local applied = mimita.game.request_map(fallback)
         mimita.log.warn("TDM Luau map vote fallback pick " .. tostring(fallback) ..
             " round=" .. tostring(match.round) .. " applied=" .. tostring(applied))
@@ -900,7 +926,8 @@ end
 
 local function updateMapVote()
     if isHostedTdmCreation() then return end
-    if match.phase ~= "intermission" then return end
+    -- The vote can outlive a short intermission (map_vote_seconds > remaining
+    -- intermission time), so finish/apply it in whatever phase it expires in.
     local state = mimita.game.map_vote_state()
     if not state or not state.active then return end
     local remaining = tonumber(state.remaining_seconds) or 0.0
@@ -920,12 +947,12 @@ local function updateMapVote()
         -- No votes: rotate to the next configured map instead of re-loading
         -- the current map. Candidate order remains the deterministic policy.
         local currentIndex = nil
-        for i = 1, #CONFIG.maps do
-            if CONFIG.maps[i] == currentMap then currentIndex = i break end
+        for i = 1, #candidates do
+            if candidates[i] == currentMap then currentIndex = i break end
         end
         local nextMap = currentIndex
-            and CONFIG.maps[(currentIndex % #CONFIG.maps) + 1]
-            or CONFIG.maps[1]
+            and candidates[(currentIndex % #candidates) + 1]
+            or candidates[1]
         for i = 1, #candidates do
             if candidates[i] == nextMap then bestMap = nextMap break end
         end
@@ -955,7 +982,7 @@ local function updateMapVote()
             end
         end
     end
-    if not bestMap then bestMap = CONFIG.maps[1] end
+    if not bestMap then bestMap = candidates[1] or CONFIG.maps[1] end
     local finished = mimita.game.finish_map_vote(bestMap, "plurality")
     local applied = false
     if bestMap ~= currentMap then

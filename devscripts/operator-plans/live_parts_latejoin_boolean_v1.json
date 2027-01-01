@@ -1,0 +1,15 @@
+{
+  "schema_version": 1,
+  "id": "live_parts_latejoin_boolean_v1",
+  "description": "Create an unanchored boolean authored Part, start Play Test, prepare for a late-joining client to rebuild it after map config snapshot.",
+  "steps": [
+    {"id":"template","command":"creator_template operator_live_parts_latejoin_20270101a gizmo-playground","expect":{"state_changed":["map-editor.create.applied"]},"visible":true,"timeout_seconds":35},
+    {"id":"make_base","command":"editor {\"request_id\":\"latejoin-base\",\"op\":\"world.create\",\"id\":\"bool_base\",\"shape\":\"box\",\"position\":[40,0,10],\"size\":[4,4,4],\"anchored\":true,\"density\":100}","expect":{"consumed":["editor.request.completed"]},"timeout_seconds":12},
+    {"id":"make_cut","command":"editor {\"request_id\":\"latejoin-cut\",\"op\":\"world.create\",\"id\":\"bool_cut\",\"shape\":\"box\",\"position\":[41,0,10],\"size\":[2,2,2],\"anchored\":true,\"density\":100}","expect":{"consumed":["editor.request.completed"]},"timeout_seconds":12},
+    {"id":"boolean_preview","command":"mapeditor boolean subtract bool_base bool_cut","visible":true,"timeout_seconds":10},
+    {"id":"boolean_apply","command":"mapeditor boolean_apply","visible":true,"screenshot_name":"boolean_applied","timeout_seconds":10},
+    {"id":"unanchor_boolean","command":"mapeditor anchor 0","visible":true,"timeout_seconds":8},
+    {"id":"save","command":"editor {\"request_id\":\"latejoin-save\",\"op\":\"project.save\",\"title\":\"Late join boolean proof\"}","expect":{"consumed":["editor.request.completed","editor.project.saved"]},"visible":true,"timeout_seconds":15},
+    {"id":"start_playtest","command":"agent.gui_button mapeditor_playtest_button click","expect":{"consumed":["map-editor.playtest.started"]},"visible":true,"screenshot_name":"latejoin_playtest_start","record_frames":6,"record_interval_seconds":0.25,"timeout_seconds":30}
+  ]
+}

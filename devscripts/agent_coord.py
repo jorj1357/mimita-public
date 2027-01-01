@@ -6078,9 +6078,37 @@ class CoordStore:
                    elapsed_ms=elapsed)
         result = self.work_status(session_id)
         if was_active:
+            result["run_cleanup"] = self._release_session_runs(agent, session_id)
             result["scheduled_issue_review"] = self._issue_review_scheduler_tick(
                 agent, trigger="work_end")
         return result
+
+    def _release_session_runs(self, agent: str, session_id: str) -> list[dict]:
+        """R-AGENT-RUN-RELEASE-01: release only runs bound to this work session."""
+        if self.root != (ROOT / ".dev" / "agent-coord").resolve():
+            return []
+        from devscripts.dev_loop.parallel_test_runs import session_run_ids
+
+        results = []
+        for run_id in session_run_ids(agent, session_id):
+            try:
+                completed = subprocess.run(
+                    [sys.executable, str(ROOT / "devscripts" / "dev-loop.py"),
+                     "--stop-test-run", run_id, "--stop-test-run-session", session_id,
+                     "--json"], cwd=ROOT, capture_output=True, text=True,
+                    timeout=120, **hidden_subprocess_kwargs())
+                try:
+                    detail = json.loads(completed.stdout)
+                except json.JSONDecodeError:
+                    detail = {"error": (completed.stderr or completed.stdout)[-1000:]}
+                results.append({"run_id": run_id, "exit_code": completed.returncode,
+                                "detail": detail})
+            except (OSError, subprocess.TimeoutExpired) as error:
+                results.append({"run_id": run_id, "error": str(error)})
+        if results:
+            self.event("coord.work.run_cleanup", agent, session=session_id,
+                       results=results)
+        return results
 
     def work_status(self, session_id: str) -> dict:
         row = dict(self._work_session_row(session_id))

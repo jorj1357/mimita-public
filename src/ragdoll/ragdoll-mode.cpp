@@ -2112,6 +2112,7 @@ void RagdollModeSystem::cacheReplicatedPose(const Player& player,
         // half extents (clamped), from the refreshed world transforms.
         for (const PhysicalBodyPart& part : player.geometry().physicalBody.parts) {
             if (part.name != name) continue;
+            if (part.collider.triangles.empty()) break;
             const glm::vec3 localCenter =
                 (part.collider.localMin + part.collider.localMax) * 0.5f;
             s.hitCenter = glm::vec3(part.worldTransform * glm::vec4(localCenter, 1.0f));

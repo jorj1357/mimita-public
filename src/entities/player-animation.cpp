@@ -6,6 +6,8 @@
 #include "entities/actor-part-transforms.h"
 #include "entities/avatar-rig.h"
 #include "entities/luau-animation-authoring.h"
+#include "entities/luau-rig-replication.h"
+#include "gamemode/map-config.h"
 #include "ragdoll/ragdoll-replication.h"
 #include "player.h"
 #include <cstring>
@@ -562,13 +564,21 @@ std::uint32_t computeOwnedMask(const OwnedActor& state)
 {
     std::uint32_t mask = 0;
     if (state.primitiveRig) {
-        for (std::size_t i = 0; i < state.rigNodes.size() && i < kRagdollLimbCount; ++i)
+        for (std::size_t i = 0; i < state.rigNodes.size() && i < kMaxLuauRigParts; ++i)
             if (ownsNodeName(state, state.rigNodes[i])) mask |= (1u << i);
         return mask;
     }
     for (int i = 0; i < kRagdollLimbCount; ++i)
         if (ownsNodeName(state, kCanonicalLimbs[i])) mask |= (1u << i);
     return mask;
+}
+
+bool primitiveCharacterLayout(ActorParts::PrimitiveRigLayout& layout)
+{
+    const MapObjectiveConfig& map = MapConfigRegistry::instance().current();
+    const AuthoredActor* actor = ActorParts::findPlayerCharacterPrimitive(map);
+    return actor && ActorParts::primitiveRigLayout(*actor, map.attachments,
+                                                   layout);
 }
 
 std::vector<PartPose> resolveFinalParts(const OwnedActor& state)
@@ -811,6 +821,19 @@ RigInfo describeRig(const Player* player)
             info.nodes.push_back(nodes[i].name);
         return info;
     }
+    if (!player)
+    {
+        // Dedicated servers have no Player body for a human actor. When the
+        // map authors a playable primitive character, report its real rig
+        // order/hash so claims and replicated slots match the client rig.
+        ActorParts::PrimitiveRigLayout layout;
+        if (primitiveCharacterLayout(layout))
+        {
+            info.rigHash = layout.hash;
+            info.nodes = layout.nodes;
+            return info;
+        }
+    }
     info.rigHash = kVirtualRigHash;
     for (const char* limb : kCanonicalLimbs)
         info.nodes.push_back(limb);
@@ -833,18 +856,35 @@ ClaimOutcome claimActor(std::uint32_t actorId,
         out.reason = "invalid claim";
         return out;
     }
-    const bool primitiveRig = player && ActorParts::isPrimitiveRig(*player);
+    const bool primitiveRigBody = player && ActorParts::isPrimitiveRig(*player);
+    bool primitiveRig = primitiveRigBody;
     std::vector<std::string> rigNodes;
     std::string rigHash = kVirtualRigHash;
-    if (primitiveRig)
+    if (primitiveRigBody)
     {
         const RigInfo info = describeRig(player);
         rigNodes = info.nodes;
         rigHash = info.rigHash;
-        if (rigNodes.empty() || rigNodes.size() > kRagdollLimbCount)
+    }
+    else if (!player && actorKind == "player")
+    {
+        ActorParts::PrimitiveRigLayout layout;
+        if (primitiveCharacterLayout(layout))
+        {
+            primitiveRig = true;
+            rigNodes = layout.nodes;
+            rigHash = layout.hash;
+        }
+    }
+    if (primitiveRig)
+    {
+        if (rigNodes.empty() || rigNodes.size() > kMaxLuauRigParts)
         {
             out.reason = rigNodes.empty()
-                ? "empty primitive rig" : "primitive rig exceeds 6 replicated parts";
+                ? "empty primitive rig"
+                : "primitive rig exceeds " +
+                      std::to_string(kMaxLuauRigParts) +
+                      " replicated parts";
             return out;
         }
     }
@@ -1283,8 +1323,8 @@ bool applyOwnedPoseForActor(std::uint32_t actorId, Player& player,
     return applyOwnedPoseState(&it->second, player, tickOverride);
 }
 
-bool replicatedPose(std::uint32_t actorId, RagdollReplicationPose& out,
-                    std::uint64_t tick)
+bool replicatedRigPose(std::uint32_t actorId, LuauRigPose& out,
+                       std::uint64_t tick)
 {
     auto it = gOwned.find(actorId);
     if (it == gOwned.end() || !it->second.active)
@@ -1293,15 +1333,12 @@ bool replicatedPose(std::uint32_t actorId, RagdollReplicationPose& out,
     // can be destroyed while the claim entry is still present. The replicated
     // local transforms are self-contained in the stored pose.
     const OwnedActor& state = it->second;
-    out = RagdollReplicationPose{};
+    out = LuauRigPose{};
     out.active = true;
-    out.mode = RAGDOLL_NET_LUAU;
     out.sourceTick = static_cast<std::uint32_t>(state.poseRevision);
     out.serverTick = static_cast<std::uint32_t>(tick);
     out.ownershipRevision = static_cast<std::uint32_t>(state.revision);
     out.ownedMask = state.ownedMask;
-    out.rootPosition = glm::vec3(0.0f);
-    out.rootYaw = 0.0f;
 
     const std::vector<PartPose> targetParts = resolveFinalParts(state);
     const auto targetMap = partsToPoseMap(targetParts);
@@ -1325,17 +1362,43 @@ bool replicatedPose(std::uint32_t actorId, RagdollReplicationPose& out,
     };
 
     const int slotCount = state.primitiveRig
-        ? static_cast<int>(std::min<std::size_t>(state.rigNodes.size(), kRagdollLimbCount))
+        ? static_cast<int>(std::min<std::size_t>(state.rigNodes.size(),
+                                                 kMaxLuauRigParts))
         : kRagdollLimbCount;
     out.count = static_cast<uint8_t>(slotCount);
     for (int i = 0; i < slotCount; ++i) {
         const std::string name = state.primitiveRig
             ? state.rigNodes[static_cast<std::size_t>(i)] : kCanonicalLimbs[i];
         const ProceduralPose channels = channelsFor(name);
-        out.limbs[i].position = channels.translation;
+        out.limbs[i].translation = channels.translation;
         out.limbs[i].orientation =
             AnimRotation::eulerXyzDegreesToQuat(channels.rotationEuler);
-        out.limbs[i].hitCenter = channels.scale;
+        out.limbs[i].scale = channels.scale;
+    }
+    return out.count > 0;
+}
+
+bool replicatedPose(std::uint32_t actorId, RagdollReplicationPose& out,
+                    std::uint64_t tick)
+{
+    LuauRigPose full;
+    if (!replicatedRigPose(actorId, full, tick))
+        return false;
+    out = RagdollReplicationPose{};
+    out.active = true;
+    out.mode = RAGDOLL_NET_LUAU;
+    out.sourceTick = full.sourceTick;
+    out.serverTick = full.serverTick;
+    out.ownershipRevision = full.ownershipRevision;
+    out.ownedMask = full.ownedMask;
+    out.rootPosition = glm::vec3(0.0f);
+    out.rootYaw = 0.0f;
+    const int slotCount = std::min<int>(full.count, kRagdollLimbCount);
+    out.count = static_cast<uint8_t>(slotCount);
+    for (int i = 0; i < slotCount; ++i) {
+        out.limbs[i].position = full.limbs[i].translation;
+        out.limbs[i].orientation = full.limbs[i].orientation;
+        out.limbs[i].hitCenter = full.limbs[i].scale;
         out.limbs[i].hitHalf = glm::vec3(0.0f);
     }
     return out.count > 0;
@@ -1506,6 +1569,86 @@ bool applyReplicatedLocalPose(Player& player, const RagdollReplicationPose& pose
         }
     }
     return any;
+}
+
+bool applyReplicatedRigPose(Player& player, const LuauRigPose& pose)
+{
+    if (!pose.active || pose.count == 0)
+        return false;
+    auto& skeleton = player.geometry().perfectPoseSkeleton;
+    if (skeleton.nodes.empty())
+        return false;
+    const bool primitive = ActorParts::isPrimitiveRig(player);
+    const int count = std::min<int>(pose.count, kMaxLuauRigParts);
+    bool any = false;
+    for (int i = 0; i < count; ++i) {
+        const int node = primitive
+            ? i + 1
+            : (i < kRagdollLimbCount ? resolveNode(player, kCanonicalLimbs[i]) : -1);
+        if (node < 0 || node >= static_cast<int>(skeleton.nodes.size()))
+            continue;
+        const LuauRigLimbPose& limb = pose.limbs[i];
+        glm::vec3 scale = limb.scale;
+        if (!std::isfinite(scale.x) || !std::isfinite(scale.y) ||
+            !std::isfinite(scale.z) || scale.x <= 0.0f || scale.y <= 0.0f ||
+            scale.z <= 0.0f)
+            scale = glm::vec3(1.0f);
+        glm::vec3 translation = limb.translation;
+        if (!std::isfinite(translation.x) || !std::isfinite(translation.y) ||
+            !std::isfinite(translation.z))
+            translation = glm::vec3(0.0f);
+        const glm::quat q = AnimRotation::safeNormalize(limb.orientation);
+        const glm::mat4 rest =
+            node < static_cast<int>(skeleton.restLocalTransforms.size())
+                ? skeleton.restLocalTransforms[static_cast<std::size_t>(node)]
+                : glm::mat4(1.0f);
+        skeleton.nodes[static_cast<std::size_t>(node)].localTransform =
+            rest * glm::translate(glm::mat4(1.0f), translation) *
+            glm::mat4_cast(q) * glm::scale(glm::mat4(1.0f), scale);
+        any = true;
+    }
+    if (!any) return false;
+    player.updateModelWorldTransforms();
+    if (primitive && count > kRagdollLimbCount) {
+        const std::uint64_t tick = pose.serverTick != 0
+            ? static_cast<std::uint64_t>(pose.serverTick)
+            : static_cast<std::uint64_t>(player.movementSimulationTick);
+        static std::unordered_map<const Player*, std::uint64_t> lastWideSample;
+        if (lastWideSample.size() > 256) lastWideSample.clear();
+        std::uint64_t& last = lastWideSample[&player];
+        if (last == 0 || tick == 0 || tick >= last + 30) {
+            last = tick == 0 ? (last == 0 ? 1 : last + 1) : tick;
+            nlohmann::json parts = nlohmann::json::array();
+            for (int i = 0; i < count; ++i) {
+                const int node = i + 1;
+                if (node >= static_cast<int>(skeleton.nodes.size())) break;
+                const TransformNode& n = skeleton.nodes[static_cast<std::size_t>(node)];
+                const glm::quat localQ = quatFromMat4(n.localTransform);
+                parts.push_back({
+                    {"node", n.name},
+                    {"node_index", node},
+                    {"local_translation",
+                     {n.localTransform[3].x, n.localTransform[3].y,
+                      n.localTransform[3].z}},
+                    {"local_quat", {localQ.w, localQ.x, localQ.y, localQ.z}}});
+            }
+            StructuredLogger::instance().writeEvent(
+                StructuredCategory::Avatar, StructuredLevel::Important,
+                "anim.primitive.rig.pose.applied",
+                player.username.empty() ? "primitive" : player.username,
+                "client applied extended primitive-part Luau pose",
+                static_cast<std::uint32_t>(tick),
+                {{"actor", player.username},
+                 {"tick", tick},
+                 {"server_tick", pose.serverTick},
+                 {"source_tick", pose.sourceTick},
+                 {"ownership_revision", pose.ownershipRevision},
+                 {"owned_mask", pose.ownedMask},
+                 {"part_count", count},
+                 {"parts", std::move(parts)}});
+        }
+    }
+    return true;
 }
 
 void noteRendered(const Player& player, std::uint64_t frameId)

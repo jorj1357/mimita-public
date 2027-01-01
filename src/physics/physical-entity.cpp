@@ -1395,6 +1395,12 @@ uint32_t PhysicalEntitySystem::add(
 uint32_t PhysicalEntitySystem::spawnPart(const PartSpawnSpec& spec)
 {
     std::vector<CollisionTriangle> triangles;
+    if (spec.shape == PhysicalEntityShape::TriangleMesh &&
+        !spec.localTriangles.empty())
+    {
+        triangles = spec.localTriangles;
+    }
+    else
     switch (spec.shape)
     {
         case PhysicalEntityShape::Sphere:
@@ -4352,6 +4358,65 @@ void drawTexturedPhysicalBox(const Camera& camera, const PhysicalEntity& e)
     r::popState();
 }
 
+// Draws a PhysicalEntity's exact local collision triangles. Authored curved /
+// boolean parts enter the physical owner as TriangleMesh bodies; without this
+// path they fell back to the generated crate box and looked like a different
+// object than the authored Part.
+void drawTexturedPhysicalTriangleMesh(const Camera& camera, const PhysicalEntity& e)
+{
+    if (!gRenderer || !r::worldShader().ensureLoaded() || e.localTriangles.empty())
+        return;
+    std::vector<Vertex> verts;
+    verts.reserve(e.localTriangles.size() * 3);
+    for (const CollisionTriangle& tri : e.localTriangles)
+    {
+        const glm::vec3 n = glm::length(tri.normal) > 1e-8f
+            ? glm::normalize(tri.normal) : glm::vec3(0.0f, 0.0f, 1.0f);
+        verts.push_back({tri.a, n, {0.0f, 0.0f}});
+        verts.push_back({tri.b, n, {1.0f, 0.0f}});
+        verts.push_back({tri.c, n, {0.5f, 1.0f}});
+    }
+    if (!gPhysicalBoxVao)
+    {
+        gPhysicalBoxVao = mimita::game::genVertexArray();
+        gPhysicalBoxVbo = mimita::game::genBuffer();
+    }
+    r::useProgram(r::worldShader().program());
+    const glm::mat4 view = camera.getView();
+    const glm::mat4 proj = camera.getProj((float)gRenderer->sceneWidth,
+                                          (float)gRenderer->sceneHeight);
+    const glm::mat4 renderTransform = physicalEntityRenderTransform(e);
+    r::uniformMatrix4fv(r::worldShader().uniform("model"), 1,
+                        &renderTransform[0][0]);
+    r::uniformMatrix4fv(r::worldShader().uniform("view"), 1, &view[0][0]);
+    r::uniformMatrix4fv(r::worldShader().uniform("projection"), 1, &proj[0][0]);
+    setUniforms(r::worldShader(), camera.pos);
+    r::pushState();
+    r::activeTexture(0);
+    r::bindTexture(r::TextureTarget::Texture2D, gTextures.getPath(e.texturePath));
+    r::enable(r::Capability::DepthTest);
+    r::depthMask(true);
+    r::disable(r::Capability::CullFace);
+    r::bindVertexArray(gPhysicalBoxVao);
+    r::bindBuffer(r::BufferTarget::Array, gPhysicalBoxVbo);
+    r::bufferData(r::BufferTarget::Array, gPhysicalBoxVbo, verts.data(),
+                  static_cast<std::uint32_t>(verts.size() * sizeof(Vertex)),
+                  r::BufferUsage::Dynamic);
+    r::enableVertexAttribArray(0);
+    r::vertexAttribPointer(0, 3, r::VertexType::Float, false, sizeof(Vertex),
+                           static_cast<std::uint32_t>(offsetof(Vertex, pos)));
+    r::enableVertexAttribArray(1);
+    r::vertexAttribPointer(1, 2, r::VertexType::Float, false, sizeof(Vertex),
+                           static_cast<std::uint32_t>(offsetof(Vertex, uv)));
+    r::enableVertexAttribArray(2);
+    r::vertexAttribPointer(2, 3, r::VertexType::Float, false, sizeof(Vertex),
+                           static_cast<std::uint32_t>(offsetof(Vertex, normal)));
+    r::drawArrays(r::Primitive::Triangles, 0,
+                  static_cast<std::int32_t>(verts.size()));
+    r::bindVertexArray(0);
+    r::popState();
+}
+
 std::uint32_t gPhysicalSphereVao = 0;
 std::uint32_t gPhysicalSphereVbo = 0;
 std::int32_t gPhysicalSphereVertexCount = 0;
@@ -4923,6 +4988,11 @@ void drawPhysicalEntities(const Camera& camera)
         }
         if (e.localTriangles.empty())
             continue;
+        if (e.shape == PhysicalEntityShape::TriangleMesh)
+        {
+            drawTexturedPhysicalTriangleMesh(camera, e);
+            continue;
+        }
         // Prefer the generated destructible mesh; fall back to the box.
         if (drawGeneratedEntityMesh(e, camera))
             continue;

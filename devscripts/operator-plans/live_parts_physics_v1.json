@@ -1,0 +1,73 @@
+{
+  "schema_version": 1,
+  "id": "live_parts_physics_v1",
+  "description": "Bounded autonomous operator proof for live editable Parts: real UI creates a Part, cycles to a cone, focuses it for shape picking tests, edits transform fields, unanchors, runs Play Test gravity/collision, re-anchors and saves/reopens.",
+  "steps": [
+    {
+      "id": "template",
+      "command": "creator_template operator_live_parts_20270101b gizmo-playground",
+      "expect": {"state_changed": ["map-editor.create.applied"]},
+      "visible": true,
+      "timeout_seconds": 30
+    },
+    {
+      "id": "open_context",
+      "command": "agent.mouse_click 950 700 right",
+      "visible": true,
+      "screenshot_name": "context",
+      "timeout_seconds": 8
+    },
+    {
+      "id": "add_object_menu",
+      "command": "agent.gui_button mapeditor_context_add_object click",
+      "expect": {"consumed": ["map-editor.add_object.opened"]},
+      "visible": true,
+      "screenshot_name": "add_menu",
+      "timeout_seconds": 10
+    },
+    {
+      "id": "add_block",
+      "command": "agent.gui_button mapeditor_add_object_Block click",
+      "expect": {"consumed": ["map-editor.add_object.result"]},
+      "visible": true,
+      "screenshot_name": "block_created",
+      "timeout_seconds": 10
+    },
+    {
+      "id": "cycle_wedge",
+      "command": "agent.gui_button mapeditor_block_shape_cycle click",
+      "expect": {"consumed": ["map-editor.block.shape"]},
+      "visible": true,
+      "timeout_seconds": 10
+    },
+    {
+      "id": "cycle_sphere",
+      "command": "agent.gui_button mapeditor_block_shape_cycle click",
+      "expect": {"consumed": ["map-editor.block.shape"]},
+      "visible": true,
+      "timeout_seconds": 10
+    },
+    {
+      "id": "cycle_cylinder",
+      "command": "agent.gui_button mapeditor_block_shape_cycle click",
+      "expect": {"consumed": ["map-editor.block.shape"]},
+      "visible": true,
+      "timeout_seconds": 10
+    },
+    {
+      "id": "cycle_cone",
+      "command": "agent.gui_button mapeditor_block_shape_cycle click",
+      "expect": {"consumed": ["map-editor.block.shape"]},
+      "visible": true,
+      "screenshot_name": "cone_created",
+      "timeout_seconds": 10
+    },
+    {
+      "id": "focus_cone",
+      "command": "mapeditor focus",
+      "visible": true,
+      "screenshot_name": "cone_focused",
+      "timeout_seconds": 10
+    }
+  ]
+}

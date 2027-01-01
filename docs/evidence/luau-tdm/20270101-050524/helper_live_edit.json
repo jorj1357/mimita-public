@@ -1,0 +1,21 @@
+{
+  "source_hash": "44068bee4d91eac9c51a9da4ce2b95e82e6c640ea3df57319523883257a7cff4",
+  "command_request": "parallel-b7f89f47f1b14bbe",
+  "reload": {
+    "client-01": {
+      "event": "luau.script.reloaded",
+      "wall_time": "2027-01-01T05:08:47.378Z",
+      "to_hash": "44068bee4d91eac9c51a9da4ce2b95e82e6c640ea3df57319523883257a7cff4",
+      "from_hash": "b0670ca6e30789272f6d2e2a2fbe62ad7d7e022c24672f7653cee738f2f0a41f"
+    },
+    "client-02": {
+      "event": "luau.script.reloaded",
+      "wall_time": "2027-01-01T05:08:47.355Z",
+      "to_hash": "44068bee4d91eac9c51a9da4ce2b95e82e6c640ea3df57319523883257a7cff4",
+      "from_hash": "b0670ca6e30789272f6d2e2a2fbe62ad7d7e022c24672f7653cee738f2f0a41f"
+    }
+  },
+  "live_edit_utc": "2027-01-01T05:09:12Z",
+  "in_memory_lf_hash": "c49909803ed76fb8be9db506bb7b7cf14dcd4cefe74f2826c3cd825b158c8e5f",
+  "note": "Helper polling missed rotated files; reload confirmed from rotated journals at 05:08:47.355Z/378Z to logical working hash 44068...; in_memory_lf_hash c499 differed only by newline normalization."
+}

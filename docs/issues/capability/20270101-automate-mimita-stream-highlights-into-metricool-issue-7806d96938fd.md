@@ -61,3 +61,42 @@ how can we do multi stream like open source if it costs
 ### 2027-01-01T00:34:45.633Z — mimita-stream-automation
 
 Implemented local stream watcher, review dashboard, explicit music allowlist and Metricool scheduling adapter. Real replay rendered and review routes verified. Metricool and social publication remain unverified until account configuration. OBS auto-record enabled and Aitum Multistream loaded; Twitch key and other platform eligibility remain user-controlled. Direct multistream is free software with bandwidth and encoding costs.
+
+## User context
+
+### 2027-01-01T00:53:08.658Z — mimita-social-events
+
+<!-- user-context:ctx-7d2c77df9be0 -->
+Context: `ctx-7d2c77df9be0`
+Source reference: `codex-social-events-20270101-user-1`
+
+```text
+what now?  how to like test it
+
+and mimita posts to tiktok or instagram or uoutube = in mimita discord an update is pushed
+and updates for mimtia game si pusehd to discord too 
+
+mimtia uploaded a tiktok  , instagram post/reel, uoutube short etc, uoutbe video  uoutube livestream, twtich livestream started, etc etc
+watch stream on twitch or uoutube or tiktok or instagram mabye idk 
+etc etc 
+
+how to do that stuff  like  i stream 1 thing and then it turns itno  like multiple platforms and multiple clips and stuff
+
+i want to do  like 
+i want todo like 7 clips a day indefinitely and mkae that not liek a big deal or problem 
+but ew dont have to i think 
+but that wouldb e cool
+```
+
+## Context
+
+### 2027-01-01T00:53:09.198Z — mimita-social-events
+
+evidence: {'text': 'Local daily UTC slot queue, signed social event bridge and Twitch live worker implemented. Tests use mocked network; live delivery remains unverified.'}
+context_id: ctx-7d2c77df9be0
+
+## Agent suggestion
+
+### 2027-01-01T00:53:10.034Z — mimita-social-events
+
+Seven clips per UTC day are reserved when source footage exists. Instagram/TikTok confirmed publications can be forwarded to Discord, while existing YouTube and release workers retain ownership. Platform access and production configuration remain open.

@@ -228,3 +228,33 @@ Data: {
   "two_client_generation": 1733,
   "two_client_run": "20261231_031205"
 }
+
+## Agent suggestion
+
+### 2027-01-01T14:51:27.382Z — spawn-marker-fix
+
+Live rpg2012 rope1 sphere mass 3658651.75 kg escapes 20m rope. Clone gen1794 reproduced 43.34m endpoint distance. Constraint solver compares inverse effective mass to geometric epsilon 1e-6, rejecting heavy bodies. Fix positive finite mass checks, verify cloned playtest.
+
+## Attempt
+
+### 2027-01-01T14:51:51.614Z — spawn-marker-fix
+
+Source: build (build-request-77f27c9c5434:requested)
+Hypothesis: Fix heavy-body rope solver threshold
+Result: unknown
+Files: src/physics/constraints/constraint-system.cpp
+Build: build-request-77f27c9c5434 generation=0
+Run: 
+Next: wait for build approval and publish
+
+## Agent suggestion
+
+### 2027-01-01T15:07:30.793Z — spawn-marker-fix
+
+Heavy rope reproduction and fix: run 20270101_145240 gen 1795, 75 active samples max 20.2188625 m on 20 m rope, 3658651.75 kg body. Previous gen 1794 reached 43.34 m. Evidence docs/evidence/live-parts/20270101-heavy-rope-and-spawn-overlay.md. Build 77f27c9c5434 took 24.441s; finite positive inverse mass now solved.
+
+## Agent suggestion
+
+### 2027-01-01T15:07:48.262Z — spawn-marker-fix
+
+Heavy rope reproduction and fix: run 20270101_145240 gen 1795, 75 active samples max 20.2188625 m on 20 m rope, 3658651.75 kg body. Gen 1794 reached 43.34 m. Evidence docs/evidence/live-parts/20270101-heavy-rope-and-spawn-overlay.md. Build request 77f27c9c5434 took 24.441s.

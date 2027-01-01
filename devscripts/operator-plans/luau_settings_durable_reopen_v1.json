@@ -1,0 +1,10 @@
+{
+  "schema_version": 1,
+  "id": "luau_settings_durable_reopen_v1",
+  "description": "Fresh process: open pause menu with real Escape, click SETTINGS with real pointer, observe persisted edited Luau Settings UI.",
+  "steps": [
+    {"id":"open_pause_reopen","command":"agent.input key ESCAPE tap","visible":true,"screenshot_name":"reopen_pause","record_frames":3,"record_interval_seconds":0.2,"timeout_seconds":8},
+    {"id":"click_pause_settings_reopen","command":"agent.mouse_click 512 285 left","visible":true,"screenshot_name":"reopen_durable_settings","record_frames":6,"record_interval_seconds":0.25,"timeout_seconds":10},
+    {"id":"observe_reopen_ui","command":"agent.input look 0 0","visible":true,"screenshot_name":"reopen_durable_settings_observed","timeout_seconds":8}
+  ]
+}

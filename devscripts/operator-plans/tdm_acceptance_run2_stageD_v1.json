@@ -1,0 +1,251 @@
+{
+  "schema_version": 1,
+  "id": "tdm_acceptance_run2_stageD",
+  "description": "Normal-menu launch + two-client HUD/scoreboard (gen 1790 fixed TDM script).",
+  "steps": [
+    {
+      "id": "menu_fixture_mainmenu",
+      "command": "mainmenu",
+      "expect": {
+        "consumed": [
+          "terminal\\.command\\.resolved"
+        ]
+      },
+      "visible": true,
+      "screenshot_name": "tdm_main_menu",
+      "timeout_seconds": 10
+    },
+    {
+      "id": "menu_scan_main",
+      "command": "agent.gui_scan",
+      "expect": {
+        "consumed": [
+          "agent\\.gui\\.scan"
+        ]
+      },
+      "visible": true,
+      "screenshot_name": "tdm_main_menu_scan",
+      "timeout_seconds": 10
+    },
+    {
+      "id": "menu_click_play",
+      "command": "agent.mouse_click 350 406 left",
+      "visible": true,
+      "screenshot_name": "tdm_play_menu",
+      "record_frames": 2,
+      "record_interval_seconds": 0.4,
+      "timeout_seconds": 8
+    },
+    {
+      "id": "menu_click_community",
+      "command": "agent.mouse_click 517 490 left",
+      "visible": true,
+      "screenshot_name": "tdm_community_menu",
+      "record_frames": 3,
+      "record_interval_seconds": 0.4,
+      "timeout_seconds": 8
+    },
+    {
+      "id": "menu_open_category",
+      "command": "agent.mouse_click 811 270 left",
+      "visible": true,
+      "screenshot_name": "tdm_category_open",
+      "timeout_seconds": 8
+    },
+    {
+      "id": "menu_select_competitive_plus",
+      "command": "agent.mouse_click 811 348 left",
+      "expect": {
+        "consumed": [
+          "community\\.preset\\.selected"
+        ]
+      },
+      "visible": true,
+      "screenshot_name": "tdm_category_competitive_plus",
+      "timeout_seconds": 8
+    },
+    {
+      "id": "menu_open_presets",
+      "command": "agent.mouse_click 811 316 left",
+      "visible": true,
+      "screenshot_name": "tdm_preset_open",
+      "timeout_seconds": 8
+    },
+    {
+      "id": "menu_select_tdm_preset",
+      "command": "agent.mouse_click 811 445 left",
+      "expect": {
+        "consumed": [
+          "community\\.preset\\.selected"
+        ]
+      },
+      "visible": true,
+      "screenshot_name": "tdm_preset_selected",
+      "timeout_seconds": 8
+    },
+    {
+      "id": "menu_launch_tdm_preset",
+      "command": "agent.mouse_click 752 412 left",
+      "expect": {
+        "consumed": [
+          "community\\.preset\\.launch_requested"
+        ]
+      },
+      "visible": true,
+      "screenshot_name": "tdm_preset_launch",
+      "record_frames": 4,
+      "record_interval_seconds": 0.45,
+      "timeout_seconds": 10
+    },
+    {
+      "id": "menu_wait_hosted_tdm_active",
+      "command": "agent.input look 0 0",
+      "client": "client-01",
+      "expect": {
+        "consumed": [
+          "network\\.mode\\.active"
+        ]
+      },
+      "visible": true,
+      "visible_clients": [
+        "client-01"
+      ],
+      "screenshot_name": "tdm_normal_menu_hosted_active",
+      "timeout_seconds": 45
+    },
+    {
+      "id": "tdm_two_client_hud_capture",
+      "command": "agent.input look 0 0",
+      "client": "client-01",
+      "visible": true,
+      "visible_clients": [
+        "client-01",
+        "client-02"
+      ],
+      "screenshot_name": "tdm_hud_active_both",
+      "record_frames": 8,
+      "record_interval_seconds": 0.4,
+      "record_clients": [
+        "client-01",
+        "client-02"
+      ],
+      "timeout_seconds": 10
+    },
+    {
+      "id": "tdm_scoreboard_open",
+      "command": "agent.input key TAB down",
+      "client": "client-01",
+      "expect": {
+        "consumed": [
+          "luau\\.script\\.event"
+        ]
+      },
+      "visible": true,
+      "visible_clients": [
+        "client-01",
+        "client-02"
+      ],
+      "screenshot_name": "tdm_scoreboard_open",
+      "record_frames": 4,
+      "record_interval_seconds": 0.3,
+      "record_clients": [
+        "client-01",
+        "client-02"
+      ],
+      "timeout_seconds": 10
+    },
+    {
+      "id": "tdm_scoreboard_close",
+      "command": "agent.input key TAB up",
+      "client": "client-01",
+      "expect": {
+        "consumed": [
+          "luau\\.script\\.event"
+        ]
+      },
+      "visible": true,
+      "visible_clients": [
+        "client-01",
+        "client-02"
+      ],
+      "screenshot_name": "tdm_scoreboard_closed",
+      "timeout_seconds": 10
+    },
+    {
+      "id": "tdm_live_edit_capture",
+      "command": "agent.input look 0 0",
+      "client": "client-01",
+      "visible": true,
+      "visible_clients": [
+        "client-01",
+        "client-02"
+      ],
+      "screenshot_name": "tdm_live_edit_reloaded",
+      "record_frames": 6,
+      "record_interval_seconds": 0.4,
+      "record_clients": [
+        "client-01",
+        "client-02"
+      ],
+      "timeout_seconds": 10
+    },
+    {
+      "id": "tdm_project_map_capture",
+      "command": "agent.input look 0 0",
+      "client": "client-01",
+      "visible": true,
+      "visible_clients": [
+        "client-01",
+        "client-02"
+      ],
+      "screenshot_name": "tdm_project_map_active_both",
+      "record_frames": 10,
+      "record_interval_seconds": 0.35,
+      "record_clients": [
+        "client-01",
+        "client-02"
+      ],
+      "timeout_seconds": 10
+    },
+    {
+      "id": "tdm_project_scoreboard_open",
+      "command": "agent.input key TAB down",
+      "client": "client-01",
+      "expect": {
+        "consumed": [
+          "luau\\.script\\.event"
+        ]
+      },
+      "visible": true,
+      "visible_clients": [
+        "client-01",
+        "client-02"
+      ],
+      "screenshot_name": "tdm_project_scoreboard_open",
+      "record_frames": 4,
+      "record_interval_seconds": 0.3,
+      "record_clients": [
+        "client-01",
+        "client-02"
+      ],
+      "timeout_seconds": 10
+    },
+    {
+      "id": "tdm_project_scoreboard_close",
+      "command": "agent.input key TAB up",
+      "client": "client-01",
+      "expect": {
+        "consumed": [
+          "luau\\.script\\.event"
+        ]
+      },
+      "visible": true,
+      "visible_clients": [
+        "client-01",
+        "client-02"
+      ],
+      "screenshot_name": "tdm_project_scoreboard_closed",
+      "timeout_seconds": 10
+    }
+  ]
+}

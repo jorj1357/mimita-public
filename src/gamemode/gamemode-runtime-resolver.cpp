@@ -39,6 +39,44 @@ bool isAimBodyMode(const std::string& value)
            value == "physical" || value == "hybrid";
 }
 
+// R-AIM-DIRECTION-01: repeated match-state packets call applyClient() many
+// times per second. Reapplying an unchanged mode aim policy cleared the
+// agent.aim CamForward override before the following agent.shoot. Reapply the
+// GameplayConfig aim override only when the mode's aim policy actually
+// changes (or after clearClient), while keeping body aim policy idempotent.
+std::string gLastAppliedGameplayAimPolicyKey;
+
+void applyGameplayAimPolicy(const Gamemode& mode)
+{
+    std::string key = mode.id;
+    key += mode.aim.hasMode ? "|mode:" + mode.aim.mode : "|mode:-";
+    key += mode.aim.hasOrigin ? "|origin:" + mode.aim.origin : "|origin:-";
+    if (key == gLastAppliedGameplayAimPolicyKey)
+        return;
+    gLastAppliedGameplayAimPolicyKey = key;
+
+    GameplayConfig& gameplay = GameplayConfig::instance();
+    if (mode.aim.hasMode) {
+        GameplayAimMode aimMode = GameplayAimMode::Crosshair;
+        if (parseAimMode(mode.aim.mode, aimMode))
+            gameplay.setAimModeOverride(aimMode);
+        else
+            gameplay.clearAimModeOverride();
+    } else {
+        gameplay.clearAimModeOverride();
+    }
+    if (mode.aim.hasOrigin) {
+        if (mode.aim.origin == "camera")
+            gameplay.setAimOriginOverride(GameplayAimOrigin::Camera);
+        else if (mode.aim.origin == "muzzle")
+            gameplay.setAimOriginOverride(GameplayAimOrigin::Muzzle);
+        else
+            gameplay.clearAimOriginOverride();
+    } else {
+        gameplay.clearAimOriginOverride();
+    }
+}
+
 void applyHealthbarPolicy(const Gamemode& mode)
 {
     HealthbarConfig& healthbars = HealthbarConfig::instance();
@@ -309,26 +347,7 @@ void applyPresentationPolicy(const Gamemode& mode)
 
 void applyAimPolicy(const Gamemode& mode)
 {
-    GameplayConfig& gameplay = GameplayConfig::instance();
-    if (mode.aim.hasMode) {
-        GameplayAimMode aimMode = GameplayAimMode::Crosshair;
-        if (parseAimMode(mode.aim.mode, aimMode))
-            gameplay.setAimModeOverride(aimMode);
-        else
-            gameplay.clearAimModeOverride();
-    } else {
-        gameplay.clearAimModeOverride();
-    }
-    if (mode.aim.hasOrigin) {
-        if (mode.aim.origin == "camera")
-            gameplay.setAimOriginOverride(GameplayAimOrigin::Camera);
-        else if (mode.aim.origin == "muzzle")
-            gameplay.setAimOriginOverride(GameplayAimOrigin::Muzzle);
-        else
-            gameplay.clearAimOriginOverride();
-    } else {
-        gameplay.clearAimOriginOverride();
-    }
+    applyGameplayAimPolicy(mode);
 
     AimBodyConfig& body = AimBodyConfig::instance();
     if (mode.aim.hasBodyEnabled)
@@ -380,6 +399,7 @@ void GamemodeRuntimeResolver::applyClient(const Gamemode& mode)
 
 void GamemodeRuntimeResolver::clearClient()
 {
+    gLastAppliedGameplayAimPolicyKey.clear();
     HealthbarConfig& healthbars = HealthbarConfig::instance();
     healthbars.setModeVisibilityOverride(false);
     healthbars.clearModeEnemyVisibilityOverride();

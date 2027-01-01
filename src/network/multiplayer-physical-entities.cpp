@@ -17,7 +17,9 @@
 #include <chrono>
 #include <cmath>
 #include <cstdio>
+#include <cstring>
 #include <fstream>
+#include <string>
 
 #include <nlohmann/json.hpp>
 #include "utils/json-comments.h"
@@ -133,11 +135,104 @@ void mpProcessPhysicalEntitySpawnEventPacket(
     std::vector<CollisionTriangle> base;
     MimitaImpact::BooleanMesh baseMesh;
     bool haveMeshBase = false;
+    bool authoredMirror = false;
+    bool authoredIdentity = false;
+    std::string authoredBlockId;
+    constexpr const char* kAuthoredPrefix = "authored-block:";
+    if (std::strncmp(event->modelPath, kAuthoredPrefix,
+                     std::strlen(kAuthoredPrefix)) == 0) {
+        const std::string encoded =
+            event->modelPath + std::strlen(kAuthoredPrefix);
+        authoredBlockId = encoded.substr(0, encoded.find('|'));
+        authoredIdentity = !authoredBlockId.empty();
+    }
 
     if (event->sourceKind == PHYSICAL_ENTITY_SOURCE_SPHERE)
     {
         // Analytic sphere: no local triangle soup. The client uses the same
         // exact sphere-vs-world and sphere-vs-body paths as the server.
+    }
+    else if (event->sourceKind == PHYSICAL_ENTITY_SOURCE_GLB &&
+        authoredIdentity && (event->reserved & 2u) == 0u)
+    {
+        // Authored primitive mirror: rebuild the same local shape triangles
+        // and keep the authored persistence id. The descriptor carries compact
+        // shape parameters so a late-joining client does not depend on its
+        // remote map-config snapshot order.
+        const std::string encoded =
+            event->modelPath + std::strlen(kAuthoredPrefix);
+        const size_t separator = encoded.find('|');
+        AuthoredBlock local;
+        local.position = glm::vec3(0.0f);
+        local.rotationEuler = glm::vec3(0.0f);
+        bool haveDescriptor = false;
+        if (separator != std::string::npos) {
+            const auto field = [&](const char* key) -> std::string {
+                const std::string needle = std::string("|") + key + "=";
+                const size_t start = encoded.find(needle);
+                if (start == std::string::npos) return {};
+                const size_t valueStart = start + needle.size();
+                const size_t end = encoded.find('|', valueStart);
+                return encoded.substr(valueStart,
+                                      end == std::string::npos ? end : end - valueStart);
+            };
+            local.shape = field("s");
+            const std::string sizeText = field("z");
+            if (std::sscanf(sizeText.c_str(), "%f,%f,%f",
+                            &local.size.x, &local.size.y, &local.size.z) == 3) {
+                haveDescriptor = true;
+                try {
+                    local.profileAxis = std::stoi(field("a"));
+                    local.radiusTop = std::stof(field("rt"));
+                    local.segments = std::stoi(field("g"));
+                    local.arcDegrees = std::stof(field("c"));
+                    local.convex = field("v") == "1";
+                    local.profileFlip = field("f") == "1";
+                } catch (const std::exception&) {
+                    haveDescriptor = false;
+                }
+            }
+            const bool simpleShape =
+                local.shape == "cone" || local.shape == "cylinder" ||
+                local.shape == "wedge" || local.shape == "sphere";
+            if (!simpleShape) haveDescriptor = false;
+        }
+        if (!haveDescriptor) {
+            const AuthoredBlock* authored =
+                MapConfigRegistry::instance().findBlock(authoredBlockId);
+            if (!authored) {
+                bool alreadyQueued = false;
+                for (const PhysicalEntitySpawnEventPacket& pending :
+                     ctx.pendingAuthoredEntitySpawns)
+                    if (pending.networkId == event->networkId)
+                        alreadyQueued = true;
+                if (!alreadyQueued) {
+                    ctx.pendingAuthoredEntitySpawns.push_back(*event);
+                    StructuredLogger::instance().writeEvent(
+                        StructuredCategory::Network, StructuredLevel::Important,
+                        "physical_entity.authored_spawn_deferred",
+                        std::to_string(event->networkId),
+                        "authored mirror deferred until remote map config applies",
+                        0,
+                        nlohmann::json{{"network_id", event->networkId},
+                                       {"authored_id", authoredBlockId},
+                                       {"model_path", event->modelPath}},
+                        __FILE__, __LINE__, __FUNCTION__);
+                }
+                printf("[PHYS CLIENT] spawn deferred authored block=%s reason=not_found\n",
+                       authoredBlockId.c_str());
+                return;
+            }
+            local = *authored;
+            local.position = glm::vec3(0.0f);
+            local.rotationEuler = glm::vec3(0.0f);
+        }
+        if (!buildAuthoredBlockWorldTriangles(local, base) || base.empty()) {
+            printf("[PHYS CLIENT] spawn rejected authored block=%s reason=no_shape_triangles\n",
+                   authoredBlockId.c_str());
+            return;
+        }
+        authoredMirror = true;
     }
     else if (event->sourceKind == PHYSICAL_ENTITY_SOURCE_GLB &&
         event->modelPath[0] != '\0' && (event->reserved & 2u) == 0u)
@@ -166,6 +261,20 @@ void mpProcessPhysicalEntitySpawnEventPacket(
                              event->position[2], 1.0f);
 
     PhysicalEntitySystem& system = PhysicalEntitySystem::instance();
+    if (authoredIdentity) {
+        // Listen host: the local authoritative body already owns this authored
+        // Part's presentation. Do not add a second serverDriven mirror copy.
+        const std::string authoredPersistenceId =
+            "authored-block:" + authoredBlockId;
+        for (const PhysicalEntity& existing : system.entities()) {
+            if (!existing.serverDriven &&
+                existing.persistenceId == authoredPersistenceId) {
+                if (PhysicalEntity* mutableExisting = system.find(existing.id))
+                    mutableExisting->networkId = event->networkId;
+                return;
+            }
+        }
+    }
     const uint32_t localId = system.addReplicated(
         event->networkId, base, transform, (PhysicalEntityMotion)event->motion,
         event->materialId);
@@ -244,6 +353,11 @@ void mpProcessPhysicalEntitySpawnEventPacket(
         refreshEntityMassProperties(*e);
     }
     e->modelPath = event->modelPath;
+    if (authoredIdentity) {
+        e->persistenceId = "authored-block:" + authoredBlockId;
+        if (authoredMirror)
+            e->shape = PhysicalEntityShape::TriangleMesh;
+    }
     e->density = event->density > 0.0f ? event->density : 1.0f;
     e->velocity = glm::vec3(event->velocity[0], event->velocity[1],
                             event->velocity[2]);
@@ -281,6 +395,9 @@ void mpProcessPhysicalEntitySpawnEventPacket(
                        {"collision_box", e->collisionBox},
                        {"motion", event->motion},
                        {"half_extents", {halfExtents.x, halfExtents.y, halfExtents.z}},
+                       {"authored_id", authoredBlockId},
+                       {"persistence_id", e->persistenceId},
+                       {"local_triangles", e->localTriangles.size()},
                        {"position", {event->position[0], event->position[1],
                                      event->position[2]}}});
 
@@ -290,7 +407,7 @@ void mpProcessPhysicalEntitySpawnEventPacket(
     if (haveMeshBase)
         MimitaImpact::ImpactSystem::instance().initializeEntityFromMesh(
             *e, std::move(baseMesh), halfExtents, event->materialId);
-    else if (!sphere)
+    else if (!sphere && !authoredMirror)
         MimitaImpact::ImpactSystem::instance().initializeEntity(*e, event->materialId,
                                                                 halfExtents);
 
@@ -327,6 +444,37 @@ void mpProcessPhysicalEntitySpawnEventPacket(
     printf("[PHYS CLIENT] spawn networkId=%u localId=%u tris=%zu half=(%.2f %.2f %.2f)\n",
            event->networkId, localId, e->localTriangles.size(),
            halfExtents.x, halfExtents.y, halfExtents.z);
+}
+
+void mpFlushPendingAuthoredEntitySpawns(MultiplayerContext& ctx)
+{
+    if (ctx.pendingAuthoredEntitySpawns.empty())
+        return;
+    std::vector<PhysicalEntitySpawnEventPacket> pending =
+        std::move(ctx.pendingAuthoredEntitySpawns);
+    ctx.pendingAuthoredEntitySpawns.clear();
+    PhysicalEntitySystem& system = PhysicalEntitySystem::instance();
+    for (const PhysicalEntitySpawnEventPacket& packet : pending)
+    {
+        if (system.findByNetworkId(packet.networkId))
+            continue;
+        mpProcessPhysicalEntitySpawnEventPacket(ctx, &packet);
+        bool queuedAgain = false;
+        for (const PhysicalEntitySpawnEventPacket& retry :
+             ctx.pendingAuthoredEntitySpawns)
+            if (retry.networkId == packet.networkId)
+                queuedAgain = true;
+        StructuredLogger::instance().writeEvent(
+            StructuredCategory::Network, StructuredLevel::Important,
+            "physical_entity.authored_spawn_retried",
+            std::to_string(packet.networkId),
+            "deferred authored mirror retried after map config apply", 0,
+            nlohmann::json{{"network_id", packet.networkId},
+                           {"queued_again", queuedAgain},
+                           {"mirror_present",
+                            system.findByNetworkId(packet.networkId) != nullptr}},
+            __FILE__, __LINE__, __FUNCTION__);
+    }
 }
 
 void mpProcessPhysicalEntityDespawnEventPacket(

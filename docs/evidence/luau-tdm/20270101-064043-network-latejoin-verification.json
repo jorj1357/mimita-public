@@ -1,0 +1,17 @@
+{
+  "run_id": "20270101_064043",
+  "generation": 1790,
+  "check": "late_join Luau client-project snapshot delivery (gen 1790 baseline)",
+  "client-02_remote_project_received": "2027-01-01T06:41:32.315Z",
+  "client-02_remote_bytes": 21001,
+  "client-02_script_count": 2,
+  "client-02_loaded": [
+    "attach_tool_script_client e16b397f5b16",
+    "tdm-client b0670ca6e307"
+  ],
+  "snapshot_rejected_events": [],
+  "snapshot_superseded_events": [],
+  "script_failed_events": [],
+  "verdict": "single attempt passed; issue-968b4a30abcf intermittent/single-slot defect remains open in baseline source",
+  "note": "No luau.snapshot.rejected or luau.snapshot.superseded observed in this single late-join attempt; server reported luau.tdm.project_loaded tuned hash 8fe62... baseline client hash b067...; source reassembly bug was filed from run 20270101_041502 and is not claimed fixed by this observation."
+}

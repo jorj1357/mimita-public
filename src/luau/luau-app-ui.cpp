@@ -692,6 +692,25 @@ std::string activeApp(const std::string& scriptId)
     return found->second.activeApp;
 }
 
+bool scriptDrawing(const std::string& scriptId, const std::string& appId)
+{
+    auto found = state().scripts.find(scriptId);
+    if (found == state().scripts.end())
+        return false;
+    const ScriptUi& script = found->second;
+    if (!appId.empty() && script.activeApp != appId)
+        return false;
+    for (const Widget& widget : script.widgets)
+    {
+        if (!widget.visible)
+            continue;
+        if (!widget.appId.empty() && widget.appId != script.activeApp)
+            continue;
+        return true;
+    }
+    return false;
+}
+
 std::vector<std::string> appList(const std::string& scriptId)
 {
     std::vector<std::string> out;

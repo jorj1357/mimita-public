@@ -1,0 +1,12 @@
+{
+  "schema_version": 1,
+  "id": "live_parts_shutdown_race_v1",
+  "description": "Play Test start/return on an authored dynamic Part to verify shutdown ordering emits no post-network-shutdown respawn.",
+  "steps": [
+    {"id":"template","command":"creator_template operator_live_parts_shutdown_20270101a gizmo-playground","expect":{"state_changed":["map-editor.create.applied"]},"visible":true,"timeout_seconds":35},
+    {"id":"make_part","command":"editor {\"request_id\":\"shutdown-create\",\"op\":\"world.create\",\"id\":\"shutdown_part\",\"shape\":\"box\",\"position\":[40,0,10],\"size\":[1,1,1],\"anchored\":false,\"density\":40}","expect":{"consumed":["editor.request.completed"]},"timeout_seconds":12},
+    {"id":"save","command":"editor {\"request_id\":\"shutdown-save\",\"op\":\"project.save\",\"title\":\"Shutdown race proof\"}","expect":{"consumed":["editor.request.completed","editor.project.saved"]},"visible":true,"timeout_seconds":15},
+    {"id":"start_playtest","command":"agent.gui_button mapeditor_playtest_button click","expect":{"consumed":["map-editor.playtest.started"]},"visible":true,"screenshot_name":"shutdown_playtest_start","record_frames":6,"record_interval_seconds":0.25,"timeout_seconds":30},
+    {"id":"return","command":"mapeditor return","visible":true,"screenshot_name":"shutdown_returned","timeout_seconds":15}
+  ]
+}

@@ -353,16 +353,32 @@ void registerAgentCommands()
             float x = 0.0f, y = 0.0f, z = 0.0f;
             if (args.size() != 3 || !parseAgentFloat(args, 0, x) ||
                 !parseAgentFloat(args, 1, y) || !parseAgentFloat(args, 2, z)) {
+                writeAgentCommandEvent(
+                    "avatar.command.rejected", "agent.aim rejected: invalid arguments",
+                    {{"command", "agent.aim"}, {"reason", "invalid_arguments"},
+                     {"arguments", nlohmann::json(args)},
+                     {"expected_usage", "agent.aim <x> <y> <z>"},
+                     {"player", gpPlayer ? gpPlayer->username : std::string()}});
                 Terminal::instance().addLog(
                     "[AGENT] Usage: agent.aim <x> <y> <z>");
                 return;
             }
             glm::vec3 direction = glm::vec3(x, y, z) - gpCamera->pos;
             if (glm::length(direction) < 0.001f) {
+                writeAgentCommandEvent(
+                    "avatar.command.rejected",
+                    "agent.aim rejected: target at camera position",
+                    {{"command", "agent.aim"},
+                     {"reason", "target_at_camera_position"},
+                     {"arguments", nlohmann::json(args)},
+                     {"target", {x, y, z}},
+                     {"camera_position", {gpCamera->pos.x, gpCamera->pos.y, gpCamera->pos.z}},
+                     {"player", gpPlayer ? gpPlayer->username : std::string()}});
                 Terminal::instance().addLog("[AGENT] aim target is at camera position");
                 return;
             }
             direction = glm::normalize(direction);
+            const glm::vec3 requestedDirection = direction;
             gpCamera->yaw = glm::degrees(std::atan2(direction.y, direction.x));
             gpCamera->pitch = glm::degrees(std::asin(std::clamp(direction.z, -1.0f, 1.0f)));
             gpCamera->updateVectors();
@@ -374,9 +390,11 @@ void registerAgentCommands()
             writeAgentCommandEvent(
                 "avatar.command.dispatch", "agent.aim accepted",
                 {{"command", "agent.aim"}, {"target", {x, y, z}},
+                 {"requested_direction", {requestedDirection.x, requestedDirection.y, requestedDirection.z}},
                  {"camera_position", {gpCamera->pos.x, gpCamera->pos.y, gpCamera->pos.z}},
                  {"camera_front", {gpCamera->front.x, gpCamera->front.y, gpCamera->front.z}},
                  {"yaw", gpCamera->yaw}, {"pitch", gpCamera->pitch},
+                 {"aim_mode", GameplayConfig::instance().aimModeName()},
                  {"player", gpPlayer->username}});
             // agent.aim writes the shared camera owner synchronously, so the
             // accepted state is the applied state; record it as applied with
@@ -384,8 +402,11 @@ void registerAgentCommands()
             writeAgentCommandEvent(
                 "agent.aim.applied", "camera/aim owner updated",
                 {{"command", "agent.aim"}, {"target", {x, y, z}},
+                 {"requested_direction", {requestedDirection.x, requestedDirection.y, requestedDirection.z}},
+                 {"camera_position", {gpCamera->pos.x, gpCamera->pos.y, gpCamera->pos.z}},
                  {"camera_front", {gpCamera->front.x, gpCamera->front.y, gpCamera->front.z}},
                  {"yaw", gpCamera->yaw}, {"pitch", gpCamera->pitch},
+                 {"aim_mode", GameplayConfig::instance().aimModeName()},
                  {"player", gpPlayer->username}});
         }, "2026-10-13", CommandCategory::Debug
     });
@@ -395,6 +416,14 @@ void registerAgentCommands()
         "agent.shoot",
         [](const std::vector<std::string>& args) {
             if (!args.empty()) {
+                writeAgentCommandEvent(
+                    "avatar.command.rejected",
+                    "agent.shoot rejected: unexpected arguments",
+                    {{"command", "agent.shoot"},
+                     {"reason", "invalid_arguments"},
+                     {"arguments", nlohmann::json(args)},
+                     {"expected_usage", "agent.shoot"},
+                     {"player", gpPlayer ? gpPlayer->username : std::string()}});
                 Terminal::instance().addLog("[AGENT] agent.shoot currently accepts no duration; use repeated commands");
                 return;
             }

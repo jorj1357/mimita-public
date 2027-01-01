@@ -37,8 +37,9 @@ claim runtime proof.
 | `sound.broadcast` | sound | lua | server | `sound.broadcast` | no | `luau.sound.broadcast`, `luau.sound.received`, `creative.capability.called`, `luau.api.call` |
 | `sound.play` | sound | lua | client | `sound.play` | no | `luau.client.presentation`, `creative.capability.called`, `luau.api.call` |
 | `game.mode` | game | lua | server | `game.mode` | no | `creative.capability.called`, `luau.api.call` |
+| `game.project_maps` | game | lua | server | `game.project_maps` | no | `creative.capability.called`, `luau.api.call` |
 | `game.request_map` | game | lua | server | `game.request_map` | no | `luau.game.request_map`, `creative.capability.called`, `luau.api.call` |
-| `game.match_state` | game | lua | server | `game.match_state` | no | `creative.capability.called`, `luau.api.call` |
+| `game.match_state` | game | lua | server+client | `game.match_state` | no | `creative.capability.called`, `luau.api.call` |
 | `game.commit_match` | game | lua | server | `game.commit_match` | no | `luau.game.match_commit`, `creative.capability.called`, `luau.api.call` |
 | `game.assign_team` | game | lua | server | `game.assign_team` | no | `luau.game.team_assignment`, `luau.game.team_assignment_rejected`, `creative.capability.called`, `luau.api.call` |
 | `game.start_map_vote` | game | lua | server | `game.start_map_vote` | no | `luau.game.map_vote_opened`, `luau.game.map_vote_rejected`, `luau.snapshot.sent`, `creative.capability.called`, `luau.api.call` |
@@ -913,6 +914,26 @@ Read the authoritative active gamemode id.
 - Example: `mimita.game.mode()`
 - Failure: empty string before the server gamemode is configured
 
+### `game.project_maps` (v1)
+
+List saved authored world projects with a readable working map as project:<id> vote/map candidates.
+
+`game.project_maps() -> table array of {id, map_id, title}`
+
+- Namespace: `game`
+- Kind: lua
+- Context: server
+- Source: `src/luau/luau-script-host.cpp`
+- Owner: `src/luau/luau-script-host.cpp -> WorldProjectStore::listProjects/readWorking`
+- Permission: `game.project_maps`
+- Remote-safe: no
+- Side effects: none (read-only)
+- Reversibility: read-only
+- Persistent state: no
+- Emitted events: `creative.capability.called`, `luau.api.call`
+- Example: `local projects = mimita.game.project_maps()`
+- Failure: returns an empty table when no authored project working map is readable
+
 ### `game.request_map` (v1)
 
 Request an authoritative map change to a known authored map id.
@@ -939,15 +960,15 @@ Request an authoritative map change to a known authored map id.
 
 ### `game.match_state` (v1)
 
-Read the authoritative match phase, timer, team score, round, map and Luau ownership flag.
+Read the authoritative match phase, timer, team score, round, map and Luau ownership flag; client reads the replicated match state, local team and roster for read-only HUD/scoreboard/results presentation.
 
-`game.match_state() -> table {mode, phase, red_score, blue_score, round, phase_timer_seconds, winner_team, match_over, map, luau_controlled}`
+`game.match_state() -> table {mode, phase, red_score, blue_score, round, phase_timer_seconds, winner_team, match_over, map, luau_controlled}; client table also includes goal, time_limit_seconds, time_left_seconds, countdown_seconds_left, go_visible, server_tick, match_start_tick, team_names={[0],[1]}, local_team, local_player_id, players={[i]={id, name, team, state, alive, is_local, is_npc, ping_ms}}`
 
 - Namespace: `game`
 - Kind: lua
-- Context: server
+- Context: server+client
 - Source: `src/luau/luau-script-host.cpp`
-- Owner: `src/luau/luau-script-host.cpp -> ServerGamemodeState`
+- Owner: `src/luau/luau-script-host.cpp -> ServerGamemodeState; client -> CommunityMatchClient + MP_CONTEXT`
 - Permission: `game.match_state`
 - Remote-safe: no
 - Side effects: none (read-only)
@@ -955,7 +976,7 @@ Read the authoritative match phase, timer, team score, round, map and Luau owner
 - Persistent state: no
 - Emitted events: `creative.capability.called`, `luau.api.call`
 - Example: `mimita.game.match_state()`
-- Failure: returns the current default state before the first match transition
+- Failure: returns the current default state before the first match transition; client returns its last replicated snapshot only
 
 ### `game.commit_match` (v1)
 

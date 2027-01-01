@@ -53,6 +53,39 @@ its own license and provenance. A project may only redistribute an included
 asset when that asset's license permits it. Record authorship and source
 version through every fork and derived asset.
 
+### Player fixes and hosted forks
+
+2027-01-01 decision, player fix proposals and hosted forks (context
+`codex-game-forks-player-requirement`). A player who joins a public game and
+finds a bug can propose a change to its owner or fork the exact published
+version, edit it, and host and play the fork independently. Preserve the
+parent version, author attribution and change history. A proposal identifies
+the base revision, changed values or scripts, reproduction and rationale.
+The owner can review and accept it into a new version, decline it, or request
+changes. Revalidate against the current version before acceptance. Forking
+never changes the original game or its running sessions.
+
+For example, a player with an unstable connection can fork a game whose
+world-controlled disconnect timeout is five seconds, change it to 60 seconds,
+and host that version for play. Expose the setting only where the world has
+authority to configure it. The host validates supported bounds and applies
+the selected value consistently to its session. Platform transport security,
+resource limits and mandatory connection checks remain enforced. A world
+timeout cannot override those checks. If a disconnect originates in the
+platform transport, explain that limit to the player.
+
+Reuse world project versions and fork lineage and the existing creative
+request review model. A fork has its own host and history. Private assets
+and permissions do not transfer without authorization. Exact timeout bounds,
+proposal UI and merge conflict handling require design before implementation.
+
+Acceptance for this desired behavior includes a proposal tied to its base
+revision, an accepted change appearing only in a new parent version, and a
+hosted fork retaining its parent identity while using its own timeout. Record
+the effective timeout and disconnect reason in the host journal. Reject any
+proof in which the parent changes during a fork or a platform timeout is
+mistaken for a world setting. Runtime support remains to be verified.
+
 ## 3. Files, cache, and delivery
 
 Project manifests describe files and dependencies; binary media is stored as
@@ -444,8 +477,11 @@ the content-addressed `blobs/sha256` store remains the immutable source. The
 readable file is written by `WorldProjectStore` after the blob, so an external
 editor and the in-game editor edit the same document. An external save is read
 back through the store; it never bypasses path, hash, or size validation. A
-failed validation leaves the prior store content and the prior active script
-revision in place.
+failed validation or replacement leaves the prior store content and the prior
+active script revision in place. Staged replacement files use a non-`.luau`
+temporary name so the reconciliation scan never adopts them as scripts, and
+replacement uses the shared atomic-replace owner (`MimitaPaths::writeTextAtomic`)
+without deleting the destination first.
 
 New `.luau` files added directly under `working/scripts/` are adopted into
 `scripts.json` by the server reconciliation scan when they declare a non-empty
@@ -467,6 +503,21 @@ observed. Rationale: an external author (including an AI agent) cannot safely
 edit the manifest, so the source header carries declared authority and the
 reconciliation scan owns adoption. A manifest-only script is never removed just
 because its readable mirror was not observed.
+
+Decision log (2027-01-01, issue `issue-3eb6fc359e3d`, observed in
+run `20270101_071108`): `WorldProjectStore` write replacement reuses
+`MimitaPaths::writeTextAtomic` and stages with a non-`.luau` temporary name.
+Previously the store staged `.write-<time>-<file>.luau` inside the watched
+`working/scripts` directory, deleted the destination before renaming, and
+ignored the delete error; the server reconciliation poll adopted the staged
+file and a concurrent save failed with `Resource device`, leaving the readable
+`tdm-client.luau` absent while `scripts.json` stayed baseline. Rationale:
+there is already one atomic-replace owner with a bounded retry that
+preserves the destination until `MoveFileExW(MOVEFILE_REPLACE_EXISTING)` succeeds;
+reusing it removes the duplicate writer and the data-loss window. Check:
+forced-lock save is rejected with the prior file bytes/hash intact, then a
+later save succeeds after release; the TDM live edit reports no staged-file
+adoption and reloads both clients.
 
 Good evidence events: `code_editor.script.document.persisted` contains
 `world_id`, `script_id`, revision, source hash, API version, capabilities,

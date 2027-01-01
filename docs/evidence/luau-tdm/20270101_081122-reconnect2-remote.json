@@ -1,0 +1,29 @@
+{
+  "schema_version": 1,
+  "kind": "agent_framebuffer_clip",
+  "created_utc": "2027-01-01T08:17:46.259462Z",
+  "run_id": "20270101_081122",
+  "step": "tdm_reconnect_baseline_capture",
+  "client": "client-02",
+  "source": "client framebuffer PNG samples; not desktop capture",
+  "fps": 4.0,
+  "output": "C:\\mimita-v9\\docs\\evidence\\luau-tdm\\20270101_081122-reconnect2-remote.mp4",
+  "output_sha256": "1c2c648116db2126c265e2436aa78a2fcf7f0341d339876378d7721be54e8233",
+  "frames": [
+    {
+      "png": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_081122\\client-02\\screenshots\\tdm_reconnect_baseline_capture-frame_00.png",
+      "sidecar": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_081122\\client-02\\screenshots\\tdm_reconnect_baseline_capture-frame_00.json",
+      "png_sha256": "cd6bfab3b0677afee2edd8aeb4bf61f47c8bc372cd62749769ff3df09088cf15"
+    },
+    {
+      "png": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_081122\\client-02\\screenshots\\tdm_reconnect_baseline_capture-frame_01.png",
+      "sidecar": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_081122\\client-02\\screenshots\\tdm_reconnect_baseline_capture-frame_01.json",
+      "png_sha256": "14664b4ac46e4756cbda2297a09b3e28be487a4b74ff5871f2160027db4f4889"
+    },
+    {
+      "png": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_081122\\client-02\\screenshots\\tdm_reconnect_baseline_capture-frame_02.png",
+      "sidecar": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_081122\\client-02\\screenshots\\tdm_reconnect_baseline_capture-frame_02.json",
+      "png_sha256": "b57031132f259b57db544bdada60817b730531810fc840134ec44f6fae0b7cbf"
+    }
+  ]
+}

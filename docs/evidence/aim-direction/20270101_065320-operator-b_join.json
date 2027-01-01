@@ -1,0 +1,195 @@
+{
+  "schema_version": 1,
+  "kind": "agent_operator_report",
+  "updated_utc": "2027-01-01T06:54:20.567208Z",
+  "run_id": "20270101_065320",
+  "owner": "mimita-continuation",
+  "status": "failed",
+  "current": {
+    "id": "join_target",
+    "status": "failed",
+    "first_missing_stage": "requested",
+    "failure_reason": "no_evidence_for_requested"
+  },
+  "steps": [
+    {
+      "id": "join_target",
+      "command": "agent.join 127.0.0.1:24567",
+      "client": "client-02",
+      "verdict": "failed",
+      "first_missing_stage": "requested",
+      "failure_reason": "no_evidence_for_requested",
+      "attempts": [
+        {
+          "attempt": 1,
+          "command_result": {
+            "ok": true,
+            "command": "agent.join 127.0.0.1:24567",
+            "seconds": 0.11,
+            "result": {
+              "request_id": "parallel-564b6359c7734de7",
+              "queue_path": "C:\\mimita-v9\\.dev\\agent-command-20270101_065320-client-02.jsonl"
+            },
+            "request_id": "parallel-564b6359c7734de7"
+          },
+          "packet_step": {
+            "id": "join_target",
+            "command": "agent.join 127.0.0.1:24567",
+            "action": "agent.join",
+            "correlation_id": "parallel-564b6359c7734de7",
+            "required": [
+              "requested",
+              "delivered"
+            ],
+            "stages": {
+              "requested": {
+                "status": "absent",
+                "event_count": 0,
+                "evidence": []
+              },
+              "delivered": {
+                "status": "absent",
+                "event_count": 0,
+                "evidence": []
+              },
+              "consumed": {
+                "status": "unchecked",
+                "event_count": 0,
+                "evidence": []
+              },
+              "state_changed": {
+                "status": "unchecked",
+                "event_count": 0,
+                "evidence": []
+              },
+              "visible": {
+                "status": "unchecked",
+                "event_count": 0,
+                "evidence": []
+              },
+              "persisted": {
+                "status": "unchecked",
+                "event_count": 0,
+                "evidence": []
+              }
+            },
+            "first_missing_stage": "requested",
+            "verdict": "failed",
+            "failure_reason": "no_evidence_for_requested",
+            "visible_events": []
+          },
+          "image": "",
+          "images": [],
+          "frames": [],
+          "wait": {
+            "met": true
+          }
+        }
+      ],
+      "image": "",
+      "images": []
+    }
+  ],
+  "packet_summary": {
+    "step_count": 1,
+    "evidenced": 0,
+    "failed": 1,
+    "first_failure": {
+      "step_id": "join_target",
+      "stage": "requested",
+      "reason": "no_evidence_for_requested"
+    }
+  },
+  "packet": {
+    "schema_version": 1,
+    "kind": "agent_evidence_packet",
+    "generated_utc": "2027-01-01T06:54:20.566699Z",
+    "run_id": "20270101_065320",
+    "run_dir": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_065320",
+    "run_status": "online",
+    "build": {
+      "game_generation": 1791,
+      "game_dll_sha256": "4ec8c0f60c9f1f95d23235c3612ae609777888a28bd394534e2a79ae3be59f95",
+      "executable_sha256": "d0284707dd94b823377769dcf112c5eb173de01b7491ebbfb2bc5f740dd4556c",
+      "build_id": "2026-12-31T07:40:12.041170Z:d0284707dd94b823377769dcf112c5eb173de01b7491ebbfb2bc5f740dd4556c"
+    },
+    "instances": [
+      {
+        "instance_id": "server-01",
+        "role": "server",
+        "pid": 28180,
+        "journal_path": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_065320\\server-01\\events.jsonl"
+      },
+      {
+        "instance_id": "client-01",
+        "role": "client",
+        "pid": 28384,
+        "journal_path": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_065320\\client-01\\events.jsonl"
+      },
+      {
+        "instance_id": "client-02",
+        "role": "client",
+        "pid": 26956,
+        "journal_path": "C:\\mimita-v9\\logs\\2027-01-01\\20270101_065320\\client-02\\events.jsonl"
+      }
+    ],
+    "steps": [
+      {
+        "id": "join_target",
+        "command": "agent.join 127.0.0.1:24567",
+        "action": "agent.join",
+        "correlation_id": "parallel-564b6359c7734de7",
+        "required": [
+          "requested",
+          "delivered"
+        ],
+        "stages": {
+          "requested": {
+            "status": "absent",
+            "event_count": 0,
+            "evidence": []
+          },
+          "delivered": {
+            "status": "absent",
+            "event_count": 0,
+            "evidence": []
+          },
+          "consumed": {
+            "status": "unchecked",
+            "event_count": 0,
+            "evidence": []
+          },
+          "state_changed": {
+            "status": "unchecked",
+            "event_count": 0,
+            "evidence": []
+          },
+          "visible": {
+            "status": "unchecked",
+            "event_count": 0,
+            "evidence": []
+          },
+          "persisted": {
+            "status": "unchecked",
+            "event_count": 0,
+            "evidence": []
+          }
+        },
+        "first_missing_stage": "requested",
+        "verdict": "failed",
+        "failure_reason": "no_evidence_for_requested",
+        "visible_events": []
+      }
+    ],
+    "summary": {
+      "step_count": 1,
+      "evidenced": 0,
+      "failed": 1,
+      "first_failure": {
+        "step_id": "join_target",
+        "stage": "requested",
+        "reason": "no_evidence_for_requested"
+      }
+    }
+  }
+}
