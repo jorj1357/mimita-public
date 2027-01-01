@@ -1,0 +1,102 @@
+{
+  "event_counts": {
+    "luau_script_print_detour": 57,
+    "npc_corner_stuck": 5,
+    "npc_move_input_applied": 3212,
+    "npc_progress_failed": 57,
+    "npc_stuck_episode": 325,
+    "npc_stuck_recovery": 11
+  },
+  "map_swaps": [],
+  "maps_active_distinct": [
+    "dust2cyberiav4"
+  ],
+  "maps_active_last": "dust2cyberiav4",
+  "maps_loaded": [
+    "assets/maps/dust2cyberiav4.glb"
+  ],
+  "max_tick": 11760,
+  "routes": {
+    "goal_cells_4m_distinct": 622,
+    "goal_cells_4m_per_actor": {
+      "1004": 2,
+      "200000": 130,
+      "200001": 149,
+      "200002": 126,
+      "200003": 172,
+      "200004": 151,
+      "200005": 131,
+      "200006": 169,
+      "200007": 174,
+      "200008": 119
+    },
+    "nav_cells_4m_distinct": 181,
+    "nav_cells_4m_per_actor": {
+      "200000": 110,
+      "200008": 107
+    }
+  },
+  "server_directory": "logs\\2026-12-31\\20261231_203751\\server-01",
+  "spacing": {
+    "nearest_median_m": 5.872,
+    "nearest_min_m": 0.194,
+    "nearest_p01_m": 1.513,
+    "nearest_p05_m": 2.005,
+    "samples": 19745,
+    "samples_below_1_2m": 71
+  },
+  "stuck": {
+    "corner": {
+      "200006": 5
+    },
+    "corner_total": 5,
+    "episode": {
+      "1004": 1,
+      "200000": 45,
+      "200001": 21,
+      "200002": 39,
+      "200003": 32,
+      "200004": 31,
+      "200005": 42,
+      "200006": 25,
+      "200007": 43,
+      "200008": 46
+    },
+    "episode_net_displacement_below_2m": 22,
+    "episode_net_displacement_median_m": 7.828,
+    "episode_net_displacement_p10_m": 2.607,
+    "episode_total": 325,
+    "progress_failed": {
+      "200000": 4,
+      "200001": 2,
+      "200002": 7,
+      "200003": 9,
+      "200004": 2,
+      "200005": 8,
+      "200006": 5,
+      "200007": 11,
+      "200008": 9
+    },
+    "progress_failed_total": 57,
+    "recovery": {
+      "200002": 1,
+      "200004": 1,
+      "200006": 5,
+      "200007": 3,
+      "200008": 1
+    },
+    "recovery_total": 11,
+    "script_detours": {
+      "200000": 4,
+      "200001": 5,
+      "200002": 5,
+      "200003": 5,
+      "200004": 1,
+      "200005": 3,
+      "200006": 28,
+      "200007": 3,
+      "200008": 3
+    },
+    "script_detours_total": 57
+  }
+}

@@ -56,6 +56,21 @@ It does not own:
 A tool definition is data, not a new C++ class. It references an existing
 behavior owner.
 
+**Authored Tool objects (2026-12-31, `R-MAP-EDITOR-ITEM-01`, contexts
+`ctx-afe4c0e9fefc` / `ctx-f9d51469739a`).** In a creator project, a `Tool`
+child under an authored `Model` is the inspectable data descriptor for a
+reusable item. Its `value` JSON carries bounded configuration. Its client and
+server behavior live in sibling `Script` children and execute through the
+existing Luau world runtime; server scripts use existing capability owners
+such as `actor.heal` for authoritative effects. Native tool/weapon registries
+remain the execution owner for combat/hotbar tools; this authoring descriptor
+does not create a second equipment store. Decision: author item behavior in
+Luau scripts and reuse the shared object hierarchy. Rejected a native item
+class because it duplicates Explorer, persistence, script reload and
+multiplayer owners. Falsifiable check: Explorer shows the Model and Tool,
+editing a Script document changes the live authoritative outcome on server
+and a second client sees the client-script presentation after save/reopen.
+
 ## One held tool
 
 - The player has exactly one `equipped_item_id`.

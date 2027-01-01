@@ -20,8 +20,20 @@ from typing import Any
 STAGES = ("requested", "delivered", "consumed", "state_changed", "visible", "persisted")
 GUI_OWNER_EVENTS = {
     "mapeditor_add_object_Block": ("map-editor.add_object.result",),
+    "mapeditor_add_object_PartActor": ("map-editor.add_object.result",
+                                       "map-editor.actor.primitive.spawned"),
     "mapeditor_block_shape_cycle": ("map-editor.block.shape",),
     "mapeditor_context_add_object": ("map-editor.add_object.opened",),
+    "mapeditor_playtest_button": ("map-editor.playtest.started",
+                                  "map-editor.playtest.failed"),
+    "mapeditor_actor_add_script": ("map-editor.actor.script.added",),
+    "mapeditor_actor_script_open": ("map-editor.actor.script.opened",
+                                    "map-editor.actor.script.open_failed"),
+    "mapeditor_actor_child_collision": ("map-editor.actor.model.field.changed",),
+    "mapeditor_actor_player_character_toggle": ("map-editor.actor.field.changed",
+                                                "map-editor.actor.field.rejected"),
+    "code-editor.close": ("code_editor.script.document.closed",),
+    "code-editor.run": ("map-editor.playtest.started", "map-editor.playtest.failed"),
 }
 GUI_WIDGET_EVENTS = (
     "gui.button.clicked",
@@ -67,18 +79,29 @@ def _record_event(record: dict[str, Any], path: Path, line: int, instance: str) 
 
 
 def read_instance_events(run_dir: Path, instance_dir: Path) -> list[dict[str, Any]]:
-    journal = instance_dir / "events.jsonl"
-    if not journal.is_file():
-        return []
+    # StructuredLogger rotates events.jsonl to events-NNNN.jsonl at the size
+    # cap. Read rotated chunks in order before the active journal so evidence
+    # correlation survives a long run or project reopen.
+    journals = sorted(instance_dir.glob("events-*.jsonl"))
+    active = instance_dir / "events.jsonl"
+    if active.is_file():
+        journals.append(active)
     result = []
-    with journal.open("r", encoding="utf-8", errors="replace") as handle:
-        for line_no, line in enumerate(handle, 1):
-            try:
-                record = json.loads(line)
-            except (ValueError, TypeError):
-                continue
-            if isinstance(record, dict):
-                result.append(_record_event(record, journal, line_no, instance_dir.name))
+    sequence = 0
+    for journal in journals:
+        with journal.open("r", encoding="utf-8", errors="replace") as handle:
+            for line_no, line in enumerate(handle, 1):
+                try:
+                    record = json.loads(line)
+                except (ValueError, TypeError):
+                    continue
+                if isinstance(record, dict):
+                    # Monotonic combined line across rotated chunks so callers
+                    # can bound waits with one integer.
+                    sequence += 1
+                    entry = _record_event(record, journal, sequence, instance_dir.name)
+                    entry["journal_line"] = line_no
+                    result.append(entry)
     return result
 
 
@@ -207,6 +230,9 @@ def _owner_events_for_gui(target: str, after: list[dict[str, Any]]) -> list[dict
         fields = record["fields"]
         if name in GUI_OWNER_EVENTS.get(target, ()):
             owner.append(record)
+        elif (name == "map-editor.actor.field.focused" and
+              str(fields.get("widget_id") or "") == target):
+            owner.append(record)
         elif name in GUI_WIDGET_EVENTS and str(fields.get("widget_id") or "") == widget_id:
             owner.append(record)
     return owner
@@ -320,7 +346,9 @@ def build_packet(run_dir: Path, specs: list[dict[str, Any]] | None = None,
                         "agent.mouse_move", "agent.mouse_scroll", "agent.mouse_down", "agent.mouse_up"):
             delivered_events = [e for e in events if e["event"] == "input.normalized" and e["correlation_id"] == correlation]
             if not delivered_events and received:
-                delivered_events = [e for e in group if e["correlation_id"] == correlation and e["event"].startswith("agent.")]
+                delivered_events = [e for e in group if e["correlation_id"] == correlation and
+                                    (e["event"].startswith("agent.") or
+                                     e["event"] in ("avatar.command.dispatch", "weapon.attack.command"))]
             consumed_events = _matching(scoped_events, expected.get("consumed"))
         elif action == "agent.move" or action == "agent.action":
             delivered_events = [e for e in events if e["correlation_id"] == correlation and
@@ -375,20 +403,27 @@ def build_packet(run_dir: Path, specs: list[dict[str, Any]] | None = None,
         visible_checked = bool(spec.get("visible")) or "visible" in expected
         visible_events: list[dict[str, Any]] = []
         if visible_checked and anchor:
-            explicit_image = Path(str(spec.get("screenshot") or "")).resolve() if spec.get("screenshot") else None
+            explicit_images = set()
+            if spec.get("screenshot"):
+                explicit_images.add(Path(str(spec.get("screenshot"))).resolve())
+            for extra in spec.get("images") or []:
+                if extra:
+                    explicit_images.add(Path(str(extra)).resolve())
             candidates = [s for s in screenshots if s.get("captured_tick", 0) > 0 and
                           Path(s.get("sidecar", "")).parent.parent.name == anchor["instance"]]
-            shot = None
-            if explicit_image:
-                shot = next((s for s in screenshots if Path(s.get("png", "")).resolve() == explicit_image), None)
-            if not shot:
+            chosen = []
+            if explicit_images:
+                chosen = [s for s in screenshots
+                          if Path(s.get("png", "")).resolve() in explicit_images]
+            if not chosen:
                 # Without an explicit sample, associate the first captured frame
                 # after the action. This is a sampled frame, not visual proof.
                 after_shots = [s for s in candidates if s.get("captured_tick", 0) >=
                                int(anchor.get("tick") or anchor.get("client_tick") or 0)]
                 shot = (after_shots or candidates or [None])[0]
-            if shot:
-                visible_events = [{
+                chosen = [shot] if shot else []
+            for shot in chosen:
+                visible_events.append({
                     "event": "agent.screenshot.captured",
                     "event_id": "",
                     "instance": Path(shot["sidecar"]).parent.parent.name,
@@ -398,7 +433,7 @@ def build_packet(run_dir: Path, specs: list[dict[str, Any]] | None = None,
                     "image": shot.get("png"),
                     "sidecar": shot.get("sidecar"),
                     "fields": {"result": shot.get("result"), "png_sha256": shot.get("png_sha256")},
-                }]
+                })
         state_stage = _stage(state_events, checked=state_checked)
         state_stage.update(state_extra)
         stages = {

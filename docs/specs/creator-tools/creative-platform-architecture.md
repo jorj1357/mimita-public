@@ -375,6 +375,37 @@ reported. Falsifier: reported valid export cannot be fully decoded or reopened
 project cannot reproduce the same edits/timing.
 
 
+Every editor supports taking authored work out of MiMITA. Audio, video, maps,
+code, and mixed projects have documented, versioned, ordinary file layouts
+that can be inspected, copied, edited with external tools, and opened offline.
+Project packages contain a manifest, editable source data, scripts and
+referenced assets with stable IDs and relative paths. A package may be
+transported as an archive; its contents remain independently accessible.
+Export does not require a MiMITA account or server once authorized content
+has been obtained. Preserve ownership and license metadata and report any
+assets that cannot legally or technically be included.
+
+Converters map editable project data to documented formats used by other
+platforms and import supported external files back into the shared project
+model. Reuse the shared project and asset owners. Audio exports preserve
+available tracks, timing, notes and automation in editable interchange where
+supported, alongside rendered audio. Video exports preserve media references,
+cuts, timing, text and effects where supported, alongside playable output.
+Map exports preserve geometry, transforms, materials and authored behavior
+where supported. Code exports include plain source files and their dependency
+manifest. Platform-specific behavior or effects that cannot be represented
+must be identified before export, with a selectable baked representation where
+available. Never silently discard unsupported data or claim a lossless
+conversion without verifying it.
+
+Good events for interchange must identify source generation, target format,
+written files, preserved elements and any declared losses. Verify exported
+files can be reopened by the target reader and compare supported editable
+fields against the source. Bad events include unreported losses, missing
+dependencies, inaccessible proprietary-only project data, and success before
+validation. A converter fails this contract if an independently opened export
+loses supported edits or requires MiMITA to read its documented files.
+
 Pending: issue-7fa82d2dcce5.
 
 ### R-CREATIVE-NET-01 — Offline, private and public server modes
@@ -819,6 +850,17 @@ partition write policy; choice of optional external libraries (see
 investigation §11 and §21).
 
 ## Decision log
+
+### 2027-01-01 — Portable files and platform converters
+
+Decision: every creative editor exports documented, independently usable files
+and supports converters to and from external platforms where formats permit.
+The project package retains editable source and dependencies; rendered outputs
+remain available for playback. Report conversion losses explicitly. User
+context `ctx-2c7a48e8c732` asks for a general tool without lock-in. Keeping
+projects only in an application database would prevent independent reuse.
+A rendered-only export would lose the editable work. Verify by opening the
+export in an independent reader and comparing supported fields and assets.
 
 ### 2026-12-15 — Adopt one creative kernel layered on existing owners
 

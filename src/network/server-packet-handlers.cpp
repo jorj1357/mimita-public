@@ -880,6 +880,9 @@ void handleRagdollState(SOCKET sock,
     pose.active = pkt->active != 0;
     pose.mode = pkt->mode;
     pose.sourceTick = pkt->sourceTick;
+    pose.serverTick = pkt->header.tick;
+    pose.ownershipRevision = pkt->ownershipRevision;
+    pose.ownedMask = pkt->ownedMask;
     pose.rootPosition = {pkt->rootX, pkt->rootY, pkt->rootZ};
     pose.rootYaw = pkt->rootYaw;
     pose.count = pkt->count;

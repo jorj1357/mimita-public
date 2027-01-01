@@ -1,0 +1,64 @@
+{
+  "schema_version": 1,
+  "kind": "agent_framebuffer_clip",
+  "created_utc": "2026-12-31T22:15:51.988755Z",
+  "run_id": "20261231_221110",
+  "step": "move_in_playtest_clip",
+  "client": "client-01",
+  "source": "client framebuffer PNG samples; not desktop capture",
+  "fps": 4.0,
+  "output": "C:\\mimita-v9\\docs\\evidence\\item-beacon\\20261231-221110-item-beacon-playtest.mp4",
+  "output_sha256": "6dcb17af09d769dd0892d15977855c742110a89f2671831c1f91e2e7c9c3b85a",
+  "frames": [
+    {
+      "png": "C:\\mimita-v9\\logs\\2026-12-31\\20261231_221110\\client-01\\screenshots\\move_in_playtest_clip-frame_00.png",
+      "sidecar": "C:\\mimita-v9\\logs\\2026-12-31\\20261231_221110\\client-01\\screenshots\\move_in_playtest_clip-frame_00.json",
+      "png_sha256": "15875d4fe819f2b7e9ac0a828348132347283b59ed0ceaacc0cd83432a00acf8"
+    },
+    {
+      "png": "C:\\mimita-v9\\logs\\2026-12-31\\20261231_221110\\client-01\\screenshots\\move_in_playtest_clip-frame_01.png",
+      "sidecar": "C:\\mimita-v9\\logs\\2026-12-31\\20261231_221110\\client-01\\screenshots\\move_in_playtest_clip-frame_01.json",
+      "png_sha256": "947bae1c75e6dd65287c68760e6fdf5734cbfa5c357b239efcc72608dcc6bbd1"
+    },
+    {
+      "png": "C:\\mimita-v9\\logs\\2026-12-31\\20261231_221110\\client-01\\screenshots\\move_in_playtest_clip-frame_02.png",
+      "sidecar": "C:\\mimita-v9\\logs\\2026-12-31\\20261231_221110\\client-01\\screenshots\\move_in_playtest_clip-frame_02.json",
+      "png_sha256": "2e52ff8d330c309462872557c9cd74b32a09fa632003c655b79704ebdf9fc09e"
+    },
+    {
+      "png": "C:\\mimita-v9\\logs\\2026-12-31\\20261231_221110\\client-01\\screenshots\\move_in_playtest_clip-frame_03.png",
+      "sidecar": "C:\\mimita-v9\\logs\\2026-12-31\\20261231_221110\\client-01\\screenshots\\move_in_playtest_clip-frame_03.json",
+      "png_sha256": "0fca1b58bb70764ca00c35d55801bf7954169aa0308523537f0f404430e58fcf"
+    },
+    {
+      "png": "C:\\mimita-v9\\logs\\2026-12-31\\20261231_221110\\client-01\\screenshots\\move_in_playtest_clip-frame_04.png",
+      "sidecar": "C:\\mimita-v9\\logs\\2026-12-31\\20261231_221110\\client-01\\screenshots\\move_in_playtest_clip-frame_04.json",
+      "png_sha256": "cdd8834415694991c2ff1e5379978d237789d3d4132e596032bcbb3a9aa7e94a"
+    },
+    {
+      "png": "C:\\mimita-v9\\logs\\2026-12-31\\20261231_221110\\client-01\\screenshots\\move_in_playtest_clip-frame_05.png",
+      "sidecar": "C:\\mimita-v9\\logs\\2026-12-31\\20261231_221110\\client-01\\screenshots\\move_in_playtest_clip-frame_05.json",
+      "png_sha256": "e46c3e1e00729a3ef0b2dfa86d98cbe5b3c9b61fe421c84d12fff10990408f40"
+    },
+    {
+      "png": "C:\\mimita-v9\\logs\\2026-12-31\\20261231_221110\\client-01\\screenshots\\move_in_playtest_clip-frame_06.png",
+      "sidecar": "C:\\mimita-v9\\logs\\2026-12-31\\20261231_221110\\client-01\\screenshots\\move_in_playtest_clip-frame_06.json",
+      "png_sha256": "ce34433986962baa2c208c0aa0b37e92e39b5425268929690bc35d59dfffe8cb"
+    },
+    {
+      "png": "C:\\mimita-v9\\logs\\2026-12-31\\20261231_221110\\client-01\\screenshots\\move_in_playtest_clip-frame_07.png",
+      "sidecar": "C:\\mimita-v9\\logs\\2026-12-31\\20261231_221110\\client-01\\screenshots\\move_in_playtest_clip-frame_07.json",
+      "png_sha256": "609f99c7a756dbc6b10bb0233fc3784f0342ea0ada2958149bbffd08cc78300e"
+    },
+    {
+      "png": "C:\\mimita-v9\\logs\\2026-12-31\\20261231_221110\\client-01\\screenshots\\move_in_playtest_clip-frame_08.png",
+      "sidecar": "C:\\mimita-v9\\logs\\2026-12-31\\20261231_221110\\client-01\\screenshots\\move_in_playtest_clip-frame_08.json",
+      "png_sha256": "1303e8296644ce7ddee97559e1b644dc7e843625ae90f077cabbc2bb50a02024"
+    },
+    {
+      "png": "C:\\mimita-v9\\logs\\2026-12-31\\20261231_221110\\client-01\\screenshots\\move_in_playtest_clip-frame_09.png",
+      "sidecar": "C:\\mimita-v9\\logs\\2026-12-31\\20261231_221110\\client-01\\screenshots\\move_in_playtest_clip-frame_09.json",
+      "png_sha256": "5cf7bfe4425528a4d429cccc9bb9bd753b5d78b301cf9ac216e8729c88fdd102"
+    }
+  ]
+}

@@ -29,6 +29,8 @@ world, player state, network session, or audio device.
 The mixer implementation itself remains stable in the EXE so active voices and
 miniaudio handles are never invalidated.
 
+Voice lifetime synchronization is specified in [Audio voice lifetime](../../specs/audio/voice-lifecycle.md).
+
 ## Ownership contract
 
 ### R-AUDIO-LIFECYCLE-01

@@ -27,10 +27,42 @@ def main() -> int:
     parser.add_argument("--stop-on-finish", action="store_true",
                         help="stop only the named run through dev-loop after saving the report")
     parser.add_argument("--command-timeout", type=float, default=45.0)
+    parser.add_argument("--resume", action="store_true",
+                        help="reuse evidenced steps from an existing run report and finish the rest")
     args = parser.parse_args()
     run_dir = find_run(args.run_id)
     plan = json.loads(Path(args.plan).read_text(encoding="utf-8"))
     operator = Operator(run_dir, owner=args.owner, command_timeout=args.command_timeout)
+    if args.resume:
+        report_path = run_dir / "evidence" / "operator.json"
+        existing = json.loads(report_path.read_text(encoding="utf-8")) if report_path.is_file() else {}
+        by_id = {str(step.get("id")): step for step in plan.get("steps") or []}
+        evidenced = set()
+        for record in existing.get("steps") or []:
+            if record.get("verdict") != "evidenced" or record.get("id") not in by_id:
+                continue
+            attempts = record.get("attempts") or []
+            corr = ""
+            if attempts:
+                corr = str((attempts[-1].get("packet_step") or {}).get("correlation_id") or "")
+            step = by_id[record["id"]]
+            expect = step.get("expect") or {}
+            spec = {
+                "id": record["id"], "command": step.get("command") or record.get("command") or "",
+                "correlation_id": corr,
+                "expect": {key: expect[key] for key in ("consumed", "state_changed", "persisted")
+                           if key in expect},
+                "visible": bool(step.get("visible")),
+            }
+            if step.get("screenshot_name") and record.get("image"):
+                spec["screenshot"] = record.get("image")
+                if record.get("images"):
+                    spec["images"] = record["images"]
+            operator.specs.append(spec)
+            operator.records.append(record)
+            evidenced.add(record["id"])
+        plan = {**plan, "steps": [step for step in plan.get("steps") or []
+                                  if str(step.get("id")) not in evidenced]}
     try:
         report = operator.run_plan(plan)
     finally:

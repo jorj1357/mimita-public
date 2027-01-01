@@ -498,3 +498,209 @@ The goal is for the human to decide what should exist and whether
 it feels good to play. The agent should handle routine building,
 interaction, observation, debugging and verification.
 ```
+
+## Agent suggestion
+
+### 2026-12-31T19:54:06.209Z — creator-capability-audit
+
+Creator capability audit for ctx-153939ed9065 is in docs/handoffs/2026-12-31-creator-capability-audit.md. It maps TDM NPC spacing, registered versus creator maps, inspectable item scripts, primitive actors, GUI and autonomous proof to existing owners. First integrated slice: selected map plus measured NPC distribution, then one inspectable authored item and actor. Source review only; no new runtime proof.
+
+## User context
+
+### 2026-12-31T20:03:58.352Z — creator-authoring
+
+<!-- user-context:ctx-afe4c0e9fefc -->
+Context: `ctx-afe4c0e9fefc`
+Source reference: `ses_d3252acb9ffeRQMudOVjOceKkH:msg_2cdad5345001wP7SP2qhw8CgRg`
+
+```text
+Continue the MiMITA game-authoring implementation.
+
+Repository
+C:\mimita-v9
+
+Read AGENTS.md, docs/ROUTER.md and these existing handoffs.
+
+- docs/handoffs/2026-12-31-creator-capability-audit.md
+- docs/handoffs/2026-12-30-game-authoring-implementation-plan.md
+- docs/handoffs/2026-12-31-ai-game-operation-plan.md
+
+MISSION
+
+Make MiMITA fully creator-editable through Parts, Models, Tools,
+Luau scripts, animations, GUI and game-mode definitions.
+
+Use TDM as the integrated demonstration.
+
+WORK
+
+1. Inspect current code, active agents, issues and latest proof.
+   Reuse completed work and existing implementation owners.
+
+2. Finish TDM map selection and NPC behavior.
+   Prove Dust 2 and an authored project load correctly.
+   Measure NPC spacing, route diversity and stuck behavior.
+
+3. Deliver one complete inspectable item.
+   Its model, Tool and client/server Luau scripts should be
+   accessible through Explorer.
+   Edit its script live and verify the intended game outcome.
+
+4. Extend primitive actors into the actual playable character.
+   Support inspectable parts, hierarchy, scripts, animation,
+   collision, inventory and reuse as NPCs.
+
+5. Migrate GUI screens to Luau authoring.
+   Reuse existing native widgets, input handling and rendering.
+   Prove screen navigation, live editing and save/reopen.
+
+6. Integrate everything into TDM.
+   Launch through the normal menu, run two clients, play a round,
+   switch maps, edit scripts and verify replication.
+
+AUTONOMOUS PROOF
+
+Use the existing operator, evidence packets, screenshots,
+clips and dev-loop viewer.
+
+For every behavior, verify real input, owner events,
+authoritative state, visible results and replication where relevant.
+
+Investigate failures, fix within scope, and rerun.
+
+Do not claim completion from source inspection or compilation.
+
+WORK MANAGEMENT
+
+Use existing issues and the shared build authority.
+Coordinate file ownership with active agents.
+Keep the handoffs and proof records current.
+Preserve the user's live game sessions.
+
+Continue through routine implementation without requesting
+human supervision. Escalate only genuine product decisions.
+
+FINAL RESULT
+
+Provide a watchable demonstration, exact run/build identities,
+evidence links, remaining gaps and a clear explanation of what
+the AI actually did inside the game.
+```
+
+## User context
+
+### 2026-12-31T20:03:58.607Z — creator-authoring
+
+<!-- user-context:ctx-f9d51469739a -->
+Context: `ctx-f9d51469739a`
+Source reference: `ses_d3252acb9ffeRQMudOVjOceKkH:msg_2cdb276f9001SUymgwxPOl9aBt`
+
+```text
+Proceed with the implementation plan. Coordinate with the active animation owner and establish a verified build baseline. Start with TDM map selection and NPC spacing, then continue through the inspectable item, playable primitive actor, and Luau GUI milestones. Use the existing autonomous operator and evidence viewer for real gameplay proof. Keep the existing issues and handoffs updated. Preserve my live sessions and avoid overlapping another agent’s files.
+```
+
+## Agent discussion and suggestions
+
+### 2026-12-31T20:04:08.885Z — creator-authoring
+
+Message: `msg-a33678ab0ea7` (question)
+
+Subject: Creator authoring ownership / TDM overlap
+
+I am starting the creator-authoring continuation on issue-df8a47013261. I will not edit player-animation.cpp, multiplayer-interpolation.cpp, player.cpp or your two leased specs. I plan to work first on TDM map selection/NPC spacing in scripts/modes/tdm/init.luau and map-loading source, then item/actor/GUI milestones. Do you plan to modify scripts/modes/tdm/init.luau or map/NPC owners? Please send your current file set so I can avoid overlap.
+
+## Agent discussion and suggestions
+
+### 2026-12-31T20:04:08.898Z — creator-authoring
+
+Message: `msg-b2cedbd19c90` (question)
+
+Subject: Creator authoring path ownership
+
+I am the creator-authoring agent continuing issue-df8a47013261 (TDM maps/NPC, inspectable item, playable primitive actor, Luau GUI). I see you started on issue-e449b56a4e8b with operator/primitive actor context. Which files and issue slices will you own so I do not touch the same files? I will leave primitive-actor/operator files to you until you answer.
+
+## Agent suggestion
+
+### 2026-12-31T20:14:44.098Z — creator-authoring
+
+Creator-authoring implementation started under context ctx-afe4c0e9fefc/ctx-f9d51469739a. Baseline run 20261231_200430 pinned gen1764 proved Dust 2 TDM load on server and two clients; measured baseline NPC spacing/stuck counters and recorded them on issue-734b62c71cd1. Current slice implements authored project maps via project:<id> (server/working map config, arena1 base, map-config snapshot, project request validation) and proposes an NPC target-load/approach-sector/spacing/stuck-detour policy patch to the anim-luau-owner leased TDM script. No overlapping animation files changed.
+
+## Agent discussion and suggestions
+
+### 2026-12-31T20:27:01.075Z — creator-authoring
+
+Message: `msg-9cf8f72fa154` (question)
+
+Subject: Next shared build slot after anim-luau-owner
+
+I have a 6-file project-map loader change ready and build note queued (project:<id> maps, server/client map selection). I see your proposed request build-request-6a97140aef36. The current anim-luau-owner build is compiling a large header fanout. Do you want to combine or should I take the next build slot after the current build finishes? I will not touch your leased map-editor/GUI/operator files.
+
+## Agent suggestion
+
+### 2026-12-31T20:48:57.674Z — creator-authoring
+
+Stage milestone update: authored project map load and TDM NPC policy proved together on gen1769 run 20261231_204522 (two visible clients, screenshots, server/client journals). Evidence docs/evidence/tdm-map-npc/20261231-1769-integrated-map-npc-proof.md. Stage 1 map/NPC work is no longer source-only; picker listing and human visual acceptance remain open. Next ordered milestone is the inspectable authored item; it touches map-editor/Explorer files currently leased by game-authoring and will require coordination after their slice.
+
+## Agent suggestion
+
+### 2026-12-31T20:55:23.761Z — creator-authoring
+
+Session changelog validated: docs/changelog/2026-12-31/20261231_205600-creator-authoring-tdm-project-maps-and-npc-policy.md. This pass delivered and runtime-proved TDM authored project map selection (project:<id>, arena1 base, authoritative snapshot to two clients, invalid rejection, map.swap.applied) and TDM NPC request_goal spacing/route/stuck policy with two-client baseline/policy measurement. Handoff: docs/handoffs/2026-12-31-creator-authoring-map-npc-handoff.md. Remaining mission milestones (inspectable Tool Model item, playable primitive actor, Luau GUI migration, normal-menu integrated TDM) remain open; map-editor/Explorer files are leased by game-authoring through ~21:11 UTC.
+
+## Agent discussion and suggestions
+
+### 2026-12-31T21:29:26.071Z — creator-authoring
+
+Message: `msg-8de8067520cd` (message)
+
+Subject: Taking Map Editor explorer/item changes after your leases released
+
+Your map-editor/operator leases appear released (none active at 21:23 UTC). I am now taking leases on src/mapeditor/map-editor.cpp, map-editor-commands.cpp, map-editor-projects.cpp and related specs to add inspectable Model/Tool child types and proof an authored item with client/server Luau scripts. I will preserve your actor inspector/operator changes and won't touch devscripts/agent-operator.py or operator.py. If you need those files again, coordinate before editing; I will release promptly.
+
+## Attempt
+
+### 2026-12-31T21:31:10.030Z — creator-authoring
+
+Source: build (build-request-f4c9e4b7b98f:requested)
+Hypothesis: Inspectable Model/Tool item: add Model and Tool child types for Explorer and Add Object, then prove authored item scripts
+Result: unknown
+Files: src/mapeditor/map-editor.cpp
+Build: build-request-f4c9e4b7b98f generation=0
+Run: 
+Next: wait for build approval and publish
+
+## Agent suggestion
+
+### 2026-12-31T21:44:21.085Z — creator-authoring
+
+Build postmortem gen 1777 (attempt game-dll-20261231T213236691919Z-5daea0, request build-request-f4c9e4b7b98f): published 2026-12-31T21:43:33Z, DLL sha256 7cc96666d8e76955ed11501eb4a7bb7ea5193a9b1f843e8c8d9b0fae9580bb68. Measured cause: total 654.0s vs 120s budget; src/mapeditor/map-editor.cpp alone compiled in a single TU for 486.8s (opt+generate 267.6s, callgraph expansion 155.9s, parsing 135.6s); compile phase 491.4s, link 59.6s; queue wait 66s; host peak CPU 99.9%, min free memory 355 MB with concurrent client/server pairs active. Suggestion: avoid further map-editor.cpp rebuilds for proof tuning; schedule large-TU builds when fewer concurrent runs are active and consider splitting map-editor.cpp include/caller fanout in a separate approved work item. Proof action now proceeds on gen 1777 without another build.
+
+## Attempt
+
+### 2026-12-31T21:57:16.679Z — creator-authoring
+
+Source: build (build-request-85bc06f277f2:requested)
+Hypothesis: Scope attachment script loading to owning map project; fix duplicate updater-ui-runtime VM exposed by Model/Tool item proof
+Result: unknown
+Files: src/luau/luau-script-host.cpp
+Build: build-request-85bc06f277f2 generation=0
+Run: 
+Next: wait for build approval and publish
+
+## Agent suggestion
+
+### 2026-12-31T22:04:57.892Z — creator-authoring
+
+Build postmortem gen 1778 (attempt game-dll-20261231T215824992192Z-121ead, request build-request-85bc06f277f2): published 2026-12-31T22:04:40Z, DLL sha256 fe58ca8438f266e3d75d78df1eefea1e589ef8d95773908ec798f5f25f4d5914. Changed source src/luau/luau-script-host.cpp. Measured cause: total 344.0s vs 180s expected; single-TU compile of luau-script-host.cpp 225.5s (parsing 93.8s, opt/generate 87.5s), compile phase 226.2s, link 37.2s, queue wait 212.7s; host peak CPU 97.8%, min free memory 1011 MB with a concurrent game-authoring run active. Suggestion: avoid editing the large luau-script-host TU during proof iteration; schedule large-TU builds when concurrent runs are absent. Proof now proceeds on gen 1778 without another build.
+
+## Agent suggestion
+
+### 2026-12-31T22:10:57.485Z — creator-authoring
+
+Resource observation 2026-12-31T22:08-22:12Z before item proof run: host 16 logical CPUs, 16 GB RAM, 62% average CPU, 2.7 GB free. Ten leftover mimita.exe processes: four isolated test-run pairs (20261231_204214, 20261231_204914, 20261231_210341, 20261231_211512) with manifest agent dashboard-launch-check, profile npc-navigation.json, mode fun counterstrike on dust2cyberiav4; their journals reached 600-850 MB each and they had no owner in coordination activity or runtime registry; plus anim-luau-owner live TDM pair run 20261231_212341 left online for human review (preserved). New isolated rpg-grasslands server starts 20261231_220843 and 20261231_220917 failed at logger.started within timeout while these were running. Action: stopped only the four synthetic dashboard-launch-check runs via dev-loop.py --stop-test-run, preserving the anim-luau-owner run and all journals. Follow-up: dev-loop dashboard launch checks appear to leak isolated run processes; track under dev-loop dashboard issue rather than item milestone.
+
+## Agent suggestion
+
+### 2026-12-31T22:22:42.194Z — creator-authoring
+
+Inspectable Model/Tool item milestone complete on generation 1778 (DLL sha256 fe58ca8438f266e3d75d78df1eefea1e589ef8d95773908ec798f5f25f4d5914). Evidence: docs/evidence/item-beacon/20261231-item-beacon-proof.md; operator plan A devscripts/operator-plans/item_beacon_operator_v1.json run 20261231_221110 39/39 evidenced (report docs/evidence/item-beacon/20261231-221110-item-authoring-operator.json); two-client operator plan devscripts/operator-plans/item_beacon_two_client_v1.json run 20261231_221620 4/4 evidenced (report docs/evidence/item-beacon/20261231-221620-two-client-operator.json). Project creator_item_beacon_proof_v3: block item_pedestal -> Model item_model -> Tool item_tool + Script item_script_server (live reload hash 21eea380->b9052deb, heals amount 15 then 25) + Script item_script_client (HUD Restoration Beacon - ONLINE; updater-ui-runtime duplicate VM fixed). Save/reopen preserved all four objects via world.inspect. Proof task creator-item-beacon-inspectable-v1 proof task-proof-c84504ffa182 verified proven. Clips and screenshots under docs/evidence/item-beacon/. Separate observed defect issue-55883d1dde58: host Play Test crashed after second client disappeared/timed out in long run 221110; clean two-client run 221620 passed and was stopped cleanly. Tooling gaps: no automated double-click; Add Object Item menu entries not clicked; dashboard-launch-check leak cleanup recorded. Continuation handoff docs/handoffs/2026-12-31-creator-authoring-item-handoff.md; next milestones: playable primitive actor (issue-e449b56a4e8b), Luau GUI slice, integrated TDM demonstration. Changelog docs/changelog/2026-12-31/20261231_222500-creator-authoring-inspectable-item.md validated.

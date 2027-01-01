@@ -93,20 +93,64 @@ run with source profile events and matching effective movement samples.
 
 ### `R-TDM-LUAU-NPC-01` — Authored NPC targeting and movement decisions
 
-For living TDM NPCs the script selects a hostile target, computes a movement
-intent and submits it through `npc.set_move_input`. Native shared movement,
-collision and ability legality still execute. Each accepted request is bounded
-by duration and linked by `decision_id` to native application and outcome
-events. Dead actors receive no submit. When the script stops owning an NPC,
-its prior scripted input expires or is cleared rather than persisting.
+For living TDM NPCs the script selects a hostile target and a destination
+sector. Outside engagement range it submits that destination through
+`npc.request_goal`; native navigation computes the validated path and the
+shared movement kernel executes it. Within engagement range the script owns
+the close-range orbit input through `npc.set_move_input`. Every request is
+bounded by duration and linked to native application/outcome events. Dead
+actors receive no submit. When the script stops owning an NPC, its prior
+scripted goal/input expires or is cleared rather than persisting.
 
-Proof: `luau.world.npc_move_input` contains actor, decision, source hash,
-input components and tick; native `npc.move-input.applied` and bounded
-`npc.move-input.outcome` or `npc.goal.outcome` correlate. Editing the target
-selection or movement policy in the script changes decisions after reload
-without a C++ rebuild.
+The policy spreads teammates across targets by adding a load penalty when a
+hostile is already targeted, assigns each NPC a stable ring sector around its
+target, and adds a separation offset from nearby same-team actors before
+sending the goal. A bounded progress check counts consecutive decision
+windows with less than 0.12 m of planar movement while outside engagement
+range; eight such windows (0.8 s at the 0.1 s refresh) rotate that actor's
+approach sector by 90 degrees, request a fresh goal, and emit
+`TDM NPC detour actor=<id>` once. The count resets when movement resumes.
+
+Proof: `luau.world.npc_goal` and `npc.goal-changed`/`npc.nav.result`
+correlate the chosen destination sector and native route; close-range
+`luau.world.npc_move_input` and `npc.move-input.applied` correlate the orbit
+input; stuck and detour events are bounded. Editing target selection,
+destination sector or movement policy in the script changes decisions after
+reload without a C++ rebuild. Measurements are computed from server
+positions (`npc.move-input.applied`, `npc.nav.result`, `npc.goal-changed`),
+destination `npc.nav.result` cells and native stuck events:
+nearest-neighbor p05/median/min, overlaps below 1.2 m, unique goal and nav
+cells per actor, and `npc.stuck-episode`/`npc.corner-stuck`/
+`npc.movement-progress-failed`/`npc.stuck-recovery` counts. Good evidence has
+non-zero distinct destination cells for every moving NPC, wider spacing and
+fewer overlaps than the baseline, fewer progress failures/corner-stuck/
+recovery events than baseline, bounded script detours below the baseline
+progress-failure count, and no detour loop by one actor.
 
 ### `R-TDM-LUAU-RIG-01` — Shared limb ownership for all actors
+
+For TDM, claim every available living actor's full pose at the first script
+tick that exposes its rig. Submit a complete pose for each claimed actor on
+each configured pose refresh, using the same tick for the whole roster. The
+existing full Luau claim suppresses legacy pose layers. Client application
+starts from the rig rest transforms for every node before applying the six
+authored limbs, so unlisted nodes cannot retain legacy animation. Keep the previous
+valid pose on rejection and interpolate replicated poses through the existing
+client presentation owner. Derive pose phase from the server world clock so
+a script reload does not reset the wave to its starting phase. Keep a
+Luau-authored death hold for claimed dead actors and blend back to the live
+pose on respawn, so a full claim does not release to legacy death rotation or
+ragdoll when an actor dies. Mode-5 pose packets carry the actual server tick,
+ownership mask/revision and all authored local channels; clients sample them on
+the actor root's server-tick presentation clock and suppress legacy writers for
+fully owned local and remote actors (R-ENTITY-POSE-08).
+
+Decision log — 2026-12-31, context `ctx-d1346ed9b04e`: the current script staggers three pose submissions
+across a ten-actor roster, producing uneven per-actor sampling. Select a
+whole-roster refresh. Raising the refresh rate alone leaves the stagger.
+Verify with a visible TDM run, per-actor pose revisions and client
+`luau.pose.received` samples. Legacy contribution must remain zero and
+human review must confirm continuity.
 
 The same `animation.claim` / `animation.set_pose` surface controls individual
 rig nodes for both players and NPCs. Submitted poses are complete owned-node
@@ -144,6 +188,20 @@ Proof: events show script revision causing periodic intermission, frozen
 countdown, GO, active, results and repeated rounds; score and result fields
 match the authoritative packet state on two clients; a script edit changes
 the next transition; an invalid edit leaves the prior revision active.
+
+Map candidates are either registered map IDs (`config/maps/<id>.json` plus
+`assets/maps/<id>.glb`) or authored project map IDs written as
+`project:<project_id>`. The server reads the project's `working/map.json`,
+uses the constrained `arena1` base world, applies the authored geometry to
+both server physics and the existing authoritative map-config snapshot, and
+replicates the same map ID to every client. A client with no local project
+copy loads the `arena1` base from the snapshot's `creation_base_map` marker.
+The server validates the project before queueing the map change; an unreadable
+or missing project map is rejected without changing the current map. After a
+successful swap the server emits `map.swap.applied` with the map ID, base
+world and tick, and `network.mode.active` on both clients reports the same
+new map ID. The hosted-creation map-retention rule remains in force for the
+bundled TDM creation; ordinary TDM votes may select a project candidate.
 
 ### `R-TDM-LUAU-WEAPON-01` — Authored revolver, shotgun and rocket launcher
 
@@ -427,6 +485,31 @@ client authority attempts are denied; two clients see the same result.
   and start the clock at active play. Static mode-file limits would drift
   after live edits. Falsify with a HUD that disagrees with the committed
   goal or time limit.
+- **2026-12-31 — Authored project maps use `project:<id>` and one shared map
+  pipeline (contexts `ctx-afe4c0e9fefc`, `ctx-f9d51469739a`).** Select an
+  explicit prefix instead of overloading registered map IDs; the working
+  project revision is pinned by the server and delivered through the existing
+  map-config snapshot, with `arena1` as the only allowed base world. Rejected:
+  copying project JSON into `config/maps/` (creates a second source and stale
+  copy) and letting remote clients read the host filesystem (not portable).
+  Falsify with a TDM vote/request that loads a project map on the server and
+  produces the same `network.mode.active` map ID on two clients, plus a
+  missing-project rejection that leaves the old map active.
+- **2026-12-31 — TDM NPC approach uses native navigation with Luau-owned
+  destinations (contexts `ctx-afe4c0e9fefc`, `ctx-f9d51469739a`).** Rejected
+  driving long-range approach with `npc.set_move_input` alone: the direct
+  steering produced 306 progress failures and 295/16117 sub-1.2 m spacing
+  samples in generation-1764 baseline run `20261231_200430`. The chosen policy
+  sends a per-target ring-sector destination through `npc.request_goal` and
+  keeps `npc.set_move_input` only for close-range orbit. In equal-window
+  generation-1764 run `20261231_202245`, goal cells increased 310 to 529,
+  nearest-neighbor median 5.43 m to 13.79 m, p05 1.47 m to 2.47 m, spacing
+  overlaps below 1.2 m fell 295/16117 to 72/14750, progress failures fell 306
+  to 15, corner-stuck 43 to 5, and stuck-recovery 165 to 4, with 36 bounded
+  script detours. `npc.stuck-episode` rose 59 to 158 as more actors traversed
+  the map; this counter alone is not an unresolved-stuck metric. Falsify by
+  repeating the same baseline/policy scenario on one pinned build with two
+  clients and reverting if spacing, progress failure or detour bounds regress.
 
 ## Slice status
 

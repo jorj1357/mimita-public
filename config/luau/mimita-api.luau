@@ -289,3 +289,9 @@ function mimita.npc.policy_step(actor_id, observation) end
 function mimita.npc.action(actor_id, action) end
 function mimita.npc.clear_actor(actor_id) end
 function mimita.metrics.load_context(context) end
+mimita.action = mimita.action or {}
+function mimita.action.invoke(command, args) end
+function mimita.window.set_fullscreen(enabled) end
+function mimita.window.set_resolution(index) end
+function mimita.ui.settings_open() end
+function mimita.ui.close_settings() end

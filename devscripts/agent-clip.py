@@ -20,6 +20,7 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--run-id", required=True)
     parser.add_argument("--step", required=True, help="operator step id, for example move_forward")
+    parser.add_argument("--client", help="limit frames to one client instance id, for example client-01")
     parser.add_argument("--fps", type=float, default=4.0)
     parser.add_argument("--out", help="output mp4 (default <run>/evidence/clips/<step>.mp4)")
     args = parser.parse_args()
@@ -28,7 +29,8 @@ def main() -> int:
     if not matches:
         raise SystemExit(f"run not found: {args.run_id}")
     run_dir = matches[-1].resolve()
-    frames = sorted(run_dir.glob(f"*/screenshots/{args.step}-frame_*.png"))
+    pattern = f"{args.client or '*'}/screenshots/{args.step}-frame_*.png"
+    frames = sorted(run_dir.glob(pattern))
     if not frames:
         raise SystemExit(f"no recording frames for step {args.step}")
     ffmpeg = shutil.which("ffmpeg")
@@ -61,6 +63,7 @@ def main() -> int:
         "schema_version": 1, "kind": "agent_framebuffer_clip",
         "created_utc": datetime.now(timezone.utc).isoformat().replace("+00:00", "Z"),
         "run_id": args.run_id, "step": args.step,
+        "client": args.client or "",
         "source": "client framebuffer PNG samples; not desktop capture",
         "fps": args.fps, "output": str(out),
         "output_sha256": hashlib.sha256(out.read_bytes()).hexdigest(),

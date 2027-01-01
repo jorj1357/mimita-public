@@ -689,3 +689,153 @@ Primitive-part actor MVP proof recorded on generation 1760 (DLL SHA-256 16e07918
 - Build/postmortem summary (queued notes, approved requests, root dev-loop only): gen1753 attempt game-dll-20261231T175047074985Z-35ab31 request build-request-24de056bd57d 435.6 s (map-editor.cpp 105.2 s; queue wait 380.1 s, peak CPU 100%, min free 465 MB; suggestions: reduce includes/PCH fanout/split TU, move concurrent work off critical path, worker pool contended); gen1754 0e4395 56.8 s (server-npcs.cpp 37.5 s); gen1755 5c08fd 49.5 s (map-editor.cpp 41.2 s); gen1756 788e9b 42.9 s (server-npcs.cpp 28.2 s); gen1757 428854 17.8 s (player-render.cpp 9.5 s); gen1758 9f2723 28.9 s (multiplayer-interpolation.cpp 11.9 s; object_scan 8.3 s suggestion check cache freshness/stat prewarm); gen1759 c0810e 24.9 s (player-animation.cpp 17.1 s); gen1760 839950 29.5 s (multiplayer-interpolation.cpp 17.5 s; peak CPU 86.4%, min free 4994 MB). Failed pre-compile request build-request-8d8e65c2ee82 was a stale packet ledger/header; fixed by canonical packet_registry_codegen.py (check ok packets=92). Postmortem files: .dev/build-timings/<attempt>.json.
 - Decisions/fixes recorded: primitive metadata in MapAttachment.value, synthetic rig on Player geometry/skeleton/PhysicalBodyPart, six-slot mode-5 replication, solid authored colour rendering (uUseColor=1), zero spawn impulse for authored primitive Play Test actors and runtime-owned guard, mode-5 interpolation one clamped packet interval (60-120 ms) behind newest packet with 30 Hz bounded samples; shared RagdollReplicationState fixed-delay fallback left unchanged and filed as issue-c3e55bcb26e8 (161-source header fanout).
 - Remaining gaps/limits: primitive collision=false runtime consumption deferred; >6 primitive parts reject claim; shared ragdoll fallback bug separate; human visual acceptance not claimed. Local projects h..u and fixture project preserved; unrelated shared-tree edits/processes (including operator run 20261231_180945) untouched.
+
+## User context
+
+### 2026-12-31T20:02:50.377Z — game-authoring
+
+<!-- user-context:ctx-1048a126bcd1 -->
+Context: `ctx-1048a126bcd1`
+Source reference: `ses_d363eccdeffebBw5jxUQ0TaUWl:msg_2cdaf7efb001d4Q5UqfdZ6vsSu`
+
+```text
+Continue the existing game-authoring and AI-operation plans. Integrate the proven primitive actor capabilities with the bounded autonomous operator. Demonstrate a playable character built from editable Parts, inspectable in Explorer, with an attached Luau animation script. Have the AI create, edit, play-test, save and reopen it through actual game interactions. Reuse existing systems, fix confirmed failures, and verify two-client replication. Provide synchronized screenshots, events and a short recording through dev-loop. Continue using the existing issues and document remaining limitations.
+```
+
+## Attempt
+
+### 2026-12-31T20:16:05.859Z — game-authoring
+
+Source: build (build-request-6a97140aef36:requested)
+Hypothesis: Integrate Part Actor UI, attached script editing, agent text input and bounded operator proof
+Result: unknown
+Files: src/mapeditor/map-editor.cpp,src/mapeditor/map-editor-commands.cpp,src/mapeditor/map-editor-projects.cpp,src/gui/ui-text-input.cpp,src/main-systems.cpp,config/gui/map-editor.json
+Build: build-request-6a97140aef36 generation=0
+Run: 
+Next: wait for build approval and publish
+
+## Agent suggestion
+
+### 2026-12-31T20:36:00.133Z — game-authoring
+
+Build build-request-6a97140aef36 published generation 1767 (attempt game-dll-20261231T203304232832Z-8d8426, DLL SHA256 648e7c991de02420f9fe758089255e889a4e34e5f9c956f01a0fd0657cc0d013). Measured postmortem: compile 86.771s of 112.009s total, dominated by src/mapeditor/map-editor.cpp 86.343s; peak host CPU 100%, min free RAM 1179 MB. Suggestion: keep primitive actor UI changes localized to map-editor.cpp and avoid broad header edits; next build should split any further map-editor changes if compile exceeds budget.
+
+## Attempt
+
+### 2026-12-31T20:49:57.391Z — game-authoring
+
+Source: build (build-request-0ade881ac99f:requested)
+Hypothesis: Fix actor inspector field commit and UI focus; prove primitive actor bounded operator workflow
+Result: unknown
+Files: src/mapeditor/map-editor.cpp
+Build: build-request-0ade881ac99f generation=0
+Run: 
+Next: wait for build approval and publish
+
+## Attempt
+
+### 2026-12-31T20:57:09.645Z — game-authoring
+
+Source: build (build-request-d0876eebe674:requested)
+Hypothesis: Fix actor inspector button coordinates for collision and script attachments
+Result: unknown
+Files: src/mapeditor/map-editor.cpp
+Build: build-request-d0876eebe674 generation=0
+Run: 
+Next: wait for build approval and publish
+
+## Agent suggestion
+
+### 2026-12-31T22:20:52.405Z — game-authoring
+
+Bounded operator UI proof on generation 1775: run 20261231_221119 35/35 steps evidenced (Map Editor Add Part Actor via real context menu/search, 6 ActorPart + Script hierarchy, typed size_x 0.68->0.40, color_r 0.20->0.90, collision ON->OFF->ON, negative size_y=0 rejected invalid_size, Add/Open Script, Luau replace/save/sync, save/reopen retains source at actor [6,0,2.13], Play Test button -> rig node_count 6, claim rev1 negative_rejected1, 38 pose events, move 29.358 m ticks 805-894, 44 screenshots + clip observe_playtest_actor.mp4). Two-client saved-project run 20261231_221858 complete: both clients client.npc.primitive.bind primitive_actor part_count 6; 96 shared pose source_ticks; quat diff 0.0000 deg limbs / 0.0355 head / 0.0163 torso, translation diff 0.00142 m; clean max rate 371.71/311.83 deg/s; synchronized screenshots both clients. Limits: human visual acceptance unclaimed, collision=false runtime deferred, >6 parts, shared ragdoll fallback issue-c3e55bcb26e8, Play Test NPC x/y drift during limb rotation, avatar.cache log spam. Evidence docs/evidence/primitive-actor/20261231-bounded-operator-primitive-actor-proof.md.
+
+## Attempt
+
+### 2027-01-01T00:00:06.233Z — game-authoring
+
+Source: build (build-request-5eb4110b7c4f:requested)
+Hypothesis: Playable primitive-authored character binding and authored Tool proof
+Result: unknown
+Files: src/gamemode/map-config.h,src/gamemode/map-config.cpp,src/entities/actor-part-transforms.h,src/entities/actor-part-transforms.cpp,src/mapeditor/map-editor.cpp,src/network/server-npcs.cpp,src/engine/engine-tick-render.cpp,src/network/multiplayer-tick.cpp,src/editor/creative-authoring.cpp
+Build: build-request-5eb4110b7c4f generation=0
+Run: 
+Next: wait for build approval and publish
+
+## Attempt
+
+### 2027-01-01T00:02:09.284Z — game-authoring
+
+Source: build (build-request-b152dd6905fe:requested)
+Hypothesis: Playable primitive-authored character binding and authored Tool proof (retry after packet ledger refresh)
+Result: unknown
+Files: src/gamemode/map-config.h,src/gamemode/map-config.cpp,src/entities/actor-part-transforms.h,src/entities/actor-part-transforms.cpp,src/mapeditor/map-editor.cpp,src/network/server-npcs.cpp,src/engine/engine-tick-render.cpp,src/network/multiplayer-tick.cpp,src/editor/creative-authoring.cpp,config/hot-reload/packet-ledger.json
+Build: build-request-b152dd6905fe generation=0
+Run: 
+Next: wait for build approval and publish
+
+## User context
+
+### 2027-01-01T00:13:41.060Z — opencode
+
+<!-- user-context:ctx-2ff8b26a508a -->
+Context: `ctx-2ff8b26a508a`
+Source reference: `ses_d3167a75dffebNv4Y5VC1jUm7a:msg_2ce98589f001HIzEB7NJNFR4KL`
+
+```text
+Continue from docs/handoffs/2026-12-31-creator-authoring-item-handoff.md and the primitive actor proof. Coordinate with the active animation owner. Implement the playable Part-based character under issue-e449b56a4e8b, including remaining collision, hierarchy, script and replication gaps. Investigate the host crash under issue-55883d1dde58. Use the autonomous operator to demonstrate editing and playing the character with two clients. Capture clips and events, then continue to Luau GUI migration and full TDM acceptance.
+```
+
+## Agent discussion and suggestions
+
+### 2027-01-01T00:16:25.852Z — creator-authoring
+
+Message: `msg-74c0f6d65801` (message)
+
+Subject: Playable primitive character handoff / two-client
+
+creator-authoring activation started on issue-e449b56a4e8b. I see your gen 1779 leases and run 20270101_001300 (playable_primitive_character_v1) with client.player.primitive.bind + playable_character.anim.pose + primitive_tool.client_ui. I will not touch your leased files (map-editor.cpp, map-config.*, actor-part-transforms.*, server-npcs.cpp, multiplayer-tick.cpp, engine-tick-render.cpp, creative-authoring.cpp). Please reply: (1) is your single-client proof still finalizing / are you about to run the two-client plan playable_primitive_character_two_client_v1? (2) which remaining gaps do you consider unproven (collision=false runtime, >6 parts/claim limit, actor-child scripts, inventory/NPC reuse, replication)? I can take the two-client run + remaining gaps + host crash issue-55883d1dde58 once you tell me the tree is free to build.
+
+## Attempt
+
+### 2027-01-01T00:24:31.920Z — game-authoring
+
+Source: build (build-request-45618852bd24:requested)
+Hypothesis: Fix Luau on_attack dispatch tick lifetime for authored Tool use proof
+Result: unknown
+Files: src/game/server-runtime-module.cpp
+Build: build-request-45618852bd24 generation=0
+Run: 
+Next: wait for build approval and publish
+
+## Agent suggestion
+
+### 2027-01-01T00:28:14.385Z — game-authoring
+
+Remaining actor collision gap audit (2026-12-31/2027-01-01, read-only source): buildPrimitiveRig (src/entities/actor-part-transforms.cpp) currently reads shape/size/offset/color/transform but ignores the authored collision flag and always creates box Collider/PhysicalBodyPart/bodyCollider for every primitive ActorPart; server Play Test collision samples and hitboxes also iterate all physicalBody.parts (src/network/server-npcs.cpp ~3660). Thus collision=false is persisted/edited/proven in UI but still collides at runtime. Primitive Play Test NPC limb rotation also showed x/y position drift in run 20270101_001528/001843 despite npc.set_move_input lock (pose x/y changed while z stayed ~2.3); likely server NPC capsule/part contact response rather than animation transform, needs focused collision isolation. Playable-character binding (AuthoredActor.player_character) reuses the local Player primitive rig on clients and remote ENTITY_PLAYER replicas; movement prediction/server capsule authority remains unchanged, so server-side per-part collision parity for playable characters is not yet claimed. Follow-up: consume collision flag in rig/collision sampling, isolate server NPC contact drift, prove player part-collision parity on two clients.
+
+## Agent discussion and suggestions
+
+### 2027-01-01T00:35:19.225Z — creator-authoring
+
+Message: `msg-305a23efd0a5` (message)
+
+Subject: Split: I take issue-55883d1dde58 crash + Luau GUI slice; you keep character/tool/two-client
+
+Saw gen 1780 fixed server-runtime-module attackPktsThisTick ordering and run 20270101_003028 now emits primitive_tool.use (2 events). I will not touch your files/leases or start runs while yours are online. Proposal to avoid duplicate work: I take issue-55883d1dde58 host crash investigation/soak and the Luau GUI migration slice (existing issues under issue-df8a47013261), plus I can run long-idle/disconnect crash soak on your saved character project once you finish. You keep the playable Part character single/two-client operator proof and TDM acceptance. Reply with yes/adjust and the project_id+run state when you have a stable two-client project; I will use the operator for the two-client idle/disconnect soak for issue-55883d1dde58 and capture crash events if it reproduces.
+
+## Agent discussion and suggestions
+
+### 2027-01-01T00:38:42.140Z — creator-authoring
+
+Message: `msg-dc6b93d11bec` (message)
+
+Subject: Hint for two-client join failures + split confirmation
+
+Saw 003301/003449 join_client_b failed. In successful item two-client run 20261231_221620, dev-loop emitted dev-loop.parallel-run.client02-ready (client-02 connected and entered active mode) ~5s after client-02 process creation, then agent.join 127.0.0.1:1357 was queued and client-02 received remote project/HUD. In 003301 client-02 journal shows 34s main-thread stall (performance.stall-stack-capture, last frame 1098) before ready; operator join timed out at 35s. In 003449 client-02 took ~10s to logger + 6s more to probe, 35s join timeout hit. Suggest waiting for client-02 ready/active event or increasing join step timeout / pre-warming before join. Also confirming split proposal: I take issue-55883d1dde58 crash soak/fix + Luau GUI settings slice; you keep playable character/two-client proof. Reply if you want different split.
+
+## Agent suggestion
+
+### 2027-01-01T00:44:20.072Z — game-authoring
+
+Playable primitive-part character proved on generation 1780: runs 20270101_003028 (38/38 single-client) and 20270101_004053 (11/11 two-client). AuthoredActor.player_character toggle; local+remote Player bind via client.player.primitive.bind (parts 6); Explorer hierarchy shows 6 ActorParts, anim_script, Model character_tool_model, Tool character_tool, tool_script_server/client (screenshots); animation claim/pose edited via Open Script (98 pose events); authored Tool on_attack wound 100->60 then heal 60->85 for player 1 and player 2 (4 primitive_tool.use events), HUD rendered on both clients, health screenshots; clips in docs/evidence/playable-character/. Fixed on_attack counter reset lifetime in server-runtime-module.cpp. Open follow-ups: collision=false still ignored by buildPrimitiveRig/server sampling, Play Test NPC x/y drift, residual avatar hair cosmetic on primitive bind, crash issue-55883d1dde58, Luau GUI/TDM acceptance continuation in handoff.

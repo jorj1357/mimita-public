@@ -2365,6 +2365,7 @@ void guiMain(GLFWwindow* win, GameState& state)
             else if (r.goSettings)
             {
                 AnalyticsManager::instance().trackUi("settings_opened");
+                LuauScriptHost::openSettingsUi();
                 gGuiMenuState = GUI_MENU_SETTINGS;
             }
             else if (r.goReplays)
@@ -2583,6 +2584,16 @@ void guiMain(GLFWwindow* win, GameState& state)
 
         case GUI_MENU_SETTINGS:
         {
+            if (LuauScriptHost::settingsUiReady())
+            {
+                // R-GUI-LUAU-SETTINGS-01: the live-editable Luau Settings app
+                // replaces the native/JSON presentation; native remains the
+                // fallback only while the script has not loaded.
+                LuauAppUi::render(win);
+                if (!LuauScriptHost::settingsUiOpen())
+                    gGuiMenuState = GUI_MENU_MAIN;
+                break;
+            }
             SettingsMenuResult r = drawSettingsMenu(win);
             LuauAppUi::render(win);
 
@@ -2593,6 +2604,7 @@ void guiMain(GLFWwindow* win, GameState& state)
             }
             else if (r.goBack)
             {
+                LuauScriptHost::closeSettingsUi();
                 gGuiMenuState = GUI_MENU_MAIN;
             }
             break;

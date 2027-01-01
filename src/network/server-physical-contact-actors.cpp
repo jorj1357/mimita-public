@@ -7,6 +7,7 @@
 #include "network/server-headless-world.h"
 #include <nlohmann/json.hpp>
 #include "entities/player-geometry.h"
+#include "entities/luau-animation-authoring.h"
 #include "network/schema/packet-ids.h"
 #include "network/schema/packet-common.h"
 #include "network/schema/packet-combat.h"
@@ -348,6 +349,7 @@ bool preparePose(ActorView& actor, const std::string& avatar, uint32_t tick)
             }
         }
     }
+    LuauAnim::bindActor(pose, actor.ref.id);
     pose.updateProceduralAnimation(SERVER_DT, actor.aim, actor.position, glm::length(actor.velocity) > 0.1f);
 
     const RagdollReplicationPose* replicatedPose = nullptr;

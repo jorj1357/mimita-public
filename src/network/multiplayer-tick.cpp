@@ -73,6 +73,7 @@
 #include "gui/hud/world-labels.h"
 #include "world/world.h"
 #include "entities/player.h"
+#include "entities/luau-animation-authoring.h"
 #include "impact/destructible-async-cut.h"
 #include "ragdoll/ragdoll-mode.h"
 #include "replay/replay-scene.h"
@@ -1115,10 +1116,13 @@ static void processSnapshotEntities(
         const MapObjectiveConfig& snapshotMapConfig =
             MapConfigRegistry::instance().current();
         const std::string snapshotDisplayName(entity.displayName);
-        const AuthoredActor* primitiveAuthored = entity.entityType == ENTITY_NPC
-            ? ActorParts::findAuthoredActorForWire(snapshotMapConfig,
-                                                   snapshotDisplayName)
-            : nullptr;
+        const AuthoredActor* primitiveAuthored =
+            entity.entityType == ENTITY_NPC
+                ? ActorParts::findAuthoredActorForWire(snapshotMapConfig,
+                                                       snapshotDisplayName)
+                : (entity.entityType == ENTITY_PLAYER
+                       ? ActorParts::findPlayerCharacterActor(snapshotMapConfig)
+                       : nullptr);
         const bool primitiveReplica = primitiveAuthored &&
             ActorParts::actorHasPrimitiveParts(snapshotMapConfig.attachments,
                                                primitiveAuthored->id);
@@ -1204,6 +1208,23 @@ static void processSnapshotEntities(
             MIMITA_PERF_SCOPE("Network::SnapshotApply::ReplicaCreate");
             if (entity.entityType != ENTITY_NPC)
             {
+                if (primitiveReplica) {
+                    p.username = entity.displayName;
+                    ensurePrimitiveClientRig(p);
+                    StructuredLogger::instance().writeEvent(
+                        StructuredCategory::Avatar, StructuredLevel::Important,
+                        "client.player.primitive.bind",
+                        std::to_string(entity.networkEntityId),
+                        "remote player snapshot bound to authored primitive-part character",
+                        serverTick,
+                        nlohmann::json{
+                            {"actor_id", entity.networkEntityId},
+                            {"authored_actor_id", primitiveAuthored->id},
+                            {"avatar", "primitive_actor"},
+                            {"part_count", p.geometry().physicalBody.parts.size()},
+                            {"model_loaded", p.modelLoaded},
+                            {"source", "client_remote_player"}});
+                } else {
                 std::string remoteAvatar(entity.avatarName);
                 if (remoteAvatar.empty()) {
                     AvatarSystem::applySingleTexture(p, GetPlayerSettings().outfitPath);
@@ -1215,6 +1236,7 @@ static void processSnapshotEntities(
                     "[REMOTE AVATAR] entityId=%u name='%s' avatar='%s' atlas=%u\n",
                     entity.networkEntityId, entity.displayName, remoteAvatar.c_str(),
                     p.avatarInstance ? p.avatarInstance->atlasTexture : 0);
+                }
             }
             else
             {
@@ -1319,6 +1341,10 @@ static void processSnapshotEntities(
         // application only when the network identity actually changes.
         if (!isNew && entity.entityType != ENTITY_NPC) {
             MIMITA_PERF_SCOPE("Network::SnapshotApply::AvatarIdentitySync");
+            if (primitiveReplica) {
+                p.username = entity.displayName;
+                ensurePrimitiveClientRig(p);
+            } else {
             const std::string networkAvatar(entity.avatarName);
             if (networkAvatar != p.avatarName()) {
                 if (!networkAvatar.empty())
@@ -1329,6 +1355,7 @@ static void processSnapshotEntities(
                 Debug::warn(Debug::Category::Avatar,
                     "[REMOTE AVATAR] entityId=%u changed avatar='%s' ready=%d\n",
                     entity.networkEntityId, networkAvatar.c_str(), (int)p.modelLoaded);
+            }
             }
         }
 
@@ -3672,6 +3699,9 @@ void mpTick(MultiplayerContext& ctx, const std::string& playerName, float dt, co
                 pose.active = rs->active != 0;
                 pose.mode = rs->mode;
                 pose.sourceTick = rs->sourceTick;
+                pose.serverTick = rs->header.tick;
+                pose.ownershipRevision = rs->ownershipRevision;
+                pose.ownedMask = rs->ownedMask;
                 pose.rootPosition = {rs->rootX, rs->rootY, rs->rootZ};
                 pose.rootYaw = rs->rootYaw;
                 pose.count = rs->count > 6 ? 6 : rs->count;
@@ -3685,6 +3715,15 @@ void mpTick(MultiplayerContext& ctx, const std::string& playerName, float dt, co
                         {rs->limbs[i].hx, rs->limbs[i].hy, rs->limbs[i].hz};
                     pose.limbs[i].hitHalf =
                         {rs->limbs[i].hhx, rs->limbs[i].hhy, rs->limbs[i].hhz};
+                }
+                if (rs->mode == RAGDOLL_NET_LUAU &&
+                    rs->ownerPlayerId == ctx.localPlayerId) {
+                    const std::uint32_t mask = pose.ownedMask != 0
+                        ? pose.ownedMask
+                        : (pose.count >= kRagdollLimbCount
+                            ? 0x3fu : ((1u << pose.count) - 1u));
+                    LuauAnim::noteReplicatedLocalOwnership(
+                        pose.active, mask, pose.count);
                 }
                 ctx.remoteRagdoll[rs->ownerPlayerId].push(pose, (double)nowMs());
                 if (rs->mode == RAGDOLL_NET_LUAU)
@@ -3701,6 +3740,9 @@ void mpTick(MultiplayerContext& ctx, const std::string& playerName, float dt, co
                             ctx.tick,
                             {{"actor_id", rs->ownerPlayerId},
                              {"source_tick", rs->sourceTick},
+                             {"server_tick", pose.serverTick},
+                             {"ownership_revision", pose.ownershipRevision},
+                             {"owned_mask", pose.ownedMask},
                              {"limb_count", pose.count},
                              {"mode", rs->mode},
                              {"active", pose.active}});
@@ -4469,6 +4511,8 @@ void mpTick(MultiplayerContext& ctx, const std::string& playerName, float dt, co
             rp.header.playerId = ctx.localPlayerId;
             rp.ownerPlayerId = ctx.localPlayerId;
             rp.sourceTick = pose.sourceTick;
+            rp.ownershipRevision = pose.ownershipRevision;
+            rp.ownedMask = pose.ownedMask;
             rp.rootX = pose.rootPosition.x;
             rp.rootY = pose.rootPosition.y;
             rp.rootZ = pose.rootPosition.z;

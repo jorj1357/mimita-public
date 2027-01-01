@@ -523,10 +523,9 @@ int serverRuntimeSimulatePlayers(void* rawFrame) {
 
     MimitaNet::handleClientTimeout(players, sock, frame.tick,
                                    packetsOutOf(frame));
-    for (auto& entry : players) {
-        entry.second.shotsThisTick = 0;
-        entry.second.attackPktsThisTick = 0;
-    }
+    // Attack packet counters are reset at the end of publish so the world
+    // script phase (Luau on_attack callbacks) still observes this tick's
+    // accepted AttackRequest count.
     for (auto& entry : players) {
         if (entry.second.connectionStale) {
             continue;
@@ -843,6 +842,10 @@ int serverRuntimePublish(void* rawFrame) {
             overrides.spawnOverridePosition.x,
             overrides.spawnOverridePosition.y,
             overrides.spawnOverridePosition.z);
+    }
+    for (auto& entry : players) {
+        entry.second.shotsThisTick = 0;
+        entry.second.attackPktsThisTick = 0;
     }
     frame.publish_us = microsecondsSince(start);
     gTickBreakdown.publishUs = static_cast<double>(frame.publish_us);

@@ -67,6 +67,7 @@
 #include "gamemode/gamemode.h"
 #include "gamemode/match-roles.h"
 #include "gamemode/map-config.h"
+#include "gamemode/map-project-id.h"
 #include "map/map-authored-geometry.h"
 #include "map/authored-block-rebuild.h"
 #include "gamemode/monster-pools.h"
@@ -4627,7 +4628,10 @@ static void surviveShopTouchTick(ServerGamemodeState& d, SOCKET sock,
 bool tryLoadDuelMap(const std::string& mapId, HeadlessWorld& out,
                     HeadlessWorld* baseOut = nullptr)
 {
-    const std::string path = "assets/maps/" + mapId + ".glb";
+    const bool projectMap = MimitaMapProject::isProjectMapId(mapId);
+    const std::string path = projectMap
+        ? std::string("assets/maps/arena1.glb")
+        : ("assets/maps/" + mapId + ".glb");
     HeadlessWorld base;
     if (!loadHeadlessWorld(path.c_str(), base))
         return false;
@@ -4733,6 +4737,19 @@ bool reloadGamemodeMap(SOCKET sock,
     serverMarkAuthoredGeometryApplied();
     serverSeedAuthoredCache(world);
     assignGamemodeSpawns(d, world);
+    StructuredLogger::instance().writeEvent(
+        StructuredCategory::Duel, StructuredLevel::Important,
+        "map.swap.applied", mapId, "authoritative map swap committed",
+        d.currentServerTick,
+        nlohmann::json{{"map", mapId},
+                       {"project_id",
+                        MimitaMapProject::projectIdFromMapId(mapId)},
+                       {"base_world",
+                        MimitaMapProject::isProjectMapId(mapId)
+                            ? "arena1" : std::string("registered")},
+                       {"map_version", d.mapVersion},
+                       {"spawn_points", world.spawnPoints.size()}},
+        __FILE__, __LINE__, __FUNCTION__);
     broadcastMapChange(sock, d, mapId, players, totalPacketsOut);
     serverBroadcastMapConfigSnapshot(sock, players, totalPacketsOut);
     teleportGamemodeParticipantsToSpawns(d, players);
@@ -11789,12 +11806,12 @@ void serverGamemodeTick(SOCKET sock,
     // procedural animation. Only actors with an active Luau claim emit.
     {
         static uint32_t sLastLuauPoseTick = 0;
-        if (sLastLuauPoseTick == 0 || tick >= sLastLuauPoseTick + 4u)
+        if (sLastLuauPoseTick == 0 || tick >= sLastLuauPoseTick + 2u)
         {
             sLastLuauPoseTick = tick;
             auto broadcastOwnedPose = [&](uint32_t actorId) {
                 RagdollReplicationPose pose;
-                if (!LuauAnim::replicatedPose(actorId, pose) ||
+                if (!LuauAnim::replicatedPose(actorId, pose, tick) ||
                     !pose.active || pose.count == 0)
                     return;
                 RagdollStatePacket pkt{};
@@ -11803,6 +11820,8 @@ void serverGamemodeTick(SOCKET sock,
                 pkt.header.playerId = actorId;
                 pkt.ownerPlayerId = actorId;
                 pkt.sourceTick = pose.sourceTick;
+                pkt.ownershipRevision = pose.ownershipRevision;
+                pkt.ownedMask = pose.ownedMask;
                 pkt.rootX = pose.rootPosition.x;
                 pkt.rootY = pose.rootPosition.y;
                 pkt.rootZ = pose.rootPosition.z;

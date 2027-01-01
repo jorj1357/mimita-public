@@ -29,6 +29,10 @@ std::string primitivePartNodeName(const MapAttachment& attachment);
 // same id/name/prefix rules as the runtime replica resolver.
 const AuthoredActor* findAuthoredActorForWire(const MapObjectiveConfig& map,
                                               const std::string& wireName);
+// R-MAP-EDITOR-AUTHORED-ACTOR-01: the enabled authored actor flagged as the
+// playable character, if any. The same record drives local and remote player
+// primitive-rig binding.
+const AuthoredActor* findPlayerCharacterActor(const MapObjectiveConfig& map);
 
 struct PrimitiveRigStats
 {

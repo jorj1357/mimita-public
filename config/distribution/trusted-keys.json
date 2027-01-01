@@ -1,4 +1,6 @@
 {
   "schema": 1,
-  "trusted_keys": {}
+  "trusted_keys": {
+    "mimita-release-2027-01": "-----BEGIN PUBLIC KEY-----\nMFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEXDUfOFj+uxgZqDbbqPLLVu25ZqUz\n/zSKD9Hki0u3M/TjyU30cxVmT/etpDm/CFJ9BaF/M0FOMTUE4HPuVaZBoA==\n-----END PUBLIC KEY-----\n"
+  }
 }

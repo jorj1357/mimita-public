@@ -47,6 +47,7 @@
 #include "gamemode/gamemode.h"
 #include "gamemode/gamemode-map-pool.h"
 #include "gamemode/map-config.h"
+#include "gamemode/map-project-id.h"
 #include "gamemode/match-roles.h"
 #include "gamemode/mode-pack-registry.h"
 #include "gamemode/monster-pools.h"
@@ -230,10 +231,14 @@ int serverPolicyStartup(const mimita::host::ServerStartupV1* request,
             mapName = modeDefault;
         }
     }
-    const std::string mapPath =
+    std::string mapPath =
         (request->mapPath && *request->mapPath)
             ? request->mapPath
             : ("assets/maps/" + mapName + ".glb");
+    // R-TDM-LUAU-LIFECYCLE-01: authored project maps always load on the
+    // constrained arena1 base; their working map.json is the authored layer.
+    if (MimitaMapProject::isProjectMapId(mapName))
+        mapPath = "assets/maps/arena1.glb";
     std::snprintf(result->resolvedMapName, sizeof(result->resolvedMapName),
                   "%s", mapName.c_str());
     std::snprintf(result->resolvedMapPath, sizeof(result->resolvedMapPath),

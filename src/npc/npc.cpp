@@ -14,6 +14,7 @@
 #include "camera.h"
 #include "config.h"
 #include "npc.h"
+#include "entities/luau-animation-authoring.h"
 #include "npc/npc-internal.h"
 #include "npc/npc-difficulty-config.h"
 #include "gamemode/match-roles.h"
@@ -5039,6 +5040,7 @@ void NpcSystem::updateOneNpc(Npc& npc, const World& world,
         // across all nine NPCs. Presentation LOD still controls how often an
         // actor is updated; when it is updated, its pose advances.
         const bool animateNpc = true;
+        LuauAnim::bindActor(npc.body, npc.id);
         physicsMainUpdate(npc.body, world, input, safeDt, 1, navMovement,
                           animateNpc);
         if (scriptMoveOwnsInput && scriptMove)

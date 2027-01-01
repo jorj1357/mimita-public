@@ -1,0 +1,374 @@
+{
+  "schema_version": 1,
+  "id": "primitive_actor_operator_v1",
+  "description": "Bounded operator creates and edits a primitive-part actor through Map Editor UI, attaches and edits a Luau animation script in the code editor, saves and reopens, clicks Play Test, records frames and returns.",
+  "project_id": "game_authoring_operator_actor_v1",
+  "steps": [
+    {
+      "id": "create_project",
+      "command": "creator_template game_authoring_operator_actor_v1 gizmo-playground",
+      "timeout_seconds": 30,
+      "expect": {
+        "state_changed": [
+          "map-editor.create.applied"
+        ]
+      },
+      "visible": true,
+      "screenshot_name": "project_created"
+    },
+    {
+      "id": "open_context",
+      "command": "agent.mouse_click 950 700 right",
+      "timeout_seconds": 8,
+      "visible": true,
+      "screenshot_name": "context_menu"
+    },
+    {
+      "id": "add_object_menu",
+      "command": "agent.gui_button mapeditor_context_add_object click",
+      "timeout_seconds": 10,
+      "expect": {
+        "consumed": [
+          "map-editor.add_object.opened"
+        ]
+      },
+      "visible": true,
+      "screenshot_name": "add_menu"
+    },
+    {
+      "id": "focus_add_search",
+      "command": "agent.mouse_click 656 393 left",
+      "timeout_seconds": 8,
+      "visible": true,
+      "screenshot_name": "add_search_focus"
+    },
+    {
+      "id": "type_part_actor_search",
+      "command": "agent.input text Part Actor",
+      "timeout_seconds": 10,
+      "expect": {
+        "state_changed": [
+          "map-editor.add_object.search"
+        ]
+      },
+      "visible": true,
+      "screenshot_name": "add_search_part_actor"
+    },
+    {
+      "id": "spawn_part_actor",
+      "command": "agent.gui_button mapeditor_add_object_PartActor click",
+      "timeout_seconds": 12,
+      "expect": {
+        "consumed": [
+          "map-editor.add_object.result",
+          "map-editor.actor.primitive.spawned"
+        ],
+        "state_changed": [
+          "map-editor.actor.primitive.spawned"
+        ]
+      },
+      "visible": true,
+      "screenshot_name": "part_actor_spawned"
+    },
+    {
+      "id": "dump_spawn_hierarchy",
+      "command": "mapeditor actor_dump",
+      "timeout_seconds": 10,
+      "expect": {
+        "state_changed": [
+          "map-editor.actor.model.dump"
+        ]
+      },
+      "visible": true,
+      "screenshot_name": "hierarchy_spawn"
+    },
+    {
+      "id": "select_torso",
+      "command": "mapeditor actor_select torso",
+      "timeout_seconds": 8,
+      "visible": true,
+      "screenshot_name": "torso_selected"
+    },
+    {
+      "id": "focus_size_x",
+      "command": "agent.gui_button actorfield_child:size_x click",
+      "timeout_seconds": 10,
+      "expect": {
+        "consumed": [
+          "map-editor.actor.field.focused"
+        ]
+      },
+      "visible": true,
+      "screenshot_name": "size_x_focused"
+    },
+    {
+      "id": "type_size_x",
+      "command": "agent.input text 0.40",
+      "timeout_seconds": 8
+    },
+    {
+      "id": "focus_color_r_commits_size",
+      "command": "agent.gui_button actorfield_child:color_r click",
+      "timeout_seconds": 10,
+      "expect": {
+        "consumed": [
+          "map-editor.actor.model.field.changed"
+        ]
+      },
+      "visible": true,
+      "screenshot_name": "size_x_committed"
+    },
+    {
+      "id": "type_color_r",
+      "command": "agent.input text 0.90",
+      "timeout_seconds": 8
+    },
+    {
+      "id": "focus_color_g_commits_color",
+      "command": "agent.gui_button actorfield_child:color_g click",
+      "timeout_seconds": 10,
+      "expect": {
+        "consumed": [
+          "map-editor.actor.model.field.changed"
+        ]
+      },
+      "visible": true,
+      "screenshot_name": "color_r_committed"
+    },
+    {
+      "id": "focus_size_y",
+      "command": "agent.gui_button actorfield_child:size_y click",
+      "timeout_seconds": 10,
+      "expect": {
+        "consumed": [
+          "map-editor.actor.field.focused"
+        ]
+      },
+      "visible": true,
+      "screenshot_name": "size_y_focused"
+    },
+    {
+      "id": "type_bad_size_y",
+      "command": "agent.input text 0",
+      "timeout_seconds": 8
+    },
+    {
+      "id": "reject_bad_size_y",
+      "command": "agent.gui_button actorfield_child:shape click",
+      "timeout_seconds": 10,
+      "expect": {
+        "consumed": [
+          "map-editor.actor.field.rejected"
+        ]
+      },
+      "visible": true,
+      "screenshot_name": "size_y_rejected"
+    },
+    {
+      "id": "scroll_actor_inspector",
+      "command": "agent.mouse_scroll 900 600 -5",
+      "timeout_seconds": 8,
+      "visible": true,
+      "screenshot_name": "inspector_scrolled"
+    },
+    {
+      "id": "toggle_collision",
+      "command": "agent.gui_button mapeditor_actor_child_collision click",
+      "timeout_seconds": 10,
+      "expect": {
+        "consumed": [
+          "map-editor.actor.model.field.changed"
+        ]
+      },
+      "visible": true,
+      "screenshot_name": "collision_off"
+    },
+    {
+      "id": "toggle_collision_back",
+      "command": "agent.gui_button mapeditor_actor_child_collision click",
+      "timeout_seconds": 10,
+      "expect": {
+        "consumed": [
+          "map-editor.actor.model.field.changed"
+        ]
+      },
+      "visible": true,
+      "screenshot_name": "collision_on"
+    },
+    {
+      "id": "select_actor_root",
+      "command": "mapeditor actor_select actor",
+      "timeout_seconds": 8,
+      "visible": true,
+      "screenshot_name": "actor_root_selected"
+    },
+    {
+      "id": "place_actor_on_floor",
+      "command": "mapeditor set_position 6 0 2.13",
+      "timeout_seconds": 10,
+      "visible": true,
+      "screenshot_name": "actor_placed"
+    },
+    {
+      "id": "add_script_ui",
+      "command": "agent.gui_button mapeditor_actor_add_script click",
+      "timeout_seconds": 12,
+      "expect": {
+        "consumed": [
+          "map-editor.actor.script.added"
+        ]
+      },
+      "visible": true,
+      "screenshot_name": "script_added"
+    },
+    {
+      "id": "open_script_ui",
+      "command": "agent.gui_button mapeditor_actor_script_open click",
+      "timeout_seconds": 12,
+      "expect": {
+        "consumed": [
+          "map-editor.actor.script.opened"
+        ]
+      },
+      "visible": true,
+      "screenshot_name": "script_open"
+    },
+    {
+      "id": "replace_script_buffer",
+      "command": "editor {\"request_id\": \"operator-script-replace-1\", \"op\": \"buffer.replace\", \"capabilities\": [\"editor.buffer\"], \"expected_revision\": \"\", \"text\": \"-- @bind world\\n-- @capabilities actor.get_state, animation.claim, animation.rig_info, animation.set_pose, log.event, npc.set_move_input, on_tick, world.find_actors\\n-- R-MAP-EDITOR-AUTHORED-ACTOR-01 / R-ANIM-LUA-03 operator primitive actor demo\\nlocal actorId = 0\\nlocal ticks = 0\\nlocal claimed = false\\nlocal rig = nil\\nlocal moveLocked = false\\nmimita.on_tick(function()\\n  ticks = ticks + 1\\n  if actorId == 0 then\\n    local ids = mimita.world.find_actors({ kind = \\\"npc\\\" })\\n    for _, id in ipairs(ids) do\\n      local st = mimita.actor.get_state(id)\\n      if st and string.sub(tostring(st.name or \\\"\\\"), 1, 6) == \\\"actor_\\\" then actorId = id end\\n    end\\n  end\\n  if actorId == 0 then return end\\n  if not moveLocked then\\n    moveLocked = true\\n    mimita.npc.set_move_input(actorId, { x = 0, y = 0, look_pitch_deg = 0, look_yaw_deg = 0, duration_seconds = 120 })\\n  end\\n  if not rig then\\n    rig = mimita.animation.rig_info(actorId)\\n    if rig then\\n      mimita.log.event(\\\"operator.actor.rig\\\", { actor = actorId, nodes = table.concat(rig.nodes, \\\",\\\"), node_count = #rig.nodes, tick = ticks })\\n    end\\n  end\\n  if rig and not claimed then\\n    local badRev = mimita.animation.claim(actorId, { neutral = { bogusPart = { rotation = { 0, 0, 0 } } } })\\n    local rev = mimita.animation.claim(actorId, { neutral = {} })\\n    claimed = rev > 0\\n    mimita.log.event(\\\"operator.actor.claim\\\", { rev = rev, negative_rev = badRev, negative_rejected = badRev == 0 and 1 or 0, actor = actorId, tick = ticks })\\n  end\\n  if claimed then\\n    local t = ticks / 60.0\\n    local swing = math.sin(t * 6.0)\\n    local parts = {\\n      head = { rotation = { 4.0 * swing, 12.0 * swing, 0.0 } },\\n      torso = { rotation = { 3.0 * swing, 0.0, 4.0 * swing } },\\n      leftArm = { rotation = { 35.0 * swing, 0.0, 0.0 } },\\n      rightArm = { rotation = { -35.0 * swing, 0.0, 0.0 } },\\n      leftLeg = { rotation = { 22.0 * swing, 0.0, 0.0 } },\\n      rightLeg = { rotation = { -22.0 * swing, 0.0, 0.0 } },\\n    }\\n    mimita.animation.set_pose(actorId, { parts = parts })\\n    if ticks % 30 == 0 then\\n      local st = mimita.actor.get_state(actorId)\\n      mimita.log.event(\\\"operator.actor.pose\\\", { tick = ticks, actor = actorId, swing = swing, part_count = 6, x = st and st.x or -999, y = st and st.y or -999, z = st and st.z or -999 })\\n    end\\n  end\\nend)\\n\"}",
+      "timeout_seconds": 15,
+      "expect": {
+        "consumed": [
+          "code_editor.buffer.agent_applied"
+        ]
+      },
+      "visible": true,
+      "screenshot_name": "script_replaced"
+    },
+    {
+      "id": "save_script_buffer",
+      "command": "editor {\"request_id\": \"operator-script-save-1\", \"op\": \"buffer.save\", \"capabilities\": [\"editor.buffer\"]}",
+      "timeout_seconds": 15,
+      "expect": {
+        "consumed": [
+          "editor.request.completed"
+        ],
+        "state_changed": [
+          "code_editor.script.document.persisted",
+          "map-editor.actor.script.synced"
+        ]
+      },
+      "visible": true,
+      "screenshot_name": "script_saved"
+    },
+    {
+      "id": "close_code_editor",
+      "command": "agent.gui_button code-editor.close click",
+      "timeout_seconds": 10,
+      "expect": {
+        "consumed": [
+          "code_editor.script.document.closed"
+        ]
+      },
+      "visible": true,
+      "screenshot_name": "editor_closed"
+    },
+    {
+      "id": "save_project",
+      "command": "editor {\"request_id\": \"operator-project-save-1\", \"op\": \"project.save\", \"capabilities\": [\"editor.project\"], \"title\": \"Operator primitive actor proof\"}",
+      "timeout_seconds": 15,
+      "expect": {
+        "consumed": [
+          "editor.request.completed"
+        ],
+        "state_changed": [
+          "editor.project.saved"
+        ]
+      },
+      "visible": true,
+      "screenshot_name": "project_saved"
+    },
+    {
+      "id": "reopen_project",
+      "command": "editor {\"request_id\": \"operator-project-reopen-1\", \"op\": \"project.reopen\", \"capabilities\": [\"editor.project\"], \"project_id\": \"game_authoring_operator_actor_v1\"}",
+      "timeout_seconds": 20,
+      "expect": {
+        "consumed": [
+          "editor.request.completed"
+        ],
+        "state_changed": [
+          "world-project.opened"
+        ]
+      },
+      "visible": true,
+      "screenshot_name": "project_reopened"
+    },
+    {
+      "id": "dump_reopened_hierarchy",
+      "command": "mapeditor actor_dump",
+      "timeout_seconds": 10,
+      "expect": {
+        "state_changed": [
+          "map-editor.actor.model.dump"
+        ]
+      },
+      "visible": true,
+      "screenshot_name": "hierarchy_reopened"
+    },
+    {
+      "id": "start_playtest_ui",
+      "command": "agent.gui_button mapeditor_playtest_button click",
+      "timeout_seconds": 30,
+      "expect": {
+        "consumed": [
+          "map-editor.playtest.started"
+        ],
+        "state_changed": [
+          "map-editor.playtest.started"
+        ]
+      },
+      "visible": true,
+      "screenshot_name": "playtest_started",
+      "record_frames": 4,
+      "record_interval_seconds": 0.35
+    },
+    {
+      "id": "teleport_to_actor_view",
+      "command": "teleport -4.0,0.0,1.0",
+      "timeout_seconds": 15
+    },
+    {
+      "id": "aim_at_actor",
+      "command": "agent.aim 6.0 0.0 2.6",
+      "timeout_seconds": 10
+    },
+    {
+      "id": "observe_playtest_actor",
+      "command": "agent.input look 0 0",
+      "timeout_seconds": 10,
+      "visible": true,
+      "screenshot_name": "playtest_actor",
+      "record_frames": 10,
+      "record_interval_seconds": 0.35
+    },
+    {
+      "id": "move_in_playtest",
+      "command": "agent.move 1 0 90",
+      "timeout_seconds": 60,
+      "visible": true,
+      "screenshot_name": "playtest_move"
+    },
+    {
+      "id": "return_to_editor",
+      "command": "mapeditor return",
+      "timeout_seconds": 20,
+      "expect": {
+        "state_changed": [
+          "map-editor.returned"
+        ]
+      },
+      "visible": true,
+      "screenshot_name": "returned_editor"
+    }
+  ]
+}

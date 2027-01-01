@@ -1,0 +1,223 @@
+{
+  "run_id": "20261231_221858",
+  "run_dir": "C:\\mimita-v9\\logs\\2026-12-31\\20261231_221858",
+  "generation": 1775,
+  "build_identity": {
+    "run_id": "20261231_221858",
+    "build_id": "2026-12-31T07:40:12.041170Z:d0284707dd94b823377769dcf112c5eb173de01b7491ebbfb2bc5f740dd4556c",
+    "artifact_id": "2026-12-31T07:40:12.041170Z",
+    "source_generation": 50,
+    "executable": "C:\\mimita-v9\\.dev\\builds\\2026-12-31T07-40-12.041170Z\\mimita.exe",
+    "executable_sha256": "d0284707dd94b823377769dcf112c5eb173de01b7491ebbfb2bc5f740dd4556c",
+    "game_generation": 1775,
+    "game_revision": "",
+    "game_code_hash": "",
+    "game_source_generation": null,
+    "game_dll": "C:\\mimita-v9\\build\\game\\generation-1775\\game-g1775.dll",
+    "game_dll_sha256": "213f729ed15c5c15926ae7d559a3a36e8cb5ab24e1354a753e5180a6048d2705",
+    "scenario_seed": null,
+    "scenario_initial_state": null,
+    "source_validation": {
+      "result": "pinned_candidate_generation",
+      "pinned": true,
+      "pinned_game_generation": 1775,
+      "pinned_exe": true,
+      "requested_agent": "game-authoring"
+    },
+    "agent": "game-authoring",
+    "profile": "operator-actor-proof",
+    "launch_mode": "53",
+    "mode": "Hot render proof - six face box",
+    "map": "operator_actor_mp_proof"
+  },
+  "errors": [],
+  "spawn": {
+    "actor_id": "actor_c39d8dc64aef8b8e5d0e8e9167f5cc02",
+    "avatar": "primitive_actor",
+    "behavior_profile": "idle",
+    "heal_amount": 0,
+    "heal_delay_ticks": 0,
+    "heal_interval_ticks": 0,
+    "health": 100,
+    "inventory_weapons": [
+      "revolver"
+    ],
+    "map": "operator_actor_mp_proof",
+    "maxhp": 100,
+    "mode": "sandbox",
+    "movement_profile": "",
+    "name": "actor_c39d8dc64aef8b8e5d0e8e9167f5cc02",
+    "npc_id": 1073741824,
+    "position": [
+      6.0,
+      0.0,
+      2.130000114440918
+    ],
+    "preset_animation": "",
+    "preset_id": "",
+    "preset_revision": 0,
+    "primitive": true,
+    "primitive_part_count": 6,
+    "role_id": "",
+    "source": "playtest",
+    "starting_hp": 100,
+    "team": 1,
+    "yaw_deg": 0.0
+  },
+  "script": {
+    "rig": {
+      "api_version": "1",
+      "bind": "world",
+      "context": "server",
+      "fields": {
+        "actor": 1073741824,
+        "node_count": 6,
+        "nodes": "head,leftArm,leftLeg,rightArm,rightLeg,torso",
+        "tick": 1
+      },
+      "kind": "world",
+      "name": "operator.actor.rig",
+      "path": "scripts/attach_child_34897a0a2d4a395b286fd29a7caf7f18.luau",
+      "producer": "luau_script",
+      "script_id": "attach_child_34897a0a2d4a395b286fd29a7caf7f18",
+      "session_id": 2670244030,
+      "source_hash": "24b86c2a2a474ccbfba8890b58f63bb5b62343cf6c16b0ba61c7367789d7a46f",
+      "tick": 0,
+      "world_id": "operator_actor_mp_proof"
+    },
+    "claim": {
+      "api_version": "1",
+      "bind": "world",
+      "context": "server",
+      "fields": {
+        "actor": 1073741824,
+        "negative_rejected": 1,
+        "negative_rev": 0,
+        "rev": 1,
+        "tick": 1
+      },
+      "kind": "world",
+      "name": "operator.actor.claim",
+      "path": "scripts/attach_child_34897a0a2d4a395b286fd29a7caf7f18.luau",
+      "producer": "luau_script",
+      "script_id": "attach_child_34897a0a2d4a395b286fd29a7caf7f18",
+      "session_id": 2670244030,
+      "source_hash": "24b86c2a2a474ccbfba8890b58f63bb5b62343cf6c16b0ba61c7367789d7a46f",
+      "tick": 0,
+      "world_id": "operator_actor_mp_proof"
+    },
+    "pose": {
+      "api_version": "1",
+      "bind": "world",
+      "context": "server",
+      "fields": {
+        "actor": 1073741824,
+        "part_count": 6,
+        "swing": 0.1411200080598672,
+        "tick": 30,
+        "x": 6,
+        "y": 0,
+        "z": 2.299999952316284
+      },
+      "kind": "world",
+      "name": "operator.actor.pose",
+      "path": "scripts/attach_child_34897a0a2d4a395b286fd29a7caf7f18.luau",
+      "producer": "luau_script",
+      "script_id": "attach_child_34897a0a2d4a395b286fd29a7caf7f18",
+      "session_id": 2670244030,
+      "source_hash": "24b86c2a2a474ccbfba8890b58f63bb5b62343cf6c16b0ba61c7367789d7a46f",
+      "tick": 29,
+      "world_id": "operator_actor_mp_proof"
+    }
+  },
+  "second_client": {
+    "run_id": "20261231_221858",
+    "client_id": "client-02",
+    "client_pid": 21820,
+    "client_journal_path": "C:\\mimita-v9\\logs\\2026-12-31\\20261231_221858\\client-02\\events.jsonl",
+    "queue_path": "C:\\mimita-v9\\.dev\\agent-command-20261231_221858-client-02.jsonl",
+    "state": "online"
+  },
+  "pose_correlation": {
+    "client-01": {
+      "sample_count": 244,
+      "parts": [
+        "head",
+        "leftArm",
+        "leftLeg",
+        "rightArm",
+        "rightLeg",
+        "torso"
+      ],
+      "max_rate_deg_s": 4225.92,
+      "clean_max_rate_deg_s": 371.71
+    },
+    "client-02": {
+      "sample_count": 130,
+      "parts": [
+        "head",
+        "leftArm",
+        "leftLeg",
+        "rightArm",
+        "rightLeg",
+        "torso"
+      ],
+      "max_rate_deg_s": 1609.32,
+      "clean_max_rate_deg_s": 311.83
+    },
+    "shared_source_ticks": 96,
+    "example_common_parts": [
+      {
+        "node": "head",
+        "quat_diff_deg": 0.0355,
+        "translation_diff_m": 0.00142
+      },
+      {
+        "node": "leftArm",
+        "quat_diff_deg": 0.0,
+        "translation_diff_m": 0.00142
+      },
+      {
+        "node": "leftLeg",
+        "quat_diff_deg": 0.0,
+        "translation_diff_m": 0.00142
+      },
+      {
+        "node": "rightArm",
+        "quat_diff_deg": 0.0,
+        "translation_diff_m": 0.00142
+      },
+      {
+        "node": "rightLeg",
+        "quat_diff_deg": 0.0,
+        "translation_diff_m": 0.00142
+      },
+      {
+        "node": "torso",
+        "quat_diff_deg": 0.0163,
+        "translation_diff_m": 0.00142
+      }
+    ]
+  },
+  "bind": {
+    "client-01": {
+      "actor_id": 1073741824,
+      "authored_actor_id": "actor_c39d8dc64aef8b8e5d0e8e9167f5cc02",
+      "avatar": "primitive_actor",
+      "model_loaded": true,
+      "part_count": 6
+    },
+    "client-02": {
+      "actor_id": 1073741824,
+      "authored_actor_id": "actor_c39d8dc64aef8b8e5d0e8e9167f5cc02",
+      "avatar": "primitive_actor",
+      "model_loaded": true,
+      "part_count": 6
+    }
+  },
+  "screenshots": [
+    "C:\\mimita-v9\\logs\\2026-12-31\\20261231_221858\\client-01\\screenshots\\operator_two_client_c1.png",
+    "C:\\mimita-v9\\logs\\2026-12-31\\20261231_221858\\client-02\\screenshots\\operator_two_client_c2.png"
+  ],
+  "status": "complete"
+}

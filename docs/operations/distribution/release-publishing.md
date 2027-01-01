@@ -75,6 +75,20 @@ publication, credential creation, or repository configuration changes by itself.
 
 ## Deployment architecture (short setup guide)
 
+### Automatic Unstable publishing
+
+The verified webhook queue and `release_service.py` must run on an authorized
+publisher host to consume pushes without a dashboard click. Configure the
+publisher environment using `release-deployment.env.example` and keep its
+secrets outside Git. The production release path requires Azure Artifact
+Signing tool paths and profile metadata. See [Windows signing setup](windows-code-signing.md).
+The release signing private key must match the reviewed public key in the exact
+commit's `config/distribution/trusted-keys.json`. A mismatch aborts publication.
+
+The launcher must first be distributed with the matching embedded public key.
+Players can opt into Unstable automatic restart at a safe main menu through
+Update & Settings. Playing or unsaved editing defers the restart.
+
 ```text
 git push origin unstable
         │

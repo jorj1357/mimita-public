@@ -1,5 +1,7 @@
 import { startYoutubeAnnouncements } from "./youtube-announcements.js"
 import { startYoutubeLiveAlerts } from "./youtube-live-alerts.js"
+import { socialEventConfig, createSocialDiscordEvents } from "./social-discord-events.js"
+import { twitchAlertConfig, createTwitchLiveAlerts } from "./twitch-live-alerts.js"
 import { mirrorBugReport } from "./bug-report-mirror.js"
 import dotenv from "dotenv"
 dotenv.config()
@@ -113,6 +115,8 @@ const forgotPasswordRateLimit = createRateLimit({ windowMs: 60 * 60 * 1000, max:
 const downloadTrackRateLimit = createRateLimit({ windowMs: 60 * 1000, max: 10, name: "download_track" })
 
 const app = express()
+const socialEventsConfig = socialEventConfig(process.env)
+const socialEvents = socialEventsConfig ? createSocialDiscordEvents(socialEventsConfig) : null
 const port = Number(process.env.PORT || 3001)
 
 if (production && sessionSecret === "development-only-change-me") {
@@ -199,6 +203,11 @@ app.use((req, res, next) => {
     next()
 })
 
+app.post("/api/social-events", createRateLimit({ windowMs: 60000, max: 60,
+    name: "social_events", persist: false }), (req, res) => {
+    if (!socialEvents) return res.status(503).json({ error: "disabled" })
+    return socialEvents.handler(req, res)
+})
 app.use("/api/health", createHealthRouter({ pool }))
 
 async function withVipUser(user) {
@@ -1656,6 +1665,9 @@ async function start() {
 
     startYoutubeAnnouncements()
     startYoutubeLiveAlerts()
+    socialEvents?.start()
+    const twitchConfig = twitchAlertConfig(process.env)
+    if (socialEvents && twitchConfig) createTwitchLiveAlerts(twitchConfig, socialEvents).start()
 
     app.listen(port, () => {
         const elapsed = Date.now() - startTime

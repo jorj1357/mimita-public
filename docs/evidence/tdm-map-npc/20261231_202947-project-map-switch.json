@@ -1,0 +1,190 @@
+{
+  "run_id": "20261231_202947",
+  "prints": [
+    "TDMPROOF invalid_project accepted=false map=dust2cyberiav4",
+    "TDMPROOF valid_project accepted=true",
+    "TDMPROOF final_map=project:creator_tdm_map_proof_v1 invalid=true valid=true final=true"
+  ],
+  "swaps": [
+    {
+      "base_world": "arena1",
+      "map": "project:creator_tdm_map_proof_v1",
+      "map_version": 1,
+      "project_id": "creator_tdm_map_proof_v1",
+      "spawn_points": 3
+    },
+    {
+      "base_world": "registered",
+      "map": "dust2cyberiav4",
+      "map_version": 2,
+      "project_id": "",
+      "spawn_points": 4
+    }
+  ],
+  "requests": [
+    {
+      "accepted": false,
+      "disaster_id": "tdm",
+      "map": "project:creator_tdm_map_proof_missing",
+      "path": "scripts/tdm_project_map_driver.luau",
+      "reason": "cannot read file: C:\\Users\\guita\\AppData\\Local\\Mimita\\WorldProjects\\creator_tdm_map_proof_missing\\working\\map.json",
+      "round": 2,
+      "script_id": "tdm_project_map_driver",
+      "seed": 16,
+      "since_reload_ms": 10031,
+      "source_hash": "9708cb15a075b91b1f64dd68305df1eb796b12c81ddd39d9bb56dac8b80519b5",
+      "world_id": "tdm-luau"
+    },
+    {
+      "accepted": true,
+      "disaster_id": "tdm",
+      "map": "project:creator_tdm_map_proof_v1",
+      "path": "scripts/tdm_project_map_driver.luau",
+      "reason": "",
+      "round": 2,
+      "script_id": "tdm_project_map_driver",
+      "seed": 16,
+      "source_hash": "9708cb15a075b91b1f64dd68305df1eb796b12c81ddd39d9bb56dac8b80519b5",
+      "world_id": "tdm-luau"
+    },
+    {
+      "accepted": true,
+      "disaster_id": "tdm",
+      "map": "dust2cyberiav4",
+      "path": "scripts/tdm.luau",
+      "reason": "",
+      "round": 3,
+      "script_id": "tdm-main",
+      "seed": 802,
+      "since_reload_ms": 3,
+      "source_hash": "6d61cf55ed09db5d4685e555d7faa4461f1b55f155575e044898f6cbf8eee72b",
+      "world_id": "tdm-luau"
+    }
+  ],
+  "client_maps": {
+    "client-01": "project:creator_tdm_map_proof_v1",
+    "client-02": "project:creator_tdm_map_proof_v1"
+  },
+  "driver_reloads": [
+    [
+      4471,
+      "luau.script.started",
+      "9708cb15a075b91b1f64dd68305df1eb796b12c81ddd39d9bb56dac8b80519b5"
+    ]
+  ],
+  "map_history": [
+    {
+      "tick": 5070,
+      "wall_time": "2026-12-31T20:31:14.584Z",
+      "event": "luau.game.request_map",
+      "map": "project:creator_tdm_map_proof_missing",
+      "accepted": false,
+      "reason": "cannot read file: C:\\Users\\guita\\AppData\\Local\\Mimita\\WorldProjects\\creator_tdm_map_proof_missing\\working\\map.json"
+    },
+    {
+      "tick": 5190,
+      "wall_time": "2026-12-31T20:31:16.589Z",
+      "event": "luau.game.request_map",
+      "map": "project:creator_tdm_map_proof_v1",
+      "accepted": true,
+      "reason": ""
+    },
+    {
+      "tick": 5190,
+      "wall_time": "2026-12-31T20:31:16.916Z",
+      "event": "map.swap.applied",
+      "map": "project:creator_tdm_map_proof_v1",
+      "base_world": "arena1",
+      "spawn_points": 3
+    },
+    {
+      "tick": 8543,
+      "wall_time": "2026-12-31T20:32:12.958Z",
+      "event": "luau.game.map_vote_opened",
+      "map": null,
+      "accepted": null,
+      "reason": null
+    },
+    {
+      "tick": 9179,
+      "wall_time": "2026-12-31T20:32:23.730Z",
+      "event": "luau.game.map_vote_result",
+      "map": "dust2cyberiav4",
+      "accepted": null,
+      "reason": "plurality"
+    },
+    {
+      "tick": 9180,
+      "wall_time": "2026-12-31T20:32:23.730Z",
+      "event": "luau.game.request_map",
+      "map": "dust2cyberiav4",
+      "accepted": true,
+      "reason": ""
+    },
+    {
+      "tick": 9180,
+      "wall_time": "2026-12-31T20:32:25.762Z",
+      "event": "map.swap.applied",
+      "map": "dust2cyberiav4",
+      "base_world": "registered",
+      "spawn_points": 4
+    }
+  ],
+  "clients": {
+    "client-01": {
+      "active_history": [
+        {
+          "tick": 527,
+          "wall_time": "2026-12-31T20:29:58.558Z",
+          "map": "dust2cyberiav4",
+          "stage": "active"
+        },
+        {
+          "tick": 9071,
+          "wall_time": "2026-12-31T20:32:21.844Z",
+          "map": "project:creator_tdm_map_proof_v1",
+          "stage": "active"
+        },
+        {
+          "tick": 9706,
+          "wall_time": "2026-12-31T20:32:34.904Z",
+          "map": "dust2cyberiav4",
+          "stage": "active"
+        }
+      ],
+      "final_active_map": "dust2cyberiav4"
+    },
+    "client-02": {
+      "active_history": [
+        {
+          "tick": 810,
+          "wall_time": "2026-12-31T20:30:03.463Z",
+          "map": "dust2cyberiav4",
+          "stage": "active"
+        },
+        {
+          "tick": 9071,
+          "wall_time": "2026-12-31T20:32:21.845Z",
+          "map": "project:creator_tdm_map_proof_v1",
+          "stage": "active"
+        },
+        {
+          "tick": 9706,
+          "wall_time": "2026-12-31T20:32:34.904Z",
+          "map": "dust2cyberiav4",
+          "stage": "active"
+        }
+      ],
+      "final_active_map": "dust2cyberiav4"
+    }
+  },
+  "screenshots": [
+    "logs/2026-12-31/20261231_202947/client-01/screenshots/882-tdm_project_map_client-01.png",
+    "logs/2026-12-31/20261231_202947/client-02/screenshots/3411-tdm_project_map_client-02.png"
+  ],
+  "final_maps_after_round_rotation": {
+    "client-01": "dust2cyberiav4",
+    "client-02": "dust2cyberiav4"
+  },
+  "note": "Run 20261231_202947 on generation 1766: raw invalid project request rejected; valid project:creator_tdm_map_proof_v1 loaded from WorldProjectStore working/map.json on arena1, both clients active; TDM map vote then opened, selected registered dust2cyberiav4, and both clients returned to dust2."
+}

@@ -1,5 +1,8 @@
 # In-App Video Editor
 
+The external ClipForge stream discovery and Metricool workflow is specified in
+[Stream highlights](stream-highlights.md).
+
 ## R-VIDEO-TERMINAL-01 — Fast terminal clipping
 
 The external CLI accepts seconds, colon timecodes and unit times such as

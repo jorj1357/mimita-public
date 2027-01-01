@@ -1,0 +1,36 @@
+# Creator capability audit
+
+## Scope and evidence
+
+Source review of the TDM, actor, GUI, tool, map and agent-operation paths requested in context `ctx-153939ed9065`. The published DLL was generation 1764 during the review. Other agents were editing the shared tree. This is a focused inventory and a starting point for the wider engine audit. It does not establish runtime acceptance for the current generation or cover every native subsystem. No gameplay code was changed.
+
+## What is already authored
+
+| Area | Current owner and evidence | Remaining work |
+| --- | --- | --- |
+| NPC decisions | `scripts/modes/tdm/init.luau` selects hostiles and sends `npc.set_move_input` and `npc.set_combat`. Native navigation, legality and movement remain in `src/npc` and the shared movement owner. The separation calculation here considers distance to the target. | Test spacing among teammates, spawn distribution and route diversity. Add a reusable Luau policy for assigning distinct destinations and avoiding neighbors if the current policy is insufficient. Measure nearest-neighbor distances and occupied map regions. |
+| Maps | The script lists `dust2cyberiav4`, `mimita-verticaltdm`, `funworld3`; the hosted-creation branch skips automatic voting. `game.request_map` submits an ID to native loading. The Lua return indicates submission, not successful loading. | Prove the actual loaded map on server and clients. Distinguish registered map IDs from a creator's working project and its published version. Define how authored projects enter the mode catalog and how their scripts and geometry reach remote clients. |
+| Weapon data | TDM defines weapon tables in `scripts/modes/tdm/init.luau` and calls `weapon.define`. `WeaponDefinition` in `src/combat/weapon-definition.h` and shared native tool/combat owners execute validated data. | A definition in a mode script does not establish an Explorer object with editable child scripts. Inventory the current tool/model/script representation, then expose a reusable authored item and separate client/server behavior bindings through the shared editor hierarchy. Prove live edits and authoritative results. |
+| Input | The Luau API documents client `input.key_pressed`; the existing input router and action bindings need a complete consumer audit. | Verify normalized action bindings across keyboard, controller and other supported devices. A key-specific check alone does not prove remappable actions. Trace press, release, hold and focus through the intended tool. |
+| Actors | Generation 1760 primitive-actor evidence shows six editable parts, save/reopen, Play Test, Luau poses and two-client agreement without an avatar GLB fallback. See `docs/evidence/primitive-actor/20261231-primitive-actor-playtest-and-two-client.md`. | General part counts, hierarchy ownership, actor-child scripts, editor-request authoring and collision flags still have open acceptance work. Build and inspect the actual player as a reusable part-based model. Prove runtime collision and replication for non-humanoid rigs too. |
+| Animation | TDM calls `animation.claim`, `rig_info` and `set_pose`; recent generation 1764 changelog records full Luau pose ownership changes. Native owns validation, skeleton application and interpolation. | Visual continuity warnings remain open in `20261231_194132-tdm-full-luau-pose-ownership-and-live-reload.md`. Verify rendered motion through transitions, arbitrary part names and live edits on both clients. |
+| GUI | `scripts/modes/tdm/client.luau` registers and draws the map-vote app using `gui.*`; native menus and other JSON-backed screens remain. `docs/specs/gui/guiv2.md` contains both the older JSON-presentation rule and a Luau migration section. | Inventory each screen, route, action and data binding. Agree how Luau owns screen behavior and presentation while reusing native widgets and accessibility. Migrate Settings or HUD in one complete slice, with keyboard focus and live reload proof. |
+| AI operation | `devscripts/agent-operator.py`, `agent-evidence.py`, `agent-clip.py` and the dev-loop Client windows evidence strip support declared steps and bounded evidence. Run `20261231_180945` on generation 1752 passed 10 steps. | Play Test used a command, and live hosting during project launch was unstable. Extend observed actions to hierarchy, script editing, map switching, and failure recovery. Capture actual frames and events; current clips sample framebuffers. |
+
+## Ownership contract to verify
+
+Use Luau for creator decisions and game-specific behavior. Keep C++ responsible for shared rendering, collision, input delivery, validated simulation, authoritative state, replication, permissions and resource lifetime. A creator should be able to select an item in Explorer, inspect its parts and script children, edit the relevant Luau source, and observe its change without rebuilding the engine. Scripted client feedback and server-authoritative outcomes need independent evidence.
+
+The audit of every native owner is still open. For each feature, record its authored source, native consumer, fallback, editor access, live-edit behavior, save/reopen behavior, multiplayer behavior and current proof. Mark unknowns explicitly. Search for competing native and Luau writers before migrating each feature.
+
+## Ordered demonstrations
+
+1. TDM map and NPC spacing. Load the chosen registered map and a saved creator project through supported paths. Show actual map identity, spawn distribution, NPC paths and spacing for a bounded match. Preserve the creator's selected map during hosting. Use existing TDM and map issues `issue-734b62c71cd1` and `issue-df8a47013261`.
+2. Inspectable item and scripts. Make one reusable authored item with model parts and client/server Luau children using the existing object hierarchy. Open its script in the editor, change an observable parameter and prove the authoritative game outcome and both clients' presentation. Reuse tool/weapon and editor issues; define missing authoring APIs before adding new owners.
+3. Part-based actor. Use the existing primitive actor owner `issue-e449b56a4e8b` and runtime part owner `issue-95ed539d592d`. Verify the playable actor, its inspectable hierarchy, scripts, arbitrary part animation, collision, save/reopen and NPC reuse. Coordinate shared files with active owners.
+4. Screen migration. Use existing GUI issues `issue-abf78ac324d9` and `issue-551d13c0da34`. Prove a complete screen route, actions, focus, live edit and invalid-edit retention. Reuse the same widget and action owners.
+5. Integrated autonomous TDM. Use `issue-d5ea6b6b7baf` and `issue-e69e3db5d882` for the operator and evidence. Start through the menu, select a map, play a full round with two clients, inspect the actor and item scripts, edit safely, and verify the next round. Collect synchronized events, frames and a short clip in the existing dev-loop viewer.
+
+## Proof and ownership
+
+Each demonstration needs pinned EXE/DLL identity, run IDs, script hashes, expected and observed state, exact journal windows, screenshots and negative cases. Distinguish source review, build, runtime and human visual review. Reuse the existing game-authoring and AI-operation handoffs. Use one owner per shared file and the root dev-loop build authority. Do not mark a feature complete from this audit.

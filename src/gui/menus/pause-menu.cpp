@@ -34,6 +34,8 @@
 #include "gui/menus/settings-menu.h"
 #include "gui/menus/help-menu.h"
 #include "gui/ui-system.h"
+#include "luau/luau-app-ui.h"
+#include "luau/luau-script-host.h"
 #include "input/input-commands.h"
 #include "input/mouse-lock.h"
 #include "network/multiplayer-context.h"
@@ -204,6 +206,7 @@ void toggle(GLFWwindow* window)
 
 void close(GLFWwindow* window)
 {
+    LuauScriptHost::closeSettingsUi();
     gOpen = false;
     gView = View::Main;
     InputCommandSystem::instance().setKeyboardEnabled(true);
@@ -215,19 +218,32 @@ void handleKey(GLFWwindow* window, int key, int action)
     if (!gOpen || action != GLFW_PRESS) return;
     if (key != GLFW_KEY_ESCAPE) return;
     if (gView == View::ConfirmLeave || gView == View::ConfirmReset) close(window);
-    else if (gView == View::Settings) gView = View::Main;
+    else if (gView == View::Settings) {
+        LuauScriptHost::closeSettingsUi();
+        gView = View::Main;
+    }
     else close(window);
 }
 
 void render(GLFWwindow* window)
 {
     if (!gOpen) return;
+    if (gView == View::Settings && LuauScriptHost::settingsUiReady()) {
+        // The shared Luau Settings app was already rendered above the HUD in
+        // the gameplay UI pass; keep the pause overlay off it and let the
+        // script's close request return to the pause main view.
+        if (!LuauScriptHost::settingsUiOpen()) gView = View::Main;
+        return;
+    }
     GuiLayout& layout = GuiLayoutManager::instance().getLayout("config/gui/pause-menu.json");
     if (const GuiElement* overlay = layout.get("overlay")) drawGuiElement(window, *overlay);
 
     if (gView == View::Settings) {
         SettingsMenuResult result = drawSettingsMenu(window);
-        if (result.goBack) gView = View::Main;
+        if (result.goBack) {
+            LuauScriptHost::closeSettingsUi();
+            gView = View::Main;
+        }
         return;
     }
 
@@ -260,7 +276,10 @@ void render(GLFWwindow* window)
         if (const GuiElement* element = layout.get(id)) drawGuiElement(window, *element);
     }
     if (const GuiElement* resume = layout.get("resumeButton"); resume && drawGuiElement(window, *resume).clicked) close(window);
-    if (const GuiElement* settings = layout.get("settingsButton"); settings && drawGuiElement(window, *settings).clicked) gView = View::Settings;
+    if (const GuiElement* settings = layout.get("settingsButton"); settings && drawGuiElement(window, *settings).clicked) {
+        LuauScriptHost::openSettingsUi();
+        gView = View::Settings;
+    }
     if (const GuiElement* help = layout.get("helpButton"); help && drawGuiElement(window, *help).clicked) gView = View::Help;
     if (const GuiElement* discord = layout.get("discordButton"); discord && drawGuiElement(window, *discord).clicked) {
         const GuiElement* url = layout.get("discordUrl");

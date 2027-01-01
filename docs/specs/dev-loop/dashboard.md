@@ -1349,3 +1349,19 @@ Decision 2026-12-29, dashboard startup regression follow-up. The user requests
 coverage to prevent recurrence. Use the existing session event and window
 identity to verify startup. A terminal helper unit test alone cannot establish
 that Tk appeared. Check that a missing-stream exception fails the live check.
+
+### R-AGENT-OPERATOR-01 / R-AGENT-EVIDENCE-01 multi-client and rotated journals (2026-12-31)
+
+Context `issue-d5ea6b6b7baf`, `issue-e69e3db5d882`. Evidence packets read sealed
+`events-*.jsonl` rotation segments before the active `events.jsonl` and assign a
+monotonic combined line per instance so waits/correlation survive 100 MB
+journal rotation. GUI owner mappings cover Map Editor Part Actor/Play Test/
+Add Script/Open Script/collision buttons, `actorfield_*` focus events and code
+editor close/run. The bounded operator accepts per-step `client`,
+`visible_clients`, `record_clients`, caches journals incrementally, enqueues
+through the existing dev-loop command queue, and supports `--resume` for
+already-evidenced steps. `agent-clip.py --client` restricts sampled frames to
+one client. Good evidence: 35/35 operator steps and two-client pose comparison
+on generation 1775; bad evidence: a rotated journal hiding command events, a
+`target_missing` click, or treating sampled frames as continuous video.
+Proof: `docs/evidence/primitive-actor/20261231-bounded-operator-primitive-actor-proof.md`.

@@ -247,6 +247,11 @@ claim runtime proof.
 | `npc.action` | npc | lua | server | `npc.action` | no | `luau.tool.action`, `creative.capability.called`, `creative.capability.denied`, `luau.api.call` |
 | `npc.clear_actor` | npc | lua | server | `npc.clear_actor` | no | `luau.tool.action`, `creative.capability.called`, `creative.capability.denied`, `luau.api.call` |
 | `metrics.load_context` | metrics | lua | server | `metrics.load_context` | no | `luau.metrics.load.window`, `creative.capability.called`, `creative.capability.denied`, `luau.api.call` |
+| `action.invoke` | action | lua | client+editor | `action.invoke` | no | `action.invoked`, `creative.capability.called`, `creative.capability.denied`, `luau.api.call` |
+| `window.set_fullscreen` | window | lua | client+editor | `window.set_fullscreen` | no | `creative.capability.called`, `creative.capability.denied`, `gui.window.fullscreen`, `luau.api.call` |
+| `window.set_resolution` | window | lua | client+editor | `window.set_resolution` | no | `creative.capability.called`, `creative.capability.denied`, `gui.window.resolution`, `luau.api.call` |
+| `ui.settings_open` | ui | lua | client | `ui.settings_open` | no | `creative.capability.called`, `creative.capability.denied`, `luau.api.call` |
+| `ui.close_settings` | ui | lua | client | `ui.close_settings` | no | `creative.capability.called`, `creative.capability.denied`, `luau.api.call`, `ui.settings.close_requested` |
 
 ## Descriptions and signatures
 
@@ -4497,9 +4502,9 @@ Clear the active Luau motion/camera/animation policy and restore the legacy move
 
 ### `animation.claim` (v1)
 
-Claim one live player or NPC for full Luau skeleton ownership. Legacy clips, weapon poses, AimBody and ragdoll no longer contribute; the actor holds the supplied neutral pose until set_pose supplies an intent. Re-claiming with a new script hash activates a new revision and resets to neutral.
+Claim one live player or NPC for Luau animation ownership. Full ownership suppresses legacy clips, weapon poses, AimBody, root offsets, death rotation and ragdoll; partial ownership lists parts and legacy supplies only unowned nodes. A replacement script retains the last valid final pose until its first valid pose; unclaimed actors use legacy fallback.
 
-`animation.claim(actor_id: integer, options: table {neutral?}?) -> integer revision, 0 when rejected`
+`animation.claim(actor_id: integer, options: table {neutral?, parts?}?) -> integer revision, 0 when rejected`
 
 - Namespace: `animation`
 - Kind: lua
@@ -4509,7 +4514,7 @@ Claim one live player or NPC for full Luau skeleton ownership. Legacy clips, wea
 - Permission: `animation.claim`
 - Remote-safe: no
 - Side effects: activates a full-ownership revision and emits anim.script.activated when the revision changes
-- Reversibility: reloaded or removed script drops the claim into neutral hold
+- Reversibility: reloaded or removed script retains the last valid final pose until replacement or explicit release
 - Persistent state: no
 - Emitted events: `anim.script.activated`, `luau.animation.claim_rejected`, `creative.capability.called`, `luau.api.call`
 - Example: `mimita.animation.claim(actor_id, {neutral={leftArm={rotation={0,0,0}}}})`
@@ -4518,13 +4523,13 @@ Claim one live player or NPC for full Luau skeleton ownership. Legacy clips, wea
 | Arg | Type | Required | Default | Description |
 |---|---|---|---|---|
 | `actor_id` | `integer` | yes | `` | Live player or NPC actor id. |
-| `options` | `table {neutral?}` | no | `` | Optional neutral pose keyed by stable rig node name; each node accepts rotation (Euler XYZ degrees), translation (local metres) and scale. |
+| `options` | `table {neutral?, parts?}` | no | `` | Optional neutral pose keyed by stable rig node name; each node accepts rotation (Euler XYZ degrees), translation (local metres) and scale. Optional parts string array restricts ownership to those rig nodes (partial ownership); omitted means the full skeleton. |
 
 ### `animation.set_pose` (v1)
 
-Submit the complete local-space pose for every owned skeleton node from a running Luau callback. Validation is atomic and rig-node exact. The final animation owner applies and reports requested versus applied transforms with zero legacy contribution.
+Submit the local-space pose for owned skeleton nodes from a running Luau callback. Validation is atomic and rig-node exact; unowned nodes are rejected on partial claims. The final animation owner applies and reports requested versus applied transforms; legacy contribution is zero for full ownership and limited to unowned nodes for partial ownership.
 
-`animation.set_pose(actor_id: integer, pose: table {parts}) -> integer pose revision, 0 when rejected`
+`animation.set_pose(actor_id: integer, pose: table {parts, blend_ticks?}) -> integer pose revision, 0 when rejected`
 
 - Namespace: `animation`
 - Kind: lua
@@ -4534,7 +4539,7 @@ Submit the complete local-space pose for every owned skeleton node from a runnin
 - Permission: `animation.set_pose`
 - Remote-safe: no
 - Side effects: updates the pending fixed-tick pose intent and causes bounded applied pose evidence
-- Reversibility: replace on next callback; enters neutral hold when the producing script unloads
+- Reversibility: replace on next callback; retains the last final pose when the producing script unloads
 - Persistent state: no
 - Emitted events: `anim.script.evaluated`, `anim.script.pose_applied`, `luau.animation.pose_rejected`, `creative.capability.called`, `luau.api.call`
 - Example: `mimita.animation.set_pose(actor_id, {parts={leftArm={rotation={0,45,0}}}})`
@@ -4543,7 +4548,7 @@ Submit the complete local-space pose for every owned skeleton node from a runnin
 | Arg | Type | Required | Default | Description |
 |---|---|---|---|---|
 | `actor_id` | `integer` | yes | `` | Previously claimed live player or NPC actor id. |
-| `pose` | `table {parts}` | yes | `` | Complete owned-node pose for this fixed tick. parts is keyed by stable rig node name; each node accepts local rotation (Euler XYZ degrees), translation (metres), scale and space='local'. Unlisted nodes use the claim neutral pose. |
+| `pose` | `table {parts, blend_ticks?}` | yes | `` | Owned-node pose for this fixed tick. parts is keyed by stable rig node name; each node accepts local rotation (Euler XYZ degrees), translation (metres), scale and space='local'. Unlisted owned nodes use the claim neutral pose. Optional blend_ticks (0..120) transitions from the last final pose using the C++ interpolation primitive. |
 
 ### `animation.rig_info` (v1)
 
@@ -5712,4 +5717,117 @@ Configure a measured participant load stage; host records per-tick timings and e
 | Arg | Type | Required | Default | Description |
 |---|---|---|---|---|
 | `context` | `table` | yes | `` | participants, mode_mix, bandwidth_kb_s, memory_mb, errors, dropped_samples, hardware, interval_ticks |
+
+### `action.invoke` (v1)
+
+Invoke one already-registered shared console command with explicit arguments through the existing terminal command owner; the same action is available from the terminal.
+
+`action.invoke(command: string, args: table<string>?) -> boolean`
+
+- Namespace: `action`
+- Kind: lua
+- Context: client+editor
+- Source: `src/luau/luau-script-host.cpp`
+- Owner: `src/luau/luau-script-host.cpp -> Terminal::invokeRegisteredCommand (shared console action surface)`
+- Permission: `action.invoke`
+- Remote-safe: no
+- Side effects: executes the registered console command handler and emits action.invoked
+- Reversibility: depends on the target command
+- Persistent state: no
+- Emitted events: `action.invoked`, `creative.capability.called`, `creative.capability.denied`, `luau.api.call`
+- Example: `mimita.action.invoke("mapeditor", {})`
+- Failure: returns false for missing capability, empty/unknown command name, or invalid argument count; emits action.invoked with ok=false
+
+| Arg | Type | Required | Default | Description |
+|---|---|---|---|---|
+| `command` | `string` | yes | `` | Registered shared console command name, e.g. mapeditor. |
+| `args` | `table<string>` | no | `` | Optional explicit argument strings; no shell parsing or re-tokenization occurs. |
+
+### `window.set_fullscreen` (v1)
+
+Set fullscreen/window mode through the shared VideoSettings owner, apply it live and persist it.
+
+`window.set_fullscreen(enabled: boolean|integer) -> boolean`
+
+- Namespace: `window`
+- Kind: lua
+- Context: client+editor
+- Source: `src/luau/luau-script-host.cpp`
+- Owner: `src/video/video-settings.cpp -> VideoSettings; src/luau/luau-script-host.cpp`
+- Permission: `window.set_fullscreen`
+- Remote-safe: no
+- Side effects: applies video mode immediately, writes video settings, emits gui.window.fullscreen
+- Reversibility: reversible via window.set_fullscreen(false)
+- Persistent state: yes
+- Emitted events: `creative.capability.called`, `creative.capability.denied`, `gui.window.fullscreen`, `luau.api.call`
+- Example: `mimita.window.set_fullscreen(true)`
+- Failure: returns false and emits gui.window.fullscreen applied=false when rejected (for example agent-windowed policy)
+
+| Arg | Type | Required | Default | Description |
+|---|---|---|---|---|
+| `enabled` | `boolean|integer` | yes | `` | Boolean toggles windowed/exclusive; integer 0-6 selects a VideoSettings fullscreen mode. |
+
+### `window.set_resolution` (v1)
+
+Set the window resolution through the shared VideoSettings owner, apply it live and persist it.
+
+`window.set_resolution(index: integer) -> boolean`
+
+- Namespace: `window`
+- Kind: lua
+- Context: client+editor
+- Source: `src/luau/luau-script-host.cpp`
+- Owner: `src/video/video-settings.cpp -> VideoSettings; src/luau/luau-script-host.cpp`
+- Permission: `window.set_resolution`
+- Remote-safe: no
+- Side effects: applies resolution immediately, writes video settings, emits gui.window.resolution
+- Reversibility: reversible via window.set_resolution(previous_index)
+- Persistent state: yes
+- Emitted events: `creative.capability.called`, `creative.capability.denied`, `gui.window.resolution`, `luau.api.call`
+- Example: `mimita.window.set_resolution(3)`
+- Failure: returns false and emits gui.window.resolution applied=false for an out-of-range index
+
+| Arg | Type | Required | Default | Description |
+|---|---|---|---|---|
+| `index` | `integer` | yes | `` | Resolution index 1-4 (800x600, 1024x768, 1280x720, 1920x1080). |
+
+### `ui.settings_open` (v1)
+
+Return whether the Settings menu currently requests the live-editable Luau Settings app.
+
+`ui.settings_open() -> boolean`
+
+- Namespace: `ui`
+- Kind: lua
+- Context: client
+- Source: `src/luau/luau-script-host.cpp`
+- Owner: `src/luau/luau-script-host.cpp -> LuauScriptHost::settingsUiOpen`
+- Permission: `ui.settings_open`
+- Remote-safe: no
+- Side effects: none
+- Reversibility: read-only
+- Persistent state: no
+- Emitted events: `creative.capability.called`, `creative.capability.denied`, `luau.api.call`
+- Example: `mimita.ui.settings_open()`
+- Failure: returns false when not granted or closed
+
+### `ui.close_settings` (v1)
+
+Close the live-editable Luau Settings screen and return to the owning menu.
+
+`ui.close_settings() -> boolean`
+
+- Namespace: `ui`
+- Kind: lua
+- Context: client
+- Source: `src/luau/luau-script-host.cpp`
+- Owner: `src/luau/luau-script-host.cpp -> LuauScriptHost::closeSettingsUi`
+- Permission: `ui.close_settings`
+- Remote-safe: no
+- Side effects: clears the Settings request flag and LuauAppUi settings widgets; emits ui.settings.close_requested
+- Reversibility: reopen with Escape > Settings
+- Persistent state: no
+- Emitted events: `creative.capability.called`, `creative.capability.denied`, `luau.api.call`, `ui.settings.close_requested`
+- Example: `mimita.ui.close_settings()`
+- Failure: returns false when not granted
 

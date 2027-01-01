@@ -1,0 +1,95 @@
+{
+  "event_counts": {
+    "luau_script_print_detour": 36,
+    "npc_corner_stuck": 5,
+    "npc_move_input_applied": 831,
+    "npc_progress_failed": 15,
+    "npc_stuck_episode": 158,
+    "npc_stuck_recovery": 4
+  },
+  "map_swaps": [],
+  "maps_active_distinct": [
+    "dust2cyberiav4"
+  ],
+  "maps_active_last": "dust2cyberiav4",
+  "maps_loaded": [
+    "assets/maps/dust2cyberiav4.glb"
+  ],
+  "max_tick": 11760,
+  "routes": {
+    "goal_cells_4m_distinct": 529,
+    "goal_cells_4m_per_actor": {
+      "1004": 2,
+      "200000": 152,
+      "200001": 150,
+      "200002": 143,
+      "200003": 154,
+      "200004": 153,
+      "200005": 148,
+      "200006": 156,
+      "200007": 143,
+      "200008": 138
+    },
+    "nav_cells_4m_distinct": 190,
+    "nav_cells_4m_per_actor": {
+      "200000": 115,
+      "200008": 105
+    }
+  },
+  "server_directory": "logs\\2026-12-31\\20261231_202245\\server-01",
+  "spacing": {
+    "nearest_median_m": 13.791,
+    "nearest_min_m": 0.307,
+    "nearest_p01_m": 1.514,
+    "nearest_p05_m": 2.466,
+    "samples": 14750,
+    "samples_below_1_2m": 72
+  },
+  "stuck": {
+    "corner": {
+      "200005": 5
+    },
+    "corner_total": 5,
+    "episode": {
+      "200000": 23,
+      "200001": 14,
+      "200002": 18,
+      "200003": 15,
+      "200004": 19,
+      "200005": 12,
+      "200006": 18,
+      "200007": 20,
+      "200008": 19
+    },
+    "episode_total": 158,
+    "progress_failed": {
+      "200000": 2,
+      "200001": 1,
+      "200002": 1,
+      "200003": 2,
+      "200004": 2,
+      "200005": 1,
+      "200006": 5,
+      "200008": 1
+    },
+    "progress_failed_total": 15,
+    "recovery": {
+      "200000": 1,
+      "200006": 2,
+      "200007": 1
+    },
+    "recovery_total": 4,
+    "script_detours": {
+      "200000": 8,
+      "200001": 9,
+      "200002": 3,
+      "200003": 1,
+      "200004": 2,
+      "200005": 6,
+      "200006": 3,
+      "200007": 1,
+      "200008": 3
+    },
+    "script_detours_total": 36
+  }
+}

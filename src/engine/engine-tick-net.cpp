@@ -22,6 +22,7 @@
 #include "engine/engine-tick-net.h"
 #include "game/resident-state-module.h"
 #include "engine/engine.h"
+#include "gamemode/map-project-id.h"
 #include "terminal/terminal-state.h"
 #include "actor/player-ai.h"
 #include "vehicles/vehicle-system.h"
@@ -879,8 +880,14 @@ void engineTickNet(Engine& engine, float dt)
                 GAME_STATE = GAME_LOADING_MAP;
                 // R-CREATION-HOST-01: creations share the arena base. The
                 // reliable snapshot supplies its identity before map-ready.
-                bool creationBase = false;
-                if (mpContext.pendingMapConfigSnapshot &&
+                // R-TDM-LUAU-LIFECYCLE-01: project maps use the arena1 base
+                // regardless of snapshot timing; the snapshot supplies the
+                // authored map layer once it is applied.
+                const bool projectMap =
+                    MimitaMapProject::isProjectMapId(mpContext.requiredMapId);
+                bool creationBase = projectMap;
+                if (!creationBase &&
+                    mpContext.pendingMapConfigSnapshot &&
                     mpContext.pendingMapConfigSnapshot->mapId == mpContext.requiredMapId) {
                     const auto document = nlohmann::json::parse(
                         mpContext.pendingMapConfigSnapshot->json, nullptr, false);

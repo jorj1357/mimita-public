@@ -27,7 +27,9 @@
 #include "npc/npc-aim-policy.h"
 #include "npc/npc-script-action.h"
 #include "luau/updater-ui-script.generated.h"
+#include "luau/settings-ui-script.generated.h"
 #include "update/update-client.h"
+#include "video/video-settings.h"
 #include "ai/model-service.h"
 #include "vehicles/vehicle-script-capabilities.h"
 #include "utils/json-comments.h"
@@ -86,6 +88,7 @@
 #include "devtools/terminal.h"
 #include "gamemode/disaster-script-registry.h"
 #include "gamemode/map-config.h"
+#include "gamemode/map-project-id.h"
 #include "gamemode/match-roles.h"
 #include "game/job-bridge-module.h"
 #include "game/resident-state-module.h"
@@ -824,6 +827,9 @@ void rebuildLuauWeaponsSnapshot()
 }
 ScriptRuntime gUpdaterUiRuntime;
 constexpr const char* kUpdaterUiRuntimeProject = "updater-ui-runtime";
+ScriptRuntime gSettingsUiRuntime;
+constexpr const char* kSettingsUiRuntimeProject = "settings-ui-runtime";
+bool gSettingsUiOpen = false;
 std::atomic<std::uint64_t> gNextScriptGeneration{1};
 
 // C07 Lua-authored video editor session state. The native Create -> Video
@@ -3104,12 +3110,25 @@ int api_animation_claim(lua_State* L)
         lua_pushinteger(L, 0);
         return 1;
     }
+    std::vector<std::string> ownedNodes;
+    if (options.contains("parts")) {
+        if (!options["parts"].is_array()) {
+            emitEffect(*script, "luau.animation.claim_rejected",
+                       json{{"actor_id", actorId}, {"reason", "parts must be an array"},
+                            {"script_hash", script->hash}, {"tick", capabilityTick()}});
+            lua_pushinteger(L, 0);
+            return 1;
+        }
+        for (const auto& value : options["parts"])
+            if (value.is_string()) ownedNodes.push_back(value.get<std::string>());
+    }
     std::string kind;
     std::string actorName;
     Player* actor = resolveLuauAnimationActor(actorId, kind, actorName);
     const std::uint64_t tick = capabilityTick();
     const LuauAnim::ClaimOutcome outcome = LuauAnim::claimActor(
-        actorId, kind, actorName, actor, script->id, script->hash, tick, neutral);
+        actorId, kind, actorName, actor, script->id, script->hash, tick, neutral,
+        ownedNodes);
     if (!outcome.accepted)
     {
         emitEffect(*script, "luau.animation.claim_rejected",
@@ -3121,14 +3140,19 @@ int api_animation_claim(lua_State* L)
     }
     if (outcome.activated)
     {
-        emitEvent("anim.script.activated", "luau_full", {},
+        emitEvent("anim.script.activated",
+                  ownedNodes.empty() ? "luau_full" : "luau_partial", {},
                   json{{"actor_id", actorId}, {"actor", actorName},
                        {"actor_kind", kind}, {"script_id", script->id},
                        {"script_hash", script->hash}, {"revision", outcome.revision},
-                       {"rig_hash", outcome.rigHash}, {"tick", tick},
-                       {"owner_mode", "luau_full"},
-                       {"owned_channels", "all_local_rotation_translation_scale"},
-                       {"legacy_contribution", 0.0f},
+                       {"rig_hash", outcome.rigHash}, {"owned_mask", outcome.ownedMask},
+                       {"tick", tick},
+                       {"owner_mode", ownedNodes.empty() ? "luau_full" : "luau_partial"},
+                       {"owned_channels", ownedNodes.empty()
+                           ? "all_local_rotation_translation_scale"
+                           : "selected_rig_nodes_local_rotation_translation_scale"},
+                       {"legacy_contribution", ownedNodes.empty() ? 0.0f : 1.0f},
+                       {"owned_nodes", ownedNodes},
                        {"neutral_parts", neutral.size()}});
     }
     lua_pushinteger(L, static_cast<lua_Integer>(outcome.revision));
@@ -3168,9 +3192,12 @@ int api_animation_set_pose(lua_State* L)
     }
     const double evalMs = std::chrono::duration<double, std::milli>(
         std::chrono::steady_clock::now() - started).count();
+    int blendTicks = 0;
+    if (payload.contains("blend_ticks") && payload["blend_ticks"].is_number_integer())
+        blendTicks = payload["blend_ticks"].get<int>();
     const std::uint64_t tick = capabilityTick();
     const LuauAnim::SubmitOutcome outcome = LuauAnim::submitPose(
-        actorId, script->id, script->hash, tick, parts, evalMs);
+        actorId, script->id, script->hash, tick, parts, evalMs, blendTicks);
     if (!outcome.accepted)
     {
         rejectPose(outcome.reason);
@@ -6066,14 +6093,46 @@ int api_game_request_map(lua_State* L)
     const char* mapArg = luaL_optstring(L, 1, "");
     const std::string mapId = mapArg ? mapArg : "";
     bool accepted = false;
+    std::string reason;
     if (!mapId.empty() && mapId.size() <= 96)
     {
-        // The native map loader validates the id and rejects missing maps.
-        MimitaNet::serverGamemodeRequestMapChange(mapId);
-        accepted = true;
+        if (MimitaMapProject::isProjectMapId(mapId))
+        {
+            // R-TDM-LUAU-LIFECYCLE-01: authored project maps need a readable
+            // working document before the request is queued. The load still
+            // validates the full document and keeps the current map on error.
+            const std::string projectId =
+                MimitaMapProject::projectIdFromMapId(mapId);
+            std::string mapJson;
+            std::string error;
+            const bool readable =
+                WorldProjectStore::validProjectId(projectId) &&
+                WorldProjectStore::instance().readWorking(
+                    projectId, mapJson, &error);
+            if (readable)
+            {
+                MimitaNet::serverGamemodeRequestMapChange(mapId);
+                accepted = true;
+            }
+            else
+            {
+                reason = error.empty() ? "invalid_project_map" : error;
+            }
+        }
+        else
+        {
+            // The native map loader validates the id and rejects missing maps.
+            MimitaNet::serverGamemodeRequestMapChange(mapId);
+            accepted = true;
+        }
+    }
+    else
+    {
+        reason = "invalid_map_id";
     }
     emitEffect(*script, "luau.game.request_map",
-               json{{"map", mapId}, {"accepted", accepted}});
+               json{{"map", mapId}, {"accepted", accepted},
+                    {"reason", reason}});
     lua_pushboolean(L, accepted ? 1 : 0);
     return 1;
 }
@@ -9272,6 +9331,162 @@ int api_window_info(lua_State* L)
     lua_setfield(L, -2, "iconified");
     lua_pushinteger(L, mimita::game::hostCursorMode());
     lua_setfield(L, -2, "cursor_mode");
+    const VideoSettings& video = VideoSettings::instance();
+    lua_pushboolean(L, video.fullscreen() ? 1 : 0);
+    lua_setfield(L, -2, "fullscreen");
+    lua_pushinteger(L, static_cast<lua_Integer>(video.fullscreenMode()));
+    lua_setfield(L, -2, "fullscreen_mode");
+    lua_pushstring(L, fullscreenModeName(video.fullscreenMode()));
+    lua_setfield(L, -2, "fullscreen_name");
+    lua_pushinteger(L, video.resolutionIndex());
+    lua_setfield(L, -2, "resolution_index");
+    lua_pushinteger(L, video.maxFrames());
+    lua_setfield(L, -2, "max_frames");
+    return 1;
+}
+
+int api_window_set_fullscreen(lua_State* L)
+{
+    Script* script = t_script;
+    if (!script || !requireCapability(*script, "window.set_fullscreen"))
+    {
+        lua_pushboolean(L, 0);
+        return 1;
+    }
+    const int type = lua_type(L, 1);
+    bool ok = false;
+    int requested = -1;
+    VideoSettings& video = VideoSettings::instance();
+    if (type == LUA_TBOOLEAN)
+    {
+        const bool enabled = lua_toboolean(L, 1) != 0;
+        requested = static_cast<int>(enabled ? FullscreenMode::Exclusive
+                                              : FullscreenMode::Windowed);
+        ok = video.setFullscreenMode(requested);
+    }
+    else if (type == LUA_TNUMBER)
+    {
+        requested = static_cast<int>(lua_tointeger(L, 1));
+        ok = video.setFullscreenMode(requested);
+    }
+    json fields = scriptFields(*script);
+    fields["requested_mode"] = requested;
+    fields["applied_mode"] = static_cast<int>(video.fullscreenMode());
+    fields["fullscreen"] = video.fullscreen();
+    fields["applied"] = ok;
+    emitEvent("gui.window.fullscreen", "set_fullscreen", {}, fields);
+    lua_pushboolean(L, ok ? 1 : 0);
+    return 1;
+}
+
+int api_window_set_resolution(lua_State* L)
+{
+    Script* script = t_script;
+    if (!script || !requireCapability(*script, "window.set_resolution"))
+    {
+        lua_pushboolean(L, 0);
+        return 1;
+    }
+    const int index = static_cast<int>(luaL_optinteger(L, 1, 0));
+    const bool ok = index >= 1 && index <= VideoSettings::NUM_RESOLUTIONS;
+    if (ok)
+        VideoSettings::instance().setResolution(index);
+    json fields = scriptFields(*script);
+    fields["index"] = index;
+    fields["width"] = VideoSettings::instance().width();
+    fields["height"] = VideoSettings::instance().height();
+    fields["applied"] = ok;
+    emitEvent("gui.window.resolution", "set_resolution", {}, fields);
+    lua_pushboolean(L, ok ? 1 : 0);
+    return 1;
+}
+
+int api_action_invoke(lua_State* L)
+{
+    Script* script = t_script;
+    if (!script || !requireCapability(*script, "action.invoke"))
+    {
+        lua_pushboolean(L, 0);
+        return 1;
+    }
+    const char* rawName = luaL_optstring(L, 1, "");
+    std::string name = rawName ? rawName : "";
+    if (name.size() > 64)
+        name.resize(64);
+    bool validName = !name.empty();
+    for (char c : name)
+    {
+        if (!(std::isalnum(static_cast<unsigned char>(c)) || c == '_'))
+        {
+            validName = false;
+            break;
+        }
+    }
+    std::vector<std::string> commandArgs;
+    if (lua_istable(L, 2))
+    {
+        const lua_Integer count = std::min<lua_Integer>(lua_objlen(L, 2), 8);
+        for (lua_Integer i = 1; i <= count; ++i)
+        {
+            lua_rawgeti(L, 2, i);
+            if (lua_isstring(L, -1))
+            {
+                std::string arg = lua_tostring(L, -1);
+                if (arg.size() > 64) arg.resize(64);
+                commandArgs.push_back(std::move(arg));
+            }
+            lua_pop(L, 1);
+        }
+    }
+    else
+    {
+        const int top = lua_gettop(L);
+        for (int i = 2; i <= top && commandArgs.size() < 8; ++i)
+        {
+            if (lua_isstring(L, i))
+            {
+                std::string arg = lua_tostring(L, i);
+                if (arg.size() > 64) arg.resize(64);
+                commandArgs.push_back(std::move(arg));
+            }
+        }
+    }
+    const bool ok = validName &&
+        Terminal::instance().invokeRegisteredCommand(name, commandArgs);
+    json fields = scriptFields(*script);
+    fields["command"] = name;
+    fields["args"] = commandArgs;
+    fields["ok"] = ok;
+    emitEvent("action.invoked", ok ? "invoked" : "rejected", {}, fields);
+    lua_pushboolean(L, ok ? 1 : 0);
+    return 1;
+}
+
+int api_ui_settings_open(lua_State* L)
+{
+    Script* script = t_script;
+    if (!script || !requireCapability(*script, "ui.settings_open"))
+    {
+        lua_pushboolean(L, 0);
+        return 1;
+    }
+    lua_pushboolean(L, gSettingsUiOpen ? 1 : 0);
+    return 1;
+}
+
+int api_ui_close_settings(lua_State* L)
+{
+    Script* script = t_script;
+    if (!script || !requireCapability(*script, "ui.close_settings"))
+    {
+        lua_pushboolean(L, 0);
+        return 1;
+    }
+    gSettingsUiOpen = false;
+    LuauAppUi::forgetScript("settings");
+    json fields = scriptFields(*script);
+    emitEvent("ui.settings.close_requested", "close", {}, fields);
+    lua_pushboolean(L, 1);
     return 1;
 }
 
@@ -11663,6 +11878,11 @@ const ApiFunctionDef kApiFunctions[] = {
     {"input", "mouse_down", api_input_mouse_down},
     {"window", "info", api_window_info},
     {"window", "set_cursor_mode", api_window_set_cursor_mode},
+    {"window", "set_fullscreen", api_window_set_fullscreen},
+    {"window", "set_resolution", api_window_set_resolution},
+    {"action", "invoke", api_action_invoke},
+    {"ui", "settings_open", api_ui_settings_open},
+    {"ui", "close_settings", api_ui_close_settings},
     {"clipboard", "get", api_clipboard_get},
     {"clipboard", "set", api_clipboard_set},
     {"notification", "show", api_notification_show},
@@ -13030,7 +13250,10 @@ void pollRuntime(ScriptRuntime& runtime)
     // no mode-specific C++ branch selects or invents a script here.
     if (projectId.empty() && runtime.role == "server")
     {
-        const std::string mapProjectId = MapConfigRegistry::instance().mapId();
+        std::string mapProjectId = MapConfigRegistry::instance().mapId();
+        if (MimitaMapProject::isProjectMapId(mapProjectId))
+            mapProjectId =
+                MimitaMapProject::projectIdFromMapId(mapProjectId);
         if (WorldProjectStore::validProjectId(mapProjectId))
         {
             std::error_code ec;
@@ -13071,7 +13294,20 @@ void pollRuntime(ScriptRuntime& runtime)
                   json{{"world_id", projectId}, {"phase", "read"}});
         return;
     }
-    appendAttachmentScripts(projectId, docs);
+    // R-MAP-EDITOR-SCRIPT-01: map attachments belong only to the project that
+    // owns the current map. Special runtimes such as updater-ui-runtime poll
+    // the same store and MUST NOT inherit the map's attachment scripts.
+    std::string attachmentProjectId = currentWorldProjectId();
+    if (attachmentProjectId.empty() && runtime.role == "server")
+    {
+        const std::string mapId = MapConfigRegistry::instance().mapId();
+        if (MimitaMapProject::isProjectMapId(mapId))
+            attachmentProjectId = MimitaMapProject::projectIdFromMapId(mapId);
+        else if (WorldProjectStore::validProjectId(mapId))
+            attachmentProjectId = mapId;
+    }
+    if (projectId == attachmentProjectId)
+        appendAttachmentScripts(projectId, docs);
 
     const bool externalChanged = checkExternalFiles(runtime, projectId, docs);
     if (runtime.changeDetectedMs == 0)
@@ -16383,6 +16619,64 @@ void updaterUiTick(float dt)
     if (!gUpdaterUiRuntime.scripts.empty())
         runRuntime(gUpdaterUiRuntime);
     t_runtime = nullptr;
+}
+
+void settingsUiTick(float dt)
+{
+    static bool projectReady = false;
+    if (!projectReady) {
+        projectReady = true;
+        MimitaWorldProject::WorldProjectManifest manifest;
+        if (!WorldProjectStore::instance().readManifest(kSettingsUiRuntimeProject, manifest, nullptr)) {
+            CreatorProjectResult created;
+            if (creatorProjectCreate(kSettingsUiRuntimeProject, "Settings UI Runtime", created)) {
+                manifest = MimitaWorldProject::WorldProjectManifest{};
+            }
+        }
+        const ScriptFileHeader header = parseScriptFileHeader(kSettingsUiScript);
+        std::vector<MimitaWorldProject::WorldProjectScriptDocument> docs;
+        docs.push_back(makeDoc("settings", "scripts/settings.luau",
+                               "world", "client", header.capabilities, kSettingsUiScript));
+        std::string error;
+        WorldProjectStore::instance().writeWorkingScripts(kSettingsUiRuntimeProject, docs, &error);
+        gSettingsUiRuntime.projectOverride = kSettingsUiRuntimeProject;
+        gSettingsUiRuntime.projectId.clear();
+        gSettingsUiRuntime.signature.clear();
+        gSettingsUiRuntime.hasLoaded = false;
+        gSettingsUiRuntime.forceReload = true;
+        gSettingsUiRuntime.nextPollMs = 0;
+    }
+    t_runtime = &gSettingsUiRuntime;
+    gSettingsUiRuntime.role = "client";
+    gSettingsUiRuntime.pollIntervalMs = 250;
+    gSettingsUiRuntime.clientSeconds += static_cast<double>(std::max(0.0f, dt));
+    gSettingsUiRuntime.clock = static_cast<std::uint64_t>(gSettingsUiRuntime.clientSeconds * kSecondsToTicks);
+    gSettingsUiRuntime.tick = nullptr;
+    pollRuntime(gSettingsUiRuntime);
+    if (!gSettingsUiRuntime.scripts.empty())
+        runRuntime(gSettingsUiRuntime);
+    t_runtime = nullptr;
+}
+
+void openSettingsUi()
+{
+    gSettingsUiOpen = true;
+}
+
+void closeSettingsUi()
+{
+    gSettingsUiOpen = false;
+    LuauAppUi::forgetScript("settings");
+}
+
+bool settingsUiOpen()
+{
+    return gSettingsUiOpen;
+}
+
+bool settingsUiReady()
+{
+    return gSettingsUiRuntime.hasLoaded && !gSettingsUiRuntime.scripts.empty();
 }
 
 bool launchVideoEditorProject(const std::string& projectId,

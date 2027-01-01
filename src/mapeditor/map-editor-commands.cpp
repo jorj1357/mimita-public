@@ -1218,20 +1218,22 @@ void registerMapEditorCommands()
                         "[MAPEDIT] actor_field <field> <value>");
                     return;
                 }
+                const std::string value = decodeCommandText(args[2]);
                 if (editor.selectionCount() == 1 &&
                     editor.isEditorObjectSelected(
                         EditorObjectKind::AuthoredActor,
                         editor.selection().front().id)) {
                     const bool ok = editor.setSelectedAuthoredActorField(
-                        args[1], args[2]);
+                        args[1], value);
                     Terminal::instance().addLog(ok
-                        ? "[MAPEDIT] actor field " + args[1] + " = " + args[2]
+                        ? "[MAPEDIT] actor field " + args[1] + " = " + value
                         : "[MAPEDIT] actor field rejected");
                 } else {
                     const bool ok = editor.setSelectedActorChildField(
-                        args[1], args[2]);
+                        args[1], value);
                     Terminal::instance().addLog(ok
-                        ? "[MAPEDIT] actor child field " + args[1] + " = " + args[2]
+                        ? "[MAPEDIT] actor child field " + args[1] + " = " +
+                          value.substr(0, 96)
                         : "[MAPEDIT] actor child field rejected");
                 }
                 return;

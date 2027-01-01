@@ -7373,21 +7373,21 @@
         },
         {
           "name": "options",
-          "type": "table {neutral?}",
+          "type": "table {neutral?, parts?}",
           "required": false,
           "default": null,
-          "description": "Optional neutral pose keyed by stable rig node name; each node accepts rotation (Euler XYZ degrees), translation (local metres) and scale."
+          "description": "Optional neutral pose keyed by stable rig node name; each node accepts rotation (Euler XYZ degrees), translation (local metres) and scale. Optional parts string array restricts ownership to those rig nodes (partial ownership); omitted means the full skeleton."
         }
       ],
       "result": "integer revision, 0 when rejected",
       "returns": "integer revision, 0 when rejected",
       "source_location": "src/luau/luau-script-host.cpp",
       "owner": "src/luau/luau-script-host.cpp -> src/entities/player-animation.cpp (LuauAnim)",
-      "description": "Claim one live player or NPC for full Luau skeleton ownership. Legacy clips, weapon poses, AimBody and ragdoll no longer contribute; the actor holds the supplied neutral pose until set_pose supplies an intent. Re-claiming with a new script hash activates a new revision and resets to neutral.",
+      "description": "Claim one live player or NPC for Luau animation ownership. Full ownership suppresses legacy clips, weapon poses, AimBody, root offsets, death rotation and ragdoll; partial ownership lists parts and legacy supplies only unowned nodes. A replacement script retains the last valid final pose until its first valid pose; unclaimed actors use legacy fallback.",
       "authority": "server-authoritative; C++ validates rig nodes and values and remains the single final pose writer",
       "failure": "returns 0 and emits luau.animation.claim_rejected; previous ownership and pose remain",
       "side_effects": "activates a full-ownership revision and emits anim.script.activated when the revision changes",
-      "reversibility": "reloaded or removed script drops the claim into neutral hold",
+      "reversibility": "reloaded or removed script retains the last valid final pose until replacement or explicit release",
       "persistent_state": false,
       "emitted_events": [
         "anim.script.activated",
@@ -7421,21 +7421,21 @@
         },
         {
           "name": "pose",
-          "type": "table {parts}",
+          "type": "table {parts, blend_ticks?}",
           "required": true,
           "default": null,
-          "description": "Complete owned-node pose for this fixed tick. parts is keyed by stable rig node name; each node accepts local rotation (Euler XYZ degrees), translation (metres), scale and space='local'. Unlisted nodes use the claim neutral pose."
+          "description": "Owned-node pose for this fixed tick. parts is keyed by stable rig node name; each node accepts local rotation (Euler XYZ degrees), translation (metres), scale and space='local'. Unlisted owned nodes use the claim neutral pose. Optional blend_ticks (0..120) transitions from the last final pose using the C++ interpolation primitive."
         }
       ],
       "result": "integer pose revision, 0 when rejected",
       "returns": "integer pose revision, 0 when rejected",
       "source_location": "src/luau/luau-script-host.cpp",
       "owner": "src/luau/luau-script-host.cpp -> src/entities/player-animation.cpp (LuauAnim)",
-      "description": "Submit the complete local-space pose for every owned skeleton node from a running Luau callback. Validation is atomic and rig-node exact. The final animation owner applies and reports requested versus applied transforms with zero legacy contribution.",
+      "description": "Submit the local-space pose for owned skeleton nodes from a running Luau callback. Validation is atomic and rig-node exact; unowned nodes are rejected on partial claims. The final animation owner applies and reports requested versus applied transforms; legacy contribution is zero for full ownership and limited to unowned nodes for partial ownership.",
       "authority": "server-authoritative authored pose; C++ validates, applies once and emits applied evidence",
       "failure": "returns 0 and emits luau.animation.pose_rejected; the previous valid pose remains active",
       "side_effects": "updates the pending fixed-tick pose intent and causes bounded applied pose evidence",
-      "reversibility": "replace on next callback; enters neutral hold when the producing script unloads",
+      "reversibility": "replace on next callback; retains the last final pose when the producing script unloads",
       "persistent_state": false,
       "emitted_events": [
         "anim.script.evaluated",
@@ -9604,6 +9604,203 @@
       "remote_safe": false,
       "proof_event": "luau.metrics.load.window",
       "date_added": "2026-12-28"
+    },
+    {
+      "name": "action.invoke",
+      "version": "1",
+      "namespace": "action",
+      "kind": "lua",
+      "context": "client+editor",
+      "contexts": [
+        "client",
+        "editor"
+      ],
+      "capability": "action.invoke",
+      "permission": "action.invoke",
+      "args": [
+        {
+          "name": "command",
+          "type": "string",
+          "required": true,
+          "default": null,
+          "description": "Registered shared console command name, e.g. mapeditor."
+        },
+        {
+          "name": "args",
+          "type": "table<string>",
+          "required": false,
+          "default": null,
+          "description": "Optional explicit argument strings; no shell parsing or re-tokenization occurs."
+        }
+      ],
+      "result": "boolean",
+      "returns": "boolean",
+      "source_location": "src/luau/luau-script-host.cpp",
+      "owner": "src/luau/luau-script-host.cpp -> Terminal::invokeRegisteredCommand (shared console action surface)",
+      "description": "Invoke one already-registered shared console command with explicit arguments through the existing terminal command owner; the same action is available from the terminal.",
+      "authority": "local user/author action; the target command owner retains validation and authority",
+      "failure": "returns false for missing capability, empty/unknown command name, or invalid argument count; emits action.invoked with ok=false",
+      "side_effects": "executes the registered console command handler and emits action.invoked",
+      "reversibility": "depends on the target command",
+      "persistent_state": false,
+      "emitted_events": [
+        "action.invoked",
+        "creative.capability.called",
+        "creative.capability.denied",
+        "luau.api.call"
+      ],
+      "example": "mimita.action.invoke(\"mapeditor\", {})",
+      "remote_safe": false,
+      "proof_event": "action.invoked",
+      "date_added": "2027-01-01"
+    },
+    {
+      "name": "window.set_fullscreen",
+      "version": "1",
+      "namespace": "window",
+      "kind": "lua",
+      "context": "client+editor",
+      "contexts": [
+        "client",
+        "editor"
+      ],
+      "capability": "window.set_fullscreen",
+      "permission": "window.set_fullscreen",
+      "args": [
+        {
+          "name": "enabled",
+          "type": "boolean|integer",
+          "required": true,
+          "default": null,
+          "description": "Boolean toggles windowed/exclusive; integer 0-6 selects a VideoSettings fullscreen mode."
+        }
+      ],
+      "result": "boolean",
+      "returns": "boolean",
+      "source_location": "src/luau/luau-script-host.cpp",
+      "owner": "src/video/video-settings.cpp -> VideoSettings; src/luau/luau-script-host.cpp",
+      "description": "Set fullscreen/window mode through the shared VideoSettings owner, apply it live and persist it.",
+      "authority": "local presentation preference; VideoSettings owns validation, agent-windowed policy and application",
+      "failure": "returns false and emits gui.window.fullscreen applied=false when rejected (for example agent-windowed policy)",
+      "side_effects": "applies video mode immediately, writes video settings, emits gui.window.fullscreen",
+      "reversibility": "reversible via window.set_fullscreen(false)",
+      "persistent_state": true,
+      "emitted_events": [
+        "creative.capability.called",
+        "creative.capability.denied",
+        "gui.window.fullscreen",
+        "luau.api.call"
+      ],
+      "example": "mimita.window.set_fullscreen(true)",
+      "remote_safe": false,
+      "proof_event": "gui.window.fullscreen",
+      "date_added": "2027-01-01"
+    },
+    {
+      "name": "window.set_resolution",
+      "version": "1",
+      "namespace": "window",
+      "kind": "lua",
+      "context": "client+editor",
+      "contexts": [
+        "client",
+        "editor"
+      ],
+      "capability": "window.set_resolution",
+      "permission": "window.set_resolution",
+      "args": [
+        {
+          "name": "index",
+          "type": "integer",
+          "required": true,
+          "default": null,
+          "description": "Resolution index 1-4 (800x600, 1024x768, 1280x720, 1920x1080)."
+        }
+      ],
+      "result": "boolean",
+      "returns": "boolean",
+      "source_location": "src/luau/luau-script-host.cpp",
+      "owner": "src/video/video-settings.cpp -> VideoSettings; src/luau/luau-script-host.cpp",
+      "description": "Set the window resolution through the shared VideoSettings owner, apply it live and persist it.",
+      "authority": "local presentation preference; VideoSettings owns validation and application",
+      "failure": "returns false and emits gui.window.resolution applied=false for an out-of-range index",
+      "side_effects": "applies resolution immediately, writes video settings, emits gui.window.resolution",
+      "reversibility": "reversible via window.set_resolution(previous_index)",
+      "persistent_state": true,
+      "emitted_events": [
+        "creative.capability.called",
+        "creative.capability.denied",
+        "gui.window.resolution",
+        "luau.api.call"
+      ],
+      "example": "mimita.window.set_resolution(3)",
+      "remote_safe": false,
+      "proof_event": "gui.window.resolution",
+      "date_added": "2027-01-01"
+    },
+    {
+      "name": "ui.settings_open",
+      "version": "1",
+      "namespace": "ui",
+      "kind": "lua",
+      "context": "client",
+      "contexts": [
+        "client"
+      ],
+      "capability": "ui.settings_open",
+      "permission": "ui.settings_open",
+      "args": [],
+      "result": "boolean",
+      "returns": "boolean",
+      "source_location": "src/luau/luau-script-host.cpp",
+      "owner": "src/luau/luau-script-host.cpp -> LuauScriptHost::settingsUiOpen",
+      "description": "Return whether the Settings menu currently requests the live-editable Luau Settings app.",
+      "authority": "local client UI request flag",
+      "failure": "returns false when not granted or closed",
+      "side_effects": "none",
+      "reversibility": "read-only",
+      "persistent_state": false,
+      "emitted_events": [
+        "creative.capability.called",
+        "creative.capability.denied",
+        "luau.api.call"
+      ],
+      "example": "mimita.ui.settings_open()",
+      "remote_safe": false,
+      "date_added": "2027-01-01"
+    },
+    {
+      "name": "ui.close_settings",
+      "version": "1",
+      "namespace": "ui",
+      "kind": "lua",
+      "context": "client",
+      "contexts": [
+        "client"
+      ],
+      "capability": "ui.close_settings",
+      "permission": "ui.close_settings",
+      "args": [],
+      "result": "boolean",
+      "returns": "boolean",
+      "source_location": "src/luau/luau-script-host.cpp",
+      "owner": "src/luau/luau-script-host.cpp -> LuauScriptHost::closeSettingsUi",
+      "description": "Close the live-editable Luau Settings screen and return to the owning menu.",
+      "authority": "local client UI request flag",
+      "failure": "returns false when not granted",
+      "side_effects": "clears the Settings request flag and LuauAppUi settings widgets; emits ui.settings.close_requested",
+      "reversibility": "reopen with Escape > Settings",
+      "persistent_state": false,
+      "emitted_events": [
+        "creative.capability.called",
+        "creative.capability.denied",
+        "luau.api.call",
+        "ui.settings.close_requested"
+      ],
+      "example": "mimita.ui.close_settings()",
+      "remote_safe": false,
+      "proof_event": "ui.settings.close_requested",
+      "date_added": "2027-01-01"
     }
   ]
 }

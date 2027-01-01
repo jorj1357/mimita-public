@@ -29,6 +29,8 @@
 #include "map/map-boolean-geometry.h"
 #include "utils/json-comments.h"
 #include "utils/path_utils.h"
+#include "gamemode/map-project-id.h"
+#include "worldproject/world-project-store.h"
 
 using json = nlohmann::json;
 
@@ -501,7 +503,8 @@ json buildAuthoredDocument(const MapObjectiveConfig& current, const json& base)
             {"behavior_profile", actor.behaviorProfile},
             {"avatar", actor.avatar},
             {"position", {actor.position.x, actor.position.y, actor.position.z}},
-            {"yaw", actor.yaw}, {"enabled", actor.enabled}});
+            {"yaw", actor.yaw}, {"enabled", actor.enabled},
+            {"player_character", actor.playerCharacter}});
     }
     root["weapon_overrides"] = json::array();
     for (const auto& overrideValue : current.weaponOverrides) {
@@ -711,6 +714,8 @@ std::string MapConfigRegistry::pathForMap(const std::string& mapId)
     return "config/maps/" + mapId + ".json";
 }
 
+
+
 uint64_t mapConfigContentHash(const std::string& json)
 {
     uint64_t hash = 1469598103934665603ull;
@@ -728,6 +733,36 @@ std::string MapConfigRegistry::resolveConfigPath() const
 
 bool MapConfigRegistry::load(const std::string& mapId)
 {
+    // R-TDM-LUAU-LIFECYCLE-01: authored project maps are read directly from
+    // the project's working revision. The server pins that revision; remote
+    // clients receive the same document through the authoritative snapshot.
+    if (MimitaMapProject::isProjectMapId(mapId)) {
+        const std::string projectId =
+            MimitaMapProject::projectIdFromMapId(mapId);
+        MimitaWorldProject::WorldProjectStore& store =
+            MimitaWorldProject::WorldProjectStore::instance();
+        std::string mapJson;
+        std::string error;
+        if (!MimitaWorldProject::WorldProjectStore::validProjectId(projectId) ||
+            !store.readWorking(projectId, mapJson, &error)) {
+            StructuredLogger::instance().writeEvent(
+                StructuredCategory::World, StructuredLevel::Errors,
+                "map-entity.load-failed", mapId,
+                "project map working document could not be read", 0,
+                nlohmann::json{{"map", mapId}, {"project_id", projectId},
+                               {"error", error},
+                               {"result", "project_working_unreadable"}},
+                __FILE__, __LINE__, __FUNCTION__);
+            return false;
+        }
+        const std::filesystem::path workingPath =
+            std::filesystem::path(store.root()) / projectId / "working" /
+            "map.json";
+        std::istringstream input(mapJson);
+        // trackFile=true keeps the working path so toJsonString() marks the
+        // document with creation_base_map=arena1 for remote clients.
+        return loadFromStream(mapId, workingPath.string(), input, true);
+    }
     // R-CREATION-HOST-01: retain the active creation's working map when the
     // authoritative session reloads its map by ID.
     const std::filesystem::path currentPath(mPath);
@@ -1527,6 +1562,8 @@ bool MapConfigRegistry::loadFromStream(const std::string& mapId,
                 }
                 actor.yaw = item.value("yaw", 0.0f);
                 actor.enabled = item.value("enabled", true);
+                actor.playerCharacter = item.value("player_character",
+                    item.value("playerCharacter", false));
                 if (std::isfinite(actor.position.x) &&
                     std::isfinite(actor.position.y) &&
                     std::isfinite(actor.position.z) &&

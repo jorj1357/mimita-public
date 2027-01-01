@@ -14,6 +14,7 @@
 #include "physics/movement/movement-legacy-tuning.h"
 #include <nlohmann/json.hpp>
 #include "player.h"
+#include "entities/luau-animation-authoring.h"
 #include "entities/player-geometry.h"
 #include "physics/movement/player-movement-state.h"
 #include "combat/player-weapon-collision-state.h"
@@ -585,13 +586,15 @@ void Player::updateModelWorldTransforms()
     // rig so the rigid legs can reach the floor and keep a stance drop for the
     // stride. The movement capsule is untouched; hit capsules follow the
     // rendered pose because they are built from these part transforms.
-    const float gaitRootOffsetZ = AnimGait::renderRootOffsetZ(*this);
+    const bool luauOwnsRoot = LuauAnim::ownsRootPresentation(*this);
+    const float gaitRootOffsetZ = luauOwnsRoot ? 0.0f : AnimGait::renderRootOffsetZ(*this);
     if (gaitRootOffsetZ != 0.0f)
         rootWorld = rootWorld *
             glm::translate(glm::mat4(1.0f), glm::vec3(0.0f, 0.0f, gaitRootOffsetZ));
 
-    // Death animation: freeze position at death point, apply rotation lerp
-    if (deathAnim.active) {
+    // Death animation is a legacy animation contributor; full Luau ownership
+    // owns the presentation root and must not be overwritten by deathAnim.
+    if (deathAnim.active && !luauOwnsRoot) {
         float progress = std::min(1.0f, (float)deathAnim.tick / (float)std::max(deathAnim.totalTicks, 1));
         glm::vec3 euler = glm::mix(deathAnim.startRotation, deathAnim.endRotation, progress);
         glm::quat extraRot(glm::radians(euler));
@@ -646,6 +649,12 @@ void Player::updateModelWorldTransforms()
     // task animation-pose-diagnostics). One sampler per actor, reading only the
     // authoritative fixed-tick pose that render interpolation consumes. It never
     // writes a pose, tick, transform, or interpolation input.
+    // Only the first world-transform update after the pose tick advanced has a
+    // previous-pose/current-root pair on the same tick basis; later render calls
+    // reuse the same previous pose and would otherwise measure root movement
+    // between render frames as a limb snap.
+    if (!capturePrevious)
+        return;
     {
         struct PoseStepDiagState {
             std::uint64_t lastCheckMs = 0;
@@ -656,6 +665,11 @@ void Player::updateModelWorldTransforms()
             std::uint32_t lastRootTick = 0;
             bool hasRootPos = false;
             glm::vec3 lastRootPos{0.0f};
+            std::vector<glm::mat4> prevLocalTransforms;
+            std::vector<unsigned char> hasPrevLocalTransform;
+            std::uint32_t poseSamples = 0;
+            std::uint32_t lastSpawnGeneration = 0;
+            bool hasSpawnGeneration = false;
         };
         static std::unordered_map<const Player*, PoseStepDiagState> sPoseStepStates;
         if (sPoseStepStates.size() > 256)
@@ -673,14 +687,28 @@ void Player::updateModelWorldTransforms()
         int maxNodeIndex = -1;
         std::uint32_t partCount = 0;
         std::uint32_t staleParts = 0;
-        // Root displacement: a containment, collision or nav correction moves the
-        // whole body in one tick. Measuring part world displacement then reports
-        // a limb "step" that is really the root moving. Measure the pose-relative
-        // step so a body correction is its own class.
+        // R-ANIM diagnostics: measure only the change of each node's local
+        // transform between pose samples. The current parent world cancels root
+        // translation/rotation and parent motion, so turning or teleporting the
+        // actor cannot be attributed to a limb snap.
+        const auto& skeleton = geometry().perfectPoseSkeleton;
+        const std::size_t nodeCount = skeleton.nodes.size();
+        if (!diag.hasSpawnGeneration ||
+            diag.lastSpawnGeneration != spawnGeneration) {
+            diag.hasSpawnGeneration = true;
+            diag.lastSpawnGeneration = spawnGeneration;
+            diag.poseSamples = 0;
+            diag.prevLocalTransforms.clear();
+            diag.hasPrevLocalTransform.clear();
+        }
+        if (diag.prevLocalTransforms.size() != nodeCount) {
+            diag.prevLocalTransforms.assign(nodeCount, glm::mat4(1.0f));
+            diag.hasPrevLocalTransform.assign(nodeCount, 0);
+        }
         const glm::vec3 rootPos = geometry().movementCapsule.position;
-        glm::vec3 rootDelta(0.0f);
         const std::uint32_t rootTick =
             static_cast<std::uint32_t>(movementSimulationTick);
+        glm::vec3 rootDelta(0.0f);
         if (diag.hasRootPos && diag.lastRootTick != rootTick)
             rootDelta = rootPos - diag.lastRootPos;
         diag.lastRootPos = rootPos;
@@ -691,14 +719,27 @@ void Player::updateModelWorldTransforms()
                 if (part.nodeIndex < 0)
                     continue;
                 ++partCount;
-                if (!part.hasPreviousWorldTransform) {
+                const std::size_t index = static_cast<std::size_t>(part.nodeIndex);
+                if (index >= nodeCount || !diag.hasPrevLocalTransform[index]) {
                     ++staleParts;
                     continue;
                 }
-                const glm::vec3 partDelta =
-                    glm::vec3(part.worldTransform[3]) -
-                    glm::vec3(part.previousWorldTransform[3]);
-                const float step = glm::length(partDelta - rootDelta);
+                const TransformNode& node = skeleton.nodes[index];
+                const glm::mat4 parentWorld =
+                    node.parent >= 0 &&
+                    node.parent < static_cast<int>(nodeCount)
+                    ? skeleton.nodes[static_cast<std::size_t>(node.parent)].worldTransform
+                    : rootWorld;
+                const glm::mat4 rest =
+                    index < skeleton.restLocalTransforms.size()
+                    ? skeleton.restLocalTransforms[index] : glm::mat4(1.0f);
+                // prevLocalTransforms stores rest^-1 * local (pose delta), so a
+                // model/rig reload that changes rest cancels here instead of
+                // appearing as a joint snap.
+                const glm::vec3 prevPos = glm::vec3(
+                    parentWorld * rest * diag.prevLocalTransforms[index][3]);
+                const glm::vec3 curPos = glm::vec3(part.worldTransform[3]);
+                const float step = glm::length(curPos - prevPos);
                 if (std::isfinite(step) && step > maxStep) {
                     maxStep = step;
                     maxPart = part.name.c_str();
@@ -708,13 +749,26 @@ void Player::updateModelWorldTransforms()
         };
         scanParts(geometry().physicalBody.parts);
         scanParts(geometry().physicalBody.extraParts);
+        for (std::size_t i = 0; i < nodeCount; ++i) {
+            const glm::mat4 rest =
+                i < skeleton.restLocalTransforms.size()
+                ? skeleton.restLocalTransforms[i] : glm::mat4(1.0f);
+            diag.prevLocalTransforms[i] =
+                glm::inverse(rest) * skeleton.nodes[i].localTransform;
+            diag.hasPrevLocalTransform[i] = 1;
+        }
         const float planarSpeedMps = glm::length(glm::vec2(vel.x, vel.y)) /
             kWorldUnitsPerMeter;
         const float tickSeconds = AnimTick::simTicksToSeconds(1.0f);
         const float tickMs = tickSeconds * 1000.0f;
         const float maxStepM = maxStep / kWorldUnitsPerMeter;
+        const bool luauOwnedPose = LuauAnim::ownsFullPose(*this);
+        // Authored per-tick limb motion is legitimate; the threshold still
+        // separates it from a joint discontinuity while accounting for the
+        // larger angular range of a scripted pose.
+        const float stepFloorM = luauOwnedPose ? 0.10f : 0.05f;
         const float budgetM = std::max(
-            0.05f, planarSpeedMps * tickSeconds * 2.0f);
+            stepFloorM, planarSpeedMps * tickSeconds * 2.0f);
         // A part whose previous transform is unset, or an actor placed after its
         // first pose was captured, yields a step of the whole world-position
         // magnitude. That is a stale previous pose, not a visible snap: classify
@@ -747,11 +801,14 @@ void Player::updateModelWorldTransforms()
                 }
             }
         }
+        // The first two samples seed a newly loaded/respawned actor from rest to
+        // its first authored pose; classify that as spawn presentation, not a
+        // gameplay limb snap.
+        const bool spawnSeed = diag.poseSamples < 2;
+        if (diag.poseSamples < 1000000) ++diag.poseSamples;
         const bool overBudget = partCount > 0 && !previousSuspect &&
-            maxStepM > budgetM;
-        // Remote replicas never advance movementSimulationTick today, so a zero
-        // tick is the reliable replica marker (see the owner map).
-        const bool replica = movementSimulationTick == 0;
+            !spawnSeed && maxStepM > budgetM;
+        const bool replica = remotePresentationReplica || movementSimulationTick == 0;
         const char* actorClass = isNpcActor
             ? (replica ? "npc_replica" : "npc_local")
             : (replica ? "remote_human"
@@ -781,6 +838,9 @@ void Player::updateModelWorldTransforms()
                  {"parts", partCount},
                  {"stale_parts", staleParts},
                  {"previous_suspect", previousSuspect},
+                 {"spawn_seed", spawnSeed},
+                 {"luau_owned", luauOwnedPose},
+                 {"owner_mode", luauOwnedPose ? "luau_full" : "legacy"},
                  {"sample_domain", "fixed_tick"},
                  {"overflow", overBudget}});
         }
@@ -824,6 +884,8 @@ void Player::updateModelWorldTransforms()
                  {"speed_mps", planarSpeedMps},
                  {"frame_ms", tickMs},
                  {"units_per_meter", kWorldUnitsPerMeter},
+                 {"luau_owned", luauOwnedPose},
+                 {"owner_mode", luauOwnedPose ? "luau_full" : "legacy"},
                  {"reason", "step_over_budget"},
                  {"snap_count", diag.snapCount}});
         }

@@ -1,0 +1,59 @@
+{
+  "schema_version": 1,
+  "id": "item_beacon_two_client_v2",
+  "description": "Two-client verification for the Restoration Beacon item opened from saved project creator_item_beacon_proof_v3 in a host Play Test listen server: capture both clients showing the item HUD, move client-02 under authoritative server control, capture both again and record frames.",
+  "steps": [
+    {
+      "id": "two_clients_beacon_hud",
+      "client": "client-01",
+      "command": "agent.gui_scan",
+      "timeout_seconds": 10,
+      "visible": true,
+      "visible_clients": [
+        "client-01",
+        "client-02"
+      ],
+      "screenshot_name": "item_two_clients_beacon_hud"
+    },
+    {
+      "id": "client_b_move_in_playtest",
+      "client": "client-02",
+      "command": "agent.move 1 0 20",
+      "timeout_seconds": 15,
+      "visible": true,
+      "visible_clients": [
+        "client-01",
+        "client-02"
+      ],
+      "screenshot_name": "item_two_clients_after_client_b_move",
+      "record_frames": 6,
+      "record_interval_seconds": 0.2,
+      "record_clients": [
+        "client-01",
+        "client-02"
+      ]
+    },
+    {
+      "id": "client_a_beacon_hud",
+      "client": "client-01",
+      "command": "agent.gui_scan",
+      "timeout_seconds": 10,
+      "visible": true,
+      "visible_clients": [
+        "client-01"
+      ],
+      "screenshot_name": "item_client_a_beacon_hud_after_b_move"
+    },
+    {
+      "id": "client_b_beacon_hud",
+      "client": "client-02",
+      "command": "agent.gui_scan",
+      "timeout_seconds": 10,
+      "visible": true,
+      "visible_clients": [
+        "client-02"
+      ],
+      "screenshot_name": "item_client_b_beacon_hud_after_b_move"
+    }
+  ]
+}

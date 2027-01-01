@@ -502,6 +502,7 @@ public:
     float sizeScale = 1.0f;  // player size multiplier
     int matchTeam = -1;  // -1 = no team (FFA), 0 = red, 1 = blue
     uint32_t spawnGeneration = 0;
+    bool remotePresentationReplica = false;
     uint16_t networkTransformEpoch = 0;
     uint64_t movementSimulationTick = 0;
     // Sweep start for the shared actor-pair collision tick. Updated once before
@@ -683,6 +684,7 @@ public:
                            const glm::vec3& worldDirection, float radius,
                            bool punchThrough);
     void updateProceduralAnimation(float dt, const glm::vec3& camForward = glm::vec3(0,1,0), const glm::vec3& camPos = glm::vec3(0), bool movementPressed = false);
+    void updateProceduralAnimationLegacy(float dt, const glm::vec3& camForward = glm::vec3(0,1,0), const glm::vec3& camPos = glm::vec3(0), bool movementPressed = false);
 
     // True when this actor must use the exclusive authored-pose policy: Melee
     // mode with the Captain Falcon profile. When true, only the profile's

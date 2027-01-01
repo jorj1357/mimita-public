@@ -538,3 +538,24 @@ None. The resolutions are recorded in the Decision log:
   repeated the proof gap without activating implementation. Evidence/context:
   `issue-87d8c9c7ffb1`, repeat report linked 2026-12-09. Agreed by: user intent;
   implementation pending pinned runtime proof.
+
+### R-ENTITY-POSE-08 — server-tick pose and ownership presentation (2026-12-31)
+
+Character animation pose samples are replicated with their actual server tick,
+ownership revision and owned-channel mask. Ownership is delivered independently
+of a particular pose tick so a client can suppress legacy animation before the
+first pose arrives; local and remote actors obey the same ownership gate.
+Canonical six-limb mode-5 rotation-only packets satisfy this rule only when the
+claim's owned channels are rotations of those six nodes. Any translation, scale
+or additional-node ownership requires a packet that carries those channels, or
+the claim is rejected rather than silently dropping them.
+
+Client presentation samples the pose from the same server-tick timeline used by
+the actor root through the existing interpolation clock and delay; it does not
+use packet arrival intervals as pose time. Rotation is interpolated as
+quaternions. A late/missing sample holds or interpolates within the existing
+bounded delay and never releases ownership to legacy animation. Reload and
+ownership release retain the last final pose until the replacement or explicit
+fallback boundary, so presentation cannot jump to rest/neutral. Evidence is a
+server-tick pose/root pair plus client ownership/pose samples; a receive-time or
+revision-stamped pose is a defect. Context `ctx-bc540cac257d`.

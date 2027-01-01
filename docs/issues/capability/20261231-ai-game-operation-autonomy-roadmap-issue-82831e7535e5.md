@@ -21,3 +21,9 @@ Data: {
   "result": "pass",
   "run_id": "20261231_180945"
 }
+
+## Agent suggestion
+
+### 2026-12-31T19:54:07.004Z — creator-capability-audit
+
+Audit in docs/handoffs/2026-12-31-creator-capability-audit.md links autonomous editor and play-test coverage to the creator workflow. Extend declared operator steps and evidence for object inspection, script edits, map load, NPC spacing and observed outcomes. Reuse the existing viewer and preserve per-run identity.

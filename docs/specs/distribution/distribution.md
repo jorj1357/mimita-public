@@ -668,3 +668,32 @@ channel build ID, must not be required for offline/startup correctness, and
 must never carry trust decisions; clients still fetch and verify the signed
 manifest/archive from GitHub. No always-on service is required for the current
 milestone.
+
+## Zero-click Unstable releases and Windows signing
+
+Decision, 2027-01-01, user context `codex-updater-flow-20270101-1`,
+issue `issue-0bff776475f1`. An authorized push to `unstable` should produce
+a verified release without a publisher button press. Players explicitly opting
+into seamless Unstable updates should download in the background and restart
+at a safe main menu. Playing, multiplayer and unsaved editor work defer restart.
+Stable and existing explicit restart preferences remain unchanged.
+
+The existing verified push queue and root dev-loop release-build remain the
+publisher owners. Enable automatic consumption only on the authorized
+publisher host, with the existing actor, repository, exact-commit and build
+admission checks. Duplicate deliveries must not publish twice. Failed builds,
+signing or verification leave the prior release available.
+
+Windows Public Trust signing is a separate publisher step. Sign the built
+game and launcher with the configured Azure Artifact Signing profile before
+packaging or hashing them for the release. Verify Authenticode signatures and
+fail closed on signing errors. Preserve build identities and record the
+post-signing hashes in the signed release manifest. Do not put Azure credentials
+in the launcher or game. The ECDSA manifest signing key remains independent
+and only its public key is embedded in the launcher.
+
+Acceptance requires two verified releases, one automatic download and safe
+restart, a deferred restart during play or editing, rejection of a tampered
+release, and offline fallback. Verify Windows signatures separately from
+manifest verification. Production publication and identity verification require
+the publisher's authorization.

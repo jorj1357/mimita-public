@@ -30,6 +30,7 @@
 #include "physics/physical-entity.h"
 #include "utils/path_utils.h"
 #include "utils/thread-name.h"
+#include <mutex>
 #include <string>
 #include <cstdint>
 #include <cstdio>
@@ -43,22 +44,25 @@
 #include <unordered_set>
 
 namespace {
+// R-AUDIO-VOICE-THREAD-01: serialize client and listen-server audio access.
+std::recursive_mutex gAudioServiceMutex;
 float gGlobalDuck = 1.0f;
 }
 
 void setGlobalDuck(float duck)
 {
+    std::lock_guard<std::recursive_mutex> audioLock(gAudioServiceMutex);
     gGlobalDuck = std::clamp(duck, 0.0f, 1.0f);
 }
 
 float getGlobalDuck()
 {
+    std::lock_guard<std::recursive_mutex> audioLock(gAudioServiceMutex);
     return gGlobalDuck;
 }
 #include <functional>
 #include <fstream>
 #include <thread>
-#include <mutex>
 #include <condition_variable>
 #include <atomic>
 #include <deque>
@@ -96,6 +100,7 @@ static float airJumpCooldown = 0.0f;
 struct ActiveSound {
     ma_sound sound{};
     ma_decoder decoder{};
+    uint64_t voiceId = 0;
     bool initialized = false;
     std::string name;
     glm::vec3 position{0.0f};
@@ -132,6 +137,7 @@ struct ActiveSound {
     bool nodesReady = false;
 };
 static std::vector<std::unique_ptr<ActiveSound>> gActiveSounds;
+static uint64_t gNextVoiceId = 0;
 static void initAudioOnce();
 static float gAudioTime = 0.0f;
 static bool gSoundDebug = true;
@@ -275,9 +281,17 @@ static const std::vector<uint8_t>& getCachedSoundData(const std::string& name)
     return empty;
 }
 
-static void uninitVoice(ActiveSound& active)
+static void uninitVoice(ActiveSound& active, const char* reason)
 {
     if (active.initialized) {
+        if (active.voiceId && active.voiceId <= 32) {
+            StructuredLogger::instance().writeEvent(
+                StructuredCategory::Audio, StructuredLevel::Important,
+                std::string(reason) == "finished" ? "audio.voice_finished" : "audio.voice_stopped",
+                active.name, reason, 0,
+                {{"voice_id", active.voiceId}, {"owner_id", active.ownerId}},
+                __FILE__, __LINE__, __FUNCTION__);
+        }
         ma_sound_uninit(&active.sound);
         ma_decoder_uninit(&active.decoder);
         active.initialized = false;
@@ -671,7 +685,19 @@ static void startSound(const std::string& name, float volume, float pitch,
                 volume, maxDistance,
                 active->spatial ? "ENABLED" : "DISABLED");
     logSpatialVoice(*active);
+    if (!voiceStarted) {
+        uninitVoice(*active, "start failed");
+        return;
+    }
     { MIMITA_PERF_SCOPE("Audio::StartSound::ContainerInsert");
+      active->voiceId = ++gNextVoiceId;
+      if (voiceStarted && active->voiceId <= 32) {
+          StructuredLogger::instance().writeEvent(
+              StructuredCategory::Audio, StructuredLevel::Important,
+              "audio.voice_started", active->name, "voice started", 0,
+              {{"voice_id", active->voiceId}, {"owner_id", active->ownerId}},
+              __FILE__, __LINE__, __FUNCTION__);
+      }
       gActiveSounds.push_back(std::move(active)); }
     if (voiceStarted)
         Perf::state().audioPerf.soundsStarted++;
@@ -738,6 +764,7 @@ static void initAudioOnce()
 
 void audioUpdate(float dt)
 {
+    std::lock_guard<std::recursive_mutex> audioLock(gAudioServiceMutex);
     MIMITA_PERF_SCOPE("Audio::AudioUpdate");
     gAudioTime += dt;
     if (airJumpCooldown > 0.0f)
@@ -781,7 +808,7 @@ void audioUpdate(float dt)
                 if (active) {
                     if (gSoundDebug)
                         DBG(Audio, "stopped event=%s", active->name.c_str());
-                    uninitVoice(*active);
+                    uninitVoice(*active, "finished");
                 }
                 return true;
             }
@@ -810,11 +837,12 @@ AudioManager& AudioManager::instance()
 
 void AudioManager::update(float dt) { audioUpdate(dt); }
 void AudioManager::setListener(glm::vec3 pos, glm::vec3 forward) { setAudioListener(pos, forward); }
-void AudioManager::setDebug(bool enabled) { gSoundDebug = enabled; }
-bool AudioManager::debug() const { return gSoundDebug; }
+void AudioManager::setDebug(bool enabled) { std::lock_guard<std::recursive_mutex> lock(gAudioServiceMutex); gSoundDebug = enabled; }
+bool AudioManager::debug() const { std::lock_guard<std::recursive_mutex> lock(gAudioServiceMutex); return gSoundDebug; }
 
 void AudioManager::play(const AudioEvent& event)
 {
+    std::lock_guard<std::recursive_mutex> audioLock(gAudioServiceMutex);
     Perf::state().audioPerf.soundsRequested++;
     ReplaySoundEvent replayEvent;
     replayEvent.soundPath = event.name;
@@ -857,7 +885,7 @@ void AudioManager::play(const AudioEvent& event)
             }
             if (oldest == gActiveSounds.end())
                 break;
-            uninitVoice(**oldest);
+            uninitVoice(**oldest, "replaced");
             gActiveSounds.erase(oldest);
             --ownerVoices;
         }
@@ -875,12 +903,13 @@ void AudioManager::play(const AudioEvent& event)
 
 void AudioManager::stopOwner(unsigned int ownerId)
 {
+    std::lock_guard<std::recursive_mutex> audioLock(gAudioServiceMutex);
     if (ownerId == 0) return;
     gActiveSounds.erase(
         std::remove_if(gActiveSounds.begin(), gActiveSounds.end(), [ownerId](const std::unique_ptr<ActiveSound>& active) {
             if (!active || active->ownerId != ownerId) return false;
             if (gSoundDebug) DBG(Audio, "stopped event=%s owner=%u", active->name.c_str(), ownerId);
-            uninitVoice(*active);
+            uninitVoice(*active, "owner stopped");
             return true;
         }),
         gActiveSounds.end());
@@ -889,6 +918,7 @@ void AudioManager::stopOwner(unsigned int ownerId)
 std::vector<ActiveAudioVoiceInfo> queryActiveAudioVoices(
     unsigned int ownerFilter)
 {
+    std::lock_guard<std::recursive_mutex> audioLock(gAudioServiceMutex);
     std::vector<ActiveAudioVoiceInfo> out;
     for (const auto& active : gActiveSounds) {
         if (!active || !active->initialized)
@@ -918,9 +948,10 @@ std::vector<ActiveAudioVoiceInfo> queryActiveAudioVoices(
 
 void AudioManager::stopAll()
 {
+    std::lock_guard<std::recursive_mutex> audioLock(gAudioServiceMutex);
     for (auto& active : gActiveSounds) {
         if (active && active->initialized)
-            uninitVoice(*active);
+            uninitVoice(*active, "all stopped");
     }
     gActiveSounds.clear();
 }
@@ -970,16 +1001,19 @@ void playWorldSoundOwned(const std::string& name, glm::vec3 pos, float volume,
 
 glm::vec3 audioListenerPosition()
 {
+    std::lock_guard<std::recursive_mutex> audioLock(gAudioServiceMutex);
     return gLastListenerPosition;
 }
 
 glm::vec3 audioListenerForward()
 {
+    std::lock_guard<std::recursive_mutex> audioLock(gAudioServiceMutex);
     return gLastListenerForward;
 }
 
 void setAudioSpatialWorld(const World* world)
 {
+    std::lock_guard<std::recursive_mutex> audioLock(gAudioServiceMutex);
     gSpatialWorld = world;
 }
 
@@ -1015,6 +1049,7 @@ void playSoundAt(const std::string& name, glm::vec3 pos, float volume)
 
 void setAudioListener(glm::vec3 pos, glm::vec3 forward)
 {
+    std::lock_guard<std::recursive_mutex> audioLock(gAudioServiceMutex);
     initAudioOnce();
     if (!gAudioInit) return;
     gLastListenerPosition = pos;
@@ -1028,6 +1063,7 @@ void setAudioListener(glm::vec3 pos, glm::vec3 forward)
 
 void playAirJumpSound()
 {
+    std::lock_guard<std::recursive_mutex> audioLock(gAudioServiceMutex);
     if (airJumpCooldown > 0.0f)
         return;
 
@@ -1198,6 +1234,7 @@ static bool gReplayMusicInit = false;
 
 bool playReplayMusicPreview(const std::string& path, float volume)
 {
+    std::lock_guard<std::recursive_mutex> audioLock(gAudioServiceMutex);
     if (!gAudioInit) { Debug::log(Debug::Category::Replay, "[RPLE AUDIO] Audio not initialized\n"); return false; }
     stopReplayMusicPreview();
 
@@ -1222,6 +1259,7 @@ bool playReplayMusicPreview(const std::string& path, float volume)
 
 void stopReplayMusicPreview()
 {
+    std::lock_guard<std::recursive_mutex> audioLock(gAudioServiceMutex);
     if (gReplayMusicSound) {
         ma_sound_stop(gReplayMusicSound);
         ma_sound_uninit(gReplayMusicSound);
@@ -1234,18 +1272,21 @@ void stopReplayMusicPreview()
 
 void pauseReplayMusicPreview()
 {
+    std::lock_guard<std::recursive_mutex> audioLock(gAudioServiceMutex);
     if (gReplayMusicSound && gReplayMusicInit)
         ma_sound_stop(gReplayMusicSound);
 }
 
 void resumeReplayMusicPreview()
 {
+    std::lock_guard<std::recursive_mutex> audioLock(gAudioServiceMutex);
     if (gReplayMusicSound && gReplayMusicInit)
         ma_sound_start(gReplayMusicSound);
 }
 
 bool seekReplayMusicPreview(float seconds)
 {
+    std::lock_guard<std::recursive_mutex> audioLock(gAudioServiceMutex);
     if (!gReplayMusicSound || !gReplayMusicInit) return false;
     ma_uint64 frame = (ma_uint64)(seconds * 48000.0);
     if (ma_sound_seek_to_pcm_frame(gReplayMusicSound, frame) != MA_SUCCESS)
@@ -1255,12 +1296,14 @@ bool seekReplayMusicPreview(float seconds)
 
 bool isReplayMusicPreviewPlaying()
 {
+    std::lock_guard<std::recursive_mutex> audioLock(gAudioServiceMutex);
     if (!gReplayMusicSound || !gReplayMusicInit) return false;
     return ma_sound_is_playing(gReplayMusicSound);
 }
 
 float getReplayMusicPreviewDuration()
 {
+    std::lock_guard<std::recursive_mutex> audioLock(gAudioServiceMutex);
     if (!gReplayMusicSound || !gReplayMusicInit) return 0.0f;
     ma_uint64 totalFrames;
     if (ma_sound_get_length_in_pcm_frames(gReplayMusicSound, &totalFrames) != MA_SUCCESS)
@@ -1270,6 +1313,7 @@ float getReplayMusicPreviewDuration()
 
 void setReplayMusicPreviewSpeed(float speed)
 {
+    std::lock_guard<std::recursive_mutex> audioLock(gAudioServiceMutex);
     if (!gReplayMusicSound || !gReplayMusicInit) return;
     float clamped = std::clamp(speed, 0.01f, 100.0f);
     ma_sound_set_pitch(gReplayMusicSound, clamped);
@@ -1277,6 +1321,7 @@ void setReplayMusicPreviewSpeed(float speed)
 
 void setReplayMusicPreviewVolume(float volume)
 {
+    std::lock_guard<std::recursive_mutex> audioLock(gAudioServiceMutex);
     if (!gReplayMusicSound || !gReplayMusicInit) return;
     float clamped = std::clamp(volume, 0.0f, 10.0f);
     ma_sound_set_volume(gReplayMusicSound, clamped);
@@ -1296,12 +1341,14 @@ float getAudioFileDuration(const std::string& path)
 
 void shutdownAudio()
 {
+    std::lock_guard<std::recursive_mutex> audioLock(gAudioServiceMutex);
     gSoundLoadStop.store(true, std::memory_order_relaxed);
     gSoundLoadCv.notify_all();
     if (gSoundLoadThread.joinable())
         gSoundLoadThread.join();
+    stopReplayMusicPreview();
     for (auto& sound : gActiveSounds) {
-        if (sound) uninitVoice(*sound);
+        if (sound) uninitVoice(*sound, "shutdown");
     }
     gActiveSounds.clear();
     if (gAudioInit) {
@@ -1312,11 +1359,13 @@ void shutdownAudio()
 
 void setServerAudioMode(bool enabled)
 {
+    std::lock_guard<std::recursive_mutex> audioLock(gAudioServiceMutex);
     gServerMode = enabled;
     if (enabled && gAudioInit) {
+        stopReplayMusicPreview();
         for (auto& s : gActiveSounds) {
             if (s)
-                uninitVoice(*s);
+                uninitVoice(*s, "server mode");
         }
         gActiveSounds.clear();
         ma_engine_uninit(&gEngine);

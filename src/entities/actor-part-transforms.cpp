@@ -103,6 +103,16 @@ const AuthoredActor* findAuthoredActorForWire(const MapObjectiveConfig& map,
     return prefixMatches == 1 ? prefixMatch : nullptr;
 }
 
+const AuthoredActor* findPlayerCharacterActor(const MapObjectiveConfig& map)
+{
+    for (const AuthoredActor& actor : map.authoredActors) {
+        if (!actor.playerCharacter || !actor.enabled || actor.id.empty())
+            continue;
+        return &actor;
+    }
+    return nullptr;
+}
+
 bool isPrimitiveRig(const Player& body)
 {
     const auto& nodes = body.geometry().nodes;

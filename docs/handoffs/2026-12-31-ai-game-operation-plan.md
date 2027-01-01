@@ -84,3 +84,52 @@ Runtime proof generation: 1752 (pinned DLL `d0284707...` build artifact)
 Human visual acceptance is still separate. Framebuffer clips prove only the
 sampled frames. The operator has not been used yet to edit source or drive a
 two-client actor scenario; those are later demonstrations.
+
+## 2026-12-31 bounded operator + primitive actor integration (done)
+
+- Operator plan `devscripts/operator-plans/primitive_actor_operator_v1.json`
+  completed **35/35 evidenced** on run `20261231_221119`, generation 1775:
+  real Add Object search/Part Actor click, Explorer hierarchy, typed UI edits
+  (size_x, color_r, collision toggle) with negative `size_y=0` rejection,
+  Add/Open Script, Luau buffer replace/save/sync, save/reopen with source
+  preserved, tracked Play Test button, rig/claim/pose events, 29.358 m move,
+  44 screenshots and sampled clip `observe_playtest_actor.mp4`.
+- Two-client saved-project run `20261231_221858` complete: both clients bound
+  `primitive_actor` part_count 6, 96 shared pose source ticks, example quaternion
+  diff ≤0.0355°, translation diff 0.00142 m, clean max 371.71/311.83 deg/s,
+  synchronized screenshots from both clients.
+- Operator/evidence now support multi-client steps, incremental rotation-aware
+  journal cache, `--resume`, sealed `events-*.jsonl` segments, new widget owner
+  mappings and `agent-clip --client`.
+- Durable evidence: `docs/evidence/primitive-actor/20261231-bounded-operator-primitive-actor-proof.md`;
+  changelog `docs/changelog/2026-12-31/20261231_222500-game-authoring-operator-primitive-actor.md`.
+- Remaining limits: Play Test NPC x/y drift during limb rotation, collision=false
+  runtime consumption, >6 parts, shared ragdoll fallback `issue-c3e55bcb26e8`,
+  `avatar.cache.pending-or-failed` log spam/rotation, human visual acceptance.
+  Items 2 and 3 above are now partially addressed (tracked Play Test button,
+  operator negative/rotation/resume evidence); hosted live-client lifetime and
+  stale-client retry remain open.
+
+
+## 2027-01-01 playable primitive character, Explorer scripts, authored Tool, two-client proof
+
+- Generation 1779 added AuthoredActor.player_character, Map Editor toggle,
+  player local/remote primitive rig binding and no NPC duplicate; generation
+  1780 moved server attack counter reset to publish end so Luau on_attack
+  works. Evidence: docs/evidence/playable-character/20270101-playable-primitive-character-proof.md,
+  changelog docs/changelog/2027-01-01/20270101_010500-game-authoring-playable-primitive-character.md.
+- Single-client run 20270101_003028 38/38 evidenced: Explorer selection of
+  ActorParts/anim_script/Model/Tool/Scripts, animation edited via Open Script,
+  Play Test primitive character bind, 98 pose events, tool wound/heal events
+  100->60->85, 55 screenshots and clips.
+- Two-client run 20270101_004053 11/11 evidenced: both clients bound
+  player_character 6 parts, rendered Tool HUD, authoritative tool wound/heal
+  for both players, synchronized screenshots and per-client move clips.
+- Open investigations recorded on issue-55883d1dde58 (crash stack/string
+  assign; replay 20270101_002626 did not reproduce in 18s) and e449
+  (collision=false ignored by primitive rig, server part sampling, Play Test
+  NPC x/y drift, residual avatar hair cosmetic on primitive bind).
+- Next: Luau GUI slice (existing LuauAppUi/guis: real pointer navigation + live
+  edit + action binding) and integrated TDM acceptance from normal menu launch
+  with two clients, full round, map switch, live script edit and replication;
+  fix collision=false and rerun primitive character after cosmetic clear.

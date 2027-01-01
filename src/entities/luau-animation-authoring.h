@@ -34,6 +34,7 @@ struct ClaimOutcome
     bool activated = false;
     std::uint64_t revision = 0;
     std::string rigHash;
+    std::uint32_t ownedMask = 0;
     std::string reason;
 };
 
@@ -60,9 +61,12 @@ struct RigInfo
 // can select only nodes the current avatar actually provides.
 RigInfo describeRig(const Player* player);
 
-// Claim an actor for full Luau ownership. Re-claiming with the same script and
-// source hash keeps the active revision; a new hash activates a new revision
-// and starts in the supplied neutral pose.
+// Claim an actor for Luau ownership. An empty ownedNodes list claims the full
+// skeleton (R-ANIM-LUA-03); a non-empty list claims only those rig nodes and
+// legacy animation remains responsible for every unowned node/channel.
+// Re-claiming with the same script/source hash keeps the active revision.
+// A replacement script retains the last valid final pose until its own valid
+// pose arrives, so reload never flashes neutral/rest.
 ClaimOutcome claimActor(std::uint32_t actorId,
                         const std::string& actorKind,
                         const std::string& actorName,
@@ -70,24 +74,47 @@ ClaimOutcome claimActor(std::uint32_t actorId,
                         const std::string& scriptId,
                         const std::string& sourceHash,
                         std::uint64_t tick,
-                        const std::vector<PartPose>& neutral);
+                        const std::vector<PartPose>& neutral,
+                        const std::vector<std::string>& ownedNodes = {});
 
-// Submit one complete local-space pose intent for this fixed tick. Validation
-// is atomic: an invalid part or value leaves the previous pose active.
+// Submit one local-space pose intent for this fixed tick. Validation is atomic:
+// an invalid part or value leaves the previous pose active. blendTicks > 0
+// asks the existing interpolation primitive to transition from the last final
+// pose over that many fixed ticks.
 SubmitOutcome submitPose(std::uint32_t actorId,
                          const std::string& scriptId,
                          const std::string& sourceHash,
                          std::uint64_t tick,
                          std::vector<PartPose> parts,
-                         double evalMs);
+                         double evalMs,
+                         int blendTicks = 0);
 
-// A replaced or removed script stops owning its claims. Claims stay in neutral
-// hold until another script claims them or the actor is released.
+// A replaced or removed script stops owning its claims but retains the last
+// valid pose until a replacement submits or ownership is explicitly released.
 void closeScript(const std::string& scriptId);
 
 // Called by Player::updateProceduralAnimation before any legacy animation
-// branch. Returns true when Luau owns this actor and has written the skeleton.
+// branch. Returns true when Luau owns the full pose and has written the
+// skeleton; false for partial/no ownership so legacy can supply unowned parts.
 bool applyOwnedPose(Player& player);
+
+// Apply only the owned nodes/channels after the legacy composer has produced
+// the unowned base pose. No-op for full ownership (already returned above).
+void applyOwnedPoseOverlay(Player& player);
+
+// True when Luau owns the complete skeleton and root presentation for this
+// actor (authoritative server claim or replicated client ownership).
+bool ownsFullPose(const Player& player);
+bool ownsRootPresentation(const Player& player);
+
+// Record replicated ownership for the client's local player actor id before
+// the render Player object exists, so its first legacy update is already gated.
+void noteReplicatedLocalOwnership(bool active, std::uint32_t ownedMask,
+                                  std::uint32_t count);
+
+// Associate a server-side actor body with its authoritative actor id before the
+// shared animation update, so a Luau claim gates legacy on that body too.
+void bindActor(Player& player, std::uint32_t actorId);
 
 // Applies the accepted Luau pose for actorId directly to a caller-owned Player
 // skeleton (server NPC primitive rigs, which do not run client presentation
@@ -99,9 +126,11 @@ bool applyOwnedPoseForActor(std::uint32_t actorId, Player& player,
 // bounded first-render event per (revision, has-pose) transition.
 void noteRendered(const Player& player, std::uint64_t frameId);
 
-// Build the six canonical limb world transforms for a currently owned actor so
-// the server can replicate the authoritative Luau pose to remote clients.
-bool replicatedPose(std::uint32_t actorId, RagdollReplicationPose& out);
+// Build the locally authored channels for a currently owned actor so the server
+// can replicate the authoritative Luau pose to remote clients. tick is the
+// actual server tick for R-ENTITY-POSE-08 interpolation.
+bool replicatedPose(std::uint32_t actorId, RagdollReplicationPose& out,
+                    std::uint64_t tick = 0);
 
 // Apply a server-authored local limb rotation pose to a client presentation
 // Player. Used for remote actors and the local player when server owns limbs.

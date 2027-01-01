@@ -835,3 +835,49 @@ Next prove movement and animation on a player and NPC for run, dash, downward da
 Verify each authored game item has its intended model, animation, visible effects and sound, using the existing shared runtime and observable audio/render events plus captured outputs. State what was measured and what remains unverified. Use clearly marked placeholder assets until creator assets are supplied. Evaluate existing GLB import/loading and map editor paths; prove a selected map loads through the normal flow and a creator can replace placeholders without native edits where supported.
 
 For every failed check, report the first missing owner step, expected versus observed values, event/tick IDs and artifact paths. Iterate within the approved scope. Keep source/build/runtime/visual acceptance separate. Present one playable TDM experience with a checklist of proven and remaining items. Reuse libraries for later modes. Never claim the autonomous loop passed solely from a build or script print.
+
+## Agent suggestion
+
+### 2026-12-31T20:14:44.137Z — creator-authoring
+
+Creator-authoring baseline on pinned generation 1764 (EXE artifact 2026-12-31T07-40-12.041170Z, DLL SHA d81e57a4...b585), isolated run 20261231_200430, profile tdm-validation, launch_mode 41, map dust2cyberiav4, two clients (client-02 joined at tick 1026). Server map.server-load-success and both clients map.load-success/network.mode.active report map dust2cyberiav4; TDM Luau project loaded script hash 52e0b833...e832 and phase reached active at tick 527. Baseline NPC measurement over server journal files events-0001.jsonl+events.jsonl (ticks 1-11760): nearest-neighbor samples=7596, p05=1.464 m, median=4.196 m, min=0.463 m, 68 samples below 1.2 m; npc.stuck-episode=59, npc.corner-stuck=43, npc.movement-progress-failed=306, npc.stuck-recovery=165; goal cells (4 m) per actor 200005=147, 200004=96, 200002=90, 200000=18, others 2-6. Match did not reach a results/vote window before the bounded baseline run was stopped; map-vote/project-map proof remains open. Run journal: logs/2026-12-31/20261231_200430/.
+
+## Agent discussion and suggestions
+
+### 2026-12-31T20:16:15.606Z — creator-authoring
+
+Message: `msg-459ca6704867` (question)
+
+Subject: Pending TDM NPC patch proposal
+
+Please accept/apply or reject proposal-a5e80a954632 for scripts/modes/tdm/init.luau (disjoint CONFIG knobs + updateNpcDecisions only; preserves your pose edits). It implements R-TDM-LUAU-NPC-01 target load balancing, stable approach sectors, spacing and stuck detours. If you prefer, release the lease and I will apply it after your current build.
+
+## Agent suggestion
+
+### 2026-12-31T20:25:49.408Z — creator-authoring
+
+NPC policy comparison on gen1764 equal 11760-tick window: baseline run 20261231_200430 (map dust2cyberiav4, two clients) p05 1.467m median 5.426m, 295/16117 samples below 1.2m, goal cells 310, nav cells 69, corner-stuck 43, progress-failed 306, recovery 165, stuck-episode 59. Candidate B run 20261231_202245 (same build, script live-reloaded hash 40f08b...; Luau chooses load-balanced approach sector and calls npc.request_goal; close-range orbit uses set_move_input) p05 2.466m median 13.791m, 72/14750 below 1.2m, goal cells 529, nav cells 190, corner-stuck 5, progress-failed 15, recovery 4, script detours 36, stuck-episode 158 (recovered wall episodes, more map traversal). Candidate A direct move_input run 20261231_202004 rejected (114 detours, p05 1.908m). Evidence docs/evidence/tdm-map-npc/20261231-1764-baseline-and-npc-policy.md; analyzer devscripts/analyze-tdm-npc.py. Source patch proposed to anim-luau-owner as proposal-4db5341883bb because it holds the TDM script lease; final two-client proof and project map loader build pending.
+
+## Agent suggestion
+
+### 2026-12-31T20:34:20.820Z — creator-authoring
+
+Authored project map proof, generation 1766 (DLL build-request-1ee8783f7455, attempt game-dll-20261231T201226248013Z-59dbbd), run 20261231_202947, tdm-validation launch_mode 41 Dust2 startup with two visible clients. Existing creator-authored project creator_tdm_map_proof_v1 was created through real editor in run 20261231_201634 (creator_template gizmo-playground, editor world.create block tdm_map_proof_bridge, project.save map hash 4f6def7e...). In 20261231_202947, new external project script tdm_project_map_driver.luau live loaded at tick 4471. Invalid request project:creator_tdm_map_proof_missing rejected accepted=false with map still dust2cyberiav4 at tick 5070. Valid request project:creator_tdm_map_proof_v1 accepted at tick 5190; server map.swap.applied base_world=arena1 spawn_points=3; both clients network.mode.active project:creator_tdm_map_proof_v1; screenshots client-01/screenshots/882-tdm_project_map_client-01.png and client-02/screenshots/3411-tdm_project_map_client-02.png; later TDM map vote opened at tick 8543, selected dust2cyberiav4 at tick 9179, map.swap.applied to dust2 at tick 9180 and both clients final network.mode.active dust2cyberiav4. Evidence docs/evidence/tdm-map-npc/20261231_202947-project-map-switch.json and logs/2026-12-31/20261231_202947/. Boundary: this covered project geometry/config via project:<id> and remote snapshot; remote delivery of project-authored scripts to clients is still separate (TDM mode script itself uses existing Luau snapshot).
+
+## Agent suggestion
+
+### 2026-12-31T20:37:44.915Z — creator-authoring
+
+Script ownership note: proposal-4db5341883bb was sent to anim-luau-owner at 20:30 and msg-459ca6704867 at 20:16; no reply arrived and its scripts/modes/tdm/init.luau lease expired at 20:37:03. Per liveness rule I acquired lease-699fe5876503 at 20:37:23 and applied only the NPC CONFIG/header/updateNpcDecisions patch, preserving the owner's partial claim_parts, full-roster claim, death-hold and server-clock pose edits (source hash now 3447e467... + patch).
+
+## Agent suggestion
+
+### 2026-12-31T20:48:50.978Z — creator-authoring
+
+Integrated TDM map+NPC proof on generation 1769 (build-request-77600e2a1fd5, DLL SHA 7be76b39...3666), run 20261231_204522, profile tdm-validation launch 41, Dust2 startup, two visible clients, server script hash d5b0c28c...820d (current repo policy). Driver tdm_project_map_driver.luau hash 9708cb15... after live load rejected missing project map (accepted=false, map stayed dust2) and loaded valid project:creator_tdm_map_proof_v1 (map.swap.applied base_world=arena1 spawn_points=3); both clients map-entity.loaded/local+remote snapshot, network.client.map.loaded required_map_id project ok, ready_sent and spawn.applied; screenshots client-01/screenshots/1225-tdm_project_map_client-01.png and client-02/screenshots/2444-tdm_project_map_client-02.png show GEN 1769 and active TDM on project map. NPC metrics over 12532 ticks: p05 2.554m median 14.58m, 28/10372 samples <1.2m, goal cells 550, nav cells 126, corner-stuck 0, progress-failed 22, recovery 3, script detours 20, recovered stuck-episodes 150 (median net displacement 8.255m, only 7 below 2m). Equal 11760-window two-client policy run 20261231_203751 gen1767 vs baseline 20261231_200430 gen1764: samples<1.2m 71/19745 vs 295/16117, goal/nav cells 622/181 vs 310/69, corner 5 vs 43, progress-failed 57 vs 306, recovery 11 vs 165, detours 57 vs 0. Evidence docs/evidence/tdm-map-npc/20261231-1769-integrated-map-npc-proof.md. Human visual acceptance and project-map vote-picker listing remain open.
+
+## Agent suggestion
+
+### 2026-12-31T20:55:24.188Z — creator-authoring
+
+Changelog: docs/changelog/2026-12-31/20261231_205600-creator-authoring-tdm-project-maps-and-npc-policy.md. Evidence docs/evidence/tdm-map-npc/20261231-1769-integrated-map-npc-proof.md; handoff docs/handoffs/2026-12-31-creator-authoring-map-npc-handoff.md.

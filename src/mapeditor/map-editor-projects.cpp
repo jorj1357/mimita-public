@@ -389,6 +389,25 @@ bool saveActiveProjectScriptBuffer()
         log("[WORLDPROJECT] script save rejected: " + error);
         return false;
     }
+    if (snapshot.scriptId.rfind("attach_", 0) == 0) {
+        const std::string attachmentId = snapshot.scriptId.substr(7);
+        for (MapAttachment& attachment :
+             MapConfigRegistry::instance().attachmentsMutable()) {
+            if (attachment.id != attachmentId || attachment.type != "Script")
+                continue;
+            if (attachment.value != snapshot.source) {
+                attachment.value = snapshot.source;
+                MapConfigRegistry::instance().markChanged();
+            }
+            event("map-editor.actor.script.synced", attachmentId,
+                  {{"world_id", snapshot.projectId},
+                   {"attachment_id", attachmentId},
+                   {"script_id", snapshot.scriptId},
+                   {"source_bytes", snapshot.source.size()},
+                   {"source_hash", result.sourceHash}});
+            break;
+        }
+    }
     if (!LuauCodeEditor::markProjectDocumentSaved(
             result.sourceHash, result.projectRevision)) {
         log("[WORLDPROJECT] source was saved but the editor could not refresh its baseline");

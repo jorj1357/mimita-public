@@ -30,6 +30,7 @@
 #include "config/actor-collision-config.h"
 #include "npc/npc.h"
 #include "entities/player.h"
+#include "entities/luau-animation-authoring.h"
 #include "physics/movement/player-movement-state.h"
 #include "entities/player-avatar-animations.h"
 #include "entities/aimbody-config.h"
@@ -443,7 +444,8 @@ void simulateTick(SimContext& sim, const InputFrame& frame)
                  MimitaMelee::currentActionUsesPhysicalArm(seatedDef->id));
             const bool headCameraMode =
                 CamConfig::instance().effectiveData().orientationMode == "head_world";
-            if ((AimBodyConfig::instance().bodyPhysicsMode() || headCameraMode ||
+            if (!LuauAnim::ownsFullPose(*sim.player) &&
+                (AimBodyConfig::instance().bodyPhysicsMode() || headCameraMode ||
                  seatedArmRagdoll || ragdoll.proceduralRagdoll()) &&
                 (!sim.player->usesMeleeAuthoredPose() || seatedArmRagdoll ||
                  headCameraMode)) {
@@ -471,6 +473,7 @@ void simulateTick(SimContext& sim, const InputFrame& frame)
             } else if (ragdoll.aimActive()) {
                 ragdoll.deactivateAim(*sim.player);
             }
+            LuauAnim::applyOwnedPoseOverlay(*sim.player);
         } else {
             MIMITA_PERF_SCOPE("PhysicsMainUpdate");
             InputState normalInput = inputStateFromFrame(tickFrame);
@@ -556,7 +559,8 @@ void simulateTick(SimContext& sim, const InputFrame& frame)
                  MimitaMelee::currentActionUsesPhysicalArm(equippedDef->id));
             const bool headCameraMode =
                 CamConfig::instance().effectiveData().orientationMode == "head_world";
-            if ((AimBodyConfig::instance().bodyPhysicsMode() ||
+            if (!LuauAnim::ownsFullPose(*sim.player) &&
+                (AimBodyConfig::instance().bodyPhysicsMode() ||
                  headCameraMode || armRagdoll || ragdoll.proceduralRagdoll()) &&
                 (!sim.player->usesMeleeAuthoredPose() || armRagdoll ||
                  headCameraMode)) {
@@ -585,13 +589,14 @@ void simulateTick(SimContext& sim, const InputFrame& frame)
             } else if (ragdoll.aimActive()) {
                 ragdoll.deactivateAim(*sim.player);
             }
+            LuauAnim::applyOwnedPoseOverlay(*sim.player);
         }
     }
     else {
         // Dead actor: movement/collision stay off. Keep the shared animation
         // path running so a non-ragdoll mode can present its authored death
         // clip; ragdoll death presentation remains owned by the ragdoll system.
-        if (!ragdoll.isActive())
+        if (!ragdoll.isActive() || LuauAnim::ownsFullPose(*sim.player))
             sim.player->updateProceduralAnimation(TICK_DT, THE_CAMERA.front,
                                                   THE_CAMERA.pos, false);
     } }

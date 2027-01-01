@@ -1,0 +1,32 @@
+{
+  "data_dir": "%LOCALAPPDATA%/MiMITA/stream-highlights",
+  "folders": ["%USERPROFILE%/Videos"],
+  "patterns": ["Replay *.mp4", "Replay *.mkv", "20??-??-?? *.mp4", "20??-??-?? *.mkv"],
+  "max_age_hours": 24,
+  "settle_seconds": 60,
+  "feeds": [],
+  "feed_limit": 5,
+  "feed_interval_seconds": 900,
+  "scan_interval_seconds": 60,
+  "clips_per_source": 7,
+  "whisper_model": "~/.cache/whisper/base.pt",
+  "visual_scene_scan": true,
+  "ollama_model": "",
+  "ollama_vision": false,
+  "music": "random",
+  "approved_music_ids": [],
+  "auto_schedule": false,
+  "daily_target": 7,
+  "social_event_platforms": ["instagram", "tiktok"],
+  "schedule_delay_minutes": 60,
+  "metricool": {
+    "networks": [],
+    "token_env": "METRICOOL_USER_TOKEN",
+    "user_id_env": "METRICOOL_USER_ID",
+    "brand_id_env": "METRICOOL_BRAND_ID",
+    "network_data": {},
+    "media_put_base": "",
+    "media_public_base": "",
+    "media_token_env": "MIMITA_MEDIA_TOKEN"
+  }
+}

@@ -1,0 +1,64 @@
+{
+  "schema_version": 1,
+  "kind": "agent_framebuffer_clip",
+  "created_utc": "2026-12-31T22:12:48.585442Z",
+  "run_id": "20261231_221119",
+  "step": "observe_playtest_actor",
+  "client": "",
+  "source": "client framebuffer PNG samples; not desktop capture",
+  "fps": 4.0,
+  "output": "C:\\mimita-v9\\logs\\2026-12-31\\20261231_221119\\evidence\\clips\\observe_playtest_actor.mp4",
+  "output_sha256": "c52f15ea2bcf0f28ca163b26e77228bc686f59a1117b0086e7429f7550e6b679",
+  "frames": [
+    {
+      "png": "C:\\mimita-v9\\logs\\2026-12-31\\20261231_221119\\client-01\\screenshots\\observe_playtest_actor-frame_00.png",
+      "sidecar": "C:\\mimita-v9\\logs\\2026-12-31\\20261231_221119\\client-01\\screenshots\\observe_playtest_actor-frame_00.json",
+      "png_sha256": "010ac5da646213d559db460ab72b7da90443e493bc489ddc6f64d2b2d8ba0d5e"
+    },
+    {
+      "png": "C:\\mimita-v9\\logs\\2026-12-31\\20261231_221119\\client-01\\screenshots\\observe_playtest_actor-frame_01.png",
+      "sidecar": "C:\\mimita-v9\\logs\\2026-12-31\\20261231_221119\\client-01\\screenshots\\observe_playtest_actor-frame_01.json",
+      "png_sha256": "5cc46312f5cb5e080be498258e095a0e76eddc715b7a2d7d545c9a13adf8b9e3"
+    },
+    {
+      "png": "C:\\mimita-v9\\logs\\2026-12-31\\20261231_221119\\client-01\\screenshots\\observe_playtest_actor-frame_02.png",
+      "sidecar": "C:\\mimita-v9\\logs\\2026-12-31\\20261231_221119\\client-01\\screenshots\\observe_playtest_actor-frame_02.json",
+      "png_sha256": "89b09cfc25b9a9e482a58e70abea033db07f9e1196416480a003b0eb0992ef8c"
+    },
+    {
+      "png": "C:\\mimita-v9\\logs\\2026-12-31\\20261231_221119\\client-01\\screenshots\\observe_playtest_actor-frame_03.png",
+      "sidecar": "C:\\mimita-v9\\logs\\2026-12-31\\20261231_221119\\client-01\\screenshots\\observe_playtest_actor-frame_03.json",
+      "png_sha256": "178337d2cff5e06014ee8f67cd9f907b7973f222dfd1347a85ba5ef338c8bf8e"
+    },
+    {
+      "png": "C:\\mimita-v9\\logs\\2026-12-31\\20261231_221119\\client-01\\screenshots\\observe_playtest_actor-frame_04.png",
+      "sidecar": "C:\\mimita-v9\\logs\\2026-12-31\\20261231_221119\\client-01\\screenshots\\observe_playtest_actor-frame_04.json",
+      "png_sha256": "e0234918a9408e91cea8654cee555d8d56b856e2b45779fe048f8f6ea3d2755a"
+    },
+    {
+      "png": "C:\\mimita-v9\\logs\\2026-12-31\\20261231_221119\\client-01\\screenshots\\observe_playtest_actor-frame_05.png",
+      "sidecar": "C:\\mimita-v9\\logs\\2026-12-31\\20261231_221119\\client-01\\screenshots\\observe_playtest_actor-frame_05.json",
+      "png_sha256": "342e3f045921d635e5bf7a9a77ade36178d748fae67dd38bbf9003b3de86eff7"
+    },
+    {
+      "png": "C:\\mimita-v9\\logs\\2026-12-31\\20261231_221119\\client-01\\screenshots\\observe_playtest_actor-frame_06.png",
+      "sidecar": "C:\\mimita-v9\\logs\\2026-12-31\\20261231_221119\\client-01\\screenshots\\observe_playtest_actor-frame_06.json",
+      "png_sha256": "d9dc2a9a92cbaeb8f7bab645fe85cb0d1a76c27f53d50a159905285a5b4708ae"
+    },
+    {
+      "png": "C:\\mimita-v9\\logs\\2026-12-31\\20261231_221119\\client-01\\screenshots\\observe_playtest_actor-frame_07.png",
+      "sidecar": "C:\\mimita-v9\\logs\\2026-12-31\\20261231_221119\\client-01\\screenshots\\observe_playtest_actor-frame_07.json",
+      "png_sha256": "df9cae90cf7a981a78f3a0ed1dd10f8b9c4ab226829bd3ea29d354bb32b9a52b"
+    },
+    {
+      "png": "C:\\mimita-v9\\logs\\2026-12-31\\20261231_221119\\client-01\\screenshots\\observe_playtest_actor-frame_08.png",
+      "sidecar": "C:\\mimita-v9\\logs\\2026-12-31\\20261231_221119\\client-01\\screenshots\\observe_playtest_actor-frame_08.json",
+      "png_sha256": "ab335a6702bcbfa67c9a6d79148e8a1ce769e51fb3a22dbb013bc5140c6624a8"
+    },
+    {
+      "png": "C:\\mimita-v9\\logs\\2026-12-31\\20261231_221119\\client-01\\screenshots\\observe_playtest_actor-frame_09.png",
+      "sidecar": "C:\\mimita-v9\\logs\\2026-12-31\\20261231_221119\\client-01\\screenshots\\observe_playtest_actor-frame_09.json",
+      "png_sha256": "bc6cc130232f62b87a03668a3ee67fe36e40d78077f3531cebe78da31fa6f86d"
+    }
+  ]
+}

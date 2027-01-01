@@ -73,6 +73,9 @@ struct RagdollReplicationPose {
     bool active = false;
     uint8_t mode = RAGDOLL_NET_OFF;
     uint32_t sourceTick = 0;
+    uint32_t serverTick = 0;
+    uint32_t ownershipRevision = 0;
+    uint32_t ownedMask = 0;
     uint8_t count = 0;
     glm::vec3 rootPosition{0.0f};
     float rootYaw = 0.0f;
@@ -111,6 +114,8 @@ struct RagdollReplicationState {
     RagdollReplicationPose target;
     double prevMs = 0.0;
     double targetMs = 0.0;
+    uint32_t prevServerTick = 0;
+    uint32_t targetServerTick = 0;
 
     void push(const RagdollReplicationPose& pose, double nowMs)
     {
@@ -119,15 +124,45 @@ struct RagdollReplicationState {
             target = pose;
             prevMs = nowMs;
             targetMs = nowMs;
+            prevServerTick = pose.serverTick != 0 ? pose.serverTick : pose.sourceTick;
+            targetServerTick = prevServerTick;
             hasData = true;
             active = pose.active;
             return;
         }
         prev = target;
         prevMs = targetMs;
+        prevServerTick = targetServerTick;
         target = pose;
         targetMs = nowMs;
+        targetServerTick = pose.serverTick != 0 ? pose.serverTick : pose.sourceTick;
         active = pose.active;
+    }
+
+    // R-ENTITY-POSE-08: sample mode-5 Luau poses on the same server-tick
+    // timeline as the actor root instead of packet arrival intervals.
+    bool sampleAtServerTick(double tick, RagdollReplicationPose& out) const
+    {
+        if (!hasData || !active)
+            return false;
+        if (prevServerTick == targetServerTick || targetServerTick <= prevServerTick ||
+            tick >= (double)targetServerTick) {
+            out = target;
+            out.active = true;
+            return true;
+        }
+        if (tick <= (double)prevServerTick) {
+            out = prev;
+            out.active = true;
+            return true;
+        }
+        const float alpha = static_cast<float>(
+            (tick - (double)prevServerTick) /
+            (double)(targetServerTick - prevServerTick));
+        out = interpolateReplicatedPose(prev, target, alpha);
+        out.active = true;
+        out.serverTick = static_cast<uint32_t>(tick);
+        return true;
     }
 
     // Sample the pose at (nowMs - delaySeconds). Returns false when there is no

@@ -2885,3 +2885,55 @@ samples advance by small bounded angular/position steps with no discontinuity
 after packet interpolation; both clients match while the script holds one
 pose. Bad evidence: a snap, a rejected pose changing a node, or rendered parts
 diverging from server hitboxes.
+
+### 2026-12-31 — Explicit ownership across skeleton, root and presentation (context `ctx-bc540cac257d`)
+
+Evidence from run `20261231_193825`, generation 1764, showed that a server full
+claim did not suppress every writer. The client's local player received mode-5
+Luau poses while also emitting legacy `anim.override.applied`, `anim.pose.aim`,
+`anim.arm.solve.trace`, `anim.ik.foot` and `anim.gait`. Root presentation still
+applied gait offset and legacy `deathAnim` rotation in
+`Player::updateModelWorldTransforms`; AimBody/arm ragdoll ran after animation;
+claim replacement and first pose delivery cleared to neutral/rest. Mode-5
+`sourceTick` was a pose revision rather than a server tick, client interpolation
+used packet arrival time, and canonical mode-5 carried rotations only. The snap
+diagnostic subtracted root translation but not root rotation and classified
+remote replicas as local.
+
+Decision: one explicit ownership state per actor is authoritative on the server
+and replicated to clients independently of any single pose sample. Full
+ownership covers every skeleton node channel and animation-owned root offset
+and rotation; the physical movement root and collision capsule remain owned by
+movement. Legacy state selection, clips, weapon/ADS pose, idle sway, AimBody,
+gait offset, foot IK, death rotation, ragdoll capture and other animation
+contributors write nothing to owned channels. Partial ownership is an explicit
+node/channel mask: legacy evaluates only unowned channels, and Luau layers are
+composed by the single `Player::updateProceduralAnimation` owner. No contributor
+may mutate the skeleton directly after that final commit.
+
+A valid script replacement retains the last valid pose until the replacement's
+first valid pose is applied, then transitions from it using the script-declared
+blend duration. An invalid save retains both the previous VM/pose and ownership.
+Explicit release or fallback transitions from the last final pose to legacy over
+the declared fallback duration; it does not clear to rest or neutral unless no
+previous pose exists. `neutral` applies only before the first valid pose on a
+new claim.
+
+Pose samples carry the server tick, ownership revision and mask, and every
+channel the ownership mask claims. Clients interpolate poses against the same
+server-tick timeline as the actor root; the local player uses the same ownership
+gate and presentation path as remote replicas and must never run local legacy
+animation under a full server claim. Interpolation uses quaternions for rotation
+and bounded tick-based windows. A pose arriving late or lost holds/interpolates
+within the declared bound rather than falling back to a competing writer.
+
+Diagnostics measure pose change in the actor/root frame, removing root
+translation and rotation, and classify authored motion, ownership transitions,
+fallback and hard resets separately. `anim.pose.snap` must not be used as a
+complete smoothness proof, but every remaining warning must name its cause.
+Good evidence: zero legacy contributor events for a full actor including the
+local player, explicit ownership events before pose delivery, server-tick pose
+and root pairing, zero unexplained root-relative snaps, and live script edits
+changing the presented pose without a native build. Bad evidence: any legacy
+write on an owned channel, a rest/neutral jump on reload or first pose, root
+rotation attributed as a limb snap, or remote-replica misclassification.

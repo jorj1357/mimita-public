@@ -1691,3 +1691,52 @@ Decision log 2026-12-30, context `ctx-2e47f79598d1`. The user requested an
 in-game GUI child of the head for health. Reuse the existing GUI and head pose
 owners when implementing the proposal. A fixed world anchor would not follow
 the animated head or distinguish multiple instances of the same rig.
+
+## Luau-authored Settings screen — R-GUI-LUAU-SETTINGS-01 (2027-01-01)
+
+Decision log 2027-01-01, issue-abf78ac324d9 (context
+user-gui-luau-intake). The Settings screen (main-menu Settings and the ESC
+pause-menu Settings view) is authored in a shipped, live-editable Luau app
+(`scripts/apps/settings.luau`, embedded as `settings-ui-script.generated.h` and
+written to the `settings-ui-runtime` project working scripts). The shared
+`LuauAppUi` owns widget rendering, pointer hit tests, keyboard focus/navigation
+and result dispatch; `UiScale` and `UiTypography` own global/text scale, font
+family and role sizes; `VideoSettings` owns fullscreen/resolution; the existing
+terminal command registry (`Terminal::invokeRegisteredCommand`) owns shared
+button actions; `project.file_read`/`project.file_write` persist authored
+custom bindings in `settings_binds.json`. Native `settings-menu.cpp` JSON
+drawing remains only as a fallback while the Luau app has not loaded. The
+Luau app also keeps a button to open the existing updater settings app.
+
+Existing owners / reuse map: `src/luau/luau-app-ui.*` (shared widgets and input),
+`src/luau/luau-script-host.*` (Settings runtime, capability bindings,
+settings open/close flag), `src/gui/gui-main.cpp` + `src/gui/menus/pause-menu.cpp`
+(entry routing to the Luau app), `src/gui/ui-scale.*` + `ui-typography.*`
+(scaling/typography), `src/video/video-settings.*` (window mode/resolution),
+`src/devtools/terminal.*` (shared action registry), `scripts/apps/settings.luau`
+(shipped editable presentation). No second widget renderer, action registry,
+settings store or video owner is created.
+
+Rules: Settings must render and act without a C++ rebuild after editing the
+working script; pointer clicks and keyboard focus (Tab/arrows/Enter/Space)
+activate the same widget/action; invalid or rejected actions (for example
+agent-windowed fullscreen policy or an empty bind) leave state unchanged and
+emit a rejection; the terminal remains available and invokes the same command
+handlers. Good events: `luau.app.registered`, `gui.rendered` for the settings
+widgets, `gui.button.clicked`/`gui.slider.changed`, `ui.scale.changed`,
+`ui.typography.changed`, `gui.window.fullscreen`/`gui.window.resolution`,
+`action.invoked` (with `ok=true`), `settings.bind.added`/`settings.bind.invoked`,
+`luau.script.reloaded` for live edits, and `ui.settings.close_requested`.
+Bad events: Settings renders native JSON while the Luau app is ready; a pointer
+or keyboard activation has no matching click/result; fullscreen/resolution or
+scale/typography loses persisted state; a custom bind invokes a different
+command than displayed; editing Settings requires a rebuild; terminal action
+parity differs; invalid script replaces the last-good screen.
+
+Falsifiable check: on a pinned run opening Settings through the normal menu
+and pause entry shows the Luau widgets; `agent.gui_button`/pointer and
+keyboard navigation change UI scale, text scale, body/small font size and font
+family live; fullscreen/resolution calls emit the VideoSettings policy events;
+creating and clicking a custom bind for `mapeditor` emits `action.invoked
+ok=true` and toggles the Map Editor; a live edit to the working script reloads
+and changes visible labels/behavior without a build.

@@ -7434,7 +7434,7 @@ bool MapEditor::handleTextKey(int key, int mods, int action)
 void MapEditor::commitActorFieldInput(const std::string& id)
 {
     const std::string key = id.find("actorfield:") == 0
-        ? id.substr(10) : id;
+        ? id.substr(11) : id;
     auto valueOf = [&](const std::string& fieldId) {
         auto it = gActorFieldInputs.find("actorfield:" + fieldId);
         return it == gActorFieldInputs.end() ? std::string() : it->second.value;
@@ -14439,6 +14439,24 @@ static bool actorModelType(const std::string& type)
         type == "WeaponPart";
 }
 
+static bool attachmentInsideAuthoredActor(const MapAttachment& attachment,
+                                          const MapConfigRegistry& registry)
+{
+    std::string parentKind = attachment.parentKind;
+    std::string parentId = attachment.parentId;
+    int guard = 0;
+    while (parentKind == "attachment" && guard++ < 64) {
+        const MapAttachment* parent = nullptr;
+        for (const MapAttachment& candidate : registry.attachments())
+            if (candidate.id == parentId) { parent = &candidate; break; }
+        if (!parent) return false;
+        parentKind = parent->parentKind;
+        parentId = parent->parentId;
+    }
+    return parentKind == "authored_actor" &&
+        registry.findAuthoredActor(parentId) != nullptr;
+}
+
 static bool parseStrictInt(const std::string& value, int& out)
 {
     if (value.empty()) return false;
@@ -15206,9 +15224,12 @@ bool MapEditor::isActorModelSelection() const
     if (mSelection.size() != 1) return false;
     const EditorObjectRef& ref = mSelection.front();
     if (ref.kind != EditorObjectKind::Attachment) return false;
-    for (const MapAttachment& attachment :
-         MapConfigRegistry::instance().attachments())
-        if (attachment.id == ref.id) return actorModelType(attachment.type);
+    const MapConfigRegistry& registry = MapConfigRegistry::instance();
+    for (const MapAttachment& attachment : registry.attachments())
+        if (attachment.id == ref.id)
+            return actorModelType(attachment.type) ||
+                (attachment.type == "Script" &&
+                 attachmentInsideAuthoredActor(attachment, registry));
     return false;
 }
 
@@ -15224,7 +15245,7 @@ bool MapEditor::setSelectedActorChildField(const std::string& field,
     MapAttachment* attachment = nullptr;
     for (MapAttachment& candidate : registry.attachmentsMutable())
         if (candidate.id == mSelection.front().id) { attachment = &candidate; break; }
-    if (!attachment || !actorModelType(attachment->type)) return false;
+    if (!attachment) return false;
     auto reject = [&](const std::string& reason) {
         StructuredLogger::instance().writeEvent(
             StructuredCategory::World, StructuredLevel::Errors,
@@ -15239,6 +15260,32 @@ bool MapEditor::setSelectedActorChildField(const std::string& field,
         notify("actor field rejected: " + reason);
         return false;
     };
+    if (attachment->type == "Script") {
+        if (field != "source" && field != "script")
+            return reject("unknown_field");
+        if (value.empty() || value.size() > 64u * 1024u ||
+            value.find('\0') != std::string::npos)
+            return reject("invalid_source");
+        const std::string beforeValue = attachment->value;
+        if (beforeValue == value) return true;
+        pushUndo("edit script source");
+        attachment->value = value;
+        registry.markChanged();
+        StructuredLogger::instance().writeEvent(
+            StructuredCategory::World, StructuredLevel::Important,
+            "map-editor.actor.model.field.changed", attachment->id,
+            "actor model child field changed", 0,
+            nlohmann::json{{"map", mapId()}, {"object_id", attachment->id},
+                           {"object_type", attachment->type},
+                           {"field", field}, {"before", beforeValue},
+                           {"after", value},
+                           {"source_bytes", value.size()},
+                           {"revision", registry.revision()}},
+            __FILE__, __LINE__, __FUNCTION__);
+        notify("Script source updated (" + std::to_string(value.size()) + " bytes)");
+        return true;
+    }
+    if (!actorModelType(attachment->type)) return false;
     if (attachment->type == "ActorPart" || attachment->type == "ActorLimb" ||
         attachment->type == "WeaponPart" || attachment->type == "WeaponModel" ||
         attachment->type == "InventoryEntry") {
@@ -15711,7 +15758,8 @@ std::string MapEditor::addActorChildForSelected(const std::string& type)
     const std::string normalized = normalizeChildType(type);
     if (parentRef.kind != EditorObjectKind::Attachment &&
         !(parentRef.kind == EditorObjectKind::AuthoredActor &&
-          (normalized == "WeaponModel" || normalized == "ActorPart")))
+          (normalized == "WeaponModel" || normalized == "ActorPart" ||
+           normalized == "Script")))
         return {};
     std::string error;
     std::string parentType;
@@ -15825,8 +15873,9 @@ std::string MapEditor::addActorChildForSelected(const std::string& type)
         if (!created.empty()) selectOnly({EditorObjectKind::Attachment, created});
         return created;
     }
-    if (parentType == "WeaponModel" || parentType == "ActorLimb" ||
-        parentType == "ActorPart" || parentType == "ActorObject" || parentType == "WeaponPart") {
+    if (parentType == "AuthoredActor" || parentType == "WeaponModel" ||
+        parentType == "ActorLimb" || parentType == "ActorPart" ||
+        parentType == "ActorObject" || parentType == "WeaponPart") {
         std::string value;
         if (normalized == "Script") {
             value = "-- @bind world\n-- @capabilities log.info\n"
@@ -15843,7 +15892,22 @@ std::string MapEditor::addActorChildForSelected(const std::string& type)
         const std::string created = createAuthoredChild(
             parentKind, parentRef.id, normalized, {}, glm::vec3(0.0f),
             value, error);
-        if (!created.empty()) selectOnly({EditorObjectKind::Attachment, created});
+        if (!created.empty()) {
+            selectOnly({EditorObjectKind::Attachment, created});
+            mExpandedObjects[parentRef.id] = true;
+            if (normalized == "Script")
+                StructuredLogger::instance().writeEvent(
+                    StructuredCategory::World, StructuredLevel::Important,
+                    "map-editor.actor.script.added", parentRef.id,
+                    "Luau script attached to authored actor hierarchy", 0,
+                    nlohmann::json{{"map", mapId()},
+                                   {"parent_kind", parentKind},
+                                   {"parent_id", parentRef.id},
+                                   {"script_id", created},
+                                   {"source_bytes", value.size()},
+                                   {"revision", registry.revision()}},
+                    __FILE__, __LINE__, __FUNCTION__);
+        }
         return created;
     }
     return {};
@@ -15896,13 +15960,31 @@ bool MapEditor::setSelectedAuthoredActorField(const std::string& field,
     } else if (field == "enabled") {
         beforeValue = current->enabled ? "1" : "0";
         next.enabled = value == "1" || value == "true" || value == "on";
+    } else if (field == "player_character") {
+        const bool on = value == "1" || value == "true" || value == "on";
+        const bool off = value == "0" || value == "false" || value == "off";
+        if (!on && !off) {
+            notify("player_character expects 0 or 1");
+            return false;
+        }
+        if (on) {
+            for (const AuthoredActor& other : registry.authoredActors()) {
+                if (other.id == current->id || !other.playerCharacter) continue;
+                notify("another actor is already the playable character: " + other.id);
+                return false;
+            }
+        }
+        beforeValue = current->playerCharacter ? "1" : "0";
+        next.playerCharacter = on;
     } else {
         notify("unknown actor field: " + field);
         return false;
     }
     const std::string afterValue = field == "preset" ? next.presetId :
         field == "behavior" ? next.behaviorProfile :
-        field == "avatar" ? next.avatar : (next.enabled ? "1" : "0");
+        field == "avatar" ? next.avatar :
+        field == "player_character" ? (next.playerCharacter ? "1" : "0") :
+        (next.enabled ? "1" : "0");
     if (beforeValue == afterValue) return true;
     pushUndo("edit actor " + field);
     *registry.findAuthoredActorMutable(mSelection.front().id) = next;
@@ -15933,6 +16015,7 @@ bool MapEditor::setSelectedAuthoredActorField(const std::string& field,
                        {"preset_animation",
                         preset ? preset->animation : std::string()},
                        {"enabled", next.enabled},
+                       {"player_character", next.playerCharacter},
                        {"revision", registry.revision()}},
         __FILE__, __LINE__, __FUNCTION__);
     notify("actor " + field + " = " + afterValue);
@@ -16229,6 +16312,8 @@ static std::string normalizeChildType(const std::string& raw)
     if (lower == "rod") return "Rod";
     if (lower == "weld") return "Weld";
     if (lower == "motor") return "Motor";
+    if (lower == "model") return "Model";
+    if (lower == "tool") return "Tool";
     if (lower == "screengui" || lower == "screen_gui") return "ScreenGui";
     if (lower == "frame") return "Frame";
     if (lower == "label") return "Label";
@@ -16336,6 +16421,10 @@ std::string MapEditor::createAuthoredChild(const std::string& parentKind,
     attachment.localPosition = localPosition;
     attachment.localScale = glm::vec3(1.0f);
     attachment.value = value;
+    if (normalizedType == "Script" && attachment.value.empty())
+        attachment.value =
+            "-- @bind world\n-- @capabilities log.info\n"
+            "mimita.log.info(\"Script started\")\n";
     registry.attachmentsMutable().push_back(attachment);
     registry.markChanged();
     StructuredLogger::instance().writeEvent(
@@ -18971,6 +19060,14 @@ void MapEditor::renderUI(GLFWwindow* window)
         }
     }
 
+    const UIRect playTestRect = layout.getRect(
+        "map-editor.playtest", {1040.0f, 124.0f, 115.0f, 36.0f});
+    if (uiButton(window, "Play Test",
+                 {playTestRect.x, playTestRect.y, playTestRect.w, playTestRect.h},
+                 {0.16f, 0.42f, 0.24f, 0.98f}, "mapeditor_playtest_button",
+                 nullptr, nullptr, nullptr, nullptr, actionFont).clicked)
+        playTest(false);
+
     if (uiButton(window, "Animation", {16.0f, 166.0f, 110.0f, 32.0f},
                  mAnimationOpen ? glm::vec4{0.22f, 0.52f, 0.34f, 0.95f}
                                 : actionColor,
@@ -19428,9 +19525,30 @@ void MapEditor::renderUI(GLFWwindow* window)
         UITextInputOptions options;
         options.maxLength = 512;
         options.submitOnEnter = false;
+        options.selectAllOnFocus = true;
         const bool wasFocused = st.focused;
         st.focused = uiTextInputRenderScreen(
             window, ("actorfield_" + key).c_str(), field, st, options);
+        if (!wasFocused && st.focused) {
+            // A clicked field owns text focus; commit and blur any sibling
+            // actor field even when it renders later in the same frame.
+            const std::string ownId = "actorfield:" + key;
+            for (auto& entry : gActorFieldInputs) {
+                if (entry.first == ownId || !entry.second.focused) continue;
+                entry.second.focused = false;
+                commitActorFieldInput(entry.first);
+            }
+            StructuredLogger::instance().writeEvent(
+                StructuredCategory::World, StructuredLevel::Important,
+                "map-editor.actor.field.focused", key,
+                "actor inspector field focused for editing", 0,
+                nlohmann::json{{"map", mapId()}, {"field", key},
+                               {"widget_id", "actorfield_" + key},
+                               {"object_id", mSelection.empty()
+                                    ? std::string() : mSelection.front().id},
+                               {"revision", MapConfigRegistry::instance().revision()}},
+                __FILE__, __LINE__, __FUNCTION__);
+        }
         if (wasFocused && !st.focused)
             commitActorFieldInput("actorfield:" + key);
         return y + 26.0f;
@@ -19550,6 +19668,17 @@ void MapEditor::renderUI(GLFWwindow* window)
                          "mapeditor_actor_enabled_toggle", nullptr, nullptr,
                          nullptr, nullptr, 0.22f).clicked)
                 cycleSelectedAuthoredActorField("enabled");
+            if (uiButton(window,
+                         actor->playerCharacter ? "Player Character: ON"
+                                                : "Player Character: OFF",
+                         {fx + 148.0f, y, 186.0f, 22.0f},
+                         actor->playerCharacter
+                             ? glm::vec4(0.18f, 0.34f, 0.55f, 0.95f)
+                             : glm::vec4(0.24f, 0.24f, 0.30f, 0.95f),
+                         "mapeditor_actor_player_character_toggle", nullptr,
+                         nullptr, nullptr, nullptr, 0.22f).clicked)
+                setSelectedAuthoredActorField("player_character",
+                    actor->playerCharacter ? "0" : "1");
             bool missingRigChildren = false;
             bool hasBoundParts = false;
             {
@@ -19615,6 +19744,13 @@ void MapEditor::renderUI(GLFWwindow* window)
                         selectOnly({EditorObjectKind::Attachment, created});
                 }
             }
+            if (uiButton(window, "Add Script",
+                         GuiCoordinateSystem::instance().screenToDesign(
+                             {fx + 190.0f, y + 26.0f, 120.0f, 22.0f}),
+                         {0.18f, 0.38f, 0.30f, 0.95f},
+                         "mapeditor_actor_add_script", nullptr, nullptr,
+                         nullptr, nullptr, 0.22f).clicked)
+                addActorChildForSelected("Script");
             uiEndScreenScrollArea(scrollRect, contentH, mActorInspectorScroll);
         }
     } else if (isActorModelSelection()) {
@@ -19645,7 +19781,7 @@ void MapEditor::renderUI(GLFWwindow* window)
                 copyObjectPath(ref);
             const UIRect scrollRect{px + 8.0f, propY + 34.0f, pw - 20.0f,
                                     std::max(20.0f, propH - 40.0f)};
-            const float contentH = 560.0f;
+            const float contentH = 860.0f;
             mActorInspectorScroll.scrollY = std::clamp(
                 mActorInspectorScroll.scrollY, 0.0f,
                 std::max(0.0f, contentH - scrollRect.h));
@@ -19679,6 +19815,52 @@ void MapEditor::renderUI(GLFWwindow* window)
                     uiDrawText("runtime: position/rotation  preview: scale/other",
                                fx, y, cfg.rowScale, dim);
                     y += 22.0f;
+                    const bool primitivePart =
+                        doc.value("primitive", false) ||
+                        (doc.contains("shape") && doc.contains("size"));
+                    if (primitivePart) {
+                        auto vecValue = [&](const char* key, int axis,
+                                            float fallback) {
+                            if (!doc.contains(key) || !doc[key].is_array() ||
+                                doc[key].size() <= static_cast<size_t>(axis))
+                                return fallback;
+                            return doc[key][axis].get<float>();
+                        };
+                        y = drawActorInspectorField(fx, y, fw, "child:shape",
+                            "shape", doc.value("shape", std::string("box")));
+                        y = drawActorInspectorField(fx, y, fw, "child:size_x",
+                            "size x", fmt(vecValue("size", 0, 0.25f)));
+                        y = drawActorInspectorField(fx, y, fw, "child:size_y",
+                            "size y", fmt(vecValue("size", 1, 0.25f)));
+                        y = drawActorInspectorField(fx, y, fw, "child:size_z",
+                            "size z", fmt(vecValue("size", 2, 0.25f)));
+                        y = drawActorInspectorField(fx, y, fw, "child:color_r",
+                            "color r", fmt(vecValue("color", 0, 0.8f)));
+                        y = drawActorInspectorField(fx, y, fw, "child:color_g",
+                            "color g", fmt(vecValue("color", 1, 0.3f)));
+                        y = drawActorInspectorField(fx, y, fw, "child:color_b",
+                            "color b", fmt(vecValue("color", 2, 0.3f)));
+                        y = drawActorInspectorField(fx, y, fw, "child:offset_x",
+                            "offset x", fmt(vecValue("offset", 0, 0.0f)));
+                        y = drawActorInspectorField(fx, y, fw, "child:offset_y",
+                            "offset y", fmt(vecValue("offset", 1, 0.0f)));
+                        y = drawActorInspectorField(fx, y, fw, "child:offset_z",
+                            "offset z", fmt(vecValue("offset", 2, 0.0f)));
+                        const bool collide = doc.value("collision", true);
+                        const UIRect collisionRect =
+                            GuiCoordinateSystem::instance().screenToDesign(
+                                {fx, y, 150.0f, 22.0f});
+                        if (uiButton(window,
+                                     collide ? "Collision: ON" : "Collision: OFF",
+                                     collisionRect,
+                                     collide ? glm::vec4(0.17f, 0.38f, 0.24f, 0.95f)
+                                             : glm::vec4(0.36f, 0.20f, 0.18f, 0.95f),
+                                     "mapeditor_actor_child_collision", nullptr,
+                                     nullptr, nullptr, nullptr, 0.22f).clicked)
+                            setSelectedActorChildField("collision",
+                                                       collide ? "0" : "1");
+                        y += 28.0f;
+                    }
                     auto pivotValue = [&](int axis) {
                         if (!doc.contains("pivot_local") || !doc["pivot_local"].is_array() ||
                             doc["pivot_local"].size() <= static_cast<size_t>(axis))
@@ -19726,6 +19908,38 @@ void MapEditor::renderUI(GLFWwindow* window)
                         setSelectedActorChildField("visible", visible ? "0" : "1");
                     y += 26.0f;
                 }
+            } else if (attachment->type == "Script") {
+                uiDrawText(("source bytes " + std::to_string(attachment->value.size())).c_str(),
+                           fx, y, cfg.rowScale, dim);
+                y += 20.0f;
+                std::string preview = attachment->value.substr(0, 180);
+                for (char& ch : preview)
+                    if (ch == '\n' || ch == '\r' || ch == '\t') ch = ' ';
+                uiDrawText(("preview  " + preview).c_str(), fx, y,
+                           cfg.rowScale, dim);
+                y += 24.0f;
+                if (uiButton(window, "Open Script",
+                             GuiCoordinateSystem::instance().screenToDesign(
+                                 {fx, y, 140.0f, 22.0f}),
+                             {0.18f, 0.34f, 0.52f, 0.95f},
+                             "mapeditor_actor_script_open", nullptr, nullptr,
+                             nullptr, nullptr, 0.22f).clicked) {
+                    const bool ok = openWorldProjectAttachmentScript(attachment->id);
+                    StructuredLogger::instance().writeEvent(
+                        StructuredCategory::World, StructuredLevel::Important,
+                        ok ? "map-editor.actor.script.opened"
+                           : "map-editor.actor.script.open_failed",
+                        attachment->id,
+                        ok ? "attached actor script opened in code editor"
+                           : "attached actor script could not be opened", 0,
+                        nlohmann::json{{"map", mapId()},
+                                       {"script_id", attachment->id},
+                                       {"source_bytes", attachment->value.size()}},
+                        __FILE__, __LINE__, __FUNCTION__);
+                    notify(ok ? "opened attached script"
+                              : "could not open attached script");
+                }
+                y += 28.0f;
             } else if (attachment->type == "ActorObject") {
                 const nlohmann::json health = doc.contains("health") &&
                     doc["health"].is_object() ? doc["health"] : nlohmann::json::object();
@@ -20602,6 +20816,7 @@ void MapEditor::renderUI(GLFWwindow* window)
             {"Constraints", "Spring"}, {"Constraints", "Weld"},
             {"GUI", "Button"}, {"GUI", "Frame"}, {"GUI", "Label"},
             {"GUI", "ScreenGui"},
+            {"Item", "Model"}, {"Item", "Tool"},
             {"Utilities", "BoolValue"}, {"Utilities", "Folder"},
             {"Utilities", "IntValue"},
             {"Utilities", "Script"}, {"Utilities", "StringValue"},
@@ -20612,7 +20827,8 @@ void MapEditor::renderUI(GLFWwindow* window)
             {"Constraints", "Rope"}, {"Constraints", "Spring"},
             {"Constraints", "Weld"},
             {"Create", "Block"}, {"Create", "Ladder"}, {"Create", "Spawn Point"},
-            {"Create", "Monster Zone"}, {"Create", "Actor"}, {"Create", "Rig"},
+            {"Create", "Monster Zone"}, {"Create", "Actor"},
+            {"Create", "Part Actor"}, {"Create", "Rig"},
             {"Utilities", "Folder"}};
         struct MenuRow { const char* group; const char* type; bool header; };
         std::vector<MenuRow> rows;
@@ -20655,7 +20871,8 @@ void MapEditor::renderUI(GLFWwindow* window)
                 continue;
             }
             const std::string buttonId = std::string("mapeditor_add_object_") +
-                row.type;
+                (std::strcmp(row.type, "Part Actor") == 0
+                     ? "PartActor" : row.type);
             const UIRect buttonDesign =
                 GuiCoordinateSystem::instance().screenToDesign(
                     {sx + 12.0f, y, subW - 24.0f, rowH - 2.0f});
@@ -20775,6 +20992,8 @@ void MapEditor::renderUI(GLFWwindow* window)
                             __FILE__, __LINE__, __FUNCTION__);
                     } else if (std::strcmp(row.type, "Actor") == 0) {
                         created = addAuthoredActor();
+                    } else if (std::strcmp(row.type, "Part Actor") == 0) {
+                        created = spawnPrimitiveActorModel();
                     } else {
                         error = "unsupported_root_type";
                     }

@@ -1,0 +1,467 @@
+{
+  "schema_version": 1,
+  "id": "item_beacon_operator_v1",
+  "description": "Autonomous operator builds one inspectable Model/Tool/Script item in Map Editor, interacts with Explorer rows, saves and edits both scripts, saves/reopens the project, starts Play Test with the editor open, live-edits the server script to change heal amount, closes the editor and captures gameplay screenshots and clip frames.",
+  "project_id": "creator_item_beacon_proof_v3",
+  "steps": [
+    {
+      "id": "create_project",
+      "command": "creator_template creator_item_beacon_proof_v3 gizmo-playground",
+      "timeout_seconds": 30,
+      "expect": {
+        "state_changed": [
+          "map-editor.create.applied"
+        ]
+      },
+      "visible": true,
+      "screenshot_name": "project_created"
+    },
+    {
+      "id": "create_pedestal",
+      "command": "editor {\"request_id\":\"item-editor-create-pedestal\",\"op\":\"world.create\",\"capabilities\":[\"editor.world\"],\"id\":\"item_pedestal\",\"name\":\"Restoration Beacon Pedestal\",\"shape\":\"cylinder\",\"position\":[0,-8,1.1],\"size\":[1.6,1.6,1.2],\"color\":[0.15,0.85,0.55,1.0],\"anchored\":true}",
+      "timeout_seconds": 20,
+      "expect": {
+        "consumed": [
+          "editor.request.completed"
+        ],
+        "state_changed": [
+          "map-editor.block.created"
+        ]
+      },
+      "visible": true,
+      "screenshot_name": "pedestal_created"
+    },
+    {
+      "id": "create_model",
+      "command": "editor {\"request_id\":\"item-editor-create-model\",\"op\":\"world.create_child\",\"capabilities\":[\"editor.world\"],\"project_id\":\"creator_item_beacon_proof_v3\",\"parent_kind\":\"block\",\"parent_id\":\"item_pedestal\",\"type\":\"Model\",\"id\":\"item_model\",\"position\":[0,0,0.5],\"value\":\"{\\\"kind\\\":\\\"restoration_beacon_model\\\",\\\"label\\\":\\\"Restoration Beacon\\\"}\"}",
+      "timeout_seconds": 15,
+      "expect": {
+        "consumed": [
+          "editor.request.completed"
+        ],
+        "state_changed": [
+          "map-editor.object.spawned"
+        ]
+      }
+    },
+    {
+      "id": "create_tool",
+      "command": "editor {\"request_id\":\"item-editor-create-tool\",\"op\":\"world.create_child\",\"capabilities\":[\"editor.world\"],\"project_id\":\"creator_item_beacon_proof_v3\",\"parent_kind\":\"attachment\",\"parent_id\":\"item_model\",\"type\":\"Tool\",\"id\":\"item_tool\",\"position\":[0,0,0],\"value\":\"{\\\"tool_id\\\":\\\"restoration_pulse\\\",\\\"kind\\\":\\\"restoration_pulse\\\",\\\"heal_amount\\\":15,\\\"heal_interval_ticks\\\":60,\\\"wound_pulse\\\":40,\\\"radius_m\\\":64}\"}",
+      "timeout_seconds": 15,
+      "expect": {
+        "consumed": [
+          "editor.request.completed"
+        ],
+        "state_changed": [
+          "map-editor.object.spawned"
+        ]
+      }
+    },
+    {
+      "id": "create_script_server",
+      "command": "editor {\"request_id\":\"item-editor-create-script-server\",\"op\":\"world.create_child\",\"capabilities\":[\"editor.world\"],\"project_id\":\"creator_item_beacon_proof_v3\",\"parent_kind\":\"attachment\",\"parent_id\":\"item_model\",\"type\":\"Script\",\"id\":\"item_script_server\",\"position\":[0,0,0],\"value\":\"-- @bind world\\n-- @context server\\n-- @capabilities actor.apply_damage,actor.get_state,actor.heal,log.event,on_tick,world.find_actors\\nmimita.on_tick(function() end)\\n\"}",
+      "timeout_seconds": 15,
+      "expect": {
+        "consumed": [
+          "editor.request.completed"
+        ],
+        "state_changed": [
+          "map-editor.object.spawned"
+        ]
+      }
+    },
+    {
+      "id": "create_script_client",
+      "command": "editor {\"request_id\":\"item-editor-create-script-client\",\"op\":\"world.create_child\",\"capabilities\":[\"editor.world\"],\"project_id\":\"creator_item_beacon_proof_v3\",\"parent_kind\":\"attachment\",\"parent_id\":\"item_model\",\"type\":\"Script\",\"id\":\"item_script_client\",\"position\":[0,0,0],\"value\":\"-- @bind world\\n-- @context client\\n-- @capabilities app.register,gui.begin,gui.label,gui.panel,log.event,on_tick\\nmimita.on_tick(function() end)\\n\"}",
+      "timeout_seconds": 15,
+      "expect": {
+        "consumed": [
+          "editor.request.completed"
+        ],
+        "state_changed": [
+          "map-editor.object.spawned"
+        ]
+      },
+      "visible": true,
+      "screenshot_name": "item_hierarchy_created"
+    },
+    {
+      "id": "focus_explorer_search",
+      "command": "agent.mouse_click 820 157 left",
+      "timeout_seconds": 8,
+      "visible": true,
+      "screenshot_name": "explorer_search_focused"
+    },
+    {
+      "id": "type_explorer_filter",
+      "command": "agent.input text item_",
+      "timeout_seconds": 8,
+      "visible": true,
+      "screenshot_name": "explorer_filtered_item"
+    },
+    {
+      "id": "scroll_outliner_to_item",
+      "command": "agent.mouse_scroll 820 280 -6",
+      "timeout_seconds": 8,
+      "expect": {
+        "state_changed": [
+          "ui.scroll.wheel"
+        ]
+      },
+      "visible": true,
+      "screenshot_name": "explorer_scrolled_item"
+    },
+    {
+      "id": "click_pedestal_row",
+      "command": "agent.mouse_click 820 247 left",
+      "timeout_seconds": 8,
+      "visible": true,
+      "screenshot_name": "explorer_pedestal_selected"
+    },
+    {
+      "id": "click_model_row",
+      "command": "agent.mouse_click 820 273 left",
+      "timeout_seconds": 8,
+      "visible": true,
+      "screenshot_name": "explorer_model_selected"
+    },
+    {
+      "id": "click_tool_row",
+      "command": "agent.mouse_click 820 299 left",
+      "timeout_seconds": 8,
+      "visible": true,
+      "screenshot_name": "explorer_tool_selected"
+    },
+    {
+      "id": "click_server_script_row",
+      "command": "agent.mouse_click 820 325 left",
+      "timeout_seconds": 8,
+      "visible": true,
+      "screenshot_name": "explorer_server_script_selected"
+    },
+    {
+      "id": "save_server_script_working_copy",
+      "command": "worldproject script-save creator_item_beacon_proof_v3 attach_item_script_server scripts/attach_item_script_server.luau -- @bind world\\n-- @context server\\n-- @capabilities actor.apply_damage,actor.get_state,actor.heal,log.event,on_tick,world.find_actors\\nmimita.on_tick(function() end)\\n",
+      "timeout_seconds": 15,
+      "expect": {
+        "consumed": [
+          "code_editor.script.document.persisted"
+        ],
+        "state_changed": [
+          "code_editor.script.document.persisted"
+        ]
+      }
+    },
+    {
+      "id": "open_server_script",
+      "command": "worldproject script-open creator_item_beacon_proof_v3 attach_item_script_server",
+      "timeout_seconds": 15,
+      "expect": {
+        "consumed": [
+          "code_editor.script.document.opened"
+        ],
+        "state_changed": [
+          "code_editor.script.document.opened"
+        ]
+      },
+      "visible": true,
+      "screenshot_name": "server_script_open"
+    },
+    {
+      "id": "replace_server_buffer_v1",
+      "command": "editor {\"request_id\":\"item-server-replace-v1\",\"op\":\"buffer.replace\",\"capabilities\":[\"editor.buffer\"],\"expected_revision\":\"\",\"text\":\"-- @bind world\\n-- @context server\\n-- @capabilities actor.apply_damage,actor.get_state,actor.heal,log.event,on_tick,world.find_actors\\n-- R-MAP-EDITOR-ITEM-01 Restoration Beacon server behavior.\\nlocal HEAL_AMOUNT = 15\\nlocal HEAL_INTERVAL_TICKS = 60\\nlocal WOUND_PULSE_AMOUNT = 40\\nlocal HEAL_RADIUS_M = 64.0\\nlocal ITEM_X = 0.0\\nlocal ITEM_Y = -8.0\\nlocal ITEM_Z = 1.1\\nlocal ticks = 0\\nlocal nextHealTick = 0\\nlocal wounded = {}\\nlocal healEvents = 0\\nlocal woundEvents = 0\\nlocal function distanceToItem(state)\\nlocal dx = state.x - ITEM_X\\nlocal dy = state.y - ITEM_Y\\nlocal dz = state.z - ITEM_Z\\nreturn math.sqrt(dx * dx + dy * dy + dz * dz)\\nend\\nmimita.on_tick(function()\\nticks = ticks + 1\\nif ticks < 30 then return end\\nlocal ids = mimita.world.find_actors({kind = \\\"player\\\"})\\nfor _, id in ipairs(ids) do\\nlocal state = mimita.actor.get_state(id)\\nif state and state.alive then\\nlocal key = tostring(id)\\nlocal dist = distanceToItem(state)\\nif dist <= HEAL_RADIUS_M then\\nif not wounded[key] and state.health >= state.max_health and ticks % 30 == 0 then\\nwounded[key] = true\\nlocal ok, after = mimita.actor.apply_damage(id, WOUND_PULSE_AMOUNT, 0, 0, 0)\\nif ok then\\nwoundEvents = woundEvents + 1\\nmimita.log.event(\\\"item.beacon.wound\\\", {actor = id, amount = WOUND_PULSE_AMOUNT, health_after = after, distance_m = dist, tick = ticks, sequence = woundEvents})\\nend\\nend\\nend\\nend\\nend\\nif ticks >= nextHealTick then\\nnextHealTick = ticks + HEAL_INTERVAL_TICKS\\nfor _, id in ipairs(ids) do\\nlocal state = mimita.actor.get_state(id)\\nif state and state.alive and state.health < state.max_health then\\nlocal dist = distanceToItem(state)\\nif dist <= HEAL_RADIUS_M then\\nlocal before = state.health\\nlocal ok, after = mimita.actor.heal(id, HEAL_AMOUNT)\\nif ok and after and after > before then\\nhealEvents = healEvents + 1\\nmimita.log.event(\\\"item.beacon.heal\\\", {actor = id, before_health = before, after_health = after, amount = HEAL_AMOUNT, distance_m = dist, tick = ticks, sequence = healEvents})\\nend\\nend\\nend\\nend\\nend\\nend)\\n\"}",
+      "timeout_seconds": 15,
+      "expect": {
+        "consumed": [
+          "code_editor.buffer.agent_applied"
+        ]
+      },
+      "visible": true,
+      "screenshot_name": "server_v1_edited"
+    },
+    {
+      "id": "save_server_buffer_v1",
+      "command": "editor {\"request_id\":\"item-server-save-v1\",\"op\":\"buffer.save\",\"capabilities\":[\"editor.buffer\"]}",
+      "timeout_seconds": 20,
+      "expect": {
+        "consumed": [
+          "editor.request.completed"
+        ],
+        "state_changed": [
+          "code_editor.script.document.persisted",
+          "map-editor.actor.script.synced"
+        ]
+      },
+      "visible": true,
+      "screenshot_name": "server_v1_saved"
+    },
+    {
+      "id": "close_code_editor_after_server",
+      "command": "agent.gui_button code-editor.close click",
+      "timeout_seconds": 12,
+      "expect": {
+        "consumed": [
+          "code_editor.script.document.closed"
+        ]
+      },
+      "visible": true,
+      "screenshot_name": "editor_closed_after_server"
+    },
+    {
+      "id": "rescroll_outliner_for_client",
+      "command": "agent.mouse_scroll 820 280 -6",
+      "timeout_seconds": 8,
+      "expect": {
+        "state_changed": [
+          "ui.scroll.wheel"
+        ]
+      },
+      "visible": true,
+      "screenshot_name": "explorer_client_script_row"
+    },
+    {
+      "id": "click_client_script_row",
+      "command": "agent.mouse_click 820 351 left",
+      "timeout_seconds": 8,
+      "visible": true,
+      "screenshot_name": "explorer_client_script_selected"
+    },
+    {
+      "id": "save_client_script_working_copy",
+      "command": "worldproject script-save creator_item_beacon_proof_v3 attach_item_script_client scripts/attach_item_script_client.luau -- @bind world\\n-- @context client\\n-- @capabilities app.register,gui.begin,gui.label,gui.panel,log.event,on_tick\\nmimita.on_tick(function() end)\\n",
+      "timeout_seconds": 15,
+      "expect": {
+        "consumed": [
+          "code_editor.script.document.persisted"
+        ],
+        "state_changed": [
+          "code_editor.script.document.persisted"
+        ]
+      }
+    },
+    {
+      "id": "open_client_script",
+      "command": "worldproject script-open creator_item_beacon_proof_v3 attach_item_script_client",
+      "timeout_seconds": 15,
+      "expect": {
+        "consumed": [
+          "code_editor.script.document.opened"
+        ],
+        "state_changed": [
+          "code_editor.script.document.opened"
+        ]
+      },
+      "visible": true,
+      "screenshot_name": "client_script_open"
+    },
+    {
+      "id": "replace_client_buffer_v1",
+      "command": "editor {\"request_id\":\"item-client-replace-v1\",\"op\":\"buffer.replace\",\"capabilities\":[\"editor.buffer\"],\"expected_revision\":\"\",\"text\":\"-- @bind world\\n-- @context client\\n-- @capabilities app.register,gui.begin,gui.label,gui.panel,log.event,on_tick\\n-- R-MAP-EDITOR-ITEM-01 Restoration Beacon client presentation.\\nlocal APP = \\\"restoration-beacon\\\"\\nlocal TITLE = \\\"Restoration Beacon - ONLINE\\\"\\nlocal SUBTITLE = \\\"Tool: Restoration Pulse\\\"\\nlocal ticks = 0\\nlocal announced = false\\nmimita.app.register({id = APP, title = \\\"Restoration Beacon\\\", width = 340, height = 92, nav = false})\\nmimita.on_tick(function()\\nticks = ticks + 1\\nmimita.gui.begin({app = APP})\\nmimita.gui.panel({id = \\\"beacon_panel\\\", x = 24, y = 110, w = 340, h = 78, color = {r = 0.04, g = 0.12, b = 0.10, a = 0.88}, draggable = false, resizable = false})\\nmimita.gui.label({id = \\\"beacon_title\\\", text = TITLE, x = 38, y = 122, w = 310, h = 24, font_size = 0.30, text_color = {r = 0.55, g = 1.0, b = 0.75, a = 1.0}})\\nmimita.gui.label({id = \\\"beacon_subtitle\\\", text = SUBTITLE, x = 38, y = 152, w = 310, h = 22, font_size = 0.23, text_color = {r = 0.78, g = 0.92, b = 0.86, a = 1.0}})\\nif not announced or ticks % 300 == 0 then\\nannounced = true\\nmimita.log.event(\\\"item.beacon.client_ui\\\", {tick = ticks, title = TITLE, subtitle = SUBTITLE, app = APP})\\nend\\nend)\\n\"}",
+      "timeout_seconds": 15,
+      "expect": {
+        "consumed": [
+          "code_editor.buffer.agent_applied"
+        ]
+      },
+      "visible": true,
+      "screenshot_name": "client_v1_edited"
+    },
+    {
+      "id": "save_client_buffer_v1",
+      "command": "editor {\"request_id\":\"item-client-save-v1\",\"op\":\"buffer.save\",\"capabilities\":[\"editor.buffer\"]}",
+      "timeout_seconds": 20,
+      "expect": {
+        "consumed": [
+          "editor.request.completed"
+        ],
+        "state_changed": [
+          "code_editor.script.document.persisted",
+          "map-editor.actor.script.synced"
+        ]
+      },
+      "visible": true,
+      "screenshot_name": "client_v1_saved"
+    },
+    {
+      "id": "close_code_editor_after_client",
+      "command": "agent.gui_button code-editor.close click",
+      "timeout_seconds": 12,
+      "expect": {
+        "consumed": [
+          "code_editor.script.document.closed"
+        ]
+      },
+      "visible": true,
+      "screenshot_name": "editor_closed_after_client"
+    },
+    {
+      "id": "save_project",
+      "command": "editor {\"request_id\":\"item-project-save\",\"op\":\"project.save\",\"capabilities\":[\"editor.project\"],\"title\":\"Creator Item Beacon Proof\"}",
+      "timeout_seconds": 20,
+      "expect": {
+        "consumed": [
+          "editor.request.completed"
+        ],
+        "state_changed": [
+          "editor.project.saved"
+        ]
+      },
+      "visible": true,
+      "screenshot_name": "project_saved"
+    },
+    {
+      "id": "reopen_project",
+      "command": "editor {\"request_id\":\"item-project-reopen\",\"op\":\"project.reopen\",\"capabilities\":[\"editor.project\"],\"project_id\":\"creator_item_beacon_proof_v3\"}",
+      "timeout_seconds": 25,
+      "expect": {
+        "consumed": [
+          "editor.request.completed"
+        ],
+        "state_changed": [
+          "world-project.opened"
+        ]
+      },
+      "visible": true,
+      "screenshot_name": "project_reopened"
+    },
+    {
+      "id": "inspect_model_after_reopen",
+      "command": "editor {\"request_id\":\"item-reopen-inspect-model\",\"op\":\"world.inspect\",\"capabilities\":[\"editor.world\"],\"id\":\"item_model\"}",
+      "timeout_seconds": 12,
+      "expect": {
+        "consumed": [
+          "editor.request.completed"
+        ]
+      }
+    },
+    {
+      "id": "inspect_tool_after_reopen",
+      "command": "editor {\"request_id\":\"item-reopen-inspect-tool\",\"op\":\"world.inspect\",\"capabilities\":[\"editor.world\"],\"id\":\"item_tool\"}",
+      "timeout_seconds": 12,
+      "expect": {
+        "consumed": [
+          "editor.request.completed"
+        ]
+      }
+    },
+    {
+      "id": "inspect_server_script_after_reopen",
+      "command": "editor {\"request_id\":\"item-reopen-inspect-script-server\",\"op\":\"world.inspect\",\"capabilities\":[\"editor.world\"],\"id\":\"item_script_server\"}",
+      "timeout_seconds": 12,
+      "expect": {
+        "consumed": [
+          "editor.request.completed"
+        ]
+      }
+    },
+    {
+      "id": "inspect_client_script_after_reopen",
+      "command": "editor {\"request_id\":\"item-reopen-inspect-script-client\",\"op\":\"world.inspect\",\"capabilities\":[\"editor.world\"],\"id\":\"item_script_client\"}",
+      "timeout_seconds": 12,
+      "expect": {
+        "consumed": [
+          "editor.request.completed"
+        ]
+      }
+    },
+    {
+      "id": "rescroll_after_reopen",
+      "command": "agent.mouse_scroll 820 280 -6",
+      "timeout_seconds": 8,
+      "expect": {
+        "state_changed": [
+          "ui.scroll.wheel"
+        ]
+      },
+      "visible": true,
+      "screenshot_name": "reopened_hierarchy_scrolled"
+    },
+    {
+      "id": "click_reopened_server_script_row",
+      "command": "agent.mouse_click 820 325 left",
+      "timeout_seconds": 8,
+      "visible": true,
+      "screenshot_name": "reopened_server_script_selected"
+    },
+    {
+      "id": "open_reopened_server_script",
+      "command": "worldproject script-open creator_item_beacon_proof_v3 attach_item_script_server",
+      "timeout_seconds": 15,
+      "expect": {
+        "consumed": [
+          "code_editor.script.document.opened"
+        ],
+        "state_changed": [
+          "code_editor.script.document.opened"
+        ]
+      },
+      "visible": true,
+      "screenshot_name": "reopened_server_script_open"
+    },
+    {
+      "id": "start_playtest_from_editor",
+      "command": "agent.gui_button code-editor.run click",
+      "timeout_seconds": 30,
+      "expect": {
+        "consumed": [
+          "map-editor.playtest.started"
+        ],
+        "state_changed": [
+          "map-editor.playtest.started"
+        ]
+      },
+      "visible": true,
+      "screenshot_name": "playtest_started_editor_open"
+    },
+    {
+      "id": "replace_server_buffer_v2_live",
+      "command": "editor {\"request_id\":\"item-server-replace-v2\",\"op\":\"buffer.replace\",\"capabilities\":[\"editor.buffer\"],\"expected_revision\":\"\",\"text\":\"-- @bind world\\n-- @context server\\n-- @capabilities actor.apply_damage,actor.get_state,actor.heal,log.event,on_tick,world.find_actors\\n-- R-MAP-EDITOR-ITEM-01 Restoration Beacon server behavior.\\nlocal HEAL_AMOUNT = 25\\nlocal HEAL_INTERVAL_TICKS = 60\\nlocal WOUND_PULSE_AMOUNT = 40\\nlocal HEAL_RADIUS_M = 64.0\\nlocal ITEM_X = 0.0\\nlocal ITEM_Y = -8.0\\nlocal ITEM_Z = 1.1\\nlocal ticks = 0\\nlocal nextHealTick = 0\\nlocal wounded = {}\\nlocal healEvents = 0\\nlocal woundEvents = 0\\nlocal function distanceToItem(state)\\nlocal dx = state.x - ITEM_X\\nlocal dy = state.y - ITEM_Y\\nlocal dz = state.z - ITEM_Z\\nreturn math.sqrt(dx * dx + dy * dy + dz * dz)\\nend\\nmimita.on_tick(function()\\nticks = ticks + 1\\nif ticks < 30 then return end\\nlocal ids = mimita.world.find_actors({kind = \\\"player\\\"})\\nfor _, id in ipairs(ids) do\\nlocal state = mimita.actor.get_state(id)\\nif state and state.alive then\\nlocal key = tostring(id)\\nlocal dist = distanceToItem(state)\\nif dist <= HEAL_RADIUS_M then\\nif not wounded[key] and state.health >= state.max_health and ticks % 30 == 0 then\\nwounded[key] = true\\nlocal ok, after = mimita.actor.apply_damage(id, WOUND_PULSE_AMOUNT, 0, 0, 0)\\nif ok then\\nwoundEvents = woundEvents + 1\\nmimita.log.event(\\\"item.beacon.wound\\\", {actor = id, amount = WOUND_PULSE_AMOUNT, health_after = after, distance_m = dist, tick = ticks, sequence = woundEvents})\\nend\\nend\\nend\\nend\\nend\\nif ticks >= nextHealTick then\\nnextHealTick = ticks + HEAL_INTERVAL_TICKS\\nfor _, id in ipairs(ids) do\\nlocal state = mimita.actor.get_state(id)\\nif state and state.alive and state.health < state.max_health then\\nlocal dist = distanceToItem(state)\\nif dist <= HEAL_RADIUS_M then\\nlocal before = state.health\\nlocal ok, after = mimita.actor.heal(id, HEAL_AMOUNT)\\nif ok and after and after > before then\\nhealEvents = healEvents + 1\\nmimita.log.event(\\\"item.beacon.heal\\\", {actor = id, before_health = before, after_health = after, amount = HEAL_AMOUNT, distance_m = dist, tick = ticks, sequence = healEvents})\\nend\\nend\\nend\\nend\\nend\\nend)\\n\"}",
+      "timeout_seconds": 15,
+      "expect": {
+        "consumed": [
+          "code_editor.buffer.agent_applied"
+        ]
+      },
+      "visible": true,
+      "screenshot_name": "live_server_v2_edited"
+    },
+    {
+      "id": "save_server_buffer_v2_live",
+      "command": "editor {\"request_id\":\"item-server-save-v2\",\"op\":\"buffer.save\",\"capabilities\":[\"editor.buffer\"]}",
+      "timeout_seconds": 25,
+      "expect": {
+        "consumed": [
+          "editor.request.completed"
+        ],
+        "state_changed": [
+          "luau.script.reloaded"
+        ]
+      },
+      "visible": true,
+      "screenshot_name": "live_server_v2_reloaded"
+    },
+    {
+      "id": "close_editor_in_playtest",
+      "command": "agent.gui_button code-editor.close click",
+      "timeout_seconds": 12,
+      "expect": {
+        "consumed": [
+          "code_editor.script.document.closed"
+        ]
+      },
+      "visible": true,
+      "screenshot_name": "playtest_gameplay_with_beacon_hud",
+      "record_frames": 4,
+      "record_interval_seconds": 0.35
+    },
+    {
+      "id": "move_in_playtest_clip",
+      "command": "agent.move 1 0 45",
+      "timeout_seconds": 20,
+      "visible": true,
+      "screenshot_name": "playtest_moved_beacon",
+      "record_frames": 10,
+      "record_interval_seconds": 0.25
+    }
+  ]
+}

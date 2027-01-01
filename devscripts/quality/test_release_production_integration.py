@@ -16,6 +16,7 @@ import sys
 import tempfile
 import threading
 import unittest
+from unittest.mock import patch
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
@@ -48,9 +49,12 @@ def write(path: Path, data: bytes | str) -> None:
         path.write_bytes(data)
 
 
-def make_repo(root: Path) -> tuple[Path, str]:
+def make_repo(root: Path, public_key: bytes) -> tuple[Path, str]:
     repo = root / "source-repo"
     write(repo / "version.txt", "2.0.8\n")
+    write(repo / "config/distribution/trusted-keys.json", json.dumps({
+        "schema": 1, "trusted_keys": {"test-key": public_key.decode("utf-8")},
+    }))
     write(repo / "config" / "music.json", json.dumps({"track": "assets/music/song.mp3"}))
     write(repo / "assets" / "music" / "song.mp3", b"ID3-valid-test-mp3")
     write(repo / "shaders" / "test.vert", "void main(){}\n")
@@ -282,12 +286,19 @@ class GitHubHttpClientTests(unittest.TestCase):
 
 class ReleaseServiceAndDevLoopBuildTests(unittest.TestCase):
     def setUp(self):
+        # Local integration fixtures are not Windows PE files.
+        self.signer = patch(
+            "dev_loop.release_build.sign_windows_release",
+            side_effect=lambda *, executable, game_dll, launcher, **_: (executable, game_dll, launcher),
+        )
+        self.signer.start()
+        self.addCleanup(self.signer.stop)
         self.tmp = tempfile.TemporaryDirectory(); self.addCleanup(self.tmp.cleanup)
         self.root = Path(self.tmp.name)
-        self.repo, self.commit = make_repo(self.root)
+        self.private, self.public = generate_test_keypair()
+        self.repo, self.commit = make_repo(self.root, self.public)
         self.exe = self.repo / "mimita.exe"
         self.dll = self.repo / "game.dll"
-        self.private, self.public = generate_test_keypair()
         self.key_path = self.root / "signing-key.pem"; self.key_path.write_bytes(self.private)
         self.event = {
             "ref": "refs/heads/unstable", "after": self.commit,
@@ -407,6 +418,14 @@ class ReleaseServiceAndDevLoopBuildTests(unittest.TestCase):
             repo=self.repo, request_id=request_id, requester="release-builder",
             commit=self.commit, job_path=job_path, config=config,
             work_root=self.root / "release-work")
+
+    def test_release_key_must_match_reviewed_launcher_key(self):
+        _, other_public = generate_test_keypair()
+        write(self.repo / "config/distribution/trusted-keys.json", json.dumps({
+            "schema": 1, "trusted_keys": {"test-key": other_public.decode("utf-8")},
+        }))
+        with self.assertRaisesRegex(RuntimeError, "differs from the reviewed launcher public key"):
+            release_build._trusted_keys(self.config(), self.repo)
 
     def test_root_release_build_publishes_exact_commit_with_role_ping_and_no_duplicate(self):
         descriptor = self.prepared_descriptor()

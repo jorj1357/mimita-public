@@ -26,6 +26,7 @@ from release_inventory import sha256_file  # noqa: E402
 from release_publish import ReleaseStore  # noqa: E402
 from release_service import validate_clean_exact_checkout  # noqa: E402
 from unstable_publish_local import validate_push_event  # noqa: E402
+from windows_artifact_signing import sign_windows_release, signing_config  # noqa: E402
 
 
 def _utc_now() -> str:
@@ -43,6 +44,7 @@ def load_env_config(environ: dict[str, str] | None = None) -> dict:
         "github_upload_base": env.get("MIMITA_RELEASE_GITHUB_UPLOAD_BASE", "https://uploads.github.com"),
         "key_id": env.get("MIMITA_RELEASE_KEY_ID", ""),
         "signing_key_file": env.get("MIMITA_RELEASE_SIGNING_KEY_FILE", ""),
+        "windows_signing": signing_config(env),
         "discord_webhook_url": env.get("MIMITA_RELEASE_DISCORD_WEBHOOK_URL", ""),
         "discord_role_id": env.get("MIMITA_RELEASE_DISCORD_ROLE_ID", ""),
         "state_db": env.get("MIMITA_RELEASE_STATE_DB", str(ROOT / ".dev" / "release-publish-state.sqlite")),
@@ -83,11 +85,19 @@ def _public_key_from_private(private_pem: bytes) -> bytes:
         serialization.Encoding.PEM, serialization.PublicFormat.SubjectPublicKeyInfo)
 
 
-def _trusted_keys(config: dict) -> tuple[bytes, dict]:
+def _trusted_keys(config: dict, repo: Path) -> tuple[bytes, dict]:
     key_file = Path(str(config.get("signing_key_file") or ""))
     private_pem = key_file.read_bytes()
     public_pem = _public_key_from_private(private_pem)
-    return private_pem, {str(config.get("key_id") or "release"): public_pem}
+    key_id = str(config.get("key_id") or "release")
+    try:
+        keys = json.loads((Path(repo) / "config/distribution/trusted-keys.json").read_text(encoding="utf-8"))["trusted_keys"]
+        reviewed = str(keys[key_id]).encode("utf-8")
+    except (OSError, ValueError, KeyError, TypeError) as error:
+        raise RuntimeError("release signing key is not in the reviewed launcher trust configuration") from error
+    if reviewed.strip() != public_pem.strip():
+        raise RuntimeError("release signing key differs from the reviewed launcher public key")
+    return private_pem, {key_id: public_pem}
 
 
 def _descriptor_path(repo: Path, request_id: str) -> Path:
@@ -162,7 +172,7 @@ def _write_result(descriptor: dict, status: dict) -> None:
 def publish_release_build(
     *, repo: Path, descriptor: dict, build_result: dict, launcher_result: dict,
     config: dict, now: str | None = None, coord_update=None,
-    github_client=None, discord_sender=None,
+    github_client=None, discord_sender=None, windows_signer=None,
 ) -> dict:
     now = now or _utc_now()
     request_id = str(descriptor.get("request_id") or "")
@@ -176,7 +186,7 @@ def publish_release_build(
         launcher_path = Path(str(launcher_result.get("artifact") or ""))
         if not launcher_path.is_file() or sha256_file(launcher_path) != launcher_result.get("sha256"):
             raise RuntimeError("launcher artifact missing or hash differs from build result")
-        private_pem, trusted = _trusted_keys(config)
+        private_pem, trusted = _trusted_keys(config, repo)
         if github_client is None:
             github_client = GitHubReleasesClient(
                 str(config.get("repository") or "jorj1357/mimita-public"),
@@ -199,6 +209,12 @@ def publish_release_build(
             # Fall back to the latest published EXE artifact identity path.
             identity = build_result.get("build_identity") or {}
             executable = Path(str(identity.get("executable") or (Path(repo) / "mimita.exe")))
+        signer = windows_signer or sign_windows_release
+        executable, game_dll, launcher_path = signer(
+            executable=executable, game_dll=game_dll, launcher=launcher_path,
+            output=Path(descriptor["work_dir"]) / "windows-signed",
+            config=config.get("windows_signing") or {},
+        )
         identity = {
             "commit": commit,
             "game_generation": build_result.get("generation") or build_result.get("game_generation"),
@@ -224,7 +240,7 @@ def publish_release_build(
             "release_url": status.get("release_url", ""),
             "discord_delivered_now": status.get("discord_delivered_now", 0),
             "generation": build_result.get("generation"),
-            "launcher_sha256": (launcher_result or {}).get("sha256", ""),
+            "launcher_sha256": sha256_file(launcher_path),
         }
         _write_result(descriptor, result)
         if coord_update:
@@ -299,7 +315,7 @@ def run_after_game_build(
 def recover_interrupted_publications(*, repo: Path, config: dict, now: str | None = None) -> list[dict]:
     store = ReleaseStore(Path(str(config.get("state_db") or (Path(repo) / ".dev" / "release-publish-state.sqlite"))))
     try:
-        private_pem, trusted = _trusted_keys(config)
+        private_pem, trusted = _trusted_keys(config, repo)
         client = GitHubReleasesClient(
             str(config.get("repository") or "jorj1357/mimita-public"),
             str(config.get("github_token") or ""),

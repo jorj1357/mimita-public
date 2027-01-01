@@ -1010,6 +1010,11 @@ BufferEditResult restoreBufferHistory(bool redoAction)
 
 void close()
 {
+    if (gOpen && !gProjectId.empty() && !gScriptId.empty())
+        emit("code_editor.script.document.closed", "closed",
+             {{"project_id", gProjectId}, {"script_id", gScriptId},
+              {"buffer_revision", gBufferRevision},
+              {"dirty", gSource != gBaselineSource}});
     gMouseSelecting = false;
     gMouseWasDown = false;
     gMouseLineSelecting = false;

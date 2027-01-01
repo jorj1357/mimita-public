@@ -662,6 +662,50 @@ void engineTickRender(Engine& engine, float dt, bool& worldPassRan)
         if (player.darkbangTimer > 0.0f && player.darkbangIntensity > 0.001f)
             drawScreenOverlay(engine, glm::vec4(0.0f, 0.0f, 0.0f,
                 player.darkbangIntensity));
+        {
+            const MapObjectiveConfig& localMapConfig =
+                MapConfigRegistry::instance().current();
+            if (const AuthoredActor* pcActor =
+                    ActorParts::findPlayerCharacterActor(localMapConfig);
+                pcActor &&
+                ActorParts::actorHasPrimitiveParts(localMapConfig.attachments,
+                                                    pcActor->id)) {
+                const std::string rigSignature = "primitive/" + pcActor->id +
+                    "/" + std::to_string(MapConfigRegistry::instance().revision());
+                if (player.renderModelKey() != rigSignature ||
+                    !player.modelLoaded || !ActorParts::isPrimitiveRig(player)) {
+                    ActorParts::PrimitiveRigStats rigStats;
+                    const bool built = ActorParts::buildPrimitiveRig(
+                        player, *pcActor, localMapConfig.attachments,
+                        rigSignature, &rigStats);
+                    if (built) player.setAvatarName("primitive_actor");
+                    static std::unordered_set<std::string> loggedLocalBinds;
+                    const std::string key = pcActor->id + ":" + rigSignature;
+                    if (loggedLocalBinds.insert(key).second) {
+                        StructuredLogger::instance().writeEvent(
+                            StructuredCategory::Avatar,
+                            StructuredLevel::Important,
+                            built ? "client.player.primitive.bind"
+                                  : "client.player.primitive.bind_failed",
+                            pcActor->id,
+                            built ? "local player bound to authored primitive-part character"
+                                  : "local player primitive-part character bind rejected",
+                            0,
+                            nlohmann::json{
+                                {"authored_actor_id", pcActor->id},
+                                {"avatar", "primitive_actor"},
+                                {"built", built},
+                                {"parts", rigStats.parts},
+                                {"rejected", rigStats.rejected},
+                                {"error", rigStats.error},
+                                {"names", rigStats.names},
+                                {"model_loaded", player.modelLoaded},
+                                {"source", "client_local_player"}},
+                            __FILE__, __LINE__, __FUNCTION__);
+                    }
+                }
+            }
+        }
         { MIMITA_PERF_SCOPE("Rendering::Actors::LocalPlayer");
           recordCrashBreadcrumb("render-frame", "local player begin");
           Perf::state().renderPerf.actorLocal++;

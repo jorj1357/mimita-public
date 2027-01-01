@@ -1143,8 +1143,10 @@ void updateRenderedReplica(
     EntityInterpolationState& interpolation,
     double renderTick,
     float dt,
-    bool spawnDeathEffects)
+    bool spawnDeathEffects,
+    bool luauPoseOwned)
 {
+    player.remotePresentationReplica = true;
     if (!interpolation.hasTarget)
         return;
 
@@ -2382,13 +2384,17 @@ void updateRenderedReplica(
                 ? std::clamp(animTickDelta, 1u, 6u) : 1u;
             advanceDt = GAMEPLAY_FIXED_DT * static_cast<float>(tickDelta);
         }
-        player.updateProceduralAnimation(
-            advanceDt,
-            player.aimDirection,
-            player.pos,
-            remoteWalking
-        );
-        if (player.isNpcActor && LuauMotionPolicy::proceduralRagdollActive() &&
+        // R-TDM-LUAU-RIG-01: a received full Luau pose owns the
+        // skeleton. The presentation pass below applies its interpolated
+        // pose. Avoid evaluating legacy clips or remote aim in between.
+        if (!luauPoseOwned)
+            player.updateProceduralAnimation(
+                advanceDt,
+                player.aimDirection,
+                player.pos,
+                remoteWalking
+            );
+        if (!luauPoseOwned && player.isNpcActor && LuauMotionPolicy::proceduralRagdollActive() &&
             mimita::game::worldPtr()) {
             glm::vec3 aimForward = player.aimDirection;
             if (glm::length(aimForward) < 1e-4f)
@@ -2419,6 +2425,15 @@ void updateRenderedReplica(
         player.jump.didAirJump = false;
         player.footstepTimer = 0.0f;
     }
+}
+
+// Initial snapshot creation calls the original entry point before a
+// replicated Luau pose is available for this new replica.
+void updateRenderedReplica(Player& player, EntityInterpolationState& interpolation,
+                           double renderTick, float dt, bool spawnDeathEffects)
+{
+    updateRenderedReplica(player, interpolation, renderTick, dt,
+                          spawnDeathEffects, false);
 }
 
 glm::vec3 mpRemoteShooterRenderDelta(const MultiplayerContext& ctx, uint32_t shooterId)
@@ -2606,19 +2621,35 @@ void mpUpdateRemoteEntities(MultiplayerContext& ctx, float dt)
         ctx.lastInterpolationReanchorMagnitudeMs;
     gInterpolationReanchorReason = ctx.lastInterpolationReanchorReason;
 
+    const auto hasLuauPose = [&ctx](uint32_t id) {
+        const auto it = ctx.remoteRagdoll.find(id);
+        if (it == ctx.remoteRagdoll.end() || !it->second.hasData ||
+            !it->second.active || it->second.target.mode != RAGDOLL_NET_LUAU)
+            return false;
+        const RagdollReplicationPose& pose = it->second.target;
+        if (pose.count == 0) return false;
+        const std::uint32_t mask = pose.ownedMask != 0
+            ? pose.ownedMask : ((pose.count >= kRagdollLimbCount)
+                ? 0x3fu : ((1u << pose.count) - 1u));
+        int bits = 0;
+        for (std::uint32_t m = mask; m; m &= (m - 1)) ++bits;
+        return bits >= static_cast<int>(pose.count);
+    };
     for (auto& kv : ctx.remotePlayers)
     {
         auto interpolation = ctx.remotePlayerInterpolation.find(kv.first);
         if (interpolation != ctx.remotePlayerInterpolation.end())
             updateRenderedReplica(kv.second, interpolation->second,
-                                  ctx.interpolationRenderTick, dt, true);
+                                  ctx.interpolationRenderTick, dt, true,
+                                  hasLuauPose(kv.first));
     }
     for (auto& kv : ctx.remoteNpcs)
     {
         auto interpolation = ctx.remoteNpcInterpolation.find(kv.first);
         if (interpolation != ctx.remoteNpcInterpolation.end())
             updateRenderedReplica(kv.second, interpolation->second,
-                                  ctx.interpolationRenderTick, dt, true);
+                                  ctx.interpolationRenderTick, dt, true,
+                                  hasLuauPose(kv.first));
     }
 
     // ── Replicated limb / ragdoll poses for remote players and NPCs ─────
@@ -2654,43 +2685,12 @@ void mpUpdateRemoteEntities(MultiplayerContext& ctx, float dt)
             bool sampled = false;
             if (kv.second.target.mode == RAGDOLL_NET_LUAU)
             {
-                // Server-authored Luau poses are updated at 30 Hz and must
-                // render behind the newest packet. RagdollReplicationState::
-                // sample returns target when the delayed sample time is older
-                // than prevMs, which turns the 100 ms render delay into an
-                // immediate 30 Hz step. Hold/interpolate prev -> target here
-                // for mode 5 only; the shared ragdoll path is unchanged.
+                // R-ENTITY-POSE-08: Luau pose and actor root share the server
+                // tick render clock. Interpolate on stamped server ticks, not
+                // packet arrival intervals; hold the last sample on loss.
                 const RagdollReplicationState& rs = kv.second;
-                if (rs.hasData && rs.active)
-                {
-                    // Two packets only cover one packet interval. Sampling at
-                    // (now - interval) walks smoothly from prev to target over
-                    // the interval and hands off continuously at the next
-                    // packet; a fixed 100 ms delay would always fall before
-                    // prevMs and step at packet arrival. Clamp the interval to
-                    // the 15 Hz packet cadence so a late/batched delivery does
-                    // not compress the whole pose delta into a few ms.
-                    const double rawInterval = rs.targetMs - rs.prevMs;
-                    if (rawInterval <= 0.001)
-                    {
-                        pose = rs.target;
-                    }
-                    else
-                    {
-                        const double interval =
-                            std::clamp(rawInterval, 60.0, 120.0);
-                        const double t = nowRecvMs - interval;
-                        if (t <= rs.prevMs)
-                            pose = rs.prev;
-                        else if (t >= rs.targetMs)
-                            pose = rs.target;
-                        else
-                            pose = interpolateReplicatedPose(
-                                rs.prev, rs.target,
-                                static_cast<float>((t - rs.prevMs) / interval));
-                    }
-                    pose.active = true;
-                    sampled = true;
+                if (rs.hasData && rs.active) {
+                    sampled = rs.sampleAtServerTick(ctx.interpolationRenderTick, pose);
                 }
             }
             else

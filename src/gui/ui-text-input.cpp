@@ -424,6 +424,8 @@ static bool renderTextInput(GLFWwindow* window, const char* id,
     UiInputOwnership::instance().registerRegion(
         std::string("ui.text:") + (id ? id : ""), screenRect, 1, true,
         state.focused);
+    if (id)
+        uiTrackWidget(id, designSpace ? designRect : cs.screenToDesign(screenRect));
 
     clampCursor(state);
 

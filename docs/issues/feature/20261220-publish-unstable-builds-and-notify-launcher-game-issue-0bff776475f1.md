@@ -1424,3 +1424,33 @@ Future push notifications recorded as later milestone in distribution spec; peri
 ### 2026-12-30T19:04:01.774Z — social-integration-plan
 
 Context ctx-bf59c405bbac: User proposes unstable as default, a 15-second cancellable update countdown and one simple installer. Current defaults are stable and ask; auto_safe_menu is opt-in. Recommend explicitly deciding channel default and countdown safety before changing policy. Website currently falls back to ZIP if launcher asset absent. Reuse existing launcher and immutable versions; no running executable replacement.
+
+## Agent suggestion
+
+### 2026-12-31T19:54:05.318Z — updater-plan
+
+Planning proposal from user context codex-updater-plan-20261231-1: opt-in Unstable players should receive verified updates with zero clicks after an authorized push. Preserve the launcher as signing-verification, download and activation owner; keep Dev Loop as publisher tooling. Current spec requires authorized publication and defaults to ask on restart. Consider opt-in automatic publishing on push and auto_safe_menu restart for opted-in users, with deferred activation during play or unsaved edits. Direct game launches need an explicit launcher handoff if supported. Production trust is currently empty. This is a proposal pending design review, not authorization to publish or generate production keys.
+
+## Agent suggestion
+
+### 2027-01-01T00:30:43.975Z — updater-flow
+
+Generation 1780 published with updater-ui-script.generated.h in changed_headers; build attempt game-dll-20270101T002437831903Z-a74725. Postmortem: worker total 229.904 s, compile 159.952 s, object scan 18.224 s; host saturation constrained capacity. Evidence .dev/build-timings/game-dll-20270101T002437831903Z-a74725.json. Suggest reducing resource contention before further builds.
+
+## Attempt
+
+### 2027-01-01T00:31:09.443Z — updater-flow
+
+Source: build (build-request-3b987517604f:requested)
+Hypothesis: Separate launcher executable build with approved production public key R-UPDATE-AUTO-01; published snapshot covers game DLL only
+Result: unknown
+Files: launcher/trusted_keys.generated.h, config/distribution/trusted-keys.json
+Build: build-request-3b987517604f generation=0
+Run: 
+Next: wait for build approval and publish
+
+## Agent suggestion
+
+### 2027-01-01T00:36:02.899Z — updater-flow
+
+Launcher build build-request-3b987517604f succeeded, 100.239 s, SHA256 0b796e7d3af099325a20b7ff5253e6876aa8b6b54dedbe93a42eb9fa02f097eb; artifact contains production key ID. Evidence .dev/launcher-builds/2027-01-01T00-31-16.638Z/. Production key now checked against reviewed public key; 9 production integration, 3 Windows signing and 4 provisioning tests pass. Azure Basic account created and Identity Verifier role assigned with user authorization; identity and certificate profile remain pending.

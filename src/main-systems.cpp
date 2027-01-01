@@ -1055,6 +1055,32 @@ void registerAgentCommands()
                 writeAgentCommandEvent("input.normalized", "agent.input key applied",
                     {{"source", "agent"}, {"action", "key"}, {"key", args[1]},
                      {"down", down}});
+            } else if (args[0] == "text" && args.size() >= 2) {
+                std::string text;
+                for (std::size_t i = 1; i < args.size(); ++i) {
+                    if (i > 1) text.push_back(' ');
+                    text += args[i];
+                }
+                std::string decoded;
+                decoded.reserve(text.size());
+                for (std::size_t i = 0; i < text.size(); ++i) {
+                    if (text[i] == '\\' && i + 1 < text.size()) {
+                        const char esc = text[++i];
+                        if (esc == 'n') { decoded.push_back('\n'); continue; }
+                        if (esc == 't') { decoded.push_back('\t'); continue; }
+                        if (esc == 'r') { decoded.push_back('\r'); continue; }
+                        if (esc == 's') { decoded.push_back(' '); continue; }
+                        if (esc == '\\') { decoded.push_back('\\'); continue; }
+                        decoded.push_back(esc);
+                        continue;
+                    }
+                    decoded.push_back(text[i]);
+                }
+                for (unsigned char c : decoded)
+                    mimita::game::handleGameInputChar(c);
+                writeAgentCommandEvent("input.normalized", "agent.input text applied",
+                    {{"source", "agent"}, {"action", "text"},
+                     {"text", decoded}, {"length", decoded.size()}});
             } else if (args[0] == "action" && args.size() >= 2) {
                 InputCommandSystem::instance().pulseAction(args[1]);
                 writeAgentCommandEvent("input.normalized", "agent.input action applied",

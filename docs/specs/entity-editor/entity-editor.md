@@ -2601,9 +2601,50 @@ registry. Good events: `code_editor.script.document.opened` and
 source hash; `code_editor.external_change.applied` after an external save;
 `luau.script.started` for the same `script_id` and declared context. Bad events:
 editor saves only to a second source, attachment and project documents start
-duplicate VMs, an external edit is ignored, or parent kind changes execution.
+duplicate VMs, an external edit is ignored, parent kind changes execution, or
+attachment documents load into an unrelated runtime project such as
+`updater-ui-runtime`.
+Decision log 2026-12-31 (issue-df8a47013261): append map attachment documents
+only when the polling runtime project equals the project that owns the current
+map (or the server map's project id). Rejected filtering by context alone
+because the updater runtime would still start a duplicate client VM and emit
+duplicate item events; rejected removing the updater runtime because it is the
+shared settings app owner. Falsifiable check: an item with a client Script
+starts exactly one VM under its own project and zero attachment VMs under
+`updater-ui-runtime`, while the settings app still renders.
 The script attachment may retain authored transform properties; whether a
 separate non-spatial script mode is needed remains an open design question.
+
+#### R-MAP-EDITOR-ITEM-01 — Inspectable Model and Tool items
+
+Reusable authored items use the existing `MapAttachment` hierarchy: a `Model`
+child groups an item's Tool and Script children, and a `Tool` child is an
+inspectable descriptor whose `value` carries bounded item configuration. A
+Model may sit under an authored actor/block model (whose parts provide the
+visible gameplay geometry) or contain further authored children. `Model` and
+`Tool` rows and their nested Script children are discoverable, selectable and
+expandable in Object Explorer with their authored type shown. Adding either
+type through the Add Object menu or the shared `editor.request`
+`world.create_child` operation uses the same parent validation, duplicate-id
+check, undo record and save/reopen path as other child objects. Child Scripts
+under a Model or Tool execute through the existing `R-MAP-EDITOR-SCRIPT-01`
+project document and world runtime; no second item runtime or script host is
+created. Good events: `map-editor.object.spawned` with `type=Model|Tool`,
+`map-editor.explorer.selection`, `code_editor.script.document.opened` and
+`code_editor.script.document.persisted` for `attach_<id>`, `luau.script.started`
+for each declared context, and owner gameplay events emitted by those scripts
+(for example `luau.actor.heal`). Bad events: unknown child type accepted,
+missing parent or duplicate id mutating the map, Script child not running,
+one attachment producing two project documents, or a Model/Tool child lost
+after save/reopen.
+
+Decision log 2026-12-31 (contexts `ctx-afe4c0e9fefc`, `ctx-f9d51469739a`): use
+the existing MapAttachment/Script hierarchy and actor model parts rather than
+adding a native item registry. Rejected a new C++ item/object store because it
+would duplicate Explorer identity, save/reopen, scripting and rendering owners.
+Falsifiable check: open an authored Model in Explorer, edit its server and
+client Script documents live, run Play Test and observe the authoritative
+owner event and visible client presentation; save/reopen keeps the hierarchy.
 
 #### R-MAP-EDITOR-FOLDER-01 — Organizational folders and relationships
 Existing `object_groups` own organizational folders. Folders may be empty, contain one object, and nest inside folders via a parent folder reference. Right-click empty Explorer space → Add Object → Utilities → Folder creates a folder. Outliner supports expand/collapse, nesting, drag/drop into folders and back to root, and rejects self/descendant cycles and invalid parenting with `map-editor.folder.parent_rejected`. Organizational folder membership never changes world transforms and stays distinct from physical `MapAttachment` parenting, which continues to preserve world transforms on reparent/unparent. Good events: `map-editor.folder.created`, `map-editor.folder.moved`, `map-editor.object.reparented` only for physical parenting. Bad events: cycle accepted, folder drop changes a spatial object's world transform, or folder membership mutates physical parent references.
@@ -2860,3 +2901,50 @@ for every authored object, including ropes and rods. Use one hierarchy
 operation with kind-specific runtime dispatch. Verify mixed-kind nesting,
 world-transform preservation, endpoint integrity, cycle rejection, undo,
 save/reopen and actual Explorer drag/drop.
+
+### Decision log — 2026-12-31, primitive-part actor UI and attached script editing
+
+Context `issue-e449b56a4e8b` / `ctx-1048a126bcd1`. The bounded operator must
+author a primitive-part actor through the real Map Editor UI rather than only
+terminal commands. Map Editor now exposes root Add Object `Part Actor`
+(`mapeditor_add_object_PartActor`), primitive ActorPart inspector fields
+(shape, size, color, offset, collision toggle) as tracked text inputs, and a
+Script child inspector with Add Script/Open Script. `commitActorFieldInput`
+strips the full `"actorfield:"` prefix and a focused field commits/blurs sibling
+fields; inspector buttons convert screen rects to design coords before
+`uiButton`. `addActorChildForSelected("Script")` accepts an `AuthoredActor`
+parent. Saving an `attach_<id>` buffer syncs the Script attachment `value` so
+save/reopen preserves the source. Good evidence: tracked `Part Actor` click
+emits `map-editor.actor.primitive.spawned`, typed fields emit
+`map-editor.actor.model.field.changed`, invalid values emit
+`map-editor.actor.field.rejected`, Add/Open Script emit
+`map-editor.actor.script.added/opened`, save sync emits
+`map-editor.actor.script.synced`, reopen dump retains parts and source. Bad
+evidence: stale `value` on reopen, silent non-commit, selection loss on button
+click or untracked text inputs. Proof: run `20261231_221119` 35/35 and run
+`20261231_221858` two-client complete (evidence in
+`docs/evidence/primitive-actor/20261231-bounded-operator-primitive-actor-proof.md`).
+
+
+### Decision log — 2027-01-01, playable primitive-part character and authored Tool
+
+Context issue-e449b56a4e8b. An enabled AuthoredActor may set
+player_character=true (Map Editor inspector toggle/ctor_field
+player_character; only one allowed). Play Test skips spawning that actor as an
+NPC duplicate; clients bind the local Player and remote ENTITY_PLAYER
+replicas to the same authored primitive hierarchy via ActorParts::buildPrimitiveRig
+and emit client.player.primitive.bind. Server Luau animation claims the
+player actor id (6-limb rig) and replicates poses to both clients. Authored
+Model/Tool/Script children execute through the existing item/script
+owners; server on_attack callbacks observe accepted AttackRequests because
+server attack counters reset at end of publish, not before the Luau phase.
+Good events: map-editor.actor.field.changed player_character,
+client.player.primitive.bind built true parts 6,
+playable_character.anim.claim/pose, primitive_tool.use wound/heal, tool
+HUD gui.rendered on both clients. Bad events: duplicate playable actor,
+player/remote replica avatar fallback, on_attack silently missing, dry-fire
+without weapon. Proof runs 20270101_003028 (38/38) and 20270101_004053
+(11/11), generation 1780; evidence
+docs/evidence/playable-character/20270101-playable-primitive-character-proof.md.
+Open: collision=false consumption, server per-part collision parity, residual
+avatar hair cosmetic on primitive bind.

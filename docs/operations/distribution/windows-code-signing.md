@@ -24,7 +24,7 @@ Stage 1 dependency.
      the repository or release archive.
 
 3. **Extended Validation (EV) Authenticode certificate.**
-   - Typically provides stronger immediate SmartScreen reputation.
+   - SmartScreen reputation can still take time to develop.
    - Higher cost and hardware/cloud signing requirements.
    - Still a separate decision from manifest signing and release automation.
 
@@ -46,6 +46,29 @@ Stage 1 dependency.
   manifest key must not invalidate Authenticode signatures, and losing an
   Authenticode certificate must not prevent the launcher from verifying an
   already-signed manifest.
+
+## MiMITA Azure Artifact Signing setup
+
+The production release path signs copies of `mimita.exe`, `game.dll`, and
+`MimitaLauncher.exe` before calculating release hashes. Signing or verification
+failure aborts publication. Local builds and mock publishing remain available
+without Azure.
+
+1. In the signing account, complete identity validation and create a Public Trust
+   certificate profile. Identity validation requires the Identity Verifier role.
+2. Assign the publisher identity the Artifact Signing Certificate Profile Signer
+   role at the certificate profile scope. Use a dedicated identity for automation.
+3. Install Microsoft's Artifact Signing Client Tools on the publisher host.
+   Configure `MIMITA_WINDOWS_SIGNTOOL`, `MIMITA_ARTIFACT_SIGNING_DLIB`, and
+   `MIMITA_ARTIFACT_SIGNING_METADATA` with absolute paths. Authenticate the
+   publisher through a supported Azure credential. Keep credentials outside Git.
+4. Set the metadata file's `Endpoint` to the account URI shown in Azure and set
+   `CodeSigningAccountName` and `CertificateProfileName` to the actual names.
+   The timestamp service is used so signatures remain verifiable after expiry.
+
+See [Microsoft signing integration](https://learn.microsoft.com/en-us/azure/artifact-signing/how-to-signing-integrations)
+and [role assignments](https://learn.microsoft.com/en-us/azure/artifact-signing/tutorial-assign-roles).
+SmartScreen reputation still develops over time and warnings can remain.
 
 ## Verification checklist
 

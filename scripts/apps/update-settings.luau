@@ -101,9 +101,15 @@ mimita.on_tick(function()
 
   local next_channel = snap.channel == "unstable" and "stable" or "unstable"
   local channel_btn = mimita.gui.button({ id = "channelButton", x = 24, y = 184, w = 260, h = 38,
-    text = "Switch to " .. channel_label(next_channel) .. " channel" })
+    text = next_channel == "unstable" and "Unstable (auto restart)" or "Switch to Stable" })
   if channel_btn and channel_btn.clicked then
-    mimita.update.set_preferences({ channel = next_channel })
+    if next_channel == "unstable" then
+      -- R-UPDATE-AUTO-01: selecting Unstable opts into safe automatic restart.
+      mimita.update.set_preferences({ channel = next_channel, auto_download = true,
+        restart_behavior = "auto_safe_menu" })
+    else
+      mimita.update.set_preferences({ channel = next_channel })
+    end
   end
 
   local auto_btn = mimita.gui.button({ id = "autoDownloadButton", x = 300, y = 184, w = 296, h = 38,

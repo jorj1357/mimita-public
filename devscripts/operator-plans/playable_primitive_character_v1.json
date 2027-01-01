@@ -1,0 +1,399 @@
+{
+  "schema_version": 1,
+  "id": "playable_primitive_character_v1",
+  "description": "Author a playable primitive-part character (Player Character toggle), inspect Parts and Scripts in Explorer, edit Luau animation, attach an authored Primitive Pulse Tool with server/client scripts, save/reopen and use it in Play Test.",
+  "project_id": "game_authoring_playable_character_v1",
+  "steps": [
+    {
+      "id": "create_project",
+      "command": "creator_template game_authoring_playable_character_v1 gizmo-playground",
+      "timeout_seconds": 30,
+      "expect": {
+        "state_changed": [
+          "map-editor.create.applied"
+        ]
+      },
+      "visible": true,
+      "screenshot_name": "project_created"
+    },
+    {
+      "id": "spawn_character",
+      "command": "mapeditor actor_primitive_spawn player_character",
+      "timeout_seconds": 15,
+      "expect": {
+        "state_changed": [
+          "map-editor.actor.primitive.spawned"
+        ]
+      },
+      "visible": true,
+      "screenshot_name": "character_spawned"
+    },
+    {
+      "id": "dump_character_start",
+      "command": "mapeditor actor_dump",
+      "timeout_seconds": 12,
+      "expect": {
+        "state_changed": [
+          "map-editor.actor.model.dump"
+        ]
+      },
+      "visible": true,
+      "screenshot_name": "character_hierarchy_start"
+    },
+    {
+      "id": "select_torso",
+      "command": "mapeditor actor_select torso",
+      "timeout_seconds": 10,
+      "visible": true,
+      "screenshot_name": "torso_selected"
+    },
+    {
+      "id": "focus_size_x",
+      "command": "agent.gui_button actorfield_child:size_x click",
+      "timeout_seconds": 10,
+      "expect": {
+        "consumed": [
+          "map-editor.actor.field.focused"
+        ]
+      },
+      "visible": true,
+      "screenshot_name": "size_x_focused"
+    },
+    {
+      "id": "type_size_x",
+      "command": "agent.input text 0.52",
+      "timeout_seconds": 8
+    },
+    {
+      "id": "focus_color_r_commits_size",
+      "command": "agent.gui_button actorfield_child:color_r click",
+      "timeout_seconds": 10,
+      "expect": {
+        "consumed": [
+          "map-editor.actor.model.field.changed"
+        ]
+      },
+      "visible": true,
+      "screenshot_name": "size_x_committed"
+    },
+    {
+      "id": "type_color_r",
+      "command": "agent.input text 0.22",
+      "timeout_seconds": 8
+    },
+    {
+      "id": "focus_color_g_commits_color",
+      "command": "agent.gui_button actorfield_child:color_g click",
+      "timeout_seconds": 10,
+      "expect": {
+        "consumed": [
+          "map-editor.actor.model.field.changed"
+        ]
+      },
+      "visible": true,
+      "screenshot_name": "color_r_committed"
+    },
+    {
+      "id": "close_field_by_select_actor",
+      "command": "mapeditor actor_select actor",
+      "timeout_seconds": 10,
+      "visible": true,
+      "screenshot_name": "character_root_selected"
+    },
+    {
+      "id": "place_character_at_spawn",
+      "command": "mapeditor set_position 0 -12 2.13",
+      "timeout_seconds": 10,
+      "visible": true,
+      "screenshot_name": "character_placed"
+    },
+    {
+      "id": "toggle_player_character",
+      "command": "agent.gui_button mapeditor_actor_player_character_toggle click",
+      "timeout_seconds": 10,
+      "expect": {
+        "consumed": [
+          "map-editor.actor.field.changed"
+        ]
+      },
+      "visible": true,
+      "screenshot_name": "player_character_on"
+    },
+    {
+      "id": "create_anim_script",
+      "command": "editor {\"request_id\":\"playable-create-anim-script\",\"op\":\"world.create_child\",\"capabilities\":[\"editor.world\"],\"project_id\":\"game_authoring_playable_character_v1\",\"parent_kind\":\"authored_actor\",\"parent_id\":\"player_character\",\"type\":\"Script\",\"id\":\"anim_script\",\"position\":[0,0,0],\"value\":\"-- @bind world\\n-- @capabilities log.info\\nmimita.log.info(\\\"placeholder\\\")\\n\"}",
+      "timeout_seconds": 15,
+      "expect": {
+        "consumed": [
+          "editor.request.completed"
+        ]
+      }
+    },
+    {
+      "id": "select_anim_script_for_open",
+      "command": "mapeditor actor_select anim_script",
+      "timeout_seconds": 10,
+      "visible": true,
+      "screenshot_name": "anim_script_selected"
+    },
+    {
+      "id": "open_anim_script",
+      "command": "agent.gui_button mapeditor_actor_script_open click",
+      "timeout_seconds": 15,
+      "expect": {
+        "consumed": [
+          "map-editor.actor.script.opened"
+        ]
+      },
+      "visible": true,
+      "screenshot_name": "anim_script_open"
+    },
+    {
+      "id": "replace_anim_buffer",
+      "command": "editor {\"request_id\":\"playable-anim-replace\",\"op\":\"buffer.replace\",\"capabilities\":[\"editor.buffer\"],\"expected_revision\":\"\",\"text\":\"-- @bind world\\n-- @context server\\n-- @capabilities actor.get_state, animation.claim, animation.rig_info, animation.set_pose, log.event, on_tick, world.find_actors\\n-- R-MAP-EDITOR-AUTHORED-ACTOR-01 playable primitive character animation.\\nlocal ticks = 0\\nlocal claimed = {}\\nmimita.on_tick(function()\\n  ticks = ticks + 1\\n  local players = mimita.world.find_actors({ kind = \\\"player\\\" })\\n  for _, id in ipairs(players) do\\n    if not claimed[id] then\\n      local rig = mimita.animation.rig_info(id)\\n      if rig then\\n        local rev = mimita.animation.claim(id, { neutral = {} })\\n        if rev > 0 then\\n          claimed[id] = rev\\n          mimita.log.event(\\\"playable_character.anim.claim\\\", { player = id, rev = rev, node_count = #rig.nodes, nodes = table.concat(rig.nodes, \\\",\\\"), tick = ticks })\\n        end\\n      end\\n    end\\n    if claimed[id] then\\n      local t = ticks / 60.0\\n      local swing = math.sin(t * 6.0)\\n      mimita.animation.set_pose(id, { parts = {\\n        head = { rotation = { 4.0 * swing, 12.0 * swing, 0.0 } },\\n        torso = { rotation = { 3.0 * swing, 0.0, 4.0 * swing } },\\n        leftArm = { rotation = { 35.0 * swing, 0.0, 0.0 } },\\n        rightArm = { rotation = { -35.0 * swing, 0.0, 0.0 } },\\n        leftLeg = { rotation = { 22.0 * swing, 0.0, 0.0 } },\\n        rightLeg = { rotation = { -22.0 * swing, 0.0, 0.0 } },\\n      } })\\n      if ticks % 30 == 0 then\\n        local st = mimita.actor.get_state(id)\\n        mimita.log.event(\\\"playable_character.anim.pose\\\", { player = id, tick = ticks, swing = swing, part_count = 6, x = st and st.x or -999, y = st and st.y or -999, z = st and st.z or -999 })\\n      end\\n    end\\n  end\\nend)\\n\"}",
+      "timeout_seconds": 20,
+      "expect": {
+        "consumed": [
+          "code_editor.buffer.agent_applied"
+        ]
+      },
+      "visible": true,
+      "screenshot_name": "anim_edited"
+    },
+    {
+      "id": "save_anim_buffer",
+      "command": "editor {\"request_id\":\"playable-anim-save\",\"op\":\"buffer.save\",\"capabilities\":[\"editor.buffer\"]}",
+      "timeout_seconds": 20,
+      "expect": {
+        "consumed": [
+          "editor.request.completed"
+        ],
+        "state_changed": [
+          "code_editor.script.document.persisted",
+          "map-editor.actor.script.synced"
+        ]
+      },
+      "visible": true,
+      "screenshot_name": "anim_saved"
+    },
+    {
+      "id": "close_anim_editor",
+      "command": "agent.gui_button code-editor.close click",
+      "timeout_seconds": 12,
+      "expect": {
+        "consumed": [
+          "code_editor.script.document.closed"
+        ]
+      },
+      "visible": true,
+      "screenshot_name": "anim_editor_closed"
+    },
+    {
+      "id": "create_tool_model",
+      "command": "editor {\"request_id\":\"playable-create-tool-model\",\"op\":\"world.create_child\",\"capabilities\":[\"editor.world\"],\"project_id\":\"game_authoring_playable_character_v1\",\"parent_kind\":\"authored_actor\",\"parent_id\":\"player_character\",\"type\":\"Model\",\"id\":\"character_tool_model\",\"position\":[0,0,0],\"value\":\"{\\\"kind\\\": \\\"primitive_pulse_model\\\", \\\"label\\\": \\\"Primitive Pulse Tool\\\"}\"}",
+      "timeout_seconds": 15,
+      "expect": {
+        "consumed": [
+          "editor.request.completed"
+        ]
+      }
+    },
+    {
+      "id": "create_tool_descriptor",
+      "command": "editor {\"request_id\":\"playable-create-tool\",\"op\":\"world.create_child\",\"capabilities\":[\"editor.world\"],\"project_id\":\"game_authoring_playable_character_v1\",\"parent_kind\":\"attachment\",\"parent_id\":\"character_tool_model\",\"type\":\"Tool\",\"id\":\"character_tool\",\"position\":[0,0,0],\"value\":\"{\\\"tool_id\\\": \\\"primitive_pulse\\\", \\\"kind\\\": \\\"utility\\\", \\\"heal_amount\\\": 25, \\\"wound_pulse\\\": 40, \\\"description\\\": \\\"Primitive character pulse tool\\\"}\"}",
+      "timeout_seconds": 15,
+      "expect": {
+        "consumed": [
+          "editor.request.completed"
+        ]
+      }
+    },
+    {
+      "id": "create_tool_server_script",
+      "command": "editor {\"request_id\":\"playable-create-tool-server\",\"op\":\"world.create_child\",\"capabilities\":[\"editor.world\"],\"project_id\":\"game_authoring_playable_character_v1\",\"parent_kind\":\"attachment\",\"parent_id\":\"character_tool_model\",\"type\":\"Script\",\"id\":\"tool_script_server\",\"position\":[0,0,0],\"value\":\"-- @bind world\\n-- @context server\\n-- @capabilities actor.apply_damage, actor.get_state, actor.heal, log.event, on_attack\\n-- R-MAP-EDITOR-ITEM-01 authored Primitive Pulse tool server behavior.\\nlocal TOOL_ID = \\\"primitive_pulse\\\"\\nlocal WOUND_AMOUNT = 40\\nlocal HEAL_AMOUNT = 25\\nlocal sequence = 0\\nmimita.on_attack(function(player_id)\\n  local st = mimita.actor.get_state(player_id)\\n  if not st or not st.alive then return end\\n  sequence = sequence + 1\\n  local before = st.health\\n  if before >= st.max_health then\\n    local ok, after = mimita.actor.apply_damage(player_id, WOUND_AMOUNT, 0, 0, 0)\\n    mimita.log.event(\\\"primitive_tool.use\\\", { player = player_id, tool = TOOL_ID, sequence = sequence, effect = \\\"wound\\\", amount = WOUND_AMOUNT, health_before = before, health_after = after or -1 })\\n  else\\n    local ok, after = mimita.actor.heal(player_id, HEAL_AMOUNT)\\n    mimita.log.event(\\\"primitive_tool.use\\\", { player = player_id, tool = TOOL_ID, sequence = sequence, effect = \\\"heal\\\", amount = HEAL_AMOUNT, health_before = before, health_after = after or -1 })\\n  end\\nend)\\n\"}",
+      "timeout_seconds": 15,
+      "expect": {
+        "consumed": [
+          "editor.request.completed"
+        ]
+      }
+    },
+    {
+      "id": "create_tool_client_script",
+      "command": "editor {\"request_id\":\"playable-create-tool-client\",\"op\":\"world.create_child\",\"capabilities\":[\"editor.world\"],\"project_id\":\"game_authoring_playable_character_v1\",\"parent_kind\":\"attachment\",\"parent_id\":\"character_tool_model\",\"type\":\"Script\",\"id\":\"tool_script_client\",\"position\":[0,0,0],\"value\":\"-- @bind world\\n-- @context client\\n-- @capabilities app.register, gui.begin, gui.label, gui.panel, log.event, on_tick\\n-- R-MAP-EDITOR-ITEM-01 authored Primitive Pulse tool client HUD.\\nlocal APP = \\\"primitive-pulse-tool\\\"\\nlocal TITLE = \\\"Primitive Pulse Tool - READY\\\"\\nlocal SUBTITLE = \\\"Playable Character Tool: Primitive Pulse\\\"\\nlocal ticks = 0\\nlocal announced = false\\nmimita.app.register({ id = APP, title = \\\"Primitive Pulse Tool\\\", width = 360, height = 92, nav = false })\\nmimita.on_tick(function()\\n  ticks = ticks + 1\\n  mimita.gui.begin({ app = APP })\\n  mimita.gui.panel({ id = \\\"primitive_tool_panel\\\", x = 24, y = 196, w = 360, h = 78, color = { r = 0.10, g = 0.08, b = 0.16, a = 0.88 }, draggable = false, resizable = false })\\n  mimita.gui.label({ id = \\\"primitive_tool_title\\\", text = TITLE, x = 38, y = 208, w = 330, h = 24, font_size = 0.28, text_color = { r = 0.72, g = 0.86, b = 1.0, a = 1.0 } })\\n  mimita.gui.label({ id = \\\"primitive_tool_subtitle\\\", text = SUBTITLE, x = 38, y = 238, w = 330, h = 22, font_size = 0.22, text_color = { r = 0.86, g = 0.82, b = 0.98, a = 1.0 } })\\n  if not announced or ticks % 300 == 0 then\\n    announced = true\\n    mimita.log.event(\\\"primitive_tool.client_ui\\\", { tick = ticks, title = TITLE, subtitle = SUBTITLE, app = APP })\\n  end\\nend)\\n\"}",
+      "timeout_seconds": 15,
+      "expect": {
+        "consumed": [
+          "editor.request.completed"
+        ]
+      }
+    },
+    {
+      "id": "select_anim_script_explorer",
+      "command": "mapeditor actor_select anim_script",
+      "timeout_seconds": 10,
+      "visible": true,
+      "screenshot_name": "explorer_anim_script"
+    },
+    {
+      "id": "dump_character_scripts",
+      "command": "mapeditor actor_dump",
+      "timeout_seconds": 12,
+      "expect": {
+        "state_changed": [
+          "map-editor.actor.model.dump"
+        ]
+      },
+      "visible": true,
+      "screenshot_name": "explorer_character_scripts"
+    },
+    {
+      "id": "select_tool_script_explorer",
+      "command": "mapeditor actor_select tool_script_server",
+      "timeout_seconds": 10,
+      "visible": true,
+      "screenshot_name": "explorer_tool_script"
+    },
+    {
+      "id": "save_project",
+      "command": "editor {\"request_id\":\"playable-project-save\",\"op\":\"project.save\",\"capabilities\":[\"editor.project\"],\"title\":\"Playable Primitive Character Proof\"}",
+      "timeout_seconds": 20,
+      "expect": {
+        "consumed": [
+          "editor.request.completed"
+        ],
+        "state_changed": [
+          "editor.project.saved"
+        ]
+      },
+      "visible": true,
+      "screenshot_name": "project_saved"
+    },
+    {
+      "id": "reopen_project",
+      "command": "editor {\"request_id\":\"playable-project-reopen\",\"op\":\"project.reopen\",\"capabilities\":[\"editor.project\"],\"project_id\":\"game_authoring_playable_character_v1\"}",
+      "timeout_seconds": 30,
+      "expect": {
+        "consumed": [
+          "editor.request.completed"
+        ],
+        "state_changed": [
+          "world-project.opened"
+        ]
+      },
+      "visible": true,
+      "screenshot_name": "project_reopened"
+    },
+    {
+      "id": "dump_reopened_character",
+      "command": "mapeditor actor_dump",
+      "timeout_seconds": 15,
+      "expect": {
+        "state_changed": [
+          "map-editor.actor.model.dump"
+        ]
+      },
+      "visible": true,
+      "screenshot_name": "reopened_character_dump"
+    },
+    {
+      "id": "inspect_model_after_reopen",
+      "command": "editor {\"request_id\":\"playable-inspect-model\",\"op\":\"world.inspect\",\"capabilities\":[\"editor.world\"],\"id\":\"character_tool_model\"}",
+      "timeout_seconds": 12,
+      "expect": {
+        "consumed": [
+          "editor.request.completed"
+        ]
+      }
+    },
+    {
+      "id": "inspect_tool_after_reopen",
+      "command": "editor {\"request_id\":\"playable-inspect-tool\",\"op\":\"world.inspect\",\"capabilities\":[\"editor.world\"],\"id\":\"character_tool\"}",
+      "timeout_seconds": 12,
+      "expect": {
+        "consumed": [
+          "editor.request.completed"
+        ]
+      }
+    },
+    {
+      "id": "select_character_reopened",
+      "command": "mapeditor actor_select player_character",
+      "timeout_seconds": 10,
+      "visible": true,
+      "screenshot_name": "reopened_character_explorer"
+    },
+    {
+      "id": "start_playtest_ui",
+      "command": "agent.gui_button mapeditor_playtest_button click",
+      "timeout_seconds": 30,
+      "expect": {
+        "consumed": [
+          "map-editor.playtest.started"
+        ],
+        "state_changed": [
+          "map-editor.playtest.started"
+        ]
+      },
+      "visible": true,
+      "screenshot_name": "playtest_character_started",
+      "record_frames": 4,
+      "record_interval_seconds": 0.35
+    },
+    {
+      "id": "observe_character_pose",
+      "command": "agent.input look 0 0",
+      "timeout_seconds": 10,
+      "visible": true,
+      "screenshot_name": "playtest_character",
+      "record_frames": 8,
+      "record_interval_seconds": 0.3
+    },
+    {
+      "id": "equip_character_weapon",
+      "command": "equipslot 1",
+      "timeout_seconds": 10,
+      "visible": true,
+      "screenshot_name": "character_equipped"
+    },
+    {
+      "id": "use_tool_wound",
+      "command": "agent.shoot",
+      "timeout_seconds": 12,
+      "visible": true,
+      "screenshot_name": "tool_after_wound",
+      "record_frames": 4,
+      "record_interval_seconds": 0.25
+    },
+    {
+      "id": "use_tool_heal",
+      "command": "agent.shoot",
+      "timeout_seconds": 12,
+      "visible": true,
+      "screenshot_name": "tool_after_heal",
+      "record_frames": 4,
+      "record_interval_seconds": 0.25
+    },
+    {
+      "id": "move_character",
+      "command": "agent.move 1 0 45",
+      "timeout_seconds": 25,
+      "visible": true,
+      "screenshot_name": "character_moved",
+      "record_frames": 6,
+      "record_interval_seconds": 0.3
+    },
+    {
+      "id": "return_to_editor",
+      "command": "mapeditor return",
+      "timeout_seconds": 20,
+      "expect": {
+        "state_changed": [
+          "map-editor.returned"
+        ]
+      },
+      "visible": true,
+      "screenshot_name": "returned_editor"
+    }
+  ]
+}

@@ -411,7 +411,8 @@ json authoredActorJson(const AuthoredActor& actor)
                 {"behavior_profile", actor.behaviorProfile},
                 {"avatar", actor.avatar},
                 {"position", vec3Json(actor.position)}, {"yaw", actor.yaw},
-                {"enabled", actor.enabled}};
+                {"enabled", actor.enabled},
+                {"player_character", actor.playerCharacter}};
 }
 
 json folderJson(const MapObjectGroup& group)

@@ -137,6 +137,11 @@ bool invokeFromConsole(const std::string& capabilityName,
 // game is in the menu; persistent edits use the C01/C04 operation pipeline.
 void editorTick(float dt);
 void updaterUiTick(float dt);
+void settingsUiTick(float dt);
+void openSettingsUi();
+void closeSettingsUi();
+bool settingsUiOpen();
+bool settingsUiReady();
 bool launchVideoEditorProject(const std::string& projectId,
                               const std::string& title,
                               std::string& error);

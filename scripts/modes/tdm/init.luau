@@ -1,5 +1,5 @@
 -- @bind world
--- @capabilities actor.get_state, animation.claim, animation.rig_info, animation.set_pose, game.assign_team, game.commit_match, game.finish_map_vote, game.map_vote_state, game.match_state, game.mode, game.on_round_phase, game.request_map, game.round, game.start_map_vote, log.error, log.info, log.warn, motion.clear_policy, npc.set_combat, npc.set_loadout, npc.set_move_input, player.unequip_weapon, player.weapon_state, reward.on_kill, tool.configure, tool.equip, tool.state, weapon.define, world.find_actors
+-- @capabilities actor.get_state, animation.claim, animation.rig_info, animation.set_pose, game.assign_team, game.commit_match, game.finish_map_vote, game.map_vote_state, game.match_state, game.mode, game.on_round_phase, game.request_map, game.round, game.start_map_vote, log.error, log.info, log.warn, motion.clear_policy, npc.request_goal, npc.set_combat, npc.set_loadout, npc.set_move_input, player.unequip_weapon, player.weapon_state, reward.on_kill, tool.configure, tool.equip, tool.state, weapon.define, world.find_actors, world.get_time
 -- Luau-authored Team Deathmatch control slice (issue-734b62c71cd1).
 -- TDM selects the source movement preset in mode.json. This script owns
 -- NPC target/move decisions and rig poses. Native code supplies the shared
@@ -26,8 +26,24 @@ local CONFIG = {
     jump_period_ticks = 180,
     strafe_turn_ticks = 90,
     limb_amplitude_deg = 12.0,
-    -- Editable TDM map voting candidates. Only maps with authored
-    -- config/maps/<id>.json and assets/maps/<id>.glb can live-swap.
+    -- Optional partial-ownership probe: e.g. {"leftArm","rightArm"} keeps
+    -- legacy locomotion on unowned nodes. nil means full Luau ownership.
+    claim_parts = nil,
+    -- R-TDM-LUAU-NPC-01: spread targets and approach sectors, use native
+    -- navigation for paths, keep close-range orbit spacing and bounded detours.
+    target_load_penalty_m = 7.0,
+    approach_ring_m = 4.6,
+    goal_refresh_ticks = 24,
+    goal_duration_seconds = 0.8,
+    spacing_distance_m = 3.2,
+    spacing_strength = 1.0,
+    spacing_goal_push_m = 2.2,
+    move_progress_min_m = 0.12,
+    stuck_windows = 8,
+    detour_angle_radians = 1.5707963,
+    orbit_input_seconds = 0.2,
+    -- Editable TDM map voting candidates: registered map ids, or an
+    -- authored project map written as "project:<project-id>".
     maps = {"dust2cyberiav4", "mimita-verticaltdm", "funworld3"},
     match = {
         goal_value = 30,
@@ -365,9 +381,12 @@ local function livingActors()
     return living, states
 end
 
-local function nearestHostile(actor, living, states)
+local npcTargetLoad = {}
+local npcPolicy = {}
+
+local function chooseHostile(actor, living, states, load, previousTarget)
     local bestId = nil
-    local bestDistance = math.huge
+    local bestScore = math.huge
     local team = actor.team
     if team == nil or team < 0 then return nil end
     for i = 1, #living do
@@ -377,9 +396,13 @@ local function nearestHostile(actor, living, states)
             other.team ~= team then
             local dx = other.x - actor.x
             local dy = other.y - actor.y
-            local d = dx * dx + dy * dy
-            if d < bestDistance then
-                bestDistance = d
+            local distance = math.sqrt(dx * dx + dy * dy)
+            local score = distance + (load[id] or 0) * CONFIG.target_load_penalty_m
+            if id == previousTarget then score = score - 1.0 end
+            if score < bestScore - 0.0001 or
+                (math.abs(score - bestScore) <= 0.0001 and
+                 (bestId == nil or id < bestId)) then
+                bestScore = score
                 bestId = id
             end
         end
@@ -387,49 +410,166 @@ local function nearestHostile(actor, living, states)
     return bestId
 end
 
+local function spacingVector(actor, living, states)
+    local sx, sy = 0.0, 0.0
+    for i = 1, #living do
+        local id = living[i]
+        if id ~= actor.id then
+            local other = states[id]
+            if other and other.team == actor.team then
+                local dx = actor.x - other.x
+                local dy = actor.y - other.y
+                local d = math.sqrt(dx * dx + dy * dy)
+                if d > 0.001 and d < CONFIG.spacing_distance_m then
+                    local w = (1.0 - d / CONFIG.spacing_distance_m) *
+                        CONFIG.spacing_strength
+                    sx = sx + (dx / d) * w
+                    sy = sy + (dy / d) * w
+                end
+            end
+        end
+    end
+    return sx, sy
+end
+
+local function npcPolicyFor(id)
+    local policy = npcPolicy[id]
+    if not policy then
+        policy = {
+            slot = id % 5,
+            stuckWindows = 0,
+            detourOffset = 0.0,
+            nextGoalTick = 0,
+            mode = "",
+            lastX = nil,
+            lastY = nil,
+        }
+        npcPolicy[id] = policy
+    end
+    return policy
+end
+
 local npcLoadoutGenerations = {}
 local function updateNpcDecisions(living, states)
+    local npcs = {}
     for i = 1, #living do
         local id = living[i]
         local actor = states[id]
         if actor and actor.kind == "npc" then
-            local generation = tonumber(actor.spawn_generation) or 0
-            if npcLoadoutGenerations[id] ~= generation then
-                local ok = mimita.npc.set_loadout(
-                    id,
-                    { "revolver", "shotgun", "rocket_launcher" },
-                    "revolver")
-                npcLoadoutGenerations[id] = ok and generation or nil
+            npcs[#npcs + 1] = id
+        end
+    end
+    table.sort(npcs)
+    for k = 1, #npcs do npcTargetLoad[npcs[k]] = nil end
+    -- Choose targets across the roster first so load balancing is stable.
+    for n = 1, #npcs do
+        local id = npcs[n]
+        local actor = states[id]
+        npcPolicyFor(id)
+        local current = targets[id]
+        local currentState = current and states[current] or nil
+        if currentState and (currentState.team == actor.team or
+            not currentState.alive) then
+            current = nil
+        end
+        local targetId = chooseHostile(actor, living, states, npcTargetLoad,
+            current)
+        targets[id] = targetId
+        if targetId then
+            npcTargetLoad[targetId] = (npcTargetLoad[targetId] or 0) + 1
+        end
+    end
+    local present = {}
+    for n = 1, #npcs do
+        local id = npcs[n]
+        present[id] = true
+        local actor = states[id]
+        local policy = npcPolicyFor(id)
+        local generation = tonumber(actor.spawn_generation) or 0
+        if npcLoadoutGenerations[id] ~= generation then
+            local ok = mimita.npc.set_loadout(
+                id,
+                { "revolver", "shotgun", "rocket_launcher" },
+                "revolver")
+            npcLoadoutGenerations[id] = ok and generation or nil
+        end
+        local targetId = targets[id]
+        local target = targetId and states[targetId] or nil
+        if target then
+            local dx = target.x - actor.x
+            local dy = target.y - actor.y
+            local distance = math.sqrt(dx * dx + dy * dy)
+            if distance < 0.001 then distance = 0.001 end
+            local ux = dx / distance
+            local uy = dy / distance
+            if policy.lastX == nil then
+                policy.lastX, policy.lastY = actor.x, actor.y
             end
-            local targetId = targets[id]
-            local target = targetId and states[targetId] or nil
-            if not target or target.team == actor.team then
-                targetId = nearestHostile(actor, living, states)
-                targets[id] = targetId
-                target = targetId and states[targetId] or nil
-            end
-            if target then
-                local dx = target.x - actor.x
-                local dy = target.y - actor.y
-                local distance = math.sqrt(dx * dx + dy * dy)
-                if distance < 0.001 then distance = 0.001 end
-                local ux = dx / distance
-                local uy = dy / distance
-                local moveX, moveY = ux, uy
-                if distance <= CONFIG.engage_distance_m then
-                    -- Orbit the target and step away when bodies overlap.
-                    local sign = ((tick + id) % (CONFIG.strafe_turn_ticks * 2) < CONFIG.strafe_turn_ticks) and 1.0 or -1.0
-                    moveX = -uy * sign
-                    moveY = ux * sign
-                    if distance < CONFIG.separate_distance_m then
-                        moveX = moveX - ux * 0.8
-                        moveY = moveY - uy * 0.8
-                    end
-                    local len = math.sqrt(moveX * moveX + moveY * moveY)
-                    if len > 0.001 then
-                        moveX = moveX / len
-                        moveY = moveY / len
-                    end
+            local moved = math.sqrt(
+                (actor.x - policy.lastX) ^ 2 + (actor.y - policy.lastY) ^ 2)
+            policy.lastX, policy.lastY = actor.x, actor.y
+            if distance > CONFIG.engage_distance_m then
+                if moved < CONFIG.move_progress_min_m then
+                    policy.stuckWindows = (policy.stuckWindows or 0) + 1
+                else
+                    policy.stuckWindows = 0
+                end
+                if (policy.stuckWindows or 0) >= CONFIG.stuck_windows then
+                    policy.stuckWindows = 0
+                    policy.detourOffset = (policy.detourOffset or 0.0) +
+                        CONFIG.detour_angle_radians
+                    policy.nextGoalTick = 0
+                    mimita.log.info("TDM NPC detour actor=" .. tostring(id) ..
+                        " target=" .. tostring(targetId) ..
+                        " offset=" .. tostring(policy.detourOffset))
+                end
+                if policy.mode ~= "goal" then
+                    policy.mode = "goal"
+                    policy.nextGoalTick = 0
+                end
+                if tick >= (policy.nextGoalTick or 0) then
+                    -- Luau owns the destination sector; native navigation
+                    -- computes the path and executes shared movement.
+                    local angle = (policy.slot / 5.0) * 6.283185307179586 +
+                        (actor.team or 0) * 0.7 + (policy.detourOffset or 0.0)
+                    local gx = target.x + math.cos(angle) * CONFIG.approach_ring_m
+                    local gy = target.y + math.sin(angle) * CONFIG.approach_ring_m
+                    local sepX, sepY = spacingVector(actor, living, states)
+                    gx = gx + sepX * CONFIG.spacing_goal_push_m
+                    gy = gy + sepY * CONFIG.spacing_goal_push_m
+                    mimita.npc.request_goal(id, {
+                        kind = "reach",
+                        x = gx,
+                        y = gy,
+                        z = target.z,
+                        tolerance = 0.75,
+                        duration_seconds = CONFIG.goal_duration_seconds,
+                        label = "tdm_approach",
+                    })
+                    policy.nextGoalTick = tick + CONFIG.goal_refresh_ticks
+                end
+            else
+                -- Close range: Luau owns the orbit input. The previous bounded
+                -- script input expires before the next far-range goal drives.
+                if policy.mode ~= "orbit" then
+                    policy.mode = "orbit"
+                    policy.nextGoalTick = 0
+                end
+                policy.stuckWindows = 0
+                local sign = ((policy.slot + math.floor(tick / CONFIG.strafe_turn_ticks)) % 2 == 0) and 1.0 or -1.0
+                local moveX = -uy * sign
+                local moveY = ux * sign
+                if distance < CONFIG.separate_distance_m then
+                    moveX = moveX - ux * 0.8
+                    moveY = moveY - uy * 0.8
+                end
+                local sepX, sepY = spacingVector(actor, living, states)
+                moveX = moveX + sepX
+                moveY = moveY + sepY
+                local len = math.sqrt(moveX * moveX + moveY * moveY)
+                if len > 0.001 then
+                    moveX = moveX / len
+                    moveY = moveY / len
                 end
                 local jump = ((tick + id * 17) % (CONFIG.jump_period_ticks + (id % 41) * 5)) == 0
                 mimita.npc.set_move_input(id, {
@@ -438,30 +578,37 @@ local function updateNpcDecisions(living, states)
                     jump = jump,
                     look_pitch_deg = -4.0,
                     look_yaw_deg = 0.0,
-                    duration_seconds = CONFIG.input_seconds,
-                })
-                mimita.npc.set_combat(id, {
-                    target_id = targetId,
-                    fire = distance <= CONFIG.fire_distance_m,
-                    duration_seconds = CONFIG.input_seconds,
-                })
-            else
-                mimita.npc.set_combat(id, {
-                    target_id = 0,
-                    fire = false,
-                    duration_seconds = CONFIG.input_seconds,
+                    duration_seconds = CONFIG.orbit_input_seconds,
                 })
             end
+            mimita.npc.set_combat(id, {
+                target_id = targetId,
+                fire = distance <= CONFIG.fire_distance_m,
+                duration_seconds = CONFIG.input_seconds,
+            })
+        else
+            policy.mode = ""
+            policy.stuckWindows = 0
+            policy.nextGoalTick = 0
+            policy.lastX, policy.lastY = actor.x, actor.y
+            mimita.npc.set_combat(id, {
+                target_id = 0,
+                fire = false,
+                duration_seconds = CONFIG.input_seconds,
+            })
+        end
+    end
+    for id, _ in pairs(npcPolicy) do
+        if not present[id] then
+            npcPolicy[id] = nil
+            npcTargetLoad[id] = nil
         end
     end
 end
 
 local function ensureClaims(living)
-    -- Spread claims across ticks so a full roster spawn never exceeds the
-    -- script phase budget in one tick.
-    local claimsThisTick = 0
+    -- Claim every available actor before the next pose refresh.
     for i = 1, #living do
-        if claimsThisTick >= 2 then break end
         local id = living[i]
         if not claimed[id] then
             local info = mimita.animation.rig_info(id)
@@ -472,19 +619,25 @@ local function ensureClaims(living)
                     if type(nodeName) == "table" then nodeName = nodeName.name end
                     present[nodeName] = true
                 end
+                local filter = CONFIG.claim_parts
+                local allowed = nil
+                if filter and #filter > 0 then
+                    allowed = {}
+                    for n = 1, #filter do allowed[filter[n]] = true end
+                end
                 local names = {}
                 for n = 1, #POSE_NODES do
                     local nodeName = POSE_NODES[n]
-                    if present[nodeName] then
+                    if present[nodeName] and (not allowed or allowed[nodeName]) then
                         names[#names + 1] = nodeName
                     end
                 end
                 if #names > 0 then
-                    local revision = mimita.animation.claim(id)
+                    local revision = mimita.animation.claim(
+                        id, allowed and { parts = filter } or nil)
                     if revision > 0 then
                         claimed[id] = revision
                         rigNodes[id] = names
-                        claimsThisTick = claimsThisTick + 1
                     end
                 end
             end
@@ -492,37 +645,76 @@ local function ensureClaims(living)
     end
 end
 
-local poseCursor = 0
+local lastPoseAlive = {}
+local function submitAuthoredPose(id, names, poseTick, wave, dead, blendTicks)
+    local parts = {}
+    for n = 1, #names do
+        local nodeName = names[n]
+        local phase = poseTick * 0.12 + (id % 5) * 0.4 + n * 0.6
+        local amount = CONFIG.limb_amplitude_deg * math.sin(phase)
+        if dead then
+            -- Luau-authored death hold: the fully claimed actor stays owned
+            -- through death; no legacy ragdoll/death root may take over.
+            if nodeName == "torso" then
+                parts[nodeName] = { rotation = { 68.0, 0.0, wave * 2.0 } }
+            elseif nodeName == "head" then
+                parts[nodeName] = { rotation = { -18.0, 0.0, 0.0 } }
+            elseif nodeName == "leftArm" then
+                parts[nodeName] = { rotation = { 0.0, 0.0, 55.0 } }
+            elseif nodeName == "rightArm" then
+                parts[nodeName] = { rotation = { 0.0, 0.0, -55.0 } }
+            elseif nodeName == "leftLeg" then
+                parts[nodeName] = { rotation = { 22.0, 0.0, 0.0 } }
+            elseif nodeName == "rightLeg" then
+                parts[nodeName] = { rotation = { -22.0, 0.0, 0.0 } }
+            end
+        elseif nodeName == "leftArm" then
+            parts[nodeName] = { rotation = { 0.0, 0.0, amount } }
+        elseif nodeName == "rightArm" then
+            parts[nodeName] = { rotation = { 0.0, 0.0, -amount } }
+        elseif nodeName == "leftLeg" then
+            parts[nodeName] = { rotation = { amount * 0.7, 0.0, 0.0 } }
+        elseif nodeName == "rightLeg" then
+            parts[nodeName] = { rotation = { -amount * 0.7, 0.0, 0.0 } }
+        elseif nodeName == "head" then
+            parts[nodeName] = { rotation = { amount * 0.25, wave * 3.0, 0.0 } }
+        elseif nodeName == "torso" then
+            parts[nodeName] = { rotation = { 0.0, 0.0, wave * 2.0 } }
+        end
+    end
+    if next(parts) == nil then return end
+    local options = { parts = parts }
+    if blendTicks and blendTicks > 0 then
+        options.blend_ticks = blendTicks
+    end
+    mimita.animation.set_pose(id, options)
+end
+
 local function applyLimbPoses(living)
-    if #living == 0 then return end
-    local wave = math.sin(tick * 0.12)
-    local budget = math.min(3, #living)
-    for step = 1, budget do
-        poseCursor = (poseCursor % #living) + 1
-        local id = living[poseCursor]
+    -- The server clock survives script reloads, keeping the phase continuous.
+    local poseTick = math.floor(mimita.world.get_time() * 60.0 + 0.5)
+    local wave = math.sin(poseTick * 0.12)
+    local alive = {}
+    for i = 1, #living do
+        local id = living[i]
+        alive[id] = true
         local names = rigNodes[id]
         if claimed[id] and names then
-            local parts = {}
-            for n = 1, #names do
-                local nodeName = names[n]
-                local phase = tick * 0.12 + (id % 5) * 0.4 + n * 0.6
-                local amount = CONFIG.limb_amplitude_deg * math.sin(phase)
-                if nodeName == "leftArm" then
-                    parts[nodeName] = { rotation = { 0.0, 0.0, amount } }
-                elseif nodeName == "rightArm" then
-                    parts[nodeName] = { rotation = { 0.0, 0.0, -amount } }
-                elseif nodeName == "leftLeg" then
-                    parts[nodeName] = { rotation = { amount * 0.7, 0.0, 0.0 } }
-                elseif nodeName == "rightLeg" then
-                    parts[nodeName] = { rotation = { -amount * 0.7, 0.0, 0.0 } }
-                elseif nodeName == "head" then
-                    parts[nodeName] = { rotation = { amount * 0.25, wave * 3.0, 0.0 } }
-                elseif nodeName == "torso" then
-                    parts[nodeName] = { rotation = { 0.0, 0.0, wave * 2.0 } }
+            local changed = lastPoseAlive[id] == false
+            lastPoseAlive[id] = true
+            submitAuthoredPose(id, names, poseTick, wave, false, changed and 8 or 0)
+        end
+    end
+    for id, _ in pairs(claimed) do
+        if not alive[id] then
+            local names = rigNodes[id]
+            if names then
+                local state = mimita.actor.get_state(id)
+                if state then
+                    local changed = lastPoseAlive[id] == true
+                    lastPoseAlive[id] = false
+                    submitAuthoredPose(id, names, poseTick, wave, true, changed and 8 or 0)
                 end
-            end
-            if next(parts) ~= nil then
-                mimita.animation.set_pose(id, { parts = parts })
             end
         end
     end

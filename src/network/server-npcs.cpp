@@ -3283,6 +3283,14 @@ static void syncAuthoredMapActorsForPlaytest(
             emitSkipped(actor, "disabled");
             continue;
         }
+        if (actor.playerCharacter &&
+            ActorParts::actorHasPrimitiveParts(map.attachments, actor.id)) {
+            // R-MAP-EDITOR-AUTHORED-ACTOR-01: the playable character actor is
+            // bound to the human player rig on clients; never spawn a second
+            // NPC copy of the same authored hierarchy.
+            emitSkipped(actor, "player_character");
+            continue;
+        }
         if (!std::isfinite(actor.position.x) ||
             !std::isfinite(actor.position.y) ||
             !std::isfinite(actor.position.z) ||

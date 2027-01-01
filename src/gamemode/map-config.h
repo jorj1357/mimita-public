@@ -159,6 +159,9 @@ struct AuthoredActor
     glm::vec3 position{0.0f};
     float yaw = 0.0f;
     bool enabled = true;
+    // R-MAP-EDITOR-AUTHORED-ACTOR-01: at most one primitive authored actor may
+    // be bound as the playable character rig in Play Test / hosted modes.
+    bool playerCharacter = false;
 };
 
 struct MapAttachment;

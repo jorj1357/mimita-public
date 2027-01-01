@@ -112,6 +112,17 @@
       "fontSize": 0.26
     },
     {
+      "id": "map-editor.playtest",
+      "type": "button",
+      "x": 1040,
+      "y": 124,
+      "width": 115,
+      "height": 36,
+      "text": "Play Test",
+      "fontSize": 0.26,
+      "backgroundColor": [0.16, 0.42, 0.24, 0.98]
+    },
+    {
       "id": "map-editor.add-monster-volume",
       "type": "button",
       "x": 786,

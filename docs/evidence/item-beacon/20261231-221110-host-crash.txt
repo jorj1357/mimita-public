@@ -1,0 +1,78 @@
+Crash Report
+============
+Timestamp (local): 2026-12-31_17-13-50
+Process ID: 25908
+Thread ID: 27404
+Exception: ACCESS_VIOLATION (0xc0000005)
+Location: ntdll.dll+0x962c1
+Operation: read at 0x0)
+Module: ntdll.dll
+Offset: 0x962c1
+
+Recent activity (oldest first):
+  [game-operation] render-frame
+  [game-operation] client-projectiles
+  [game-operation] render-frame
+  [game-operation] client-projectiles
+  [game-operation] render-frame
+  [game-operation] client-projectiles
+  [game-operation] render-frame
+  [game-operation] client-projectiles
+  [game-operation] render-frame
+  [game-operation] client-projectiles
+  [game-operation] render-frame
+  [game-operation] client-projectiles
+  [game-operation] render-frame
+  [game-operation] client-projectiles
+  [game-operation] render-frame
+  [game-operation] client-projectiles
+  [game-operation] render-frame
+  [game-operation] client-projectiles
+  [game-operation] render-frame
+  [game-operation] client-projectiles
+  [game-operation] render-frame
+  [game-operation] client-projectiles
+  [game-operation] render-frame
+  [game-operation] client-projectiles
+  [game-operation] render-frame
+  [game-operation] client-projectiles
+  [game-operation] render-frame
+  [game-operation] client-projectiles
+  [game-operation] render-frame
+  [game-operation] client-projectiles
+  [game-operation] render-frame
+  [game-operation] client-projectiles
+
+Stack (most recent call first):
+  00 RtlQueryWnfStateDataWithExplicitScope+0x6c1
+  01 RtlSizeHeap+0x20dd
+  02 RtlAllocateHeap+0xabb
+  03 malloc+0x70
+  04 Znwy+0x1c
+  05 ZNSt7__cxx1112basic_stringIcSt11char_traitsIcESaIcEE9_M_mutateEyyPKcy+0x67
+  06 ZNSt7__cxx1112basic_stringIcSt11char_traitsIcESaIcEE10_M_replaceEyyPKcy+0x162
+  07 ZNSt7__cxx1112basic_stringIcSt11char_traitsIcESaIcEE6assignEPKc+0x2a
+  08 mimita.exe+0x17045 (link 0x140017045)
+  09 mimita.exe+0x36be4 (link 0x140036be4)
+  10 GetMimitaGameServerV1+0x3f86
+  11 GetMimitaGameServerV1+0x4575
+  12 GetMimitaGameServerPolicyV1+0x13fe0
+  13 GetMimitaGameServerPolicyV1+0x146a1
+  14 GetMimitaGameServerPolicyV1+0x14863
+  15 mimita.exe+0x39d5d (link 0x140039d5d)
+  16 mimita.exe+0x8c32e (link 0x14008c32e)
+  17 mimita.exe+0x8e986 (link 0x14008e986)
+  18 mimita.exe+0x17bcae (link 0x14017bcae)
+  19 atomic_flag_test_and_set_explicit+0x2bf
+  20 pthread_create_wrapper+0x12d
+  21 beginthreadex+0x12d
+  22 endthreadex+0xac
+  23 BaseThreadInitThunk+0x17
+  24 RtlUserThreadStart+0x2c
+
+
+Process memory (bytes, -1 unavailable):
+  working set: 702541824
+  private: 394792960
+  available physical: 3570937856
+Allocation location: unavailable unless captured at the allocation site.

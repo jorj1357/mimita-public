@@ -1,0 +1,124 @@
+{
+  "run_id": "20261231_204522",
+  "prints": [
+    "TDMPROOF invalid_project accepted=false map=dust2cyberiav4",
+    "TDMPROOF valid_project accepted=true",
+    "TDMPROOF final_map=project:creator_tdm_map_proof_v1 invalid=true valid=true final=true"
+  ],
+  "swaps": [
+    {
+      "base_world": "arena1",
+      "map": "project:creator_tdm_map_proof_v1",
+      "map_version": 1,
+      "project_id": "creator_tdm_map_proof_v1",
+      "spawn_points": 3
+    }
+  ],
+  "requests": [
+    {
+      "accepted": false,
+      "disaster_id": "tdm",
+      "map": "project:creator_tdm_map_proof_missing",
+      "path": "scripts/tdm_project_map_driver.luau",
+      "reason": "cannot read file: C:\\Users\\guita\\AppData\\Local\\Mimita\\WorldProjects\\creator_tdm_map_proof_missing\\working\\map.json",
+      "round": 2,
+      "script_id": "tdm_project_map_driver",
+      "seed": 16,
+      "since_reload_ms": 19034,
+      "source_hash": "9708cb15a075b91b1f64dd68305df1eb796b12c81ddd39d9bb56dac8b80519b5",
+      "world_id": "tdm-luau"
+    },
+    {
+      "accepted": true,
+      "disaster_id": "tdm",
+      "map": "project:creator_tdm_map_proof_v1",
+      "path": "scripts/tdm_project_map_driver.luau",
+      "reason": "",
+      "round": 2,
+      "script_id": "tdm_project_map_driver",
+      "seed": 16,
+      "source_hash": "9708cb15a075b91b1f64dd68305df1eb796b12c81ddd39d9bb56dac8b80519b5",
+      "world_id": "tdm-luau"
+    }
+  ],
+  "client_maps": {
+    "client-01": "project:creator_tdm_map_proof_v1",
+    "client-02": "project:creator_tdm_map_proof_v1"
+  },
+  "driver_reloads": [
+    [
+      4086,
+      "luau.script.started",
+      "9708cb15a075b91b1f64dd68305df1eb796b12c81ddd39d9bb56dac8b80519b5"
+    ]
+  ],
+  "map_history": [
+    {
+      "tick": 4685,
+      "wall_time": "2026-12-31T20:47:05.156Z",
+      "event": "luau.game.request_map",
+      "map": "project:creator_tdm_map_proof_missing",
+      "accepted": false,
+      "reason": "cannot read file: C:\\Users\\guita\\AppData\\Local\\Mimita\\WorldProjects\\creator_tdm_map_proof_missing\\working\\map.json"
+    },
+    {
+      "tick": 4805,
+      "wall_time": "2026-12-31T20:47:07.235Z",
+      "event": "luau.game.request_map",
+      "map": "project:creator_tdm_map_proof_v1",
+      "accepted": true,
+      "reason": ""
+    },
+    {
+      "tick": 4805,
+      "wall_time": "2026-12-31T20:47:07.614Z",
+      "event": "map.swap.applied",
+      "map": "project:creator_tdm_map_proof_v1",
+      "base_world": "arena1",
+      "spawn_points": 3
+    }
+  ],
+  "clients": {
+    "client-01": {
+      "map_history": [
+        {
+          "tick": 527,
+          "wall_time": "2026-12-31T20:45:36.229Z",
+          "event": "network.mode.active",
+          "map": "dust2cyberiav4"
+        },
+        {
+          "tick": 8966,
+          "wall_time": "2026-12-31T20:47:07.708Z",
+          "event": "network.client.map.loaded",
+          "map": "project:creator_tdm_map_proof_v1",
+          "result": "ok"
+        }
+      ],
+      "project_map_loaded": true
+    },
+    "client-02": {
+      "map_history": [
+        {
+          "tick": 918,
+          "wall_time": "2026-12-31T20:45:43.372Z",
+          "event": "network.mode.active",
+          "map": "dust2cyberiav4"
+        },
+        {
+          "tick": 5660,
+          "wall_time": "2026-12-31T20:47:07.710Z",
+          "event": "network.client.map.loaded",
+          "map": "project:creator_tdm_map_proof_v1",
+          "result": "ok"
+        }
+      ],
+      "project_map_loaded": true
+    }
+  },
+  "screenshots": [
+    "logs/2026-12-31/20261231_204522/client-01/screenshots/1225-tdm_project_map_client-01.png",
+    "logs/2026-12-31/20261231_204522/client-02/screenshots/2444-tdm_project_map_client-02.png"
+  ],
+  "note": "Run 20261231_204522 on generation 1769: invalid project rejected; valid project:creator_tdm_map_proof_v1 loaded via arena1 and both visible clients loaded/applied the project map and spawned; screenshots captured while active. TDM NPC request_goal policy was active from script load."
+}

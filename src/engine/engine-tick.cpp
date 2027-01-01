@@ -504,6 +504,7 @@ void engineTickSimulate(Engine& engine, EngineFrameState& state)
         UpdateClient::setMainMenuSafe(updateSafe, unsafeReasonText);
         UpdateClient::tick(gChatUiTickClock.getTick());
         LuauScriptHost::updaterUiTick(dt);
+        LuauScriptHost::settingsUiTick(dt);
     }
     NotificationSystem::instance().updateDevTimerTips();
     for (uint64_t i = 0; i < rewardTicks; ++i) RewardPopupSystem::instance().tick();
